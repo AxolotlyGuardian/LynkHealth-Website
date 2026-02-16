@@ -1,4 +1,4 @@
-import { users, contactInquiries, nightCoverageInquiries, woundCareReferrals, adminUsers, adminSessions, practices, programSnapshots, revenueSnapshots, revenueByCode, cptBillingCodes, patients, patientConditions, patientMedications, patientAllergies, patientVitals, patientInsurance, programEnrollments, carePlans, carePlanItems, timeLogs, clinicalTasks, patientAssessments, calendarEvents, claims, carePlanTemplates, carePlanTemplateItems, poorEngagementForms, billingEvaluationForms, invoices, invoiceLineItems, auditLogs, loginAttempts, passwordHistory, callSessions, transcripts, soapNotes, timeEntries, type User, type InsertUser, type ContactInquiry, type InsertContactInquiry, type NightCoverageInquiry, type InsertNightCoverageInquiry, type WoundCareReferral, type InsertWoundCareReferral, type AdminUser, type InsertAdminUser, type AdminSession, type Practice, type InsertPractice, type ProgramSnapshot, type InsertProgramSnapshot, type RevenueSnapshot, type InsertRevenueSnapshot, type RevenueByCode, type CptBillingCode, type InsertCptBillingCode, type Patient, type InsertPatient, type PatientCondition, type InsertPatientCondition, type PatientMedication, type InsertPatientMedication, type PatientAllergy, type InsertPatientAllergy, type PatientVital, type InsertPatientVital, type PatientInsurance, type InsertPatientInsurance, type ProgramEnrollment, type InsertProgramEnrollment, type CarePlan, type InsertCarePlan, type CarePlanItem, type InsertCarePlanItem, type TimeLog, type InsertTimeLog, type ClinicalTask, type InsertClinicalTask, type PatientAssessment, type InsertPatientAssessment, type CalendarEvent, type InsertCalendarEvent, type Claim, type InsertClaim, type CarePlanTemplate, type InsertCarePlanTemplate, type CarePlanTemplateItem, type InsertCarePlanTemplateItem, type PoorEngagementForm, type InsertPoorEngagementForm, type BillingEvaluationForm, type InsertBillingEvaluationForm, type Invoice, type InsertInvoice, type InvoiceLineItem, type InsertInvoiceLineItem, invoiceRates, type InvoiceRate, type InsertInvoiceRate, tcStaffTimeLogs, type TcStaffTimeLog, type InsertTcStaffTimeLog, type AuditLog, type LoginAttempt, type PasswordHistory, passwordResetTokens, type CallSession, type InsertCallSession, type Transcript, type InsertTranscript, type SoapNote, type InsertSoapNote, type TimeEntry, type InsertTimeEntry } from "@shared/schema";
+import { users, contactInquiries, nightCoverageInquiries, woundCareReferrals, adminUsers, adminSessions, practices, programSnapshots, revenueSnapshots, revenueByCode, cptBillingCodes, patients, patientConditions, patientMedications, patientAllergies, patientVitals, patientInsurance, programEnrollments, carePlans, carePlanItems, timeLogs, clinicalTasks, patientAssessments, calendarEvents, claims, carePlanTemplates, carePlanTemplateItems, poorEngagementForms, billingEvaluationForms, invoices, invoiceLineItems, auditLogs, loginAttempts, passwordHistory, callSessions, transcripts, soapNotes, timeEntries, type User, type InsertUser, type ContactInquiry, type InsertContactInquiry, type NightCoverageInquiry, type InsertNightCoverageInquiry, type WoundCareReferral, type InsertWoundCareReferral, type AdminUser, type InsertAdminUser, type AdminSession, type Practice, type InsertPractice, type ProgramSnapshot, type InsertProgramSnapshot, type RevenueSnapshot, type InsertRevenueSnapshot, type RevenueByCode, type CptBillingCode, type InsertCptBillingCode, type Patient, type InsertPatient, type PatientCondition, type InsertPatientCondition, type PatientMedication, type InsertPatientMedication, type PatientAllergy, type InsertPatientAllergy, type PatientVital, type InsertPatientVital, type PatientInsurance, type InsertPatientInsurance, type ProgramEnrollment, type InsertProgramEnrollment, type CarePlan, type InsertCarePlan, type CarePlanItem, type InsertCarePlanItem, type TimeLog, type InsertTimeLog, type ClinicalTask, type InsertClinicalTask, type PatientAssessment, type InsertPatientAssessment, type CalendarEvent, type InsertCalendarEvent, type Claim, type InsertClaim, type CarePlanTemplate, type InsertCarePlanTemplate, type CarePlanTemplateItem, type InsertCarePlanTemplateItem, type PoorEngagementForm, type InsertPoorEngagementForm, type BillingEvaluationForm, type InsertBillingEvaluationForm, type Invoice, type InsertInvoice, type InvoiceLineItem, type InsertInvoiceLineItem, invoiceRates, type InvoiceRate, type InsertInvoiceRate, tcStaffTimeLogs, type TcStaffTimeLog, type InsertTcStaffTimeLog, type AuditLog, type LoginAttempt, type PasswordHistory, passwordResetTokens, type CallSession, type InsertCallSession, type Transcript, type InsertTranscript, type SoapNote, type InsertSoapNote, type TimeEntry, type InsertTimeEntry, eraUploads, eraLineItems } from "@shared/schema";
 import { db } from "./db";
 import { eq, ne, and, desc, or, ilike, sql, gte, lte, isNull, lt } from "drizzle-orm";
 import {
@@ -36,6 +36,9 @@ export interface IStorage {
   invalidateUserResetTokens(userId: number): Promise<void>;
   getPractices(): Promise<Practice[]>;
   createPractice(practice: InsertPractice): Promise<Practice>;
+  updatePracticeBillingSettings(practiceId: number, billingMode: string, claimRateTier: number): Promise<Practice | undefined>;
+  recalculateInvoiceRatesForPractice(practiceId: number, tier: number, year: number): Promise<void>;
+  getEraReimbursedRates(practiceId: number, year: number): Promise<Record<string, number>>;
   getProgramSnapshots(practiceId?: number, programType?: string, month?: string, year?: number): Promise<ProgramSnapshot[]>;
   createProgramSnapshot(snapshot: InsertProgramSnapshot): Promise<ProgramSnapshot>;
   getAggregatedSnapshots(month: string, year: number): Promise<ProgramSnapshot[]>;
@@ -418,6 +421,74 @@ export class DatabaseStorage implements IStorage {
   async createPractice(insertPractice: InsertPractice): Promise<Practice> {
     const [practice] = await db.insert(practices).values(insertPractice).returning();
     return practice;
+  }
+
+  async updatePracticeBillingSettings(practiceId: number, billingMode: string, claimRateTier: number): Promise<Practice | undefined> {
+    const [updated] = await db.update(practices)
+      .set({ billingMode, claimRateTier })
+      .where(eq(practices.id, practiceId))
+      .returning();
+    return updated;
+  }
+
+  async recalculateInvoiceRatesForPractice(practiceId: number, tier: number, year: number): Promise<void> {
+    const billingCodes = await db.select().from(cptBillingCodes)
+      .where(eq(cptBillingCodes.effectiveYear, year));
+    for (const bc of billingCodes) {
+      const invoiceRateCents = Math.round(bc.rateCents * tier / 100);
+      const existing = await db.select().from(invoiceRates)
+        .where(and(
+          eq(invoiceRates.practiceId, practiceId),
+          eq(invoiceRates.cptCode, bc.code),
+          eq(invoiceRates.effectiveYear, year)
+        ));
+      if (existing.length > 0) {
+        await db.update(invoiceRates)
+          .set({ invoiceRateCents, claimRateCents: bc.rateCents, updatedAt: new Date() })
+          .where(eq(invoiceRates.id, existing[0].id));
+      } else {
+        await db.insert(invoiceRates).values({
+          practiceId,
+          cptCode: bc.code,
+          program: bc.program,
+          description: bc.description,
+          claimRateCents: bc.rateCents,
+          invoiceRateCents,
+          effectiveYear: year,
+        });
+      }
+    }
+  }
+
+  async getEraReimbursedRates(practiceId: number, year: number): Promise<Record<string, number>> {
+    const uploads = await db.select().from(eraUploads)
+      .where(and(
+        eq(eraUploads.practiceId, practiceId),
+        eq(eraUploads.year, year),
+        eq(eraUploads.status, "completed")
+      ));
+    if (uploads.length === 0) return {};
+    const uploadIds = uploads.map(u => u.id);
+    const allLineItems = [];
+    for (const uid of uploadIds) {
+      const items = await db.select().from(eraLineItems)
+        .where(eq(eraLineItems.uploadId, uid));
+      allLineItems.push(...items);
+    }
+    const cptTotals: Record<string, { totalPaid: number; count: number }> = {};
+    for (const item of allLineItems) {
+      if (!item.cptCode) continue;
+      if (!cptTotals[item.cptCode]) {
+        cptTotals[item.cptCode] = { totalPaid: 0, count: 0 };
+      }
+      cptTotals[item.cptCode].totalPaid += item.paidCents || 0;
+      cptTotals[item.cptCode].count += 1;
+    }
+    const result: Record<string, number> = {};
+    for (const [code, data] of Object.entries(cptTotals)) {
+      result[code] = data.count > 0 ? Math.round(data.totalPaid / data.count) : 0;
+    }
+    return result;
   }
 
   async getProgramSnapshots(practiceId?: number, programType?: string, month?: string, year?: number): Promise<ProgramSnapshot[]> {
@@ -1256,12 +1327,23 @@ export class DatabaseStorage implements IStorage {
     };
 
     for (const practice of allPractices) {
-      const practiceRates = await this.getInvoiceRates(year, practice.id);
       const invoiceRateMap: Record<string, number> = { ...fallbackRateMap };
       const rateDescMap: Record<string, string> = { ...fallbackDescMap };
-      for (const r of practiceRates) {
-        invoiceRateMap[r.cptCode] = r.invoiceRateCents;
-        if (r.description) rateDescMap[r.cptCode] = r.description;
+
+      if (practice.billingMode === "reimbursed_amount") {
+        const eraRates = await this.getEraReimbursedRates(practice.id, year);
+        if (Object.keys(eraRates).length === 0) {
+          continue;
+        }
+        for (const [code, avgPaidCents] of Object.entries(eraRates)) {
+          invoiceRateMap[code] = Math.round(avgPaidCents * 0.5);
+        }
+      } else {
+        const practiceRates = await this.getInvoiceRates(year, practice.id);
+        for (const r of practiceRates) {
+          invoiceRateMap[r.cptCode] = r.invoiceRateCents;
+          if (r.description) rateDescMap[r.cptCode] = r.description;
+        }
       }
 
       if (practice.id === deptPracticeId && deptList.length > 0) {

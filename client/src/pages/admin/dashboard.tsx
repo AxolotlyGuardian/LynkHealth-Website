@@ -30,7 +30,7 @@ import {
   HeartPulse,
 } from "lucide-react";
 import type { ProgramSnapshot, Practice, ContactInquiry, RevenueSnapshot, RevenueByCode, CptBillingCode } from "@shared/schema";
-import { DollarSign, TrendingUp, Receipt, Pencil, Check, Trash2, Plus, ChevronDown, ChevronUp, Download, BarChart3, FileCheck, Eye, Clock, CircleCheck, CircleX, Users, Upload, FileSpreadsheet, ArrowUpDown, AlertTriangle, UserCog } from "lucide-react";
+import { DollarSign, TrendingUp, Receipt, Pencil, Check, Trash2, Plus, ChevronDown, ChevronUp, Download, BarChart3, FileCheck, Eye, Clock, CircleCheck, CircleX, Users, Upload, FileSpreadsheet, ArrowUpDown, AlertTriangle, UserCog, Info, Settings } from "lucide-react";
 import UserManagement from "@/pages/clinical/users";
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import CallsPage from "./calls";
@@ -278,6 +278,42 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
   const [staffMonth, setStaffMonth] = useState(currentMonth);
   const [staffYear, setStaffYear] = useState(currentYear);
   const [expandedStaffId, setExpandedStaffId] = useState<string | null>(null);
+  const [billingMode, setBillingMode] = useState<string>(practice.billingMode || "allowable_claim_rate");
+  const [claimRateTier, setClaimRateTier] = useState<number>(practice.claimRateTier || 60);
+  const [savingBillingSettings, setSavingBillingSettings] = useState(false);
+  const [eraRates, setEraRates] = useState<Record<string, number>>({});
+  const [eraRatesLoading, setEraRatesLoading] = useState(false);
+
+  const loadEraRates = async () => {
+    setEraRatesLoading(true);
+    try {
+      const res = await adminFetch(`/api/admin/practices/${practice.id}/era-rates?year=${rateYear}`);
+      const data = await res.json();
+      if (data.success) setEraRates(data.rates);
+    } catch (e) { console.error(e); }
+    setEraRatesLoading(false);
+  };
+
+  useEffect(() => {
+    if (billingMode === "reimbursed_amount") loadEraRates();
+  }, [billingMode, rateYear]);
+
+  const saveBillingSettings = async () => {
+    setSavingBillingSettings(true);
+    try {
+      const res = await adminFetch(`/api/admin/practices/${practice.id}/billing-settings`, {
+        method: "PUT",
+        body: JSON.stringify({ billingMode, claimRateTier }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        if (billingMode === "allowable_claim_rate") {
+          loadRates();
+        }
+      }
+    } catch (e) { console.error(e); }
+    setSavingBillingSettings(false);
+  };
 
   const enrollmentQuery = useQuery({
     queryKey: ["/api/admin/new-enrollments", "practice-detail", practice.id, staffMonth, staffYear],
@@ -672,8 +708,96 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
 
       <Card>
         <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Settings className="w-4 h-4" /> Billing Configuration
+          </CardTitle>
+          <p className="text-xs text-slate-500">Choose how invoice rates are determined for this practice.</p>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-4">
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center gap-4">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="billingMode"
+                    value="allowable_claim_rate"
+                    checked={billingMode === "allowable_claim_rate"}
+                    onChange={() => setBillingMode("allowable_claim_rate")}
+                    className="accent-amber-600"
+                  />
+                  <span className="text-sm font-medium">Allowable Claim Rate</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="billingMode"
+                    value="reimbursed_amount"
+                    checked={billingMode === "reimbursed_amount"}
+                    onChange={() => setBillingMode("reimbursed_amount")}
+                    className="accent-amber-600"
+                  />
+                  <span className="text-sm font-medium">Reimbursed Amount (ERA/EOB)</span>
+                </label>
+              </div>
+
+              {billingMode === "allowable_claim_rate" && (
+                <div className="flex items-end gap-3 p-3 bg-blue-50 rounded-lg border border-blue-100">
+                  <div>
+                    <label className="text-xs text-blue-700 font-medium mb-1 block">Invoice Rate Tier</label>
+                    <select
+                      className="border border-blue-200 rounded px-3 py-1.5 text-sm bg-white"
+                      value={claimRateTier}
+                      onChange={(e) => setClaimRateTier(parseInt(e.target.value))}
+                    >
+                      <option value={60}>60% of Claim Rate</option>
+                      <option value={55}>55% of Claim Rate</option>
+                      <option value={50}>50% of Claim Rate</option>
+                    </select>
+                  </div>
+                  <div className="flex items-center gap-1 text-xs text-blue-600">
+                    <Info className="w-3.5 h-3.5" />
+                    Invoice rates auto-calculate from claim rate x {claimRateTier}%
+                  </div>
+                </div>
+              )}
+
+              {billingMode === "reimbursed_amount" && (
+                <div className="p-3 bg-amber-50 rounded-lg border border-amber-200">
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-amber-600 mt-0.5 flex-shrink-0" />
+                    <div>
+                      <p className="text-sm font-medium text-amber-800">ERA/EOB Upload Required</p>
+                      <p className="text-xs text-amber-600 mt-1">
+                        Invoice rate = 50% of the reimbursed amount from ERA/EOB data. Upload 835 files in the ERA/EOB tab to set rates for this practice.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <Button
+                size="sm"
+                onClick={saveBillingSettings}
+                disabled={savingBillingSettings}
+                className="w-fit bg-amber-600 hover:bg-amber-700"
+              >
+                {savingBillingSettings ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : null}
+                Save Billing Settings
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-3">
           <CardTitle className="text-base">Billing Rates</CardTitle>
-          <p className="text-xs text-slate-500">Set custom invoice rates for this practice. The claim rate is the Medicare fee schedule rate. The invoice rate is what you charge this practice.</p>
+          <p className="text-xs text-slate-500">
+            {billingMode === "allowable_claim_rate"
+              ? `Invoice rates are auto-calculated at ${claimRateTier}% of the claim rate. Rates are read-only in this mode.`
+              : "Invoice rates are derived from ERA/EOB reimbursed amounts at 50%. Upload ERA files to populate rates."}
+          </p>
         </CardHeader>
         <CardContent>
           <div className="flex items-end gap-3 mb-4">
@@ -691,7 +815,40 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
             </div>
           </div>
 
-          {ratesLoading ? (
+          {billingMode === "reimbursed_amount" ? (
+            eraRatesLoading ? (
+              <div className="flex items-center justify-center py-6">
+                <Loader2 className="w-5 h-5 animate-spin text-slate-400" />
+              </div>
+            ) : Object.keys(eraRates).length === 0 ? (
+              <div className="text-center py-6">
+                <AlertTriangle className="w-8 h-8 text-amber-400 mx-auto mb-2" />
+                <p className="text-sm text-slate-600 font-medium">No ERA/EOB data available</p>
+                <p className="text-xs text-slate-400 mt-1">Upload 835 files in the ERA/EOB tab to populate reimbursed rates for this practice.</p>
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b bg-slate-50">
+                      <th className="text-left py-2 px-3 font-medium">CPT Code</th>
+                      <th className="text-right py-2 px-3 font-medium">Avg Reimbursed</th>
+                      <th className="text-right py-2 px-3 font-medium">Invoice Rate (50%)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {Object.entries(eraRates).sort(([a], [b]) => a.localeCompare(b)).map(([code, avgPaidCents]) => (
+                      <tr key={code} className="border-b hover:bg-slate-50">
+                        <td className="py-2 px-3 font-mono text-xs">{code}</td>
+                        <td className="py-2 px-3 text-right text-slate-500">{formatCurrency(avgPaidCents)}</td>
+                        <td className="py-2 px-3 text-right font-medium text-blue-700">{formatCurrency(Math.round(avgPaidCents * 0.5))}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )
+          ) : ratesLoading ? (
             <div className="flex items-center justify-center py-6">
               <Loader2 className="w-5 h-5 animate-spin text-slate-400" />
             </div>
@@ -705,8 +862,7 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                     <th className="text-left py-2 px-3 font-medium">CPT Code</th>
                     <th className="text-left py-2 px-3 font-medium">Description</th>
                     <th className="text-right py-2 px-3 font-medium">Claim Rate</th>
-                    <th className="text-right py-2 px-3 font-medium">Invoice Rate</th>
-                    <th className="text-center py-2 px-3 font-medium w-20">Edit</th>
+                    <th className="text-right py-2 px-3 font-medium">Invoice Rate ({claimRateTier}%)</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -715,42 +871,7 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                       <td className="py-2 px-3 font-mono text-xs">{r.cptCode}</td>
                       <td className="py-2 px-3 text-slate-600 text-xs">{r.description || "—"}</td>
                       <td className="py-2 px-3 text-right text-slate-500">{formatCurrency(r.claimRateCents)}</td>
-                      <td className="py-2 px-3 text-right">
-                        {editingRateId === r.id ? (
-                          <input
-                            type="number"
-                            step="0.01"
-                            className="border rounded px-2 py-1 text-sm text-right w-24"
-                            value={editRateValue}
-                            onChange={(e) => setEditRateValue(e.target.value)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") saveRate(r);
-                              if (e.key === "Escape") setEditingRateId(null);
-                            }}
-                            autoFocus
-                          />
-                        ) : (
-                          <span className={`font-medium ${r.invoiceRateCents !== r.claimRateCents ? "text-blue-700" : ""}`}>
-                            {formatCurrency(r.invoiceRateCents)}
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-2 px-3 text-center">
-                        {editingRateId === r.id ? (
-                          <div className="flex items-center justify-center gap-1">
-                            <Button variant="ghost" size="sm" onClick={() => saveRate(r)} disabled={savingRate}>
-                              {savingRate ? <Loader2 className="w-3 h-3 animate-spin" /> : <CircleCheck className="w-4 h-4 text-green-600" />}
-                            </Button>
-                            <Button variant="ghost" size="sm" onClick={() => setEditingRateId(null)}>
-                              <CircleX className="w-4 h-4 text-slate-400" />
-                            </Button>
-                          </div>
-                        ) : (
-                          <Button variant="ghost" size="sm" onClick={() => { setEditingRateId(r.id); setEditRateValue((r.invoiceRateCents / 100).toFixed(2)); }}>
-                            <Pencil className="w-3.5 h-3.5 text-slate-400" />
-                          </Button>
-                        )}
-                      </td>
+                      <td className="py-2 px-3 text-right font-medium text-blue-700">{formatCurrency(r.invoiceRateCents)}</td>
                     </tr>
                   ))}
                 </tbody>

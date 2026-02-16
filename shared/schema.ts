@@ -240,6 +240,8 @@ export const practices = pgTable("practices", {
   status: text("status").notNull().default("active"),
   totalPatients: integer("total_patients").default(0),
   departments: text("departments"),
+  billingMode: text("billing_mode").notNull().default("allowable_claim_rate"),
+  claimRateTier: integer("claim_rate_tier").notNull().default(60),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

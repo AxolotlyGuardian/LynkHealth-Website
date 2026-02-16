@@ -700,6 +700,46 @@ export async function registerAdminRoutes(app: Express) {
     }
   });
 
+  app.put("/api/admin/practices/:id/billing-settings", adminAuth, requirePermission(Permission.MANAGE_PRACTICES), async (req, res) => {
+    try {
+      const practiceId = parseInt(req.params.id);
+      const settingsSchema = z.object({
+        billingMode: z.enum(["allowable_claim_rate", "reimbursed_amount"]),
+        claimRateTier: z.number().refine(v => [50, 55, 60].includes(v), { message: "Tier must be 50, 55, or 60" }),
+      });
+      const validated = settingsSchema.parse(req.body);
+      const updated = await storage.updatePracticeBillingSettings(practiceId, validated.billingMode, validated.claimRateTier);
+      if (!updated) {
+        return res.status(404).json({ success: false, message: "Practice not found" });
+      }
+      if (validated.billingMode === "allowable_claim_rate") {
+        const currentYear = new Date().getFullYear();
+        for (const yr of [currentYear - 1, currentYear, currentYear + 1]) {
+          await storage.recalculateInvoiceRatesForPractice(practiceId, validated.claimRateTier, yr);
+        }
+      }
+      res.json({ success: true, practice: updated });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        return res.status(400).json({ success: false, message: "Invalid billing settings", errors: error.errors });
+      }
+      console.error("Error updating billing settings:", error);
+      res.status(500).json({ success: false, message: "Failed to update billing settings" });
+    }
+  });
+
+  app.get("/api/admin/practices/:id/era-rates", adminAuth, async (req, res) => {
+    try {
+      const practiceId = parseInt(req.params.id);
+      const year = req.query.year ? parseInt(req.query.year as string) : new Date().getFullYear();
+      const rates = await storage.getEraReimbursedRates(practiceId, year);
+      res.json({ success: true, rates });
+    } catch (error) {
+      console.error("Error fetching ERA rates:", error);
+      res.status(500).json({ success: false, message: "Failed to fetch ERA rates" });
+    }
+  });
+
   app.get("/api/admin/snapshots", adminAuth, requirePermission(Permission.VIEW_SNAPSHOTS), async (req, res) => {
     try {
       const { practiceId, programType, month, year } = req.query;
