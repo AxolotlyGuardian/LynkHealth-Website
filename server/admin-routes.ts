@@ -728,6 +728,16 @@ export async function registerAdminRoutes(app: Express) {
     }
   });
 
+  app.post("/api/admin/invoices/recalculate-billing-modes", adminAuth, requirePermission(Permission.MANAGE_PRACTICES), async (req, res) => {
+    try {
+      const result = await storage.recalculateAllInvoicesForBillingMode();
+      res.json({ success: true, ...result });
+    } catch (error) {
+      console.error("Error recalculating invoices:", error);
+      res.status(500).json({ success: false, message: "Failed to recalculate invoices" });
+    }
+  });
+
   app.get("/api/admin/practices/:id/era-rates", adminAuth, async (req, res) => {
     try {
       const practiceId = parseInt(req.params.id);

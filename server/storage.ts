@@ -39,6 +39,7 @@ export interface IStorage {
   updatePracticeBillingSettings(practiceId: number, billingMode: string, claimRateTier: number): Promise<Practice | undefined>;
   recalculateInvoiceRatesForPractice(practiceId: number, tier: number, year: number): Promise<void>;
   getEraReimbursedRates(practiceId: number, year: number): Promise<Record<string, number>>;
+  recalculateAllInvoicesForBillingMode(): Promise<{ updated: number; skipped: number; details: string[] }>;
   getProgramSnapshots(practiceId?: number, programType?: string, month?: string, year?: number): Promise<ProgramSnapshot[]>;
   createProgramSnapshot(snapshot: InsertProgramSnapshot): Promise<ProgramSnapshot>;
   getAggregatedSnapshots(month: string, year: number): Promise<ProgramSnapshot[]>;
@@ -489,6 +490,82 @@ export class DatabaseStorage implements IStorage {
       result[code] = data.count > 0 ? Math.round(data.totalPaid / data.count) : 0;
     }
     return result;
+  }
+
+  async recalculateAllInvoicesForBillingMode(): Promise<{ updated: number; skipped: number; details: string[] }> {
+    const allPractices = await db.select().from(practices)
+      .where(eq(practices.status, "active"));
+    const practiceMap: Record<number, { billingMode: string; claimRateTier: number; name: string }> = {};
+    for (const p of allPractices) {
+      practiceMap[p.id] = { billingMode: p.billingMode, claimRateTier: p.claimRateTier, name: p.name };
+    }
+
+    const allInvoices = await db.select().from(invoices).orderBy(invoices.id);
+    let updated = 0;
+    let skipped = 0;
+    const details: string[] = [];
+
+    for (const inv of allInvoices) {
+      const practiceInfo = practiceMap[inv.practiceId];
+      if (!practiceInfo) {
+        skipped++;
+        details.push(`Skipped ${inv.invoiceNumber}: practice ${inv.practiceId} not found`);
+        continue;
+      }
+
+      const lineItems = await db.select().from(invoiceLineItems)
+        .where(eq(invoiceLineItems.invoiceId, inv.id));
+
+      if (practiceInfo.billingMode === "reimbursed_amount") {
+        const eraRates = await this.getEraReimbursedRates(inv.practiceId, inv.year);
+        if (Object.keys(eraRates).length === 0) {
+          skipped++;
+          details.push(`Skipped ${inv.invoiceNumber}: reimbursed_amount mode but no ERA data`);
+          continue;
+        }
+        let newTotal = 0;
+        for (const li of lineItems) {
+          const avgPaid = eraRates[li.cptCode] || 0;
+          const newRate = Math.round(avgPaid * 0.5);
+          const newLineTotal = li.claimCount * newRate;
+          await db.update(invoiceLineItems)
+            .set({ rateCents: newRate, totalCents: newLineTotal })
+            .where(eq(invoiceLineItems.id, li.id));
+          newTotal += newLineTotal;
+        }
+        await db.update(invoices)
+          .set({ totalAmountCents: newTotal })
+          .where(eq(invoices.id, inv.id));
+        updated++;
+        details.push(`Updated ${inv.invoiceNumber} (${practiceInfo.name}): reimbursed_amount mode, new total $${(newTotal / 100).toFixed(2)}`);
+      } else {
+        const tier = practiceInfo.claimRateTier;
+        const billingCodes = await db.select().from(cptBillingCodes)
+          .where(eq(cptBillingCodes.effectiveYear, inv.year));
+        const claimRateMap: Record<string, number> = {};
+        for (const bc of billingCodes) {
+          claimRateMap[bc.code] = bc.rateCents;
+        }
+
+        let newTotal = 0;
+        for (const li of lineItems) {
+          const claimRate = claimRateMap[li.cptCode] || li.rateCents;
+          const newRate = Math.round(claimRate * tier / 100);
+          const newLineTotal = li.claimCount * newRate;
+          await db.update(invoiceLineItems)
+            .set({ rateCents: newRate, totalCents: newLineTotal })
+            .where(eq(invoiceLineItems.id, li.id));
+          newTotal += newLineTotal;
+        }
+        await db.update(invoices)
+          .set({ totalAmountCents: newTotal })
+          .where(eq(invoices.id, inv.id));
+        updated++;
+        details.push(`Updated ${inv.invoiceNumber} (${practiceInfo.name}): ${tier}% tier, new total $${(newTotal / 100).toFixed(2)}`);
+      }
+    }
+
+    return { updated, skipped, details };
   }
 
   async getProgramSnapshots(practiceId?: number, programType?: string, month?: string, year?: number): Promise<ProgramSnapshot[]> {
