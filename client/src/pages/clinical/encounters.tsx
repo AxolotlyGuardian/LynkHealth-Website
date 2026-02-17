@@ -270,6 +270,8 @@ function NewEncounterDialog({
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const [audioLevel, setAudioLevel] = useState(0);
 
   const user = getAdminUser();
 
@@ -295,6 +297,11 @@ function NewEncounterDialog({
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
+    if (audioContextRef.current) {
+      audioContextRef.current.close().catch(() => {});
+      audioContextRef.current = null;
+    }
+    setAudioLevel(0);
     mediaRecorderRef.current = null;
   }, []);
 
@@ -341,14 +348,36 @@ function NewEncounterDialog({
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
+          echoCancellation: false,
+          noiseSuppression: false,
           autoGainControl: true,
-          sampleRate: 16000,
           channelCount: 1,
         },
       });
       streamRef.current = stream;
+
+      const audioContext = new AudioContext();
+      const source = audioContext.createMediaStreamSource(stream);
+      const analyser = audioContext.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      const dataArray = new Uint8Array(analyser.frequencyBinCount);
+      const checkLevel = () => {
+        if (!streamRef.current) return;
+        analyser.getByteFrequencyData(dataArray);
+        const avg = dataArray.reduce((a, b) => a + b, 0) / dataArray.length;
+        setAudioLevel(avg);
+        if (streamRef.current) requestAnimationFrame(checkLevel);
+      };
+      checkLevel();
+      audioContextRef.current = audioContext;
+
+      const tracks = stream.getAudioTracks();
+      if (tracks.length > 0) {
+        const settings = tracks[0].getSettings();
+        console.log("[Recording] Audio track settings:", JSON.stringify(settings));
+        console.log("[Recording] Audio track label:", tracks[0].label);
+      }
 
       const mimeOptions = [
         "audio/webm;codecs=opus",
@@ -377,6 +406,11 @@ function NewEncounterDialog({
       recorder.onstop = () => {
         if (timerRef.current) clearInterval(timerRef.current);
         stream.getTracks().forEach((t) => t.stop());
+        if (audioContextRef.current) {
+          audioContextRef.current.close().catch(() => {});
+          audioContextRef.current = null;
+        }
+        setAudioLevel(0);
         const actualMime = recorder.mimeType || selectedMime || "audio/webm";
         console.log("[Recording] Stopped. Chunks:", chunksRef.current.length, "Total size:", chunksRef.current.reduce((s, c) => s + c.size, 0), "MIME:", actualMime);
         const blob = new Blob(chunksRef.current, { type: actualMime });
@@ -486,6 +520,21 @@ function NewEncounterDialog({
                     <div className="w-20 h-20 rounded-full bg-red-100 flex items-center justify-center animate-pulse">
                       <Mic className="w-8 h-8 text-red-600" />
                     </div>
+                  </div>
+                  <div className="w-full max-w-xs">
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="text-xs text-slate-500">Mic Level:</span>
+                      <div className="flex-1 h-3 bg-slate-200 rounded-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-100 ${audioLevel > 30 ? 'bg-green-500' : audioLevel > 5 ? 'bg-yellow-500' : 'bg-red-400'}`}
+                          style={{ width: `${Math.min(100, (audioLevel / 128) * 100)}%` }}
+                        />
+                      </div>
+                      <span className="text-xs font-mono text-slate-500 w-8">{Math.round(audioLevel)}</span>
+                    </div>
+                    {audioLevel < 5 && recordingTime > 2 && (
+                      <p className="text-xs text-red-600 text-center">No audio detected - check your microphone</p>
+                    )}
                   </div>
                   <div className="text-center">
                     <p className="text-3xl font-mono font-bold text-slate-900">{formatTimer(recordingTime)}</p>

@@ -79,7 +79,7 @@ async function transcribeWithDeepgram(wavBuffer: Buffer): Promise<TranscriptionR
   await writeFile("/tmp/last_recording.wav", wavBuffer).catch(() => {});
   console.log(`[Transcription] Saved debug copy to /tmp/last_recording.wav`);
 
-  const models = ["nova-2-medical", "nova-2"];
+  const models = ["nova-3", "nova-2-medical", "nova-2"];
   let lastResponse: any = null;
   let lastData: any = null;
 
@@ -222,14 +222,15 @@ async function transcribeWithDeepgramRaw(audioBuffer: Buffer, mimeType: string):
   console.log(`[Transcription] Trying raw format: ${audioBuffer.length} bytes, Content-Type=${mimeType}`);
   console.log(`[Transcription] Deepgram key preview: ${apiKey.substring(0, 8)}...${apiKey.substring(apiKey.length - 4)} (${apiKey.length} chars)`);
 
-  const dgUrl = "https://api.deepgram.com/v1/listen?model=nova-2&punctuate=true&language=en-US";
+  const contentType = mimeType || "audio/webm";
+  const dgUrl = "https://api.deepgram.com/v1/listen?model=nova-3&punctuate=true&smart_format=true&diarize=true";
   console.log(`[Transcription] Deepgram URL: ${dgUrl}`);
 
   const response = await fetch(dgUrl, {
     method: "POST",
     headers: {
       "Authorization": `Token ${apiKey}`,
-      "Content-Type": mimeType || "audio/webm",
+      "Content-Type": contentType,
     },
     body: audioBuffer,
   });
