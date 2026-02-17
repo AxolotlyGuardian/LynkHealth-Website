@@ -586,37 +586,43 @@ export class DatabaseStorage implements IStorage {
       ));
 
     if (existing.length > 0) {
+      const encryptedUpdate: any = {
+        firstName: encryptField(patientData.firstName),
+        lastName: encryptField(patientData.lastName),
+        dateOfBirth: patientData.dateOfBirth ? encryptField(patientData.dateOfBirth) : null,
+        gender: patientData.gender,
+        email: patientData.email ? encryptField(patientData.email) : null,
+        phone: patientData.phone ? encryptField(patientData.phone) : null,
+        address: patientData.address ? encryptField(patientData.address) : null,
+        city: patientData.city,
+        state: patientData.state,
+        zipCode: patientData.zipCode,
+        emergencyContactName: patientData.emergencyContactName ? encryptField(patientData.emergencyContactName) : null,
+        emergencyContactPhone: patientData.emergencyContactPhone ? encryptField(patientData.emergencyContactPhone) : null,
+        mrn: patientData.mrn,
+        ehrSource: "athenaone",
+        firstNameHash: hashForSearch(patientData.firstName),
+        lastNameHash: hashForSearch(patientData.lastName),
+        emailHash: patientData.email ? hashForSearch(patientData.email) : null,
+        encryptionKeyId: isEncryptionConfigured() ? getCurrentKeyId() : null,
+        updatedAt: new Date(),
+      };
       const [updated] = await db.update(patients)
-        .set({
-          firstName: patientData.firstName,
-          lastName: patientData.lastName,
-          dateOfBirth: patientData.dateOfBirth,
-          gender: patientData.gender,
-          email: patientData.email,
-          phone: patientData.phone,
-          address: patientData.address,
-          city: patientData.city,
-          state: patientData.state,
-          zipCode: patientData.zipCode,
-          emergencyContactName: patientData.emergencyContactName,
-          emergencyContactPhone: patientData.emergencyContactPhone,
-          mrn: patientData.mrn,
-          ehrSource: "athenaone",
-          updatedAt: new Date(),
-        })
+        .set(encryptedUpdate)
         .where(eq(patients.id, existing[0].id))
         .returning();
-      return { patient: updated, isNew: false };
+      return { patient: this.decryptPatient(updated), isNew: false };
     }
 
+    const encrypted = this.encryptPatientFields({
+      ...patientData,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
     const [created] = await db.insert(patients)
-      .values({
-        ...patientData,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      })
+      .values(encrypted)
       .returning();
-    return { patient: created, isNew: true };
+    return { patient: this.decryptPatient(created), isNew: true };
   }
 
   async getProgramSnapshots(practiceId?: number, programType?: string, month?: string, year?: number): Promise<ProgramSnapshot[]> {
@@ -699,6 +705,44 @@ export class DatabaseStorage implements IStorage {
   }
 
   // ============================================================
+  // Patients — PHI encryption helpers
+  // ============================================================
+
+  private encryptPatientFields(data: any): any {
+    return {
+      ...data,
+      firstName: encryptField(data.firstName),
+      lastName: encryptField(data.lastName),
+      dateOfBirth: data.dateOfBirth ? encryptField(data.dateOfBirth) : null,
+      email: data.email ? encryptField(data.email) : null,
+      phone: data.phone ? encryptField(data.phone) : null,
+      address: data.address ? encryptField(data.address) : null,
+      emergencyContactName: data.emergencyContactName ? encryptField(data.emergencyContactName) : null,
+      emergencyContactPhone: data.emergencyContactPhone ? encryptField(data.emergencyContactPhone) : null,
+      notes: data.notes ? encryptField(data.notes) : null,
+      firstNameHash: hashForSearch(data.firstName),
+      lastNameHash: hashForSearch(data.lastName),
+      emailHash: data.email ? hashForSearch(data.email) : null,
+      encryptionKeyId: isEncryptionConfigured() ? getCurrentKeyId() : null,
+    };
+  }
+
+  private decryptPatient(row: Patient): Patient {
+    return {
+      ...row,
+      firstName: decryptField(row.firstName),
+      lastName: decryptField(row.lastName),
+      dateOfBirth: row.dateOfBirth ? decryptField(row.dateOfBirth) : row.dateOfBirth,
+      email: row.email ? decryptField(row.email) : row.email,
+      phone: row.phone ? decryptField(row.phone) : row.phone,
+      address: row.address ? decryptField(row.address) : row.address,
+      emergencyContactName: row.emergencyContactName ? decryptField(row.emergencyContactName) : row.emergencyContactName,
+      emergencyContactPhone: row.emergencyContactPhone ? decryptField(row.emergencyContactPhone) : row.emergencyContactPhone,
+      notes: row.notes ? decryptField(row.notes) : row.notes,
+    };
+  }
+
+  // ============================================================
   // Patients
   // ============================================================
 
@@ -706,12 +750,23 @@ export class DatabaseStorage implements IStorage {
     const conditions = [];
     if (practiceId) conditions.push(eq(patients.practiceId, practiceId));
     if (search) {
-      conditions.push(
-        or(
-          ilike(patients.firstName, `%${search}%`),
-          ilike(patients.lastName, `%${search}%`)
-        )!
-      );
+      if (isEncryptionConfigured()) {
+        conditions.push(
+          or(
+            eq(patients.firstNameHash, hashForSearch(search)),
+            eq(patients.lastNameHash, hashForSearch(search)),
+            ilike(patients.mrn, `%${search}%`)
+          )!
+        );
+      } else {
+        conditions.push(
+          or(
+            ilike(patients.firstName, `%${search}%`),
+            ilike(patients.lastName, `%${search}%`),
+            ilike(patients.mrn, `%${search}%`)
+          )!
+        );
+      }
     }
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
@@ -726,25 +781,47 @@ export class DatabaseStorage implements IStorage {
       .limit(limit)
       .offset(offset);
 
-    return { patients: result, total };
+    return { patients: result.map(r => this.decryptPatient(r)), total };
   }
 
   async getPatient(id: number): Promise<Patient | undefined> {
     const [patient] = await db.select().from(patients).where(eq(patients.id, id));
-    return patient || undefined;
+    return patient ? this.decryptPatient(patient) : undefined;
   }
 
   async createPatient(insertPatient: InsertPatient): Promise<Patient> {
-    const [patient] = await db.insert(patients).values(insertPatient).returning();
-    return patient;
+    const encrypted = this.encryptPatientFields(insertPatient);
+    const [patient] = await db.insert(patients).values(encrypted).returning();
+    return this.decryptPatient(patient);
   }
 
   async updatePatient(id: number, updates: Partial<InsertPatient>): Promise<Patient | undefined> {
+    const encryptedUpdates: any = { ...updates, updatedAt: new Date() };
+    if (updates.firstName !== undefined) {
+      encryptedUpdates.firstName = updates.firstName ? encryptField(updates.firstName) : null;
+      encryptedUpdates.firstNameHash = updates.firstName ? hashForSearch(updates.firstName) : null;
+    }
+    if (updates.lastName !== undefined) {
+      encryptedUpdates.lastName = updates.lastName ? encryptField(updates.lastName) : null;
+      encryptedUpdates.lastNameHash = updates.lastName ? hashForSearch(updates.lastName) : null;
+    }
+    if (updates.dateOfBirth !== undefined) encryptedUpdates.dateOfBirth = updates.dateOfBirth ? encryptField(updates.dateOfBirth) : null;
+    if (updates.email !== undefined) {
+      encryptedUpdates.email = updates.email ? encryptField(updates.email) : null;
+      encryptedUpdates.emailHash = updates.email ? hashForSearch(updates.email) : null;
+    }
+    if (updates.phone !== undefined) encryptedUpdates.phone = updates.phone ? encryptField(updates.phone) : null;
+    if (updates.address !== undefined) encryptedUpdates.address = updates.address ? encryptField(updates.address) : null;
+    if (updates.emergencyContactName !== undefined) encryptedUpdates.emergencyContactName = updates.emergencyContactName ? encryptField(updates.emergencyContactName) : null;
+    if (updates.emergencyContactPhone !== undefined) encryptedUpdates.emergencyContactPhone = updates.emergencyContactPhone ? encryptField(updates.emergencyContactPhone) : null;
+    if (updates.notes !== undefined) encryptedUpdates.notes = updates.notes ? encryptField(updates.notes) : null;
+    if (isEncryptionConfigured()) encryptedUpdates.encryptionKeyId = getCurrentKeyId();
+
     const [updated] = await db.update(patients)
-      .set({ ...updates, updatedAt: new Date() })
+      .set(encryptedUpdates)
       .where(eq(patients.id, id))
       .returning();
-    return updated || undefined;
+    return updated ? this.decryptPatient(updated) : undefined;
   }
 
   async deletePatient(id: number): Promise<void> {

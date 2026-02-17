@@ -538,6 +538,10 @@ export const patients = pgTable("patients", {
   thoroughcareId: text("thoroughcare_id"),
   athenaonePatientId: text("athenaone_patient_id"),
   ehrSource: text("ehr_source"),
+  firstNameHash: text("first_name_hash"),
+  lastNameHash: text("last_name_hash"),
+  emailHash: text("email_hash"),
+  encryptionKeyId: text("encryption_key_id"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
@@ -546,6 +550,10 @@ export const insertPatientSchema = createInsertSchema(patients).omit({
   id: true,
   createdAt: true,
   updatedAt: true,
+  firstNameHash: true,
+  lastNameHash: true,
+  emailHash: true,
+  encryptionKeyId: true,
 });
 
 export type InsertPatient = z.infer<typeof insertPatientSchema>;
