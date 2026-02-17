@@ -35,7 +35,7 @@ export interface TranscriptionResult {
  * Requires DEEPGRAM_API_KEY environment variable.
  */
 async function transcribeWithDeepgram(audioBuffer: Buffer, mimeType: string): Promise<TranscriptionResult> {
-  const apiKey = process.env.DEEPGRAM_API_KEY;
+  const apiKey = process.env.DEEPGRAM_API_KEY || process.env.DEEPGRAM_API_SECRET;
   if (!apiKey) {
     throw new Error("DEEPGRAM_API_KEY is required for transcription");
   }
@@ -187,7 +187,8 @@ export async function transcribeAudio(
   mimeType: string = "audio/webm",
 ): Promise<TranscriptionResult> {
   // Use Deepgram if configured (check for non-empty key)
-  if (process.env.DEEPGRAM_API_KEY && process.env.DEEPGRAM_API_KEY.trim().length > 0) {
+  const dgKey = process.env.DEEPGRAM_API_KEY || process.env.DEEPGRAM_API_SECRET;
+  if (dgKey && dgKey.trim().length > 0) {
     return transcribeWithDeepgram(audioBuffer, mimeType);
   }
 
@@ -212,5 +213,6 @@ export function transcribeManual(text: string): TranscriptionResult {
  * Check if automatic transcription is available.
  */
 export function isTranscriptionConfigured(): boolean {
-  return !!(process.env.DEEPGRAM_API_KEY && process.env.DEEPGRAM_API_KEY.trim().length > 0) || !!process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
+  const dgKey = process.env.DEEPGRAM_API_KEY || process.env.DEEPGRAM_API_SECRET;
+  return !!(dgKey && dgKey.trim().length > 0) || !!process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
 }
