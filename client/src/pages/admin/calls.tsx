@@ -5,7 +5,7 @@ import { adminFetch } from "@/lib/admin-auth";
 import CallRecorder from "@/components/admin/CallRecorder";
 import {
   Mic, FileText, Clock, CheckCircle2, AlertCircle, Loader2,
-  ChevronLeft, Plus, Pen, Save, ArrowRight, Upload, Download,
+  ChevronLeft, ChevronRight, Plus, Pen, Save, ArrowRight, Upload, Download, Search, X, Calendar, Trash2,
 } from "lucide-react";
 
 interface CallSession {
@@ -19,6 +19,12 @@ interface CallSession {
   durationSeconds: number | null;
   status: string;
   createdAt: string;
+  clinicianName?: string;
+  clinicianEmail?: string;
+  practiceName?: string | null;
+  hasTranscript?: boolean;
+  soapStatus?: string | null;
+  processingStatus?: string;
 }
 
 interface Transcript {
@@ -49,15 +55,44 @@ interface CallsPageProps {
 }
 
 const PROGRAM_TYPES = ["CCM", "PCM", "BHI", "RPM", "RTM", "APCM", "CCCM", "CCO", "AWV"];
+const ROWS_PER_PAGE = 15;
+
+const AVATAR_COLORS = [
+  "#e74c3c", "#2ecc71", "#3498db", "#9b59b6", "#e67e22",
+  "#1abc9c", "#e91e63", "#00bcd4", "#ff9800", "#8bc34a",
+  "#795548", "#607d8b", "#673ab7", "#009688", "#ff5722",
+];
+
+function getAvatarColor(name: string): string {
+  let hash = 0;
+  for (let i = 0; i < name.length; i++) hash = name.charCodeAt(i) + ((hash << 5) - hash);
+  return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
+}
+
+function getInitials(name: string): string {
+  const parts = name.split(" ").filter(Boolean);
+  if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  return name.substring(0, 2).toUpperCase();
+}
 
 function formatDuration(seconds: number): string {
   const mins = Math.floor(seconds / 60);
   const secs = seconds % 60;
-  return `${mins}m ${secs}s`;
+  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
 function formatDate(dateStr: string): string {
   return new Date(dateStr).toLocaleString();
+}
+
+function formatDateLong(dateStr: string): string {
+  const d = new Date(dateStr);
+  return d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) + ", " +
+    d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
+}
+
+function formatTime(dateStr: string): string {
+  return new Date(dateStr).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
 }
 
 interface TranscriptSegment {
@@ -179,6 +214,12 @@ export default function CallsPage({ practices }: CallsPageProps) {
   const [importObjective, setImportObjective] = useState("");
   const [importAssessment, setImportAssessment] = useState("");
   const [importPlan, setImportPlan] = useState("");
+
+  // Filter state
+  const [searchPatient, setSearchPatient] = useState("");
+  const [dateFilter, setDateFilter] = useState<"all" | "today" | "week" | "month">("all");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [currentPage, setCurrentPage] = useState(1);
 
   // Bulk import state
   const [dragOver, setDragOver] = useState(false);
@@ -677,28 +718,110 @@ export default function CallsPage({ practices }: CallsPageProps) {
     }
   };
 
+  // Filter & paginate sessions
+  const filteredSessions = sessions.filter(s => {
+    if (searchPatient) {
+      const q = searchPatient.toLowerCase();
+      const matchPatient = s.patientReference?.toLowerCase().includes(q);
+      const matchClinician = s.clinicianName?.toLowerCase().includes(q);
+      if (!matchPatient && !matchClinician) return false;
+    }
+    if (dateFilter !== "all") {
+      const now = new Date();
+      const start = new Date(s.callStartedAt);
+      if (dateFilter === "today") {
+        if (start.toDateString() !== now.toDateString()) return false;
+      } else if (dateFilter === "week") {
+        const weekAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+        if (start < weekAgo) return false;
+      } else if (dateFilter === "month") {
+        if (start.getMonth() !== now.getMonth() || start.getFullYear() !== now.getFullYear()) return false;
+      }
+    }
+    if (statusFilter !== "all") {
+      if (statusFilter === "has-transcript" && !s.hasTranscript) return false;
+      if (statusFilter === "has-notes" && !s.soapStatus) return false;
+      if (statusFilter === "no-recording" && s.processingStatus !== "No recording") return false;
+    }
+    return true;
+  });
+
+  const totalPages = Math.max(1, Math.ceil(filteredSessions.length / ROWS_PER_PAGE));
+  const paginatedSessions = filteredSessions.slice((currentPage - 1) * ROWS_PER_PAGE, currentPage * ROWS_PER_PAGE);
+
+  const handleDeleteCall = async (id: number, e: globalThis.MouseEvent | any) => {
+    e.stopPropagation();
+    if (!confirm("Delete this call recording?")) return;
+    try {
+      await adminFetch(`/api/admin/calls/${id}`, { method: "DELETE" });
+      setSessions(prev => prev.filter(s => s.id !== id));
+    } catch (err) {
+      console.error("Failed to delete call:", err);
+    }
+  };
+
   // ============================
   // RENDER: Call List
   // ============================
   if (viewMode === "list") {
     return (
-      <div className="space-y-4">
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          <div>
-            <h2 className="text-lg font-semibold text-slate-800">Call Recordings</h2>
-            <p className="text-sm text-slate-500">Record calls, import from CareCo, and manage SOAP notes</p>
+      <div className="space-y-3">
+        {/* Filter bar */}
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="relative flex-1 min-w-[200px] max-w-[320px]">
+            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              placeholder="Patient (name or EHR ID)"
+              value={searchPatient}
+              onChange={(e) => { setSearchPatient(e.target.value); setCurrentPage(1); }}
+              className="w-full pl-9 pr-8 py-2 border border-slate-200 rounded-full text-sm bg-white focus:outline-none focus:ring-2 focus:ring-teal-300"
+            />
+            {searchPatient && (
+              <button onClick={() => { setSearchPatient(""); setCurrentPage(1); }} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
+
+          <div className="flex items-center gap-1 bg-slate-100 rounded-full p-1">
+            {(["all", "today", "week", "month"] as const).map(f => (
+              <button
+                key={f}
+                onClick={() => { setDateFilter(f); setCurrentPage(1); }}
+                className={`px-3 py-1.5 rounded-full text-xs font-medium transition-colors ${
+                  dateFilter === f ? "bg-white text-slate-800 shadow-sm" : "text-slate-500 hover:text-slate-700"
+                }`}
+              >
+                {f === "all" ? "All Calls" : f === "today" ? "Today" : f === "week" ? "Last 7 Days" : "This Month"}
+              </button>
+            ))}
+          </div>
+
+          <select
+            value={statusFilter}
+            onChange={(e) => { setStatusFilter(e.target.value); setCurrentPage(1); }}
+            className="px-3 py-2 border border-slate-200 rounded-full text-xs bg-white focus:outline-none"
+          >
+            <option value="all">All Calls</option>
+            <option value="has-transcript">Has Transcript</option>
+            <option value="has-notes">Has Notes</option>
+            <option value="no-recording">No Recording</option>
+          </select>
+
+          <div className="flex-1" />
+
           <div className="flex gap-2">
-            <Button variant="outline" onClick={() => { resetImport(); setViewMode("import"); }} className="gap-2">
-              <Upload className="w-4 h-4" />
-              Import from CareCo
+            <Button variant="outline" size="sm" onClick={() => { resetImport(); setViewMode("import"); }} className="gap-1.5 text-xs rounded-full">
+              <Upload className="w-3.5 h-3.5" />
+              Import
             </Button>
-            <Button variant="outline" onClick={() => { resetImport(); setViewMode("import-bulk"); }} className="gap-2 text-xs">
-              <Download className="w-4 h-4" />
-              Bulk Import
+            <Button variant="outline" size="sm" onClick={() => { resetImport(); setViewMode("import-bulk"); }} className="gap-1.5 text-xs rounded-full">
+              <Download className="w-3.5 h-3.5" />
+              Bulk
             </Button>
-            <Button onClick={() => { resetNewCall(); setViewMode("new-call"); }} className="gap-2">
-              <Plus className="w-4 h-4" />
+            <Button size="sm" onClick={() => { resetNewCall(); setViewMode("new-call"); }} className="gap-1.5 text-xs rounded-full bg-teal-600 hover:bg-teal-700">
+              <Plus className="w-3.5 h-3.5" />
               New Call
             </Button>
           </div>
@@ -719,7 +842,7 @@ export default function CallsPage({ practices }: CallsPageProps) {
                   <Upload className="w-4 h-4" />
                   Import from CareCo
                 </Button>
-                <Button onClick={() => { resetNewCall(); setViewMode("new-call"); }} className="gap-2">
+                <Button onClick={() => { resetNewCall(); setViewMode("new-call"); }} className="gap-2 bg-teal-600 hover:bg-teal-700">
                   <Plus className="w-4 h-4" />
                   New Call
                 </Button>
@@ -727,44 +850,142 @@ export default function CallsPage({ practices }: CallsPageProps) {
             </CardContent>
           </Card>
         ) : (
-          <Card>
-            <CardContent className="p-0">
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b bg-slate-50">
-                      <th className="text-left py-3 px-4 font-medium text-slate-600">Date</th>
-                      <th className="text-left py-3 px-4 font-medium text-slate-600">Patient</th>
-                      <th className="text-left py-3 px-4 font-medium text-slate-600">Program</th>
-                      <th className="text-left py-3 px-4 font-medium text-slate-600">Duration</th>
-                      <th className="text-left py-3 px-4 font-medium text-slate-600">Status</th>
-                      <th className="text-right py-3 px-4 font-medium text-slate-600">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sessions.map((s) => (
-                      <tr key={s.id} className="border-b hover:bg-slate-50 cursor-pointer" onClick={() => { setViewMode("detail"); loadSessionDetail(s.id); }}>
-                        <td className="py-3 px-4 text-slate-700">{formatDate(s.callStartedAt)}</td>
-                        <td className="py-3 px-4 text-slate-700">{s.patientReference || "—"}</td>
-                        <td className="py-3 px-4">
-                          {s.programType ? (
-                            <span className="px-2 py-0.5 bg-blue-50 text-blue-700 rounded text-xs font-medium">{s.programType}</span>
-                          ) : "—"}
+          <>
+            <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b bg-slate-50/80">
+                    <th className="text-left py-2.5 px-3 font-medium text-slate-500 text-xs uppercase tracking-wider">Care Coordinator</th>
+                    <th className="text-left py-2.5 px-3 font-medium text-slate-500 text-xs uppercase tracking-wider">Patient</th>
+                    <th className="text-left py-2.5 px-3 font-medium text-slate-500 text-xs uppercase tracking-wider">Practice</th>
+                    <th className="text-left py-2.5 px-3 font-medium text-slate-500 text-xs uppercase tracking-wider">Duration</th>
+                    <th className="text-left py-2.5 px-3 font-medium text-slate-500 text-xs uppercase tracking-wider">Started At</th>
+                    <th className="text-left py-2.5 px-3 font-medium text-slate-500 text-xs uppercase tracking-wider">Ended At</th>
+                    <th className="text-left py-2.5 px-3 font-medium text-slate-500 text-xs uppercase tracking-wider">Processing Status</th>
+                    <th className="text-right py-2.5 px-3 font-medium text-slate-500 text-xs uppercase tracking-wider"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {paginatedSessions.map((s) => {
+                    const clinicianName = s.clinicianName || "Unknown";
+                    const avatarColor = getAvatarColor(clinicianName);
+                    const isLive = s.status === "recording";
+                    const isNoRecording = s.processingStatus === "No recording";
+
+                    return (
+                      <tr
+                        key={s.id}
+                        className={`border-b border-slate-100 hover:bg-teal-50/30 cursor-pointer transition-colors ${isLive ? "bg-green-50/40" : ""}`}
+                        onClick={() => { setViewMode("detail"); loadSessionDetail(s.id); }}
+                      >
+                        <td className="py-2.5 px-3">
+                          <div className="flex items-center gap-2.5">
+                            <div className="relative">
+                              <div
+                                className="w-8 h-8 rounded-full flex items-center justify-center text-white text-xs font-bold shrink-0"
+                                style={{ backgroundColor: avatarColor }}
+                              >
+                                {getInitials(clinicianName)}
+                              </div>
+                              {isLive && (
+                                <span className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 bg-green-500 border-2 border-white rounded-full flex items-center justify-center">
+                                  <span className="text-[6px] text-white font-bold">LIVE</span>
+                                </span>
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-sm font-medium text-slate-800 truncate">{clinicianName}</p>
+                            </div>
+                          </div>
                         </td>
-                        <td className="py-3 px-4 text-slate-500">{s.durationSeconds ? formatDuration(s.durationSeconds) : "—"}</td>
-                        <td className="py-3 px-4"><StatusBadge status={s.status} /></td>
-                        <td className="py-3 px-4 text-right">
-                          <Button variant="ghost" size="sm" className="gap-1 text-xs">
-                            View <ArrowRight className="w-3 h-3" />
-                          </Button>
+                        <td className="py-2.5 px-3">
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-slate-800 truncate">{s.patientReference || "Patient Unknown"}</p>
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <span className="text-sm text-slate-600">{s.practiceName || s.programType || "—"}</span>
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <span className="text-sm font-mono text-slate-700">{s.durationSeconds ? formatDuration(s.durationSeconds) : "00:00"}</span>
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <span className="text-sm text-slate-600">{formatDateLong(s.callStartedAt)}</span>
+                        </td>
+                        <td className="py-2.5 px-3">
+                          <span className="text-sm text-slate-600">{s.callEndedAt ? formatTime(s.callEndedAt) : "—"}</span>
+                        </td>
+                        <td className="py-2.5 px-3">
+                          {s.processingStatus === "Transcript" && (
+                            <span className="text-xs text-teal-600 font-medium">Transcript</span>
+                          )}
+                          {s.processingStatus === "Notes" && (
+                            <span className="text-xs text-teal-600 font-medium">Notes</span>
+                          )}
+                          {s.processingStatus === "Live" && (
+                            <span className="text-xs text-green-600 font-medium animate-pulse">Recording...</span>
+                          )}
+                          {s.processingStatus === "No recording" && (
+                            <span className="text-xs text-rose-400">No recording</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 text-right">
+                          {isNoRecording && !s.hasTranscript ? (
+                            <button
+                              className="px-3 py-1 rounded text-xs font-semibold bg-red-500 text-white hover:bg-red-600 transition-colors"
+                              onClick={(e) => handleDeleteCall(s.id, e)}
+                            >
+                              DELETE CALL
+                            </button>
+                          ) : (
+                            <button
+                              className="px-3 py-1 rounded text-xs font-semibold bg-teal-600 text-white hover:bg-teal-700 transition-colors"
+                              onClick={(e) => { e.stopPropagation(); setViewMode("detail"); loadSessionDetail(s.id); }}
+                            >
+                              VIEW DETAILS
+                            </button>
+                          )}
                         </td>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Pagination */}
+            {totalPages > 1 && (
+              <div className="flex items-center justify-end gap-1 pt-1">
+                <button
+                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                  disabled={currentPage === 1}
+                  className="p-1.5 rounded-full text-slate-400 hover:text-slate-600 disabled:opacity-30"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                {Array.from({ length: totalPages }, (_, i) => i + 1).map(page => (
+                  <button
+                    key={page}
+                    onClick={() => setCurrentPage(page)}
+                    className={`w-8 h-8 rounded-full text-xs font-medium transition-colors ${
+                      currentPage === page
+                        ? "bg-teal-600 text-white"
+                        : "text-slate-500 hover:bg-slate-100"
+                    }`}
+                  >
+                    {page}
+                  </button>
+                ))}
+                <button
+                  onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                  disabled={currentPage === totalPages}
+                  className="p-1.5 rounded-full text-slate-400 hover:text-slate-600 disabled:opacity-30"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
               </div>
-            </CardContent>
-          </Card>
+            )}
+          </>
         )}
       </div>
     );

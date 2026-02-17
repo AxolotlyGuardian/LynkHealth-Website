@@ -2,7 +2,7 @@ import type { Express, Request, Response, NextFunction } from "express";
 // @ts-ignore - No type definitions available
 import rateLimit from "express-rate-limit";
 import { storage } from "./storage";
-import { adminLoginSchema, changePasswordSchema, adminPasswordSchema, cptBillingCodes, staffRoleOverrides, tcStaffTimeLogs, programSnapshots, practices, eraUploads, eraLineItems } from "@shared/schema";
+import { adminLoginSchema, changePasswordSchema, adminPasswordSchema, cptBillingCodes, staffRoleOverrides, tcStaffTimeLogs, programSnapshots, practices, eraUploads, eraLineItems, adminUsers, transcripts, soapNotes } from "@shared/schema";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { z } from "zod";
@@ -1754,7 +1754,7 @@ export async function registerAdminRoutes(app: Express) {
     }
   });
 
-  // List call sessions
+  // List call sessions (enriched with clinician/practice names and processing status)
   app.get("/api/admin/calls", adminAuth, requirePermission(Permission.VIEW_CALLS), async (req, res) => {
     try {
       const filters: any = {};
@@ -1765,6 +1765,38 @@ export async function registerAdminRoutes(app: Express) {
 
       const sessions = await storage.getCallSessions(filters);
 
+      const allAdmins = await db.select({ id: adminUsers.id, name: adminUsers.name, email: adminUsers.email }).from(adminUsers);
+      const allPractices = await db.select({ id: practices.id, name: practices.name }).from(practices);
+      const adminMap = new Map(allAdmins.map(a => [a.id, a]));
+      const practiceMap = new Map(allPractices.map(p => [p.id, p.name]));
+
+      const allTranscripts = await db.select({ callSessionId: transcripts.callSessionId, id: transcripts.id }).from(transcripts);
+      const allSoapNotes = await db.select({ callSessionId: soapNotes.callSessionId, id: soapNotes.id, status: soapNotes.status }).from(soapNotes);
+      const transcriptMap = new Map(allTranscripts.map(t => [t.callSessionId, true]));
+      const soapMap = new Map(allSoapNotes.map(s => [s.callSessionId, s.status]));
+
+      const enriched = sessions.map(s => {
+        const admin = adminMap.get(s.clinicianId);
+        const hasTranscript = transcriptMap.has(s.id);
+        const soapStatus = soapMap.get(s.id);
+        let processingStatus = "No recording";
+        if (soapStatus === "signed") processingStatus = "Notes";
+        else if (soapStatus) processingStatus = "Notes";
+        else if (hasTranscript) processingStatus = "Transcript";
+        else if (s.status === "recording") processingStatus = "Live";
+        else if (s.durationSeconds && s.durationSeconds > 0) processingStatus = "No recording";
+
+        return {
+          ...s,
+          clinicianName: admin?.name || "Unknown",
+          clinicianEmail: admin?.email || "",
+          practiceName: s.practiceId ? (practiceMap.get(s.practiceId) || "Unknown") : null,
+          hasTranscript,
+          soapStatus: soapStatus || null,
+          processingStatus,
+        };
+      });
+
       await writeAuditLog(auditFromRequest(req, {
         action: AuditAction.PHI_READ,
         resourceType: "call_session",
@@ -1773,7 +1805,7 @@ export async function registerAdminRoutes(app: Express) {
         details: { count: sessions.length, filters },
       }));
 
-      res.json({ success: true, sessions });
+      res.json({ success: true, sessions: enriched });
     } catch (error) {
       console.error("List call sessions error:", error);
       res.status(500).json({ success: false, message: "Failed to load call sessions" });
