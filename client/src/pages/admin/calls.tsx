@@ -182,6 +182,9 @@ export default function CallsPage({ practices }: CallsPageProps) {
 
   // Bulk import state
   const [dragOver, setDragOver] = useState(false);
+  const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const [pdfText, setPdfText] = useState<string | null>(null);
+  const [uploadingPdf, setUploadingPdf] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [bulkJson, setBulkJson] = useState("");
   const [bulkResults, setBulkResults] = useState<{ imported: number; failed: number; total: number } | null>(null);
@@ -518,26 +521,64 @@ export default function CallsPage({ practices }: CallsPageProps) {
     setBulkResults(null);
     setError(null);
     setDragOver(false);
+    setUploadedFileName(null);
+    setPdfText(null);
+    setUploadingPdf(false);
   };
 
-  const handleFileRead = useCallback((file: File) => {
-    if (!file.name.endsWith(".json") && file.type !== "application/json") {
-      setError("Please upload a JSON file (.json)");
+  const handleFileRead = useCallback(async (file: File) => {
+    const isJson = file.name.endsWith(".json") || file.type === "application/json";
+    const isPdf = file.name.endsWith(".pdf") || file.type === "application/pdf";
+
+    if (!isJson && !isPdf) {
+      setError("Please upload a JSON or PDF file");
       return;
     }
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      const text = e.target?.result as string;
+
+    if (isJson) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const text = e.target?.result as string;
+        try {
+          JSON.parse(text);
+          setBulkJson(text);
+          setUploadedFileName(file.name);
+          setPdfText(null);
+          setError(null);
+        } catch {
+          setError("The file does not contain valid JSON. Please check the format and try again.");
+        }
+      };
+      reader.onerror = () => setError("Failed to read the file. Please try again.");
+      reader.readAsText(file);
+      return;
+    }
+
+    if (isPdf) {
+      setUploadingPdf(true);
+      setError(null);
       try {
-        JSON.parse(text);
-        setBulkJson(text);
+        const formData = new FormData();
+        formData.append("file", file);
+        const token = localStorage.getItem("lynk_admin_token");
+        const res = await fetch("/api/admin/calls/parse-pdf", {
+          method: "POST",
+          body: formData,
+          credentials: "same-origin",
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        const data = await res.json();
+        if (!data.success) throw new Error(data.message);
+        setPdfText(data.text);
+        setUploadedFileName(data.fileName || file.name);
+        setBulkJson("");
         setError(null);
-      } catch {
-        setError("The file does not contain valid JSON. Please check the format and try again.");
+      } catch (err: any) {
+        setError(err.message || "Failed to process PDF file");
+      } finally {
+        setUploadingPdf(false);
       }
-    };
-    reader.onerror = () => setError("Failed to read the file. Please try again.");
-    reader.readAsText(file);
+    }
   }, []);
 
   const handleDrop = useCallback((e: React.DragEvent) => {
@@ -1257,37 +1298,29 @@ export default function CallsPage({ practices }: CallsPageProps) {
 
         <Card>
           <CardHeader className="py-3 px-4">
-            <CardTitle className="text-base">Upload or Paste JSON Data</CardTitle>
+            <CardTitle className="text-base">Upload File or Paste Data</CardTitle>
           </CardHeader>
           <CardContent className="px-4 pb-4 space-y-3">
             <p className="text-xs text-slate-500">
-              Drag and drop a JSON file, browse to select one, or paste JSON directly below. Each record can include:
-              <code className="mx-1 text-xs bg-slate-100 px-1 rounded">patientReference</code>,
-              <code className="mx-1 text-xs bg-slate-100 px-1 rounded">programType</code>,
-              <code className="mx-1 text-xs bg-slate-100 px-1 rounded">callDate</code>,
-              <code className="mx-1 text-xs bg-slate-100 px-1 rounded">durationMinutes</code>,
-              <code className="mx-1 text-xs bg-slate-100 px-1 rounded">transcript</code>,
-              <code className="mx-1 text-xs bg-slate-100 px-1 rounded">subjective</code>,
-              <code className="mx-1 text-xs bg-slate-100 px-1 rounded">objective</code>,
-              <code className="mx-1 text-xs bg-slate-100 px-1 rounded">assessment</code>,
-              <code className="mx-1 text-xs bg-slate-100 px-1 rounded">plan</code>
+              Drag and drop a PDF or JSON file, browse to select one, or paste JSON directly below.
             </p>
 
             <div
               onDrop={handleDrop}
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
-              onClick={() => fileInputRef.current?.click()}
-              className={`relative border-2 border-dashed rounded-lg p-6 text-center cursor-pointer transition-colors ${
+              onClick={() => !uploadingPdf && fileInputRef.current?.click()}
+              className={`relative border-2 border-dashed rounded-lg p-6 text-center transition-colors ${
+                uploadingPdf ? "border-slate-200 bg-slate-50 cursor-wait" :
                 dragOver
-                  ? "border-blue-400 bg-blue-50"
-                  : "border-slate-300 hover:border-slate-400 bg-slate-50 hover:bg-slate-100"
+                  ? "border-blue-400 bg-blue-50 cursor-pointer"
+                  : "border-slate-300 hover:border-slate-400 bg-slate-50 hover:bg-slate-100 cursor-pointer"
               }`}
             >
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".json,application/json"
+                accept=".json,.pdf,application/json,application/pdf"
                 className="hidden"
                 onChange={(e) => {
                   const file = e.target.files?.[0];
@@ -1295,16 +1328,56 @@ export default function CallsPage({ practices }: CallsPageProps) {
                   e.target.value = "";
                 }}
               />
-              <Upload className={`w-8 h-8 mx-auto mb-2 ${dragOver ? "text-blue-500" : "text-slate-400"}`} />
-              <p className={`text-sm font-medium ${dragOver ? "text-blue-600" : "text-slate-600"}`}>
-                {dragOver ? "Drop your JSON file here" : "Drag & drop a JSON file here"}
-              </p>
-              <p className="text-xs text-slate-400 mt-1">or click to browse files</p>
+              {uploadingPdf ? (
+                <>
+                  <Loader2 className="w-8 h-8 mx-auto mb-2 text-blue-500 animate-spin" />
+                  <p className="text-sm font-medium text-blue-600">Processing PDF...</p>
+                  <p className="text-xs text-slate-400 mt-1">Extracting text from your document</p>
+                </>
+              ) : (
+                <>
+                  <Upload className={`w-8 h-8 mx-auto mb-2 ${dragOver ? "text-blue-500" : "text-slate-400"}`} />
+                  <p className={`text-sm font-medium ${dragOver ? "text-blue-600" : "text-slate-600"}`}>
+                    {dragOver ? "Drop your file here" : "Drag & drop a PDF or JSON file here"}
+                  </p>
+                  <p className="text-xs text-slate-400 mt-1">or click to browse files</p>
+                  <p className="text-xs text-slate-300 mt-1">Supports .pdf and .json files (up to 20 MB)</p>
+                </>
+              )}
             </div>
 
-            <details className="text-xs">
-              <summary className="cursor-pointer text-blue-600 hover:text-blue-800 font-medium">Show example JSON</summary>
-              <pre className="mt-2 bg-slate-50 p-3 rounded-lg overflow-x-auto text-slate-700">{`[
+            {uploadedFileName && (pdfText || bulkJson) && (
+              <div className="flex items-center gap-2 px-3 py-2 bg-green-50 border border-green-200 rounded-lg">
+                <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0" />
+                <span className="text-sm text-green-800 font-medium truncate">{uploadedFileName}</span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="ml-auto text-xs text-slate-500 hover:text-red-600"
+                  onClick={() => { setUploadedFileName(null); setPdfText(null); setBulkJson(""); }}
+                >
+                  Remove
+                </Button>
+              </div>
+            )}
+
+            {pdfText && (
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-slate-700">Extracted PDF Text</label>
+                <div className="bg-slate-50 border border-slate-200 rounded-md p-3 max-h-64 overflow-y-auto text-sm text-slate-700 whitespace-pre-wrap font-mono">
+                  {pdfText}
+                </div>
+                <p className="text-xs text-slate-400">
+                  {pdfText.length.toLocaleString()} characters extracted. You can copy this text or use it as-is for import.
+                </p>
+              </div>
+            )}
+
+            {!pdfText && (
+              <>
+                <details className="text-xs">
+                  <summary className="cursor-pointer text-blue-600 hover:text-blue-800 font-medium">Show example JSON format</summary>
+                  <pre className="mt-2 bg-slate-50 p-3 rounded-lg overflow-x-auto text-slate-700">{`[
   {
     "patientReference": "John Smith",
     "programType": "CCM",
@@ -1315,40 +1388,64 @@ export default function CallsPage({ practices }: CallsPageProps) {
     "objective": "BP 128/82, HR 72, weight stable at 185 lbs...",
     "assessment": "Hypertension - well controlled on current regimen...",
     "plan": "Continue current medications. Follow up in 30 days..."
-  },
-  {
-    "patientReference": "Jane Doe",
-    "programType": "BHI",
-    "callDate": "2026-02-14",
-    "durationMinutes": 18,
-    "transcript": "Another transcript...",
-    "subjective": "...",
-    "objective": "...",
-    "assessment": "...",
-    "plan": "..."
   }
 ]`}</pre>
-            </details>
-            <textarea
-              value={bulkJson}
-              onChange={(e) => setBulkJson(e.target.value)}
-              placeholder='[{"patientReference": "...", "programType": "CCM", ...}]'
-              rows={12}
-              className="w-full px-3 py-2 border border-slate-200 rounded-md text-sm font-mono resize-y"
-            />
+                </details>
+                <textarea
+                  value={bulkJson}
+                  onChange={(e) => setBulkJson(e.target.value)}
+                  placeholder='Paste JSON here or upload a file above...'
+                  rows={10}
+                  className="w-full px-3 py-2 border border-slate-200 rounded-md text-sm font-mono resize-y"
+                />
+              </>
+            )}
           </CardContent>
         </Card>
 
         <div className="flex gap-3">
-          <Button
-            onClick={handleBulkImport}
-            disabled={processing || !bulkJson.trim()}
-            className="gap-2"
-            size="lg"
-          >
-            {processing ? <Loader2 className="w-5 h-5 animate-spin" /> : <Download className="w-5 h-5" />}
-            {processing ? "Importing..." : "Import All Records"}
-          </Button>
+          {pdfText ? (
+            <Button
+              onClick={async () => {
+                setProcessing(true);
+                setError(null);
+                try {
+                  const res = await adminFetch("/api/admin/calls/import", {
+                    method: "POST",
+                    body: JSON.stringify({
+                      transcript: pdfText,
+                      patientReference: uploadedFileName?.replace(/\.pdf$/i, "") || undefined,
+                    }),
+                  });
+                  const data = await res.json();
+                  if (!data.success) throw new Error(data.message);
+                  setViewMode("detail");
+                  setSelectedSession(data.session);
+                  loadSessions();
+                } catch (err: any) {
+                  setError(err.message || "Failed to import PDF content");
+                } finally {
+                  setProcessing(false);
+                }
+              }}
+              disabled={processing}
+              className="gap-2"
+              size="lg"
+            >
+              {processing ? <Loader2 className="w-5 h-5 animate-spin" /> : <Download className="w-5 h-5" />}
+              {processing ? "Importing..." : "Import PDF as Record"}
+            </Button>
+          ) : (
+            <Button
+              onClick={handleBulkImport}
+              disabled={processing || !bulkJson.trim()}
+              className="gap-2"
+              size="lg"
+            >
+              {processing ? <Loader2 className="w-5 h-5 animate-spin" /> : <Download className="w-5 h-5" />}
+              {processing ? "Importing..." : "Import All Records"}
+            </Button>
+          )}
           <Button
             variant="outline"
             onClick={() => { resetImport(); setViewMode("list"); }}

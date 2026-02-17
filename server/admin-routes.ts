@@ -1633,6 +1633,25 @@ export async function registerAdminRoutes(app: Express) {
     }
   });
 
+  // PDF upload -- extract text from PDF for bulk import
+  const pdfUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
+  app.post("/api/admin/calls/parse-pdf", adminAuth, requirePermission(Permission.MANAGE_CALLS), pdfUpload.single("file"), async (req: Request, res: Response) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ success: false, message: "No file uploaded" });
+      }
+      const pdfParse = (await import("pdf-parse")).default;
+      const data = await pdfParse(req.file.buffer);
+      const text = data.text || "";
+      const pageCount = data.numpages || 0;
+      console.log(`[PDF Parse] Extracted ${text.length} chars from ${pageCount} pages`);
+      res.json({ success: true, text, pageCount, fileName: req.file.originalname });
+    } catch (error: any) {
+      console.error("[PDF Parse] Error:", error);
+      res.status(500).json({ success: false, message: "Failed to parse PDF file" });
+    }
+  });
+
   // Bulk import -- array of CareCo records
   app.post("/api/admin/calls/import-bulk", adminAuth, requirePermission(Permission.MANAGE_CALLS), async (req, res) => {
     try {
