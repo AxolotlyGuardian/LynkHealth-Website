@@ -738,6 +738,77 @@ export async function registerAdminRoutes(app: Express) {
     }
   });
 
+  app.put("/api/admin/practices/:id/athena-config", adminAuth, requirePermission(Permission.MANAGE_PRACTICES), async (req, res) => {
+    try {
+      const practiceId = parseInt(req.params.id);
+      const { athenaPracticeId } = req.body;
+      const updated = await storage.updatePracticeAthenaId(practiceId, athenaPracticeId || null);
+      if (!updated) {
+        return res.status(404).json({ success: false, message: "Practice not found" });
+      }
+      res.json({ success: true, practice: updated });
+    } catch (error) {
+      console.error("Error updating Athena config:", error);
+      res.status(500).json({ success: false, message: "Failed to update Athena configuration" });
+    }
+  });
+
+  app.post("/api/admin/practices/:id/athena/test", adminAuth, requirePermission(Permission.MANAGE_PRACTICES), async (req, res) => {
+    try {
+      const practiceId = parseInt(req.params.id);
+      const practice = (await storage.getPractices()).find(p => p.id === practiceId);
+      if (!practice?.athenaPracticeId) {
+        return res.status(400).json({ success: false, message: "No AthenaOne Practice ID configured for this practice" });
+      }
+      const { testAthenaConnection } = await import("./athenaone-client");
+      const result = await testAthenaConnection(practice.athenaPracticeId);
+      res.json({ success: result.success, message: result.message });
+    } catch (error: any) {
+      res.status(500).json({ success: false, message: error.message || "Connection test failed" });
+    }
+  });
+
+  app.post("/api/admin/practices/:id/athena/sync", adminAuth, requirePermission(Permission.MANAGE_PRACTICES), async (req, res) => {
+    try {
+      const practiceId = parseInt(req.params.id);
+      const practice = (await storage.getPractices()).find(p => p.id === practiceId);
+      if (!practice?.athenaPracticeId) {
+        return res.status(400).json({ success: false, message: "No AthenaOne Practice ID configured for this practice" });
+      }
+      const { fetchAthenaPatients, mapAthenaPatientToInsert } = await import("./athenaone-client");
+      const departmentId = req.body.departmentId || undefined;
+      const athenaPatients = await fetchAthenaPatients(practice.athenaPracticeId, departmentId);
+
+      let created = 0;
+      let updated = 0;
+      let errors = 0;
+
+      for (const ap of athenaPatients) {
+        try {
+          const mapped = mapAthenaPatientToInsert(ap, practiceId);
+          const result = await storage.upsertAthenaPatient(mapped);
+          if (result.isNew) created++;
+          else updated++;
+        } catch (err) {
+          errors++;
+          console.error("Error upserting Athena patient:", err);
+        }
+      }
+
+      res.json({
+        success: true,
+        totalFetched: athenaPatients.length,
+        created,
+        updated,
+        errors,
+        message: `Synced ${athenaPatients.length} patients from AthenaOne (${created} new, ${updated} updated${errors > 0 ? `, ${errors} errors` : ""})`,
+      });
+    } catch (error: any) {
+      console.error("AthenaOne sync error:", error);
+      res.status(500).json({ success: false, message: error.message || "Failed to sync patients from AthenaOne" });
+    }
+  });
+
   app.get("/api/admin/practices/:id/era-rates", adminAuth, async (req, res) => {
     try {
       const practiceId = parseInt(req.params.id);

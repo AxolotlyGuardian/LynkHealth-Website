@@ -565,7 +565,14 @@ export default function PatientChart() {
           <Button variant="ghost" size="sm"><ArrowLeft className="w-4 h-4 mr-1" />Back</Button>
         </Link>
         <div className="flex-1">
-          <h1 className="text-2xl font-bold text-slate-900">{patient.lastName}, {patient.firstName}</h1>
+          <div className="flex items-center gap-2">
+            <h1 className="text-2xl font-bold text-slate-900">{patient.lastName}, {patient.firstName}</h1>
+            {patient.ehrSource === "athenaone" && (
+              <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-purple-100 text-purple-700 border border-purple-200">
+                AthenaOne
+              </span>
+            )}
+          </div>
           <div className="flex items-center gap-3 mt-1">
             {patient.mrn && <span className="text-sm text-slate-500">MRN: {patient.mrn}</span>}
             {patient.dateOfBirth && <span className="text-sm text-slate-500">DOB: {patient.dateOfBirth}</span>}

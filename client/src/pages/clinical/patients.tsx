@@ -335,11 +335,18 @@ export default function PatientsPage() {
                   {patients.map((patient) => (
                     <TableRow key={patient.id} className="cursor-pointer hover:bg-slate-50">
                       <TableCell>
-                        <Link href={`/clinical/patients/${patient.id}`}>
-                          <span className="text-blue-600 hover:text-blue-800 font-medium">
-                            {patient.lastName}, {patient.firstName}
-                          </span>
-                        </Link>
+                        <div className="flex items-center gap-2">
+                          <Link href={`/clinical/patients/${patient.id}`}>
+                            <span className="text-blue-600 hover:text-blue-800 font-medium">
+                              {patient.lastName}, {patient.firstName}
+                            </span>
+                          </Link>
+                          {patient.ehrSource === "athenaone" && (
+                            <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-purple-100 text-purple-700 border border-purple-200">
+                              AthenaOne
+                            </span>
+                          )}
+                        </div>
                       </TableCell>
                       <TableCell className="font-mono text-sm">{patient.mrn || "—"}</TableCell>
                       <TableCell>{patient.dateOfBirth || "—"}</TableCell>

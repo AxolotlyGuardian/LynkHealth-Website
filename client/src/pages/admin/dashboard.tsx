@@ -283,6 +283,12 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
   const [savingBillingSettings, setSavingBillingSettings] = useState(false);
   const [eraRates, setEraRates] = useState<Record<string, number>>({});
   const [eraRatesLoading, setEraRatesLoading] = useState(false);
+  const [athenaPracticeId, setAthenaPracticeId] = useState<string>(practice.athenaPracticeId || "");
+  const [savingAthenaConfig, setSavingAthenaConfig] = useState(false);
+  const [testingAthena, setTestingAthena] = useState(false);
+  const [athenaTestResult, setAthenaTestResult] = useState<{ success: boolean; message: string } | null>(null);
+  const [syncingAthena, setSyncingAthena] = useState(false);
+  const [athenaSyncResult, setAthenaSyncResult] = useState<any>(null);
 
   const loadEraRates = async () => {
     setEraRatesLoading(true);
@@ -313,6 +319,46 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
       }
     } catch (e) { console.error(e); }
     setSavingBillingSettings(false);
+  };
+
+  const saveAthenaConfig = async () => {
+    setSavingAthenaConfig(true);
+    setAthenaTestResult(null);
+    try {
+      const res = await adminFetch(`/api/admin/practices/${practice.id}/athena-config`, {
+        method: "PUT",
+        body: JSON.stringify({ athenaPracticeId: athenaPracticeId || null }),
+      });
+      const data = await res.json();
+      if (!data.success) throw new Error(data.message);
+    } catch (e: any) { console.error(e); }
+    setSavingAthenaConfig(false);
+  };
+
+  const testAthenaConnection = async () => {
+    setTestingAthena(true);
+    setAthenaTestResult(null);
+    try {
+      const res = await adminFetch(`/api/admin/practices/${practice.id}/athena/test`, { method: "POST" });
+      const data = await res.json();
+      setAthenaTestResult({ success: data.success, message: data.message });
+    } catch (e: any) {
+      setAthenaTestResult({ success: false, message: e.message || "Connection test failed" });
+    }
+    setTestingAthena(false);
+  };
+
+  const syncAthenaPatients = async () => {
+    setSyncingAthena(true);
+    setAthenaSyncResult(null);
+    try {
+      const res = await adminFetch(`/api/admin/practices/${practice.id}/athena/sync`, { method: "POST" });
+      const data = await res.json();
+      setAthenaSyncResult(data);
+    } catch (e: any) {
+      setAthenaSyncResult({ success: false, message: e.message || "Sync failed" });
+    }
+    setSyncingAthena(false);
   };
 
   const enrollmentQuery = useQuery({
@@ -786,6 +832,81 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                 Save Billing Settings
               </Button>
             </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <FileSpreadsheet className="w-4 h-4" /> AthenaOne EHR Integration
+          </CardTitle>
+          <p className="text-xs text-slate-500">Connect this practice to AthenaOne to sync patient data for care managers.</p>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-4">
+            <div className="flex items-end gap-3">
+              <div className="flex-1">
+                <label className="text-xs text-slate-500 font-medium mb-1 block">AthenaOne Practice ID</label>
+                <input
+                  type="text"
+                  className="border rounded px-3 py-1.5 text-sm w-full"
+                  placeholder="e.g. 195900"
+                  value={athenaPracticeId}
+                  onChange={(e) => setAthenaPracticeId(e.target.value)}
+                />
+              </div>
+              <Button
+                size="sm"
+                onClick={saveAthenaConfig}
+                disabled={savingAthenaConfig}
+                className="bg-slate-700 hover:bg-slate-800"
+              >
+                {savingAthenaConfig ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : null}
+                Save
+              </Button>
+            </div>
+
+            {athenaPracticeId && (
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={testAthenaConnection}
+                  disabled={testingAthena}
+                >
+                  {testingAthena ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : null}
+                  Test Connection
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={syncAthenaPatients}
+                  disabled={syncingAthena}
+                  className="bg-blue-600 hover:bg-blue-700"
+                >
+                  {syncingAthena ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <Download className="w-3 h-3 mr-1" />}
+                  Sync Patients
+                </Button>
+              </div>
+            )}
+
+            {athenaTestResult && (
+              <div className={`p-3 rounded-lg border text-sm ${athenaTestResult.success ? "bg-green-50 border-green-200 text-green-800" : "bg-red-50 border-red-200 text-red-800"}`}>
+                {athenaTestResult.message}
+              </div>
+            )}
+
+            {athenaSyncResult && (
+              <div className={`p-3 rounded-lg border text-sm ${athenaSyncResult.success ? "bg-green-50 border-green-200 text-green-800" : "bg-red-50 border-red-200 text-red-800"}`}>
+                <p className="font-medium">{athenaSyncResult.message}</p>
+                {athenaSyncResult.success && (
+                  <p className="text-xs mt-1">
+                    Fetched: {athenaSyncResult.totalFetched} | New: {athenaSyncResult.created} | Updated: {athenaSyncResult.updated}
+                    {athenaSyncResult.errors > 0 && ` | Errors: ${athenaSyncResult.errors}`}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>

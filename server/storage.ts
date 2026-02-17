@@ -40,6 +40,8 @@ export interface IStorage {
   recalculateInvoiceRatesForPractice(practiceId: number, tier: number, year: number): Promise<void>;
   getEraReimbursedRates(practiceId: number, year: number): Promise<Record<string, number>>;
   recalculateAllInvoicesForBillingMode(): Promise<{ updated: number; skipped: number; details: string[] }>;
+  updatePracticeAthenaId(practiceId: number, athenaPracticeId: string | null): Promise<Practice | undefined>;
+  upsertAthenaPatient(patientData: any): Promise<{ patient: any; isNew: boolean }>;
   getProgramSnapshots(practiceId?: number, programType?: string, month?: string, year?: number): Promise<ProgramSnapshot[]>;
   createProgramSnapshot(snapshot: InsertProgramSnapshot): Promise<ProgramSnapshot>;
   getAggregatedSnapshots(month: string, year: number): Promise<ProgramSnapshot[]>;
@@ -566,6 +568,55 @@ export class DatabaseStorage implements IStorage {
     }
 
     return { updated, skipped, details };
+  }
+
+  async updatePracticeAthenaId(practiceId: number, athenaPracticeId: string | null): Promise<Practice | undefined> {
+    const [updated] = await db.update(practices)
+      .set({ athenaPracticeId })
+      .where(eq(practices.id, practiceId))
+      .returning();
+    return updated;
+  }
+
+  async upsertAthenaPatient(patientData: any): Promise<{ patient: any; isNew: boolean }> {
+    const existing = await db.select().from(patients)
+      .where(and(
+        eq(patients.practiceId, patientData.practiceId),
+        eq(patients.athenaonePatientId, patientData.athenaonePatientId)
+      ));
+
+    if (existing.length > 0) {
+      const [updated] = await db.update(patients)
+        .set({
+          firstName: patientData.firstName,
+          lastName: patientData.lastName,
+          dateOfBirth: patientData.dateOfBirth,
+          gender: patientData.gender,
+          email: patientData.email,
+          phone: patientData.phone,
+          address: patientData.address,
+          city: patientData.city,
+          state: patientData.state,
+          zipCode: patientData.zipCode,
+          emergencyContactName: patientData.emergencyContactName,
+          emergencyContactPhone: patientData.emergencyContactPhone,
+          mrn: patientData.mrn,
+          ehrSource: "athenaone",
+          updatedAt: new Date(),
+        })
+        .where(eq(patients.id, existing[0].id))
+        .returning();
+      return { patient: updated, isNew: false };
+    }
+
+    const [created] = await db.insert(patients)
+      .values({
+        ...patientData,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .returning();
+    return { patient: created, isNew: true };
   }
 
   async getProgramSnapshots(practiceId?: number, programType?: string, month?: string, year?: number): Promise<ProgramSnapshot[]> {

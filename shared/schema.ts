@@ -242,6 +242,7 @@ export const practices = pgTable("practices", {
   departments: text("departments"),
   billingMode: text("billing_mode").notNull().default("allowable_claim_rate"),
   claimRateTier: integer("claim_rate_tier").notNull().default(60),
+  athenaPracticeId: text("athena_practice_id"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -535,6 +536,8 @@ export const patients = pgTable("patients", {
   consentStatus: text("consent_status").default("pending"),
   notes: text("notes"),
   thoroughcareId: text("thoroughcare_id"),
+  athenaonePatientId: text("athenaone_patient_id"),
+  ehrSource: text("ehr_source"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
