@@ -6,10 +6,14 @@
  *
  * Supported providers:
  *   - deepgram (recommended, requires DEEPGRAM_API_KEY)
+ *   - openai-whisper (requires AI_INTEGRATIONS_OPENAI_API_KEY)
  *   - manual  (paste-in transcription, no external API)
  *
  * Audio is processed server-side; raw audio is never stored permanently.
  */
+
+import { openai, ensureCompatibleFormat } from "./replit_integrations/audio/client";
+import { toFile } from "openai";
 
 export interface TranscriptionSegment {
   start: number;     // seconds
@@ -101,6 +105,44 @@ async function transcribeWithDeepgram(audioBuffer: Buffer, mimeType: string): Pr
 }
 
 /**
+ * Transcribe audio using OpenAI Whisper (gpt-4o-mini-transcribe).
+ * Requires AI_INTEGRATIONS_OPENAI_API_KEY environment variable.
+ */
+async function transcribeWithOpenAI(audioBuffer: Buffer, mimeType: string): Promise<TranscriptionResult> {
+  const apiKey = process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
+  if (!apiKey) {
+    throw new Error("AI_INTEGRATIONS_OPENAI_API_KEY is required for OpenAI transcription");
+  }
+
+  // Convert to compatible format (WAV or MP3)
+  const { buffer: compatibleBuffer, format } = await ensureCompatibleFormat(audioBuffer);
+
+  // Create a file object from the buffer
+  const file = await toFile(compatibleBuffer, `audio.${format}`);
+
+  // Call OpenAI transcription API
+  const response = await openai.audio.transcriptions.create({
+    file,
+    model: "gpt-4o-mini-transcribe",
+  });
+
+  // Create a single segment with the full transcript
+  const segments: TranscriptionSegment[] = [{
+    start: 0,
+    end: 0,
+    text: response.text,
+  }];
+
+  return {
+    content: response.text,
+    segments,
+    provider: "openai-whisper",
+    languageCode: "en-US",
+    confidenceScore: 0.95,
+  };
+}
+
+/**
  * Create a manual transcription result from user-provided text.
  */
 function createManualTranscription(text: string): TranscriptionResult {
@@ -121,18 +163,24 @@ function createManualTranscription(text: string): TranscriptionResult {
 /**
  * Main transcription entry point.
  * Routes to the configured provider.
+ * Priority: Deepgram > OpenAI > Error
  */
 export async function transcribeAudio(
   audioBuffer: Buffer,
   mimeType: string = "audio/webm",
 ): Promise<TranscriptionResult> {
-  // Use Deepgram if configured, otherwise throw
+  // Use Deepgram if configured
   if (process.env.DEEPGRAM_API_KEY) {
     return transcribeWithDeepgram(audioBuffer, mimeType);
   }
 
+  // Fallback to OpenAI if configured
+  if (process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
+    return transcribeWithOpenAI(audioBuffer, mimeType);
+  }
+
   throw new Error(
-    "No transcription provider configured. Set DEEPGRAM_API_KEY to enable automatic transcription, or use manual transcription."
+    "No transcription provider configured. Set DEEPGRAM_API_KEY or AI_INTEGRATIONS_OPENAI_API_KEY to enable automatic transcription, or use manual transcription."
   );
 }
 
@@ -147,5 +195,5 @@ export function transcribeManual(text: string): TranscriptionResult {
  * Check if automatic transcription is available.
  */
 export function isTranscriptionConfigured(): boolean {
-  return !!process.env.DEEPGRAM_API_KEY;
+  return !!process.env.DEEPGRAM_API_KEY || !!process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
 }

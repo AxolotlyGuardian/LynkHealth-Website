@@ -1776,10 +1776,16 @@ export class DatabaseStorage implements IStorage {
   // ================================================================
 
   async createCallSession(session: InsertCallSession): Promise<CallSession> {
-    const encrypted = {
+    const encrypted: any = {
       ...session,
       patientReference: session.patientReference ? encryptField(session.patientReference) : null,
       patientReferenceHash: session.patientReference ? hashForSearch(session.patientReference) : null,
+      aiSummary: (session as any).aiSummary ? encryptField((session as any).aiSummary) : null,
+      billingIndicators: (session as any).billingIndicators ? encryptField((session as any).billingIndicators) : null,
+      riskFlags: (session as any).riskFlags ? encryptField((session as any).riskFlags) : null,
+      followupTasks: (session as any).followupTasks ? encryptField((session as any).followupTasks) : null,
+      carePlanUpdates: (session as any).carePlanUpdates ? encryptField((session as any).carePlanUpdates) : null,
+      rnEdits: (session as any).rnEdits ? encryptField((session as any).rnEdits) : null,
       encryptionKeyId: isEncryptionConfigured() ? getCurrentKeyId() : null,
     };
     const [row] = await db.insert(callSessions).values(encrypted).returning();
@@ -1814,6 +1820,13 @@ export class DatabaseStorage implements IStorage {
       encrypted.patientReference = encryptField(updates.patientReference);
       encrypted.patientReferenceHash = hashForSearch(updates.patientReference);
     }
+    if (updates.aiSummary !== undefined) encrypted.aiSummary = updates.aiSummary ? encryptField(updates.aiSummary) : null;
+    if ((updates as any).billingIndicators !== undefined) encrypted.billingIndicators = (updates as any).billingIndicators ? encryptField((updates as any).billingIndicators) : null;
+    if (updates.riskFlags !== undefined) encrypted.riskFlags = updates.riskFlags ? encryptField(updates.riskFlags) : null;
+    if (updates.followupTasks !== undefined) encrypted.followupTasks = updates.followupTasks ? encryptField(updates.followupTasks) : null;
+    if (updates.carePlanUpdates !== undefined) encrypted.carePlanUpdates = updates.carePlanUpdates ? encryptField(updates.carePlanUpdates) : null;
+    if (updates.rnEdits !== undefined) encrypted.rnEdits = updates.rnEdits ? encryptField(updates.rnEdits) : null;
+    if (isEncryptionConfigured()) encrypted.encryptionKeyId = getCurrentKeyId();
     await db.update(callSessions).set(encrypted).where(eq(callSessions.id, id));
   }
 
@@ -1821,6 +1834,12 @@ export class DatabaseStorage implements IStorage {
     return {
       ...row,
       patientReference: row.patientReference ? decryptField(row.patientReference) : row.patientReference,
+      aiSummary: row.aiSummary ? decryptField(row.aiSummary) : row.aiSummary,
+      billingIndicators: (row as any).billingIndicators ? decryptField((row as any).billingIndicators) : (row as any).billingIndicators,
+      riskFlags: row.riskFlags ? decryptField(row.riskFlags) : row.riskFlags,
+      followupTasks: row.followupTasks ? decryptField(row.followupTasks) : row.followupTasks,
+      carePlanUpdates: row.carePlanUpdates ? decryptField(row.carePlanUpdates) : row.carePlanUpdates,
+      rnEdits: row.rnEdits ? decryptField(row.rnEdits) : row.rnEdits,
     };
   }
 

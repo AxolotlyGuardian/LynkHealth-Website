@@ -19,6 +19,8 @@ import { getUserPracticeIds, setActivePractice, practiceContext, isUserAssignedT
 import { userPracticeAssignments, userPermissions } from "@shared/schema";
 import { transcribeAudio, transcribeManual, isTranscriptionConfigured } from "./transcription-service";
 import { generateSoapNote, createBlankSoapNote, isSoapGenerationConfigured } from "./soap-generator";
+import { generateEncounterSummary, isEncounterSummarizationConfigured } from "./encounter-summarizer";
+import { ensureCompatibleFormat } from "./replit_integrations/audio/client";
 
 const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000;
 const MAX_SESSION_LIFETIME_MS = 4 * 60 * 60 * 1000;
@@ -2044,6 +2046,211 @@ export async function registerAdminRoutes(app: Express) {
       console.error("Sign SOAP note error:", error);
       res.status(500).json({ success: false, message: "Failed to sign SOAP note" });
     }
+  });
+
+  // Get single call session with transcript
+  app.get("/api/admin/calls/:id", adminAuth, requirePermission(Permission.VIEW_CALLS), async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const session = await storage.getCallSession(id);
+      if (!session) return res.status(404).json({ success: false, message: "Call session not found" });
+
+      const userRole = req.adminUser!.role;
+      if (userRole !== "super_admin" && userRole !== "admin" && session.practiceId) {
+        const assigned = await isUserAssignedToPractice(req.adminUser!.id, session.practiceId);
+        if (!assigned) return res.status(403).json({ success: false, message: "Not authorized for this practice" });
+      }
+
+      const transcript = await storage.getTranscriptByCallSession(id);
+      res.json({ success: true, session, transcript });
+    } catch (error: any) {
+      console.error("Get call session error:", error);
+      res.status(500).json({ success: false, message: error.message });
+    }
+  });
+
+  // Generate enhanced encounter summary (billing, risk flags, tasks, care plan)
+  app.post("/api/admin/calls/:id/generate-summary", adminAuth, requirePermission(Permission.MANAGE_CALLS), async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const session = await storage.getCallSession(id);
+      if (!session) return res.status(404).json({ success: false, message: "Call session not found" });
+
+      const userRole = req.adminUser!.role;
+      if (userRole !== "super_admin" && userRole !== "admin" && session.practiceId) {
+        const assigned = await isUserAssignedToPractice(req.adminUser!.id, session.practiceId);
+        if (!assigned) return res.status(403).json({ success: false, message: "Not authorized for this practice" });
+      }
+
+      const transcript = await storage.getTranscriptByCallSession(id);
+      if (!transcript) return res.status(400).json({ success: false, message: "No transcript found. Transcribe the call first." });
+
+      const callDurationMinutes = session.durationSeconds ? Math.round(session.durationSeconds / 60) : 0;
+
+      const summary = await generateEncounterSummary(
+        transcript.content,
+        session.programType || undefined,
+        0,
+        callDurationMinutes,
+      );
+
+      await storage.updateCallSession(id, {
+        aiSummary: JSON.stringify({ clinicalSummary: summary.clinicalSummary, timeLog: summary.timeLog, carePlanUpdates: summary.carePlanUpdates }),
+        billingIndicators: JSON.stringify(summary.billingIndicators),
+        riskFlags: JSON.stringify(summary.riskFlags),
+        followupTasks: JSON.stringify(summary.followupTasks),
+        carePlanUpdates: JSON.stringify(summary.carePlanUpdates),
+        billableMinutes: summary.timeLog.billableMinutes,
+        status: "review",
+      } as any);
+
+      await writeAuditLog(auditFromRequest(req, {
+        action: AuditAction.SOAP_NOTE_GENERATED,
+        resourceType: "encounter_summary",
+        resourceId: String(id),
+        outcome: "success",
+        phiAccessed: true,
+        details: { callSessionId: id, aiModel: summary.aiModel, riskFlagCount: summary.riskFlags.details.length },
+      }));
+
+      res.json({ success: true, summary });
+    } catch (error: any) {
+      console.error("Encounter summary generation error:", error);
+      res.status(500).json({ success: false, message: error.message || "Summary generation failed" });
+    }
+  });
+
+  // Approve encounter (RN review)
+  app.put("/api/admin/calls/:id/approve", adminAuth, requirePermission(Permission.MANAGE_CALLS), async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const session = await storage.getCallSession(id);
+      if (!session) return res.status(404).json({ success: false, message: "Call session not found" });
+
+      const userRole = req.adminUser!.role;
+      if (userRole !== "super_admin" && userRole !== "admin" && session.practiceId) {
+        const assigned = await isUserAssignedToPractice(req.adminUser!.id, session.practiceId);
+        if (!assigned) return res.status(403).json({ success: false, message: "Not authorized for this practice" });
+      }
+
+      const { edits } = req.body || {};
+
+      await storage.updateCallSession(id, {
+        rnApproved: 1,
+        rnApprovedAt: new Date(),
+        rnApprovedBy: req.adminUser!.id,
+        rnEdits: edits ? JSON.stringify(edits) : null,
+        status: "signed",
+      } as any);
+
+      await writeAuditLog(auditFromRequest(req, {
+        action: AuditAction.SOAP_NOTE_SIGNED,
+        resourceType: "encounter_approval",
+        resourceId: String(id),
+        outcome: "success",
+        phiAccessed: true,
+        details: { callSessionId: id, approvedBy: req.adminUser!.email, hasEdits: !!edits },
+      }));
+
+      res.json({ success: true });
+    } catch (error: any) {
+      console.error("Encounter approval error:", error);
+      res.status(500).json({ success: false, message: "Failed to approve encounter" });
+    }
+  });
+
+  // Upload audio file and create call session with transcription
+  const audioUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } });
+  app.post("/api/admin/calls/upload-audio", adminAuth, requirePermission(Permission.MANAGE_CALLS), audioUpload.single("audio"), async (req, res) => {
+    try {
+      if (!req.file) return res.status(400).json({ success: false, message: "No audio file uploaded" });
+
+      const { patientId, patientReference, practiceId, programType } = req.body;
+
+      if (practiceId) {
+        const userRole = req.adminUser!.role;
+        if (userRole !== "super_admin" && userRole !== "admin") {
+          const assigned = await isUserAssignedToPractice(req.adminUser!.id, parseInt(practiceId));
+          if (!assigned) return res.status(403).json({ success: false, message: "Not authorized for this practice" });
+        }
+      }
+
+      const session = await storage.createCallSession({
+        clinicianId: req.adminUser!.id,
+        patientId: patientId ? parseInt(patientId) : null,
+        patientReference: patientReference || null,
+        practiceId: practiceId ? parseInt(practiceId) : null,
+        programType: programType || null,
+        callStartedAt: new Date(),
+        status: "transcribing",
+      } as any);
+
+      await writeAuditLog(auditFromRequest(req, {
+        action: AuditAction.CALL_SESSION_CREATED,
+        resourceType: "call_session",
+        resourceId: String(session.id),
+        outcome: "success",
+        phiAccessed: true,
+        details: { source: "audio_upload", fileSize: req.file.size },
+      }));
+
+      try {
+        const transcriptionResult = await transcribeAudio(req.file.buffer, req.file.mimetype);
+
+        const transcript = await storage.createTranscript({
+          callSessionId: session.id,
+          content: transcriptionResult.content,
+          segments: JSON.stringify(transcriptionResult.segments),
+          provider: transcriptionResult.provider,
+          languageCode: transcriptionResult.languageCode,
+          confidenceScore: String(transcriptionResult.confidenceScore),
+        });
+
+        let durationSeconds = 0;
+        const lastSegEnd = transcriptionResult.segments.length > 0
+          ? transcriptionResult.segments[transcriptionResult.segments.length - 1].end
+          : 0;
+        if (lastSegEnd > 0) {
+          durationSeconds = Math.ceil(lastSegEnd);
+        } else {
+          const wordCount = transcriptionResult.content.split(/\s+/).filter(Boolean).length;
+          durationSeconds = Math.max(Math.ceil(wordCount / 2.5), 60);
+        }
+
+        await storage.updateCallSession(session.id, {
+          status: "generating",
+          callEndedAt: new Date(),
+          durationSeconds,
+        } as any);
+
+        await writeAuditLog(auditFromRequest(req, {
+          action: AuditAction.CALL_TRANSCRIBED,
+          resourceType: "transcript",
+          resourceId: String(transcript.id),
+          outcome: "success",
+          phiAccessed: true,
+          details: { provider: transcriptionResult.provider, confidence: transcriptionResult.confidenceScore },
+        }));
+
+        res.json({ success: true, session: { ...session, status: "generating", durationSeconds }, transcript });
+      } catch (transcribeError: any) {
+        await storage.updateCallSession(session.id, { status: "failed" } as any);
+        throw transcribeError;
+      }
+    } catch (error: any) {
+      console.error("Audio upload error:", error);
+      res.status(500).json({ success: false, message: error.message || "Audio upload and transcription failed" });
+    }
+  });
+
+  // Get encounter config status
+  app.get("/api/admin/ambient/encounter-config", adminAuth, requirePermission(Permission.VIEW_CALLS), async (_req, res) => {
+    res.json({
+      success: true,
+      transcriptionAvailable: isTranscriptionConfigured(),
+      soapGenerationAvailable: isSoapGenerationConfigured(),
+      encounterSummarizationAvailable: isEncounterSummarizationConfigured(),
+    });
   });
 
   // ---------------------------------------------------------------

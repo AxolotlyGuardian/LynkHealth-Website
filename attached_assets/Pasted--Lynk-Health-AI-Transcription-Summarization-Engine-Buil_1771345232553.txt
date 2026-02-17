@@ -1,0 +1,549 @@
+# Lynk Health — AI Transcription & Summarization Engine
+## Build Guide: CareCo-Equivalent Integration
+
+---
+
+## Executive Summary
+
+This document outlines how to build an AI-powered transcription and clinical summarization engine directly into the Lynk Health care management platform. This engine replaces the need for CareCo or similar vendors by leveraging open-source and API-based AI models to transcribe RN-patient calls, generate structured clinical summaries, extract billing-relevant data, and write documentation back to athenaOne.
+
+**Cost at scale:** $0.01–$0.30 per patient/month (depending on approach)
+**Build timeline:** 4–8 weeks with 1–2 engineers
+**Strategic value:** Platform differentiation, higher margins, licensable IP
+
+---
+
+## Architecture Overview
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                     LYNK HEALTH PLATFORM                        │
+│                                                                 │
+│  ┌──────────┐   ┌──────────────┐   ┌───────────────────────┐   │
+│  │  Audio    │──▶│ Transcription│──▶│  LLM Summarization    │   │
+│  │  Capture  │   │  (Whisper)   │   │  & Data Extraction    │   │
+│  └──────────┘   └──────────────┘   └───────────┬───────────┘   │
+│                                                 │               │
+│                                    ┌────────────▼────────────┐  │
+│                                    │   Structured Output     │  │
+│                                    │  ┌─────────────────┐    │  │
+│                                    │  │ Clinical Summary │    │  │
+│                                    │  │ Time Log        │    │  │
+│                                    │  │ Care Plan Items │    │  │
+│                                    │  │ Billing Codes   │    │  │
+│                                    │  │ Risk Flags      │    │  │
+│                                    │  │ Follow-up Tasks │    │  │
+│                                    │  └─────────────────┘    │  │
+│                                    └────────────┬────────────┘  │
+│                                                 │               │
+│  ┌──────────────┐         ┌─────────────────────▼────────────┐  │
+│  │  Encrypted   │◀────────│   RN Review & Approval UI        │  │
+│  │  Storage     │         │   (Human-in-the-loop)            │  │
+│  │  (Neon PG)   │         └─────────────────────┬────────────┘  │
+│  └──────────────┘                               │               │
+│                                    ┌────────────▼────────────┐  │
+│                                    │  athenaOne Writeback     │  │
+│                                    │  via API                 │  │
+│                                    └─────────────────────────┘  │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## Phase 1: Audio Capture (Week 1)
+
+### What You Need
+
+A reliable way to capture RN-patient call audio and route it into your pipeline. You have several options depending on your current telephony setup.
+
+### Option A: Browser-Based Recording (Simplest)
+
+Build a "Start Call" button directly into the Lynk Health RN dashboard. When the RN clicks it, the browser records audio via the MediaRecorder API while simultaneously initiating an outbound call or logging a phone-based interaction.
+
+```
+RN clicks "Start Call" in Lynk Health UI
+        │
+        ▼
+Browser captures audio via MediaRecorder API
+        │
+        ▼
+On "End Call" → audio blob uploaded to secure storage
+        │
+        ▼
+Webhook triggers transcription pipeline
+```
+
+**Technical notes:**
+- Use `navigator.mediaDevices.getUserMedia()` to capture microphone audio
+- Record in WebM/Opus format (good compression, high quality)
+- Stream chunks to server during recording to avoid data loss on disconnect
+- Fallback: allow manual audio file upload for calls taken outside the platform
+
+### Option B: VoIP Integration (Best Long-Term)
+
+Integrate a telephony provider (Twilio, Vonage, or Plivo) directly into your platform so calls happen within Lynk Health. This gives you automatic dual-channel recording (RN + patient on separate tracks), call metadata (duration, timestamps), and no reliance on the RN remembering to hit record.
+
+**Twilio costs:** ~$0.013/minute for recording + $0.0085/minute for the call itself. At 15 minutes/patient/month across 2,000 patients, that's roughly $645/month for telephony.
+
+### Option C: Upload-Based (Quickest to Ship)
+
+If your RNs currently use personal phones or a separate phone system, build a simple upload interface where they can drag-and-drop call recordings after each interaction. Less elegant but functional and can ship in days.
+
+### Audio Storage Requirements (HIPAA)
+
+- Audio files must be encrypted at rest (AES-256)
+- Store in a HIPAA-compliant object store (AWS S3 with SSE-KMS, Google Cloud Storage with CMEK, or your Neon Postgres as binary blobs)
+- Retain audio for the minimum required period per your Data Retention policy (recommend 6 years per HIPAA guidelines), then auto-delete
+- Audio should be accessible only to the assigned RN and supervisors (RBAC)
+- Log all access events for audit trail
+
+---
+
+## Phase 2: Transcription (Week 2)
+
+### Approach A: API-Based (Recommended to Start)
+
+Use OpenAI's Whisper API for transcription. It's the fastest path to production with zero infrastructure management.
+
+**OpenAI Whisper API:**
+- Cost: $0.006 per minute of audio
+- Accuracy: Best-in-class for medical terminology
+- Turnaround: Near real-time
+- HIPAA: OpenAI offers a BAA for API usage (required — sign it before sending any audio)
+- Max file size: 25MB (~90 minutes of compressed audio)
+
+**Per-patient cost at 15 min/month:** $0.09/patient/month
+
+**Implementation:**
+```
+Audio file uploaded
+        │
+        ▼
+Server sends audio to OpenAI Whisper API
+  POST https://api.openai.com/v1/audio/transcriptions
+  - model: "whisper-1"
+  - file: <audio_file>
+  - response_format: "verbose_json" (includes timestamps)
+  - language: "en"
+        │
+        ▼
+Receive transcript with word-level timestamps
+        │
+        ▼
+Store encrypted transcript linked to patient record
+```
+
+**Important:** Use the `verbose_json` response format to get timestamps. You'll need these for accurate time logging.
+
+### Approach B: Self-Hosted Whisper (Cost Optimization at Scale)
+
+When you exceed ~5,000 patients or want to eliminate per-call API costs, self-host a Whisper model.
+
+**Options (fastest to most accurate):**
+- **Faster-Whisper** — CTranslate2-optimized, 4x faster than original Whisper, runs on CPU or GPU
+- **WhisperX** — Adds word-level alignment and speaker diarization (identifies who is speaking)
+- **Distil-Whisper** — 6x faster, 49% fewer parameters, minimal accuracy loss
+
+**Infrastructure needed:**
+- One GPU instance (AWS g5.xlarge with A10G GPU): ~$500–$800/month
+- Can process ~100 hours of audio per day on a single GPU
+- At 2,000 patients x 15 min/month = 500 hours/month — one GPU handles this easily
+
+**Per-patient cost when self-hosted:** ~$0.003–$0.01/patient/month (amortized GPU cost)
+
+### Speaker Diarization
+
+For clinical documentation, you need to know who said what — the RN vs. the patient. Use WhisperX or pyannote.audio for speaker diarization. This separates the transcript into labeled segments:
+
+```
+[RN - 00:00:12] "Hi Mrs. Johnson, how have you been feeling this week?"
+[Patient - 00:00:18] "I've been having some dizziness when I stand up..."
+[RN - 00:00:25] "Are you still taking your lisinopril every morning?"
+[Patient - 00:00:30] "I've been forgetting some days..."
+```
+
+This is critical for generating accurate clinical summaries and identifying patient-reported symptoms vs. RN assessments.
+
+---
+
+## Phase 3: Clinical Summarization & Data Extraction (Weeks 3–4)
+
+This is where your platform beats CareCo. Because you own the care management workflow, you can generate domain-specific outputs that a generic transcription service cannot.
+
+### The Prompt Architecture
+
+Build a structured prompt system that takes the transcript and produces multiple clinical outputs in a single pass.
+
+**System prompt (simplified example):**
+
+```
+You are a clinical documentation assistant for a Chronic Care Management
+(CCM) and Remote Patient Monitoring (RPM) program. You will receive a
+transcript of a call between a Registered Nurse (RN) care manager and
+a patient enrolled in CCM/RPM services.
+
+Generate the following structured outputs in JSON format:
+
+1. CLINICAL SUMMARY
+   - Brief narrative summary of the encounter (2-4 sentences)
+   - Suitable for inclusion in the patient's medical record
+
+2. TIME LOG
+   - Total call duration in minutes
+   - Billable time (excluding non-clinical small talk)
+   - Running total for the month (will be provided as context)
+
+3. CARE PLAN UPDATES
+   - Any new problems or concerns identified
+   - Changes to medications discussed
+   - Patient goals discussed or updated
+   - Interventions performed or recommended
+
+4. BILLING INDICATORS
+   - Does this encounter contribute to 99490 (20+ min CCM)?
+   - Does this encounter contribute to 99487 (60+ min complex CCM)?
+   - Does this encounter contribute to 99457/99458 (RPM)?
+   - Running monthly time toward each threshold
+
+5. RISK FLAGS (flag any of the following)
+   - Medication non-adherence
+   - Symptom escalation
+   - Social determinant concerns (food, housing, transportation)
+   - Fall risk indicators
+   - Mental health concerns
+   - Need for provider escalation
+
+6. FOLLOW-UP TASKS
+   - Actions the RN needs to take
+   - Referrals or appointments to schedule
+   - Information to relay to the supervising provider
+
+Respond ONLY with valid JSON. Do not include any text outside the JSON.
+```
+
+### API-Based Summarization (Recommended to Start)
+
+**Option 1: Anthropic Claude API (Best for Clinical Accuracy)**
+- Model: claude-sonnet-4-20250514
+- Cost: ~$0.003–$0.01 per summary (depending on transcript length)
+- Strengths: Excellent instruction-following, structured output, medical reasoning
+- HIPAA: Anthropic offers a BAA for API usage
+
+**Option 2: OpenAI GPT-4o**
+- Cost: ~$0.005–$0.015 per summary
+- HIPAA: OpenAI offers a BAA for API usage
+
+**Per-patient cost at 1–2 summaries/month:** $0.003–$0.03/patient/month
+
+### Self-Hosted Summarization (Cost Optimization at Scale)
+
+When ready to reduce costs further, deploy an open-source LLM:
+
+- **Llama-3-8B** — Strong general reasoning, fine-tunable
+- **Mistral-7B** — Efficient, good at structured output
+- **Phi-3-mini** — Very small, fast, surprisingly capable
+
+Fine-tune on your own clinical summaries (after you've collected 500+ examples from the API-based approach) to create a model that matches your exact documentation style.
+
+**Self-hosted cost:** Runs on the same GPU as Whisper during off-peak transcription times. Marginal additional cost near zero.
+
+### Output Validation (Human-in-the-Loop)
+
+**This is critical and non-negotiable.** AI-generated clinical documentation must be reviewed by the RN before it's committed to the patient record or written back to athenaOne.
+
+Build a review UI that shows the AI-generated summary alongside the transcript. The RN can accept the summary as-is, edit any section before approving, flag inaccuracies for model improvement, and reject and write manually if needed.
+
+Over time, track the edit rate. If RNs are accepting 90%+ of summaries without changes, your model is well-calibrated.
+
+---
+
+## Phase 4: Structured Data Storage (Week 5)
+
+### Database Schema
+
+Store all pipeline outputs in your Neon Postgres database with field-level encryption for PHI.
+
+**Core tables:**
+
+```
+encounters
+├── id (UUID)
+├── patient_id (FK → patients)
+├── rn_id (FK → users)
+├── call_date (timestamp)
+├── audio_file_ref (encrypted reference to audio storage)
+├── transcript_raw (encrypted text)
+├── transcript_diarized (encrypted JSON)
+├── ai_summary (encrypted JSON)
+├── rn_approved (boolean)
+├── rn_edits (encrypted JSON, nullable)
+├── final_summary (encrypted JSON — approved version)
+├── billing_indicators (JSON)
+├── risk_flags (JSON)
+├── followup_tasks (JSON)
+├── time_logged_minutes (integer)
+├── billable_minutes (integer)
+├── writeback_status (enum: pending, sent, confirmed, failed)
+├── created_at (timestamp)
+└── updated_at (timestamp)
+
+monthly_time_tracking
+├── id (UUID)
+├── patient_id (FK)
+├── month (date)
+├── total_minutes (integer)
+├── billable_minutes (integer)
+├── cpt_99490_eligible (boolean — 20+ min)
+├── cpt_99487_eligible (boolean — 60+ min complex)
+├── cpt_99457_eligible (boolean — 20+ min RPM)
+├── cpt_99458_eligible (boolean — additional 20+ min RPM)
+├── encounters_count (integer)
+└── claim_status (enum)
+
+ai_pipeline_audit_log
+├── id (UUID)
+├── encounter_id (FK)
+├── step (enum: transcription, summarization, extraction)
+├── model_used (string)
+├── input_tokens (integer)
+├── output_tokens (integer)
+├── cost_cents (integer)
+├── latency_ms (integer)
+├── error (text, nullable)
+└── created_at (timestamp)
+```
+
+### Encryption Requirements
+
+- All PHI fields encrypted at the application layer using AES-256-GCM before writing to database
+- Encryption keys managed via a KMS (AWS KMS, Google Cloud KMS, or HashiCorp Vault)
+- Audio files encrypted at rest in object storage
+- Transcripts and summaries encrypted in database columns
+- Decryption happens only at the application layer, only for authorized users
+- Log every decryption event in the audit trail
+
+---
+
+## Phase 5: athenaOne Writeback (Week 6)
+
+### What Gets Written Back
+
+After the RN reviews and approves the AI-generated documentation, the following gets pushed to athenaOne via the API:
+
+1. **Clinical document** — The approved summary, uploaded as a clinical document to the patient's chart
+2. **Time log** — Attached as supporting documentation for billing
+3. **Care plan update** — If care plan items changed, update the care plan in athena
+4. **Encounter note** — Structured note documenting the CCM/RPM interaction
+5. **Claim** — When monthly time thresholds are met, post the appropriate CPT claim
+
+### API Endpoints You'll Need
+
+Using athenaOne's 2-Legged OAuth API (the credentials you just set up):
+
+```
+Patient data pull:
+  GET /patients/{patientid}
+  GET /patients/{patientid}/problems
+  GET /patients/{patientid}/medications
+
+Document upload:
+  POST /patients/{patientid}/documents
+  - documentsubclass: "CLINICALDOCUMENT"
+  - Attach PDF or structured content
+
+Care plan:
+  PUT /patients/{patientid}/careplan
+
+Claims:
+  POST /claims
+  - patientid
+  - departmentid
+  - supervisingproviderid
+  - procedurecode (99490, 99487, 99457, etc.)
+  - diagnosiscode (from patient's problem list)
+```
+
+### Writeback Flow
+
+```
+RN approves AI summary in Lynk Health
+        │
+        ▼
+System generates formatted clinical document (PDF)
+        │
+        ├──▶ POST /patients/{id}/documents (upload summary + time log)
+        │
+        ├──▶ PUT /patients/{id}/careplan (update care plan if changed)
+        │
+        └──▶ If monthly time threshold met:
+                POST /claims (post CPT claim)
+        │
+        ▼
+Confirm writeback success, update encounter status
+        │
+        ▼
+Log all API calls in audit trail
+```
+
+---
+
+## Phase 6: RN-Facing UI (Weeks 5–7, Parallel)
+
+### Key Screens to Build
+
+**1. Call Interface**
+- "Start Recording" / "Stop Recording" button
+- Live timer showing call duration
+- Patient context panel (recent vitals, care plan, last encounter summary)
+- Quick notes field for RN to jot observations during call
+
+**2. AI Review Screen (Post-Call)**
+- Side-by-side view: transcript on left, AI summary on right
+- Editable summary fields (RN can modify any section)
+- Risk flags highlighted in red/yellow
+- Follow-up tasks as checkboxes
+- "Approve & Save" button
+- "Reject & Write Manually" option
+
+**3. Patient Dashboard**
+- Monthly time tracker (visual progress bar toward 20-min and 60-min thresholds)
+- Encounter history with approved summaries
+- RPM vital trends alongside call notes
+- Billing status per patient (eligible, claimed, paid)
+
+**4. Billing Dashboard**
+- List of patients hitting time thresholds this month
+- One-click batch claim submission
+- Revenue tracking (claims submitted, pending, paid)
+
+---
+
+## Phase 7: Monitoring & Optimization (Ongoing)
+
+### Quality Metrics to Track
+
+- **RN edit rate** — What percentage of AI summaries are modified before approval? Target: <15%
+- **Transcription word error rate (WER)** — Sample and manually review. Target: <10%
+- **Time-to-summary** — From call end to AI summary available. Target: <60 seconds
+- **RN time saved per encounter** — Measure before/after. Target: 5–10 minutes saved per call
+- **Billing capture rate** — Are you catching more billable encounters? Track month-over-month
+
+### Cost Tracking
+
+Log every API call cost in the `ai_pipeline_audit_log` table. Build a dashboard showing cost per patient per month, cost per encounter, total monthly AI spend, and cost trend as patient volume grows. This data tells you when to switch from API-based to self-hosted models.
+
+### Model Improvement Loop
+
+1. Collect RN edits to AI summaries
+2. After 500+ edited examples, fine-tune a smaller model on your approved summaries
+3. A/B test the fine-tuned model against the base model
+4. If quality is equivalent or better, switch to the fine-tuned model (lower cost, faster, more consistent)
+
+---
+
+## Cost Summary by Approach
+
+### Approach 1: All API-Based (Start Here)
+
+| Component | Monthly Cost (2,000 patients) |
+|---|---|
+| Whisper API transcription | $180 (15 min/pt × $0.006/min) |
+| Claude/GPT summarization | $40 (2 calls/pt × $0.01) |
+| Audio storage (S3/GCS) | $30 |
+| Database (Neon Postgres) | $50–$100 |
+| **Total** | **~$300–$350/month** |
+| **Per patient** | **~$0.15–$0.18/month** |
+
+### Approach 2: Hybrid (Self-Host Whisper, API for LLM)
+
+| Component | Monthly Cost (2,000 patients) |
+|---|---|
+| GPU instance (A10G) | $600 |
+| LLM API summarization | $40 |
+| Audio storage | $30 |
+| Database | $50–$100 |
+| **Total** | **~$720–$770/month** |
+| **Per patient** | **~$0.36–$0.39/month** |
+
+*Note: Hybrid is more expensive at 2,000 patients but cheaper at 5,000+.*
+
+### Approach 3: Fully Self-Hosted (At Scale)
+
+| Component | Monthly Cost (2,000 patients) |
+|---|---|
+| GPU instance (Whisper + LLM) | $800 |
+| Audio storage | $30 |
+| Database | $50–$100 |
+| **Total** | **~$880–$930/month** |
+| **Per patient** | **~$0.44–$0.47/month** |
+
+*Becomes cheapest at 10,000+ patients where per-patient cost drops to ~$0.10–$0.15.*
+
+### Recommendation
+
+**Start with Approach 1 (All API-Based).** Your cost is ~$300/month, you ship faster, no infrastructure to manage, and you can focus on the UX and clinical accuracy. Move to Approach 2 or 3 when you're licensing the platform to external clients and need to optimize unit economics.
+
+---
+
+## Implementation Timeline
+
+| Week | Milestone |
+|---|---|
+| 1 | Audio capture (browser recording + upload) |
+| 2 | Whisper API integration, transcript storage |
+| 3 | LLM summarization prompts, structured output parsing |
+| 4 | RN review UI, edit/approve workflow |
+| 5 | athenaOne writeback (documents + care plan) |
+| 6 | Billing dashboard, time threshold tracking |
+| 7 | Testing, QA, edge cases, HIPAA audit logging |
+| 8 | Soft launch with subset of RNs, iterate on prompts |
+
+---
+
+## HIPAA & Compliance Checklist
+
+Before going live, ensure the following from your HIPAA compliance package:
+
+- [ ] **BAA signed with OpenAI** (if using Whisper API / GPT)
+- [ ] **BAA signed with Anthropic** (if using Claude API)
+- [ ] **BAA signed with cloud provider** (AWS/GCP/Neon for storage)
+- [ ] **Audio encryption at rest** — AES-256 per your Encryption Policy (S5_01)
+- [ ] **Transcript encryption at rest** — Field-level encryption in database
+- [ ] **TLS 1.2+ for all API calls** — Per your Transmission Security Policy (S5_07)
+- [ ] **Access controls** — RBAC enforced, RNs see only their patients per Access Control Policy (S4_01)
+- [ ] **Audit logging** — All access to audio, transcripts, and summaries logged per Logging & Monitoring Policy (S5_03)
+- [ ] **Data retention** — Audio retention schedule defined per Data Retention Policy (S5_06)
+- [ ] **Minimum necessary** — AI models receive only the transcript needed, no extraneous PHI per Minimum Necessary Policy (S7_02)
+- [ ] **Risk assessment updated** — AI pipeline added to Risk Register (S3_03) and PHI System Inventory (S2_01)
+- [ ] **Incident response** — AI-specific failure modes added to Incident Response Plan (S8_01)
+- [ ] **Training** — RNs trained on AI review workflow, documentation standards
+
+---
+
+## What This Gets You
+
+**Immediate (Month 1–2):**
+- RN documentation time cut by 50–70% per encounter
+- More consistent, complete clinical notes
+- Better billing capture (AI catches time thresholds humans miss)
+
+**Medium-Term (Month 3–6):**
+- Higher revenue per patient as billing accuracy improves
+- RN capacity increases from 150 patients → 200+ patients per RN
+- Platform differentiation vs. ThoroughCare competitors
+
+**Long-Term (Month 6–12):**
+- Licensable AI feature for external clients
+- Proprietary fine-tuned clinical model = defensible IP
+- Platform valuation multiplier (service company → AI-powered platform)
+
+---
+
+## Key Decision Points
+
+1. **Start with API or self-host?** → Start API. Switch later.
+2. **Whisper or alternative?** → Whisper is the gold standard. No reason to deviate.
+3. **Claude or GPT for summarization?** → Either works. Claude tends to follow structured output instructions more reliably. You already have both subscriptions.
+4. **Build audio capture or integrate telephony?** → Start with browser recording, add Twilio/VoIP in Phase 2 when you have budget.
+5. **When to fine-tune?** → After 500+ RN-approved summaries. Not before.
+6. **When to self-host?** → When monthly API costs exceed $800–$1,000 or when licensing to external clients.

@@ -44,6 +44,7 @@ import CarePlanTemplates from "@/pages/clinical/templates";
 import UserManagement from "@/pages/clinical/users";
 import ClinicalForms from "@/pages/clinical/forms";
 import ClinicalEraEob from "@/pages/clinical/era-eob";
+import ClinicalEncounters from "@/pages/clinical/encounters";
 
 
 function Router() {
@@ -66,6 +67,7 @@ function Router() {
           <Route path="/clinical/templates" component={CarePlanTemplates} />
           <Route path="/clinical/forms" component={ClinicalForms} />
           <Route path="/clinical/era-eob" component={ClinicalEraEob} />
+          <Route path="/clinical/encounters" component={ClinicalEncounters} />
 
           <Route path="/clinical/users" component={UserManagement} />
           <Route path="/clinical">{() => { window.location.href = "/clinical/dashboard"; return null; }}</Route>
