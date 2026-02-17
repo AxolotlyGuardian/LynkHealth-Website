@@ -86,7 +86,7 @@ async function transcribeWithDeepgram(wavBuffer: Buffer): Promise<TranscriptionR
   for (const model of models) {
     console.log(`[Transcription] Trying Deepgram model=${model}, ${wavBuffer.length} bytes (audio/wav)`);
     
-    const res = await fetch(`https://api.deepgram.com/v1/listen?model=${model}&smart_format=true&diarize=true&punctuate=true&language=en-US`, {
+    const res = await fetch(`https://api.deepgram.com/v1/listen?model=${model}&punctuate=true&language=en-US`, {
       method: "POST",
       headers: {
         "Authorization": `Token ${apiKey}`,
@@ -95,13 +95,14 @@ async function transcribeWithDeepgram(wavBuffer: Buffer): Promise<TranscriptionR
       body: wavBuffer,
     });
 
+    const resText = await res.text();
     if (!res.ok) {
-      const errorText = await res.text();
-      console.error(`[Transcription] Deepgram ${model} error (${res.status}): ${errorText}`);
+      console.error(`[Transcription] Deepgram ${model} error (${res.status}): ${resText}`);
       continue;
     }
 
-    const data = await res.json() as any;
+    const data = JSON.parse(resText) as any;
+    console.log(`[Transcription] Deepgram ${model} metadata: ${JSON.stringify(data.metadata || {}).substring(0, 300)}`);
     const alt = data.results?.channels?.[0]?.alternatives?.[0];
     console.log(`[Transcription] Deepgram ${model} response: transcript="${(alt?.transcript || '').substring(0, 80)}", confidence=${alt?.confidence || 0}, words=${alt?.words?.length || 0}`);
 
@@ -219,8 +220,12 @@ async function transcribeWithDeepgramRaw(audioBuffer: Buffer, mimeType: string):
   }
 
   console.log(`[Transcription] Trying raw format: ${audioBuffer.length} bytes, Content-Type=${mimeType}`);
+  console.log(`[Transcription] Deepgram key preview: ${apiKey.substring(0, 8)}...${apiKey.substring(apiKey.length - 4)} (${apiKey.length} chars)`);
 
-  const response = await fetch("https://api.deepgram.com/v1/listen?model=nova-2&smart_format=true&diarize=true&punctuate=true&language=en-US&detect_language=true", {
+  const dgUrl = "https://api.deepgram.com/v1/listen?model=nova-2&punctuate=true&language=en-US";
+  console.log(`[Transcription] Deepgram URL: ${dgUrl}`);
+
+  const response = await fetch(dgUrl, {
     method: "POST",
     headers: {
       "Authorization": `Token ${apiKey}`,
@@ -229,13 +234,17 @@ async function transcribeWithDeepgramRaw(audioBuffer: Buffer, mimeType: string):
     body: audioBuffer,
   });
 
+  const responseText = await response.text();
+  console.log(`[Transcription] Deepgram raw HTTP status: ${response.status}`);
+  console.log(`[Transcription] Deepgram raw response body (first 500 chars): ${responseText.substring(0, 500)}`);
+
   if (!response.ok) {
-    const errorText = await response.text();
-    console.error(`[Transcription] Deepgram raw error (${response.status}): ${errorText}`);
+    console.error(`[Transcription] Deepgram raw error (${response.status}): ${responseText}`);
     return { content: "", segments: [], provider: "deepgram", languageCode: "en-US", confidenceScore: 0 };
   }
 
-  const data = await response.json() as any;
+  const data = JSON.parse(responseText) as any;
+  console.log(`[Transcription] Deepgram metadata: ${JSON.stringify(data.metadata || {}).substring(0, 300)}`);
   const alt = data.results?.channels?.[0]?.alternatives?.[0];
   console.log(`[Transcription] Deepgram raw response: transcript="${(alt?.transcript || '').substring(0, 80)}", confidence=${alt?.confidence || 0}, words=${alt?.words?.length || 0}`);
 
