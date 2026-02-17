@@ -14,6 +14,7 @@
 
 import { openai, ensureCompatibleFormat, convertToWav, detectAudioFormat } from "./replit_integrations/audio/client";
 import { toFile } from "openai";
+import { writeFile } from "fs/promises";
 
 export interface TranscriptionSegment {
   start: number;     // seconds
@@ -75,7 +76,6 @@ async function transcribeWithDeepgram(wavBuffer: Buffer): Promise<TranscriptionR
 
   analyzeAudioBuffer(wavBuffer, "Deepgram input");
 
-  const { writeFile } = require("fs/promises");
   await writeFile("/tmp/last_recording.wav", wavBuffer).catch(() => {});
   console.log(`[Transcription] Saved debug copy to /tmp/last_recording.wav`);
 
@@ -291,7 +291,6 @@ export async function transcribeAudio(
   const dgKey = process.env.DEEPGRAM_API_KEY || process.env.DEEPGRAM_API_SECRET;
   
   if (dgKey && dgKey.trim().length > 0) {
-    const { writeFile } = require("fs/promises");
     await writeFile("/tmp/last_recording_raw", audioBuffer).catch(() => {});
 
     // Strategy 1: Send raw audio directly to Deepgram (preserves original encoding)
