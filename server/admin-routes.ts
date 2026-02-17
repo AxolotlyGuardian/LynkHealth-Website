@@ -2305,8 +2305,6 @@ export async function registerAdminRoutes(app: Express) {
       const staffName = req.query.staffName as string | undefined;
       const programType = req.query.programType as string | undefined;
       const practiceId = req.query.practiceId ? parseInt(req.query.practiceId as string) : undefined;
-      const page = Math.max(1, parseInt(req.query.page as string) || 1);
-      const limit = Math.min(100, Math.max(10, parseInt(req.query.limit as string) || 50));
 
       const conditions: any[] = [];
       if (month) conditions.push(eq(tcStaffTimeLogs.month, month));
@@ -2317,52 +2315,79 @@ export async function registerAdminRoutes(app: Express) {
 
       const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
+      const staffSummary = await db.select({
+        staffName: tcStaffTimeLogs.staffName,
+        staffRole: tcStaffTimeLogs.staffRole,
+        totalMinutes: sql<number>`COALESCE(SUM(minutes), 0)`,
+        entryCount: sql<number>`COUNT(*)`,
+        programTypes: sql<string>`STRING_AGG(DISTINCT program_type, ',')`,
+        departments: sql<string>`STRING_AGG(DISTINCT department, ',')`,
+      })
+        .from(tcStaffTimeLogs)
+        .where(whereClause)
+        .groupBy(tcStaffTimeLogs.staffName, tcStaffTimeLogs.staffRole)
+        .orderBy(sql`SUM(minutes) DESC`);
+
       const [countResult] = await db.select({ count: sql<number>`count(*)` })
         .from(tcStaffTimeLogs)
         .where(whereClause);
       const totalCount = Number(countResult.count);
 
-      const logs = await db.select({
-        id: tcStaffTimeLogs.id,
-        staffName: tcStaffTimeLogs.staffName,
-        staffRole: tcStaffTimeLogs.staffRole,
-        programType: tcStaffTimeLogs.programType,
-        minutes: tcStaffTimeLogs.minutes,
-        logDate: tcStaffTimeLogs.logDate,
-        department: tcStaffTimeLogs.department,
-        practiceId: tcStaffTimeLogs.practiceId,
-      })
-        .from(tcStaffTimeLogs)
-        .where(whereClause)
-        .orderBy(sql`${tcStaffTimeLogs.logDate} DESC, ${tcStaffTimeLogs.staffName} ASC`)
-        .limit(limit)
-        .offset((page - 1) * limit);
-
       const totalMinutes = await db.select({ sum: sql<number>`COALESCE(SUM(minutes), 0)` })
-        .from(tcStaffTimeLogs)
-        .where(whereClause);
-
-      const uniqueStaff = await db.select({ count: sql<number>`COUNT(DISTINCT staff_name)` })
-        .from(tcStaffTimeLogs)
-        .where(whereClause);
-
-      const uniquePrograms = await db.select({ count: sql<number>`COUNT(DISTINCT program_type)` })
         .from(tcStaffTimeLogs)
         .where(whereClause);
 
       res.json({
         success: true,
-        logs,
+        staffSummary: staffSummary.map(s => ({
+          staffName: s.staffName,
+          staffRole: s.staffRole,
+          totalMinutes: Number(s.totalMinutes),
+          entryCount: Number(s.entryCount),
+          programTypes: (s.programTypes || "").split(",").filter(Boolean),
+          departments: (s.departments || "").split(",").filter(Boolean),
+        })),
         totalCount,
-        totalPages: Math.ceil(totalCount / limit),
-        currentPage: page,
         totalMinutes: Number(totalMinutes[0].sum),
-        uniqueStaff: Number(uniqueStaff[0].count),
-        uniquePrograms: Number(uniquePrograms[0].count),
+        uniqueStaff: staffSummary.length,
       });
     } catch (error) {
       console.error("TC time logs error:", error);
       res.status(500).json({ success: false, message: "Failed to load time logs" });
+    }
+  });
+
+  app.get("/api/admin/tc-time-logs/staff", adminAuth, requirePermission(Permission.VIEW_TIME_ENTRIES), async (req, res) => {
+    try {
+      const month = (req.query.month as string || "").toUpperCase();
+      const year = parseInt(req.query.year as string) || new Date().getFullYear();
+      const staffName = req.query.staffName as string;
+      const programType = req.query.programType as string | undefined;
+
+      if (!staffName) return res.status(400).json({ success: false, message: "staffName required" });
+
+      const conditions: any[] = [
+        eq(tcStaffTimeLogs.month, month),
+        eq(tcStaffTimeLogs.year, year),
+        eq(tcStaffTimeLogs.staffName, staffName),
+      ];
+      if (programType) conditions.push(eq(tcStaffTimeLogs.programType, programType));
+
+      const logs = await db.select({
+        id: tcStaffTimeLogs.id,
+        programType: tcStaffTimeLogs.programType,
+        minutes: tcStaffTimeLogs.minutes,
+        logDate: tcStaffTimeLogs.logDate,
+        department: tcStaffTimeLogs.department,
+      })
+        .from(tcStaffTimeLogs)
+        .where(and(...conditions))
+        .orderBy(sql`${tcStaffTimeLogs.logDate} DESC`);
+
+      res.json({ success: true, logs });
+    } catch (error) {
+      console.error("TC staff time logs error:", error);
+      res.status(500).json({ success: false, message: "Failed to load staff logs" });
     }
   });
 

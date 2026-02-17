@@ -36,13 +36,19 @@ interface TimeEntry {
 
 interface TcTimeLog {
   id: number;
-  staffName: string;
-  staffRole: string;
   programType: string;
   minutes: number;
   logDate: string;
   department: string | null;
-  practiceId: number | null;
+}
+
+interface StaffSummary {
+  staffName: string;
+  staffRole: string;
+  totalMinutes: number;
+  entryCount: number;
+  programTypes: string[];
+  departments: string[];
 }
 
 interface TimeTrackingPageProps {
@@ -98,12 +104,13 @@ export default function TimeTrackingPage({ practices }: TimeTrackingPageProps) {
   const [formError, setFormError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<"chart" | "entries">("chart");
 
-  const [tcLogs, setTcLogs] = useState<TcTimeLog[]>([]);
+  const [staffSummaries, setStaffSummaries] = useState<StaffSummary[]>([]);
   const [tcLogsLoading, setTcLogsLoading] = useState(false);
-  const [tcLogsMeta, setTcLogsMeta] = useState({ totalCount: 0, totalPages: 1, currentPage: 1, totalMinutes: 0, uniqueStaff: 0, uniquePrograms: 0 });
-  const [tcFilterStaff, setTcFilterStaff] = useState("");
+  const [tcLogsMeta, setTcLogsMeta] = useState({ totalCount: 0, totalMinutes: 0, uniqueStaff: 0 });
   const [tcFilterProgram, setTcFilterProgram] = useState("");
-  const [tcPage, setTcPage] = useState(1);
+  const [expandedStaff, setExpandedStaff] = useState<string | null>(null);
+  const [staffLogs, setStaffLogs] = useState<TcTimeLog[]>([]);
+  const [staffLogsLoading, setStaffLogsLoading] = useState(false);
 
   useEffect(() => {
     loadStaffPerformance();
@@ -112,7 +119,7 @@ export default function TimeTrackingPage({ practices }: TimeTrackingPageProps) {
 
   useEffect(() => {
     if (viewMode === "entries") loadTcLogs();
-  }, [viewMode, selectedMonth, selectedYear, tcFilterStaff, tcFilterProgram, tcPage]);
+  }, [viewMode, selectedMonth, selectedYear, tcFilterProgram]);
 
   const loadStaffPerformance = async () => {
     setLoading(true);
@@ -142,32 +149,53 @@ export default function TimeTrackingPage({ practices }: TimeTrackingPageProps) {
 
   const loadTcLogs = async () => {
     setTcLogsLoading(true);
+    setExpandedStaff(null);
+    setStaffLogs([]);
     try {
       const params = new URLSearchParams({
         month: MONTHS[selectedMonth],
         year: String(selectedYear),
-        page: String(tcPage),
-        limit: "50",
       });
-      if (tcFilterStaff) params.set("staffName", tcFilterStaff);
       if (tcFilterProgram) params.set("programType", tcFilterProgram);
       const res = await adminFetch(`/api/admin/tc-time-logs?${params}`);
       const data = await res.json();
       if (data.success) {
-        setTcLogs(data.logs);
+        setStaffSummaries(data.staffSummary);
         setTcLogsMeta({
           totalCount: data.totalCount,
-          totalPages: data.totalPages,
-          currentPage: data.currentPage,
           totalMinutes: data.totalMinutes,
           uniqueStaff: data.uniqueStaff,
-          uniquePrograms: data.uniquePrograms,
         });
       }
     } catch (err) {
       console.error("Failed to load TC time logs:", err);
     } finally {
       setTcLogsLoading(false);
+    }
+  };
+
+  const toggleStaffExpand = async (name: string) => {
+    if (expandedStaff === name) {
+      setExpandedStaff(null);
+      setStaffLogs([]);
+      return;
+    }
+    setExpandedStaff(name);
+    setStaffLogsLoading(true);
+    try {
+      const params = new URLSearchParams({
+        month: MONTHS[selectedMonth],
+        year: String(selectedYear),
+        staffName: name,
+      });
+      if (tcFilterProgram) params.set("programType", tcFilterProgram);
+      const res = await adminFetch(`/api/admin/tc-time-logs/staff?${params}`);
+      const data = await res.json();
+      if (data.success) setStaffLogs(data.logs);
+    } catch (err) {
+      console.error("Failed to load staff logs:", err);
+    } finally {
+      setStaffLogsLoading(false);
     }
   };
 
@@ -469,18 +497,8 @@ export default function TimeTrackingPage({ practices }: TimeTrackingPageProps) {
           <div className="flex items-center gap-2 flex-wrap">
             <p className="text-sm text-slate-500 flex-1">ThoroughCare time logs for {MONTH_LABELS[selectedMonth]} {selectedYear}</p>
             <select
-              value={tcFilterStaff}
-              onChange={(e) => { setTcFilterStaff(e.target.value); setTcPage(1); }}
-              className="px-3 py-1.5 border border-slate-200 rounded-full text-xs bg-white"
-            >
-              <option value="">All Staff</option>
-              {staffData.map(s => (
-                <option key={s.staffTcId} value={s.staffName}>{s.staffName}</option>
-              ))}
-            </select>
-            <select
               value={tcFilterProgram}
-              onChange={(e) => { setTcFilterProgram(e.target.value); setTcPage(1); }}
+              onChange={(e) => { setTcFilterProgram(e.target.value); }}
               className="px-3 py-1.5 border border-slate-200 rounded-full text-xs bg-white"
             >
               <option value="">All Programs</option>
@@ -488,61 +506,9 @@ export default function TimeTrackingPage({ practices }: TimeTrackingPageProps) {
                 <option key={pt} value={pt}>{pt}</option>
               ))}
             </select>
-            <Button onClick={() => setShowForm(!showForm)} className="gap-2" size="sm">
-              <Plus className="w-4 h-4" />
-              Log Time
-            </Button>
           </div>
 
-          {showForm && (
-            <Card className="border-blue-200">
-              <CardHeader className="py-3 px-4">
-                <CardTitle className="text-base">Log Time Entry</CardTitle>
-              </CardHeader>
-              <CardContent className="px-4 pb-4 space-y-3">
-                {formError && (
-                  <p className="text-xs text-red-600 bg-red-50 border border-red-200 rounded p-2">{formError}</p>
-                )}
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                  <div>
-                    <label className="text-sm font-medium text-slate-700 block mb-1">Program *</label>
-                    <select value={formProgram} onChange={(e) => setFormProgram(e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-md text-sm bg-white">
-                      <option value="">Select...</option>
-                      {PROGRAM_TYPES.map((pt) => (<option key={pt} value={pt}>{pt}</option>))}
-                    </select>
-                  </div>
-                  <div>
-                    <label className="text-sm font-medium text-slate-700 block mb-1">Date *</label>
-                    <input type="date" value={formDate} onChange={(e) => setFormDate(e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-md text-sm" />
-                  </div>
-                  <div>
-                    <label className="text-sm font-medium text-slate-700 block mb-1">Duration (minutes) *</label>
-                    <input type="number" min="1" max="480" value={formMinutes} onChange={(e) => setFormMinutes(e.target.value)} placeholder="30" className="w-full px-3 py-2 border border-slate-200 rounded-md text-sm" />
-                  </div>
-                  <div>
-                    <label className="text-sm font-medium text-slate-700 block mb-1">Practice</label>
-                    <select value={formPractice} onChange={(e) => setFormPractice(e.target.value ? Number(e.target.value) : "")} className="w-full px-3 py-2 border border-slate-200 rounded-md text-sm bg-white">
-                      <option value="">Select...</option>
-                      {practices.map((p) => (<option key={p.id} value={p.id}>{p.name}</option>))}
-                    </select>
-                  </div>
-                </div>
-                <div>
-                  <label className="text-sm font-medium text-slate-700 block mb-1">Notes</label>
-                  <textarea value={formNotes} onChange={(e) => setFormNotes(e.target.value)} rows={2} placeholder="Optional notes..." className="w-full px-3 py-2 border border-slate-200 rounded-md text-sm resize-y" />
-                </div>
-                <div className="flex gap-2">
-                  <Button onClick={handleSubmit} disabled={saving} className="gap-2">
-                    {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
-                    Save Entry
-                  </Button>
-                  <Button variant="outline" onClick={() => setShowForm(false)}>Cancel</Button>
-                </div>
-              </CardContent>
-            </Card>
-          )}
-
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-3 gap-4">
             <Card>
               <CardContent className="p-4 text-center">
                 <p className="text-2xl font-bold text-blue-600">{tcLogsMeta.totalCount.toLocaleString()}</p>
@@ -559,14 +525,6 @@ export default function TimeTrackingPage({ practices }: TimeTrackingPageProps) {
             </Card>
             <Card>
               <CardContent className="p-4 text-center">
-                <p className="text-2xl font-bold text-purple-600">
-                  {tcLogsMeta.totalCount > 0 ? Math.round(tcLogsMeta.totalMinutes / tcLogsMeta.totalCount) : 0}m
-                </p>
-                <p className="text-xs text-slate-500">Avg per Entry</p>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-4 text-center">
                 <p className="text-2xl font-bold text-teal-600">{tcLogsMeta.uniqueStaff}</p>
                 <p className="text-xs text-slate-500">Staff Members</p>
               </CardContent>
@@ -577,7 +535,7 @@ export default function TimeTrackingPage({ practices }: TimeTrackingPageProps) {
             <div className="flex items-center justify-center py-12">
               <Loader2 className="w-8 h-8 animate-spin text-slate-400" />
             </div>
-          ) : tcLogs.length === 0 ? (
+          ) : staffSummaries.length === 0 ? (
             <Card>
               <CardContent className="py-12 text-center">
                 <Clock className="w-12 h-12 text-slate-300 mx-auto mb-3" />
@@ -586,65 +544,83 @@ export default function TimeTrackingPage({ practices }: TimeTrackingPageProps) {
               </CardContent>
             </Card>
           ) : (
-            <>
-              <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b bg-slate-50/80">
-                      <th className="text-left py-2.5 px-3 font-medium text-slate-500 text-xs uppercase tracking-wider">Date</th>
-                      <th className="text-left py-2.5 px-3 font-medium text-slate-500 text-xs uppercase tracking-wider">Staff Member</th>
-                      <th className="text-left py-2.5 px-3 font-medium text-slate-500 text-xs uppercase tracking-wider">Role</th>
-                      <th className="text-left py-2.5 px-3 font-medium text-slate-500 text-xs uppercase tracking-wider">Program</th>
-                      <th className="text-left py-2.5 px-3 font-medium text-slate-500 text-xs uppercase tracking-wider">Department</th>
-                      <th className="text-right py-2.5 px-3 font-medium text-slate-500 text-xs uppercase tracking-wider">Duration</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {tcLogs.map((log) => {
-                      const color = STAFF_COLORS[Math.abs(log.staffName.split("").reduce((h, c) => c.charCodeAt(0) + ((h << 5) - h), 0)) % STAFF_COLORS.length];
-                      return (
-                        <tr key={log.id} className="border-b border-slate-100 hover:bg-slate-50/50">
-                          <td className="py-2.5 px-3 text-slate-600">
-                            {new Date(log.logDate + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
-                          </td>
-                          <td className="py-2.5 px-3">
-                            <div className="flex items-center gap-2">
-                              <div className="w-7 h-7 rounded-full flex items-center justify-center text-white text-[10px] font-bold shrink-0" style={{ backgroundColor: color }}>
-                                {getInitials(log.staffName)}
-                              </div>
-                              <span className="text-sm font-medium text-slate-800">{log.staffName}</span>
-                            </div>
-                          </td>
-                          <td className="py-2.5 px-3 text-slate-500 text-xs">{log.staffRole || "—"}</td>
-                          <td className="py-2.5 px-3">
-                            <span className="px-2 py-0.5 bg-blue-50 text-blue-700 rounded text-xs font-medium">{log.programType}</span>
-                          </td>
-                          <td className="py-2.5 px-3 text-slate-500 text-xs">{log.department || "—"}</td>
-                          <td className="py-2.5 px-3 text-right font-mono text-slate-700 font-medium">{log.minutes}m</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+            <div className="space-y-2">
+              {staffSummaries.map((staff) => {
+                const color = STAFF_COLORS[Math.abs(staff.staffName.split("").reduce((h, c) => c.charCodeAt(0) + ((h << 5) - h), 0)) % STAFF_COLORS.length];
+                const isExpanded = expandedStaff === staff.staffName;
+                const hours = Math.floor(staff.totalMinutes / 60);
+                const mins = staff.totalMinutes % 60;
+                return (
+                  <div key={staff.staffName} className="rounded-lg border border-slate-200 bg-white overflow-hidden">
+                    <button
+                      onClick={() => toggleStaffExpand(staff.staffName)}
+                      className="w-full flex items-center gap-3 px-4 py-3 hover:bg-slate-50/80 transition-colors text-left"
+                    >
+                      <div className={`transition-transform duration-200 ${isExpanded ? "rotate-90" : ""}`}>
+                        <ChevronRight className="w-4 h-4 text-slate-400" />
+                      </div>
+                      <div className="w-8 h-8 rounded-full flex items-center justify-center text-white text-[11px] font-bold shrink-0" style={{ backgroundColor: color }}>
+                        {getInitials(staff.staffName)}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-semibold text-slate-800 truncate">{staff.staffName}</p>
+                        <p className="text-xs text-slate-400">{staff.staffRole || "Staff"}</p>
+                      </div>
+                      <div className="flex items-center gap-4 shrink-0">
+                        <div className="flex gap-1 flex-wrap justify-end">
+                          {staff.programTypes.map(pt => (
+                            <span key={pt} className="px-1.5 py-0.5 bg-blue-50 text-blue-600 rounded text-[10px] font-medium">{pt}</span>
+                          ))}
+                        </div>
+                        <div className="text-right min-w-[80px]">
+                          <p className="text-sm font-bold text-slate-700">{hours}h {mins}m</p>
+                          <p className="text-[10px] text-slate-400">{staff.entryCount} entries</p>
+                        </div>
+                      </div>
+                    </button>
 
-              {tcLogsMeta.totalPages > 1 && (
-                <div className="flex items-center justify-between pt-1">
-                  <p className="text-xs text-slate-400">
-                    Showing {((tcLogsMeta.currentPage - 1) * 50) + 1}–{Math.min(tcLogsMeta.currentPage * 50, tcLogsMeta.totalCount)} of {tcLogsMeta.totalCount.toLocaleString()}
-                  </p>
-                  <div className="flex items-center gap-1">
-                    <button onClick={() => setTcPage(p => Math.max(1, p - 1))} disabled={tcPage === 1} className="p-1.5 rounded-full text-slate-400 hover:text-slate-600 disabled:opacity-30">
-                      <ChevronLeft className="w-4 h-4" />
-                    </button>
-                    <span className="text-xs text-slate-500 px-2">Page {tcLogsMeta.currentPage} of {tcLogsMeta.totalPages}</span>
-                    <button onClick={() => setTcPage(p => Math.min(tcLogsMeta.totalPages, p + 1))} disabled={tcPage === tcLogsMeta.totalPages} className="p-1.5 rounded-full text-slate-400 hover:text-slate-600 disabled:opacity-30">
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
+                    {isExpanded && (
+                      <div className="border-t border-slate-100 bg-slate-50/50">
+                        {staffLogsLoading ? (
+                          <div className="flex items-center justify-center py-6">
+                            <Loader2 className="w-5 h-5 animate-spin text-slate-400" />
+                          </div>
+                        ) : staffLogs.length === 0 ? (
+                          <p className="text-center text-sm text-slate-400 py-6">No entries found</p>
+                        ) : (
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-sm">
+                              <thead>
+                                <tr className="border-b border-slate-200/80">
+                                  <th className="text-left py-2 px-4 pl-14 font-medium text-slate-400 text-[11px] uppercase tracking-wider">Date</th>
+                                  <th className="text-left py-2 px-3 font-medium text-slate-400 text-[11px] uppercase tracking-wider">Program</th>
+                                  <th className="text-left py-2 px-3 font-medium text-slate-400 text-[11px] uppercase tracking-wider">Department</th>
+                                  <th className="text-right py-2 px-4 font-medium text-slate-400 text-[11px] uppercase tracking-wider">Duration</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {staffLogs.map((log) => (
+                                  <tr key={log.id} className="border-b border-slate-100/80 hover:bg-white/60">
+                                    <td className="py-2 px-4 pl-14 text-slate-600 text-xs">
+                                      {new Date(log.logDate + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}
+                                    </td>
+                                    <td className="py-2 px-3">
+                                      <span className="px-1.5 py-0.5 bg-blue-50 text-blue-700 rounded text-[11px] font-medium">{log.programType}</span>
+                                    </td>
+                                    <td className="py-2 px-3 text-slate-500 text-xs">{log.department || "—"}</td>
+                                    <td className="py-2 px-4 text-right font-mono text-slate-700 text-xs font-medium">{log.minutes}m</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
-                </div>
-              )}
-            </>
+                );
+              })}
+            </div>
           )}
         </>
       )}
