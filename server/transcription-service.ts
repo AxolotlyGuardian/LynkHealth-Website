@@ -121,20 +121,24 @@ async function transcribeWithOpenAI(audioBuffer: Buffer, mimeType: string): Prom
   const file = await toFile(compatibleBuffer, `audio.${format}`);
 
   // Call OpenAI transcription API
+  console.log(`[Transcription] Sending ${compatibleBuffer.length} bytes (${format}) to OpenAI gpt-4o-mini-transcribe`);
   const response = await openai.audio.transcriptions.create({
     file,
     model: "gpt-4o-mini-transcribe",
   });
 
+  const text = typeof response === "string" ? response : (response as any).text || "";
+  console.log(`[Transcription] OpenAI response text length: ${text.length}, preview: "${text.substring(0, 100)}"`);
+
   // Create a single segment with the full transcript
   const segments: TranscriptionSegment[] = [{
     start: 0,
     end: 0,
-    text: response.text,
+    text,
   }];
 
   return {
-    content: response.text,
+    content: text,
     segments,
     provider: "openai-whisper",
     languageCode: "en-US",
@@ -169,8 +173,8 @@ export async function transcribeAudio(
   audioBuffer: Buffer,
   mimeType: string = "audio/webm",
 ): Promise<TranscriptionResult> {
-  // Use Deepgram if configured
-  if (process.env.DEEPGRAM_API_KEY) {
+  // Use Deepgram if configured (check for non-empty key)
+  if (process.env.DEEPGRAM_API_KEY && process.env.DEEPGRAM_API_KEY.trim().length > 0) {
     return transcribeWithDeepgram(audioBuffer, mimeType);
   }
 
@@ -195,5 +199,5 @@ export function transcribeManual(text: string): TranscriptionResult {
  * Check if automatic transcription is available.
  */
 export function isTranscriptionConfigured(): boolean {
-  return !!process.env.DEEPGRAM_API_KEY || !!process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
+  return !!(process.env.DEEPGRAM_API_KEY && process.env.DEEPGRAM_API_KEY.trim().length > 0) || !!process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
 }
