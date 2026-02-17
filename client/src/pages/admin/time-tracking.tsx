@@ -111,6 +111,7 @@ export default function TimeTrackingPage({ practices }: TimeTrackingPageProps) {
   const [expandedStaff, setExpandedStaff] = useState<string | null>(null);
   const [staffLogs, setStaffLogs] = useState<TcTimeLog[]>([]);
   const [staffLogsLoading, setStaffLogsLoading] = useState(false);
+  const [expandedPrograms, setExpandedPrograms] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     loadStaffPerformance();
@@ -178,9 +179,11 @@ export default function TimeTrackingPage({ practices }: TimeTrackingPageProps) {
     if (expandedStaff === name) {
       setExpandedStaff(null);
       setStaffLogs([]);
+      setExpandedPrograms(new Set());
       return;
     }
     setExpandedStaff(name);
+    setExpandedPrograms(new Set());
     setStaffLogsLoading(true);
     try {
       const params = new URLSearchParams({
@@ -198,6 +201,27 @@ export default function TimeTrackingPage({ practices }: TimeTrackingPageProps) {
       setStaffLogsLoading(false);
     }
   };
+
+  const toggleProgram = (prog: string) => {
+    setExpandedPrograms(prev => {
+      const next = new Set(prev);
+      if (next.has(prog)) next.delete(prog);
+      else next.add(prog);
+      return next;
+    });
+  };
+
+  const groupedStaffLogs = useMemo(() => {
+    const groups = new Map<string, { logs: TcTimeLog[]; totalMinutes: number }>();
+    for (const log of staffLogs) {
+      const key = log.programType || "OTHER";
+      if (!groups.has(key)) groups.set(key, { logs: [], totalMinutes: 0 });
+      const g = groups.get(key)!;
+      g.logs.push(log);
+      g.totalMinutes += log.minutes;
+    }
+    return Array.from(groups.entries()).sort((a, b) => b[1].totalMinutes - a[1].totalMinutes);
+  }, [staffLogs]);
 
   const handlePrevMonth = () => {
     if (selectedMonth === 0) {
@@ -585,34 +609,54 @@ export default function TimeTrackingPage({ practices }: TimeTrackingPageProps) {
                           <div className="flex items-center justify-center py-6">
                             <Loader2 className="w-5 h-5 animate-spin text-slate-400" />
                           </div>
-                        ) : staffLogs.length === 0 ? (
+                        ) : groupedStaffLogs.length === 0 ? (
                           <p className="text-center text-sm text-slate-400 py-6">No entries found</p>
                         ) : (
-                          <div className="overflow-x-auto">
-                            <table className="w-full text-sm">
-                              <thead>
-                                <tr className="border-b border-slate-200/80">
-                                  <th className="text-left py-2 px-4 pl-14 font-medium text-slate-400 text-[11px] uppercase tracking-wider">Date</th>
-                                  <th className="text-left py-2 px-3 font-medium text-slate-400 text-[11px] uppercase tracking-wider">Program</th>
-                                  <th className="text-left py-2 px-3 font-medium text-slate-400 text-[11px] uppercase tracking-wider">Department</th>
-                                  <th className="text-right py-2 px-4 font-medium text-slate-400 text-[11px] uppercase tracking-wider">Duration</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {staffLogs.map((log) => (
-                                  <tr key={log.id} className="border-b border-slate-100/80 hover:bg-white/60">
-                                    <td className="py-2 px-4 pl-14 text-slate-600 text-xs">
-                                      {new Date(log.logDate + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}
-                                    </td>
-                                    <td className="py-2 px-3">
-                                      <span className="px-1.5 py-0.5 bg-blue-50 text-blue-700 rounded text-[11px] font-medium">{log.programType}</span>
-                                    </td>
-                                    <td className="py-2 px-3 text-slate-500 text-xs">{log.department || "—"}</td>
-                                    <td className="py-2 px-4 text-right font-mono text-slate-700 text-xs font-medium">{log.minutes}m</td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
+                          <div className="divide-y divide-slate-100">
+                            {groupedStaffLogs.map(([prog, { logs, totalMinutes }]) => {
+                              const isProgramExpanded = expandedPrograms.has(prog);
+                              const progHours = Math.floor(totalMinutes / 60);
+                              const progMins = totalMinutes % 60;
+                              return (
+                                <div key={prog}>
+                                  <button
+                                    onClick={() => toggleProgram(prog)}
+                                    className="w-full flex items-center gap-3 px-4 pl-12 py-2.5 hover:bg-white/60 transition-colors text-left"
+                                  >
+                                    <div className={`transition-transform duration-200 ${isProgramExpanded ? "rotate-90" : ""}`}>
+                                      <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                                    </div>
+                                    <span className="px-2 py-0.5 bg-blue-50 text-blue-700 rounded text-[11px] font-semibold">{prog}</span>
+                                    <span className="text-xs text-slate-400 flex-1">{logs.length} entries</span>
+                                    <span className="text-xs font-semibold text-slate-600">{progHours}h {progMins}m</span>
+                                  </button>
+                                  {isProgramExpanded && (
+                                    <div className="bg-white/40">
+                                      <table className="w-full text-sm">
+                                        <thead>
+                                          <tr className="border-b border-slate-200/60">
+                                            <th className="text-left py-1.5 px-4 pl-[4.5rem] font-medium text-slate-400 text-[10px] uppercase tracking-wider">Date</th>
+                                            <th className="text-left py-1.5 px-3 font-medium text-slate-400 text-[10px] uppercase tracking-wider">Department</th>
+                                            <th className="text-right py-1.5 px-4 font-medium text-slate-400 text-[10px] uppercase tracking-wider">Duration</th>
+                                          </tr>
+                                        </thead>
+                                        <tbody>
+                                          {logs.map((log) => (
+                                            <tr key={log.id} className="border-b border-slate-50 hover:bg-white/80">
+                                              <td className="py-1.5 px-4 pl-[4.5rem] text-slate-600 text-xs">
+                                                {new Date(log.logDate + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}
+                                              </td>
+                                              <td className="py-1.5 px-3 text-slate-500 text-xs">{log.department || "—"}</td>
+                                              <td className="py-1.5 px-4 text-right font-mono text-slate-700 text-xs font-medium">{log.minutes}m</td>
+                                            </tr>
+                                          ))}
+                                        </tbody>
+                                      </table>
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
                           </div>
                         )}
                       </div>
