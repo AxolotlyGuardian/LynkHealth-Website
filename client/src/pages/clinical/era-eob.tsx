@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useState, useRef, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { adminFetch } from "@/lib/admin-auth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Upload, FileSpreadsheet, Eye, Trash2, Loader2, ChevronLeft, ArrowUpDown, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { Upload, FileSpreadsheet, Eye, Trash2, Loader2, ChevronLeft, ArrowUpDown, AlertTriangle, CheckCircle2, X } from "lucide-react";
 
 const MONTHS_LIST = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 const MONTH_DISPLAY: Record<string, string> = {
@@ -26,6 +26,8 @@ export default function ClinicalEraEob() {
   const [uploading, setUploading] = useState(false);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
   const [uploadPractice, setUploadPractice] = useState<string>("");
+  const [dragOver, setDragOver] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [viewingUpload, setViewingUpload] = useState<number | null>(null);
   const [reconView, setReconView] = useState(false);
   const queryClient = useQueryClient();
@@ -330,36 +332,83 @@ export default function ClinicalEraEob() {
           </CardTitle>
           <p className="text-xs text-slate-500">Upload an X12 835 Electronic Remittance Advice file for parsing and reconciliation.</p>
         </CardHeader>
-        <CardContent>
-          <div className="flex flex-wrap items-end gap-3">
-            <div className="flex-1 min-w-[200px]">
-              <label className="text-xs font-medium text-slate-600 block mb-1">Practice</label>
-              <select className="border rounded px-3 py-1.5 text-sm w-full" value={uploadPractice} onChange={(e) => setUploadPractice(e.target.value)}>
-                <option value="">Select practice...</option>
-                {practiceOptions.map(e => (
-                  <option key={e.key} value={e.value}>{e.name}</option>
-                ))}
-              </select>
-            </div>
-            <div className="flex-1 min-w-[200px]">
-              <label className="text-xs font-medium text-slate-600 block mb-1">835 File</label>
-              <input
-                type="file"
-                accept=".835,.edi,.txt,.x12"
-                className="border rounded px-3 py-1.5 text-sm w-full"
-                onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
-              />
-            </div>
-            <Button
-              size="sm"
-              disabled={!uploadFile || !uploadPractice || uploading}
-              onClick={handleUpload}
-              className="gap-1.5"
-            >
-              {uploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
-              {uploading ? "Processing..." : "Upload & Parse"}
-            </Button>
+        <CardContent className="space-y-3">
+          <div className="flex-1 min-w-[200px]">
+            <label className="text-xs font-medium text-slate-600 block mb-1">Practice</label>
+            <select className="border rounded px-3 py-1.5 text-sm w-full" value={uploadPractice} onChange={(e) => setUploadPractice(e.target.value)}>
+              <option value="">Select practice...</option>
+              {practiceOptions.map(e => (
+                <option key={e.key} value={e.value}>{e.name}</option>
+              ))}
+            </select>
           </div>
+
+          <div
+            onDrop={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setDragOver(false);
+              const file = e.dataTransfer.files?.[0];
+              if (file) setUploadFile(file);
+            }}
+            onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setDragOver(true); }}
+            onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); setDragOver(false); }}
+            onClick={() => fileInputRef.current?.click()}
+            className={`border-2 border-dashed rounded-lg p-6 text-center cursor-pointer transition-colors ${
+              dragOver
+                ? "border-blue-400 bg-blue-50"
+                : uploadFile
+                  ? "border-green-300 bg-green-50"
+                  : "border-slate-300 hover:border-slate-400 bg-slate-50 hover:bg-slate-100"
+            }`}
+          >
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".835,.edi,.txt,.x12,.pdf"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) setUploadFile(file);
+                e.target.value = "";
+              }}
+            />
+            {uploadFile ? (
+              <div className="flex items-center justify-center gap-2">
+                <FileSpreadsheet className="w-6 h-6 text-green-600" />
+                <div className="text-left">
+                  <p className="text-sm font-medium text-green-800">{uploadFile.name}</p>
+                  <p className="text-xs text-green-600">{(uploadFile.size / 1024).toFixed(1)} KB — Ready to upload</p>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="ml-2 h-7 w-7 p-0 text-slate-400 hover:text-red-600"
+                  onClick={(e) => { e.stopPropagation(); setUploadFile(null); }}
+                >
+                  <X className="w-4 h-4" />
+                </Button>
+              </div>
+            ) : (
+              <>
+                <Upload className={`w-8 h-8 mx-auto mb-2 ${dragOver ? "text-blue-500" : "text-slate-400"}`} />
+                <p className={`text-sm font-medium ${dragOver ? "text-blue-600" : "text-slate-600"}`}>
+                  {dragOver ? "Drop your file here" : "Drag & drop your 835 file here"}
+                </p>
+                <p className="text-xs text-slate-400 mt-1">or click to browse files</p>
+                <p className="text-xs text-slate-300 mt-1">Supports .835, .edi, .txt, .x12, and .pdf files</p>
+              </>
+            )}
+          </div>
+
+          <Button
+            disabled={!uploadFile || !uploadPractice || uploading}
+            onClick={handleUpload}
+            className="gap-1.5 w-full"
+          >
+            {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+            {uploading ? "Processing..." : "Upload & Parse"}
+          </Button>
         </CardContent>
       </Card>
 
