@@ -9,9 +9,10 @@ interface CallRecorderProps {
   onRecordingComplete: (audioBlob: Blob, durationSeconds: number) => void;
   onTimerUpdate?: (seconds: number) => void;
   disabled?: boolean;
+  selectedDeviceId?: string;
 }
 
-export default function CallRecorder({ callSessionId, onRecordingComplete, onTimerUpdate, disabled }: CallRecorderProps) {
+export default function CallRecorder({ callSessionId, onRecordingComplete, onTimerUpdate, disabled, selectedDeviceId }: CallRecorderProps) {
   const [isRecording, setIsRecording] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
@@ -68,13 +69,15 @@ export default function CallRecorder({ callSessionId, onRecordingComplete, onTim
 
   const startRecording = useCallback(async () => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          sampleRate: 16000,
-        },
-      });
+      const audioConstraints: MediaTrackConstraints = {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: true,
+      };
+      if (selectedDeviceId) {
+        audioConstraints.deviceId = { exact: selectedDeviceId };
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
       streamRef.current = stream;
       setMicPermission("granted");
 

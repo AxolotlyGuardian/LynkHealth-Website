@@ -99,6 +99,8 @@ export default function CallsPage({ practices }: CallsPageProps) {
   const [micLevel, setMicLevel] = useState(0);
   const [micStatus, setMicStatus] = useState<"idle" | "testing" | "pass" | "fail">("idle");
   const [micDeviceName, setMicDeviceName] = useState("");
+  const [audioDevices, setAudioDevices] = useState<MediaDeviceInfo[]>([]);
+  const [selectedDeviceId, setSelectedDeviceId] = useState("");
   const micStreamRef = useRef<MediaStream | null>(null);
   const micContextRef = useRef<AudioContext | null>(null);
   const micAnimRef = useRef<number | null>(null);
@@ -178,6 +180,20 @@ export default function CallsPage({ practices }: CallsPageProps) {
     }
   };
 
+  const loadAudioDevices = useCallback(async () => {
+    try {
+      await navigator.mediaDevices.getUserMedia({ audio: true }).then((s) => s.getTracks().forEach((t) => t.stop()));
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const audioInputs = devices.filter((d) => d.kind === "audioinput" && d.deviceId);
+      setAudioDevices(audioInputs);
+      if (!selectedDeviceId && audioInputs.length > 0) {
+        setSelectedDeviceId(audioInputs[0].deviceId);
+      }
+    } catch (err) {
+      console.error("Failed to enumerate audio devices:", err);
+    }
+  }, [selectedDeviceId]);
+
   const stopMicTest = useCallback(() => {
     if (micAnimRef.current) cancelAnimationFrame(micAnimRef.current);
     micAnimRef.current = null;
@@ -198,9 +214,15 @@ export default function CallsPage({ practices }: CallsPageProps) {
     setMicStatus("testing");
     setMicDeviceName("");
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true },
-      });
+      const audioConstraints: MediaTrackConstraints = {
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: true,
+      };
+      if (selectedDeviceId) {
+        audioConstraints.deviceId = { exact: selectedDeviceId };
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
       micStreamRef.current = stream;
 
       const tracks = stream.getAudioTracks();
@@ -239,7 +261,7 @@ export default function CallsPage({ practices }: CallsPageProps) {
       setMicStatus("fail");
       setMicDeviceName(err.message || "Microphone access denied");
     }
-  }, [stopMicTest]);
+  }, [stopMicTest, selectedDeviceId]);
 
   const handleStartCall = async () => {
     setError(null);
@@ -686,11 +708,40 @@ export default function CallsPage({ practices }: CallsPageProps) {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="px-4 pb-4 space-y-3">
+                  <div>
+                    <label className="text-sm font-medium text-slate-700 block mb-1">Audio Source</label>
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={selectedDeviceId}
+                        onChange={(e) => {
+                          setSelectedDeviceId(e.target.value);
+                          setMicStatus("idle");
+                          setMicDeviceName("");
+                        }}
+                        onClick={() => { if (audioDevices.length === 0) loadAudioDevices(); }}
+                        className="flex-1 px-3 py-2 border border-slate-200 rounded-md text-sm bg-white"
+                      >
+                        {audioDevices.length === 0 ? (
+                          <option value="">Click to detect microphones...</option>
+                        ) : (
+                          audioDevices.map((d) => (
+                            <option key={d.deviceId} value={d.deviceId}>
+                              {d.label || `Microphone ${d.deviceId.substring(0, 8)}...`}
+                            </option>
+                          ))
+                        )}
+                      </select>
+                      <Button variant="ghost" size="sm" onClick={loadAudioDevices} title="Refresh devices">
+                        <ArrowRight className="w-4 h-4 rotate-90" />
+                      </Button>
+                    </div>
+                  </div>
+
                   <div className="flex items-center gap-3">
                     <Button
                       variant={micStatus === "pass" ? "outline" : "secondary"}
                       size="sm"
-                      onClick={startMicTest}
+                      onClick={() => { if (audioDevices.length === 0) loadAudioDevices().then(startMicTest); else startMicTest(); }}
                       disabled={micTesting}
                       className="gap-2"
                     >
@@ -706,7 +757,7 @@ export default function CallsPage({ practices }: CallsPageProps) {
                       {micTesting ? "Testing..." : micStatus === "pass" ? "Mic OK" : micStatus === "fail" ? "Test Again" : "Test Microphone"}
                     </Button>
                     {micDeviceName && (
-                      <span className="text-xs text-slate-500 truncate max-w-[200px]">{micDeviceName}</span>
+                      <span className="text-xs text-slate-500 truncate max-w-[250px]">{micDeviceName}</span>
                     )}
                   </div>
 
@@ -777,6 +828,7 @@ export default function CallsPage({ practices }: CallsPageProps) {
                 callSessionId={activeCallId}
                 onRecordingComplete={handleRecordingComplete}
                 onTimerUpdate={setCallTimer}
+                selectedDeviceId={selectedDeviceId}
               />
             )}
 
