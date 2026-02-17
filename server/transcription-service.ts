@@ -75,39 +75,57 @@ async function transcribeWithDeepgram(wavBuffer: Buffer): Promise<TranscriptionR
 
   analyzeAudioBuffer(wavBuffer, "Deepgram input");
 
-  console.log(`[Transcription] Sending ${wavBuffer.length} bytes (audio/wav) to Deepgram Nova-2 Medical`);
-  
-  const response = await fetch("https://api.deepgram.com/v1/listen?model=nova-2-medical&smart_format=true&diarize=true&punctuate=true&language=en-US&encoding=linear16&sample_rate=16000&channels=1", {
-    method: "POST",
-    headers: {
-      "Authorization": `Token ${apiKey}`,
-      "Content-Type": "audio/wav",
-    },
-    body: wavBuffer,
-  });
+  const { writeFile } = require("fs/promises");
+  await writeFile("/tmp/last_recording.wav", wavBuffer).catch(() => {});
+  console.log(`[Transcription] Saved debug copy to /tmp/last_recording.wav`);
 
-  if (!response.ok) {
-    const errorText = await response.text();
-    console.error(`[Transcription] Deepgram API error (${response.status}): ${errorText}`);
-    throw new Error(`Deepgram API error (${response.status}): ${errorText}`);
+  const models = ["nova-2-medical", "nova-2"];
+  let lastResponse: any = null;
+  let lastData: any = null;
+
+  for (const model of models) {
+    console.log(`[Transcription] Trying Deepgram model=${model}, ${wavBuffer.length} bytes (audio/wav)`);
+    
+    const res = await fetch(`https://api.deepgram.com/v1/listen?model=${model}&smart_format=true&diarize=true&punctuate=true&language=en-US`, {
+      method: "POST",
+      headers: {
+        "Authorization": `Token ${apiKey}`,
+        "Content-Type": "audio/wav",
+      },
+      body: wavBuffer,
+    });
+
+    if (!res.ok) {
+      const errorText = await res.text();
+      console.error(`[Transcription] Deepgram ${model} error (${res.status}): ${errorText}`);
+      continue;
+    }
+
+    const data = await res.json() as any;
+    const alt = data.results?.channels?.[0]?.alternatives?.[0];
+    console.log(`[Transcription] Deepgram ${model} response: transcript="${(alt?.transcript || '').substring(0, 80)}", confidence=${alt?.confidence || 0}, words=${alt?.words?.length || 0}`);
+
+    if (alt?.transcript && alt.transcript.trim().length > 0) {
+      lastResponse = res;
+      lastData = data;
+      break;
+    }
+    lastData = data;
   }
 
-  const data = await response.json() as any;
-  const channel = data.results?.channels?.[0];
-  const alternative = channel?.alternatives?.[0];
+  if (!lastData) {
+    throw new Error("All Deepgram models failed to transcribe");
+  }
 
-  console.log(`[Transcription] Deepgram response: transcript length=${alternative?.transcript?.length || 0}, confidence=${alternative?.confidence || 0}, words=${alternative?.words?.length || 0}`);
+  const channel = lastData.results?.channels?.[0];
+  const alternative = channel?.alternatives?.[0];
 
   if (!alternative) {
     throw new Error("No transcription result returned from Deepgram");
   }
   
   if (!alternative.transcript || alternative.transcript.trim().length === 0) {
-    console.warn(`[Transcription] Deepgram returned empty transcript`);
-    if (process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
-      console.log(`[Transcription] Falling back to OpenAI...`);
-      return transcribeWithOpenAI(wavBuffer);
-    }
+    console.warn(`[Transcription] All Deepgram models returned empty transcript`);
   }
 
   const segments: TranscriptionSegment[] = [];
@@ -165,12 +183,14 @@ async function transcribeWithOpenAI(wavBuffer: Buffer): Promise<TranscriptionRes
 
   const file = await toFile(wavBuffer, "audio.wav");
 
-  console.log(`[Transcription] Sending ${wavBuffer.length} bytes (wav) to OpenAI gpt-4o-mini-transcribe`);
+  console.log(`[Transcription] Sending ${wavBuffer.length} bytes (wav) to OpenAI whisper-1`);
   const response = await openai.audio.transcriptions.create({
     file,
-    model: "gpt-4o-mini-transcribe",
+    model: "whisper-1",
+    language: "en",
   });
 
+  console.log(`[Transcription] OpenAI raw response type: ${typeof response}, keys: ${typeof response === 'object' ? Object.keys(response).join(',') : 'N/A'}`);
   const text = typeof response === "string" ? response : (response as any).text || "";
   console.log(`[Transcription] OpenAI response text length: ${text.length}, preview: "${text.substring(0, 100)}"`);
 
@@ -186,6 +206,61 @@ async function transcribeWithOpenAI(wavBuffer: Buffer): Promise<TranscriptionRes
     provider: "openai-whisper",
     languageCode: "en-US",
     confidenceScore: 0.95,
+  };
+}
+
+/**
+ * Try transcribing raw audio (WebM/etc) directly with Deepgram without WAV conversion.
+ */
+async function transcribeWithDeepgramRaw(audioBuffer: Buffer, mimeType: string): Promise<TranscriptionResult> {
+  const apiKey = process.env.DEEPGRAM_API_KEY || process.env.DEEPGRAM_API_SECRET;
+  if (!apiKey) {
+    throw new Error("DEEPGRAM_API_KEY is required for transcription");
+  }
+
+  console.log(`[Transcription] Trying raw format: ${audioBuffer.length} bytes, Content-Type=${mimeType}`);
+
+  const response = await fetch("https://api.deepgram.com/v1/listen?model=nova-2&smart_format=true&diarize=true&punctuate=true&language=en-US&detect_language=true", {
+    method: "POST",
+    headers: {
+      "Authorization": `Token ${apiKey}`,
+      "Content-Type": mimeType || "audio/webm",
+    },
+    body: audioBuffer,
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    console.error(`[Transcription] Deepgram raw error (${response.status}): ${errorText}`);
+    return { content: "", segments: [], provider: "deepgram", languageCode: "en-US", confidenceScore: 0 };
+  }
+
+  const data = await response.json() as any;
+  const alt = data.results?.channels?.[0]?.alternatives?.[0];
+  console.log(`[Transcription] Deepgram raw response: transcript="${(alt?.transcript || '').substring(0, 80)}", confidence=${alt?.confidence || 0}, words=${alt?.words?.length || 0}`);
+
+  const segments: TranscriptionSegment[] = [];
+  if (alt?.words) {
+    let currentSegment: TranscriptionSegment | null = null;
+    for (const word of alt.words) {
+      const speaker = `Speaker ${(word.speaker ?? 0) + 1}`;
+      if (!currentSegment || currentSegment.speaker !== speaker) {
+        if (currentSegment) segments.push(currentSegment);
+        currentSegment = { start: word.start, end: word.end, speaker, text: word.punctuated_word || word.word };
+      } else {
+        currentSegment.end = word.end;
+        currentSegment.text += " " + (word.punctuated_word || word.word);
+      }
+    }
+    if (currentSegment) segments.push(currentSegment);
+  }
+
+  return {
+    content: alt?.transcript || "",
+    segments,
+    provider: "deepgram",
+    languageCode: "en-US",
+    confidenceScore: alt?.confidence ?? 0,
   };
 }
 
@@ -213,19 +288,33 @@ export async function transcribeAudio(
   audioBuffer: Buffer,
   mimeType: string = "audio/webm",
 ): Promise<TranscriptionResult> {
-  const { wavBuffer } = await prepareAudioBuffer(audioBuffer, mimeType);
-
   const dgKey = process.env.DEEPGRAM_API_KEY || process.env.DEEPGRAM_API_SECRET;
+  
   if (dgKey && dgKey.trim().length > 0) {
-    return transcribeWithDeepgram(wavBuffer);
-  }
+    const { writeFile } = require("fs/promises");
+    await writeFile("/tmp/last_recording_raw", audioBuffer).catch(() => {});
 
-  if (process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
-    return transcribeWithOpenAI(wavBuffer);
+    // Strategy 1: Send raw audio directly to Deepgram (preserves original encoding)
+    console.log(`[Transcription] Strategy 1: Sending raw ${mimeType} (${audioBuffer.length} bytes) to Deepgram`);
+    const rawResult = await transcribeWithDeepgramRaw(audioBuffer, mimeType);
+    if (rawResult.content && rawResult.content.trim().length > 0) {
+      return rawResult;
+    }
+    
+    // Strategy 2: Convert to WAV first, then try Deepgram
+    console.log(`[Transcription] Strategy 2: Converting to WAV and retrying Deepgram`);
+    const { wavBuffer } = await prepareAudioBuffer(audioBuffer, mimeType);
+    await writeFile("/tmp/last_recording.wav", wavBuffer).catch(() => {});
+    const wavResult = await transcribeWithDeepgram(wavBuffer);
+    if (wavResult.content && wavResult.content.trim().length > 0) {
+      return wavResult;
+    }
+    
+    return rawResult;
   }
 
   throw new Error(
-    "No transcription provider configured. Set DEEPGRAM_API_KEY or AI_INTEGRATIONS_OPENAI_API_KEY to enable automatic transcription, or use manual transcription."
+    "No transcription provider configured. Set DEEPGRAM_API_KEY to enable automatic transcription, or use manual transcription."
   );
 }
 
