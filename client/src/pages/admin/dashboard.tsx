@@ -2827,6 +2827,54 @@ function AnalyticsTab({ selectedMonth, currentYear, selectedPractice, selectedDe
   );
 }
 
+function FinancePage({ practices, currentMonth, currentYear, lynkPracticeId, departmentsByPractice, selectedPractice, selectedDepartment }: {
+  practices: Practice[];
+  currentMonth: string;
+  currentYear: number;
+  lynkPracticeId: number | null;
+  departmentsByPractice: Record<number, string[]>;
+  selectedPractice: string;
+  selectedDepartment: string;
+}) {
+  const [financeTab, setFinanceTab] = useState<"invoices" | "billing" | "era" | "analytics">("invoices");
+
+  const tabs = [
+    { id: "invoices" as const, label: "Invoices", icon: FileCheck },
+    { id: "billing" as const, label: "Billing Codes", icon: Receipt },
+    { id: "era" as const, label: "ERA / EOB", icon: FileSpreadsheet },
+    { id: "analytics" as const, label: "Revenue Analytics", icon: TrendingUp },
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-1 bg-slate-100 rounded-lg p-1">
+        {tabs.map(tab => {
+          const Icon = tab.icon;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setFinanceTab(tab.id)}
+              className={`flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium transition-colors ${
+                financeTab === tab.id
+                  ? "bg-white text-slate-800 shadow-sm"
+                  : "text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {financeTab === "invoices" && <InvoicesTab />}
+      {financeTab === "billing" && <BillingCodesTab />}
+      {financeTab === "era" && <EraTab practices={practices} currentMonth={currentMonth} currentYear={currentYear} lynkPracticeId={lynkPracticeId} departmentsByPractice={departmentsByPractice} />}
+      {financeTab === "analytics" && <AnalyticsTab selectedMonth={currentMonth} currentYear={currentYear} selectedPractice={selectedPractice} selectedDepartment={selectedDepartment} />}
+    </div>
+  );
+}
+
 export default function AdminDashboard() {
   const [, setLocation] = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -3009,12 +3057,10 @@ export default function AdminDashboard() {
     { id: "calls", label: "Call Recordings", icon: Mic, roles: ["super_admin", "admin"] },
     { id: "time-tracking", label: "Time Tracking", icon: Clock, roles: ["super_admin", "admin"] },
     { id: "analytics", label: "Analytics", icon: BarChart3, roles: ["super_admin", "admin"] },
-    { id: "billing", label: "Billing Codes", icon: Receipt, roles: ["super_admin", "billing_specialist"] },
-    { id: "invoices", label: "Invoices", icon: FileCheck, roles: ["super_admin", "billing_specialist"] },
     { id: "inquiries", label: "Inquiries", icon: Mail, roles: ["super_admin", "admin"] },
     { id: "practices", label: "Practices", icon: Building2, roles: ["super_admin", "admin"] },
     { id: "staffing", label: "Staffing", icon: Users, roles: ["super_admin", "admin"] },
-    { id: "era", label: "ERA/EOB", icon: FileSpreadsheet, roles: ["super_admin", "billing_specialist"] },
+    { id: "finance", label: "Finance", icon: DollarSign, roles: ["super_admin"] },
     { id: "users", label: "User Mgmt", icon: UserCog, roles: ["super_admin"] },
   ];
 
@@ -3097,12 +3143,10 @@ export default function AdminDashboard() {
               {activeTab === "calls" && "Ambient AI"}
               {activeTab === "time-tracking" && "Time Tracking"}
               {activeTab === "analytics" && "Analytics & Trends"}
-              {activeTab === "billing" && "Billing Codes & Rates"}
-              {activeTab === "invoices" && "Invoice Management"}
               {activeTab === "inquiries" && "Contact Inquiries"}
               {activeTab === "practices" && "Partner Practices"}
               {activeTab === "staffing" && "Staffing & FTE Report"}
-              {activeTab === "era" && "ERA/EOB Reconciliation"}
+              {activeTab === "finance" && "Finance"}
               {activeTab === "users" && "User Management"}
             </h1>
           </div>
@@ -3664,17 +3708,21 @@ export default function AdminDashboard() {
                 <TimeTrackingPage practices={practices.map((p) => ({ id: p.id, name: p.name }))} />
               )}
 
-              {activeTab === "billing" && (
-                <BillingCodesTab />
-              )}
-
-              {activeTab === "invoices" && <InvoicesTab />}
-
               {activeTab === "analytics" && <AnalyticsTab selectedMonth={currentMonth} currentYear={currentYear} selectedPractice={selectedPracticeId === "all" ? "all" : String(selectedPracticeId)} selectedDepartment={selectedDepartment} />}
 
               {activeTab === "staffing" && <StaffingTab practices={practices} currentMonth={currentMonth} currentYear={currentYear} lynkPracticeId={lynkPracticeId} departmentsByPractice={departmentsByPractice} />}
 
-              {activeTab === "era" && <EraTab practices={practices} currentMonth={currentMonth} currentYear={currentYear} lynkPracticeId={lynkPracticeId} departmentsByPractice={departmentsByPractice} />}
+              {activeTab === "finance" && (
+                <FinancePage
+                  practices={practices}
+                  currentMonth={currentMonth}
+                  currentYear={currentYear}
+                  lynkPracticeId={lynkPracticeId}
+                  departmentsByPractice={departmentsByPractice}
+                  selectedPractice={selectedPracticeId === "all" ? "all" : String(selectedPracticeId)}
+                  selectedDepartment={selectedDepartment}
+                />
+              )}
 
               {activeTab === "users" && <UserManagement />}
 
