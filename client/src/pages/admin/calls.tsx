@@ -96,7 +96,7 @@ function TranscriptDisplay({ transcript }: { transcript: Transcript }) {
     );
   }
 
-  const speakerNames = [...new Set(segments.map((s) => s.speaker).filter(Boolean))];
+  const speakerNames = Array.from(new Set(segments.map((s) => s.speaker).filter(Boolean)));
 
   return (
     <div className="bg-slate-50 rounded-lg p-3 max-h-72 overflow-y-auto space-y-2">
@@ -181,6 +181,8 @@ export default function CallsPage({ practices }: CallsPageProps) {
   const [importPlan, setImportPlan] = useState("");
 
   // Bulk import state
+  const [dragOver, setDragOver] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [bulkJson, setBulkJson] = useState("");
   const [bulkResults, setBulkResults] = useState<{ imported: number; failed: number; total: number } | null>(null);
 
@@ -515,7 +517,48 @@ export default function CallsPage({ practices }: CallsPageProps) {
     setBulkJson("");
     setBulkResults(null);
     setError(null);
+    setDragOver(false);
   };
+
+  const handleFileRead = useCallback((file: File) => {
+    if (!file.name.endsWith(".json") && file.type !== "application/json") {
+      setError("Please upload a JSON file (.json)");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const text = e.target?.result as string;
+      try {
+        JSON.parse(text);
+        setBulkJson(text);
+        setError(null);
+      } catch {
+        setError("The file does not contain valid JSON. Please check the format and try again.");
+      }
+    };
+    reader.onerror = () => setError("Failed to read the file. Please try again.");
+    reader.readAsText(file);
+  }, []);
+
+  const handleDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragOver(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) handleFileRead(file);
+  }, [handleFileRead]);
+
+  const handleDragOver = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragOver(true);
+  }, []);
+
+  const handleDragLeave = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setDragOver(false);
+  }, []);
 
   const handleImportSingle = async () => {
     setProcessing(true);
@@ -1214,11 +1257,11 @@ export default function CallsPage({ practices }: CallsPageProps) {
 
         <Card>
           <CardHeader className="py-3 px-4">
-            <CardTitle className="text-base">Paste JSON Data</CardTitle>
+            <CardTitle className="text-base">Upload or Paste JSON Data</CardTitle>
           </CardHeader>
           <CardContent className="px-4 pb-4 space-y-3">
             <p className="text-xs text-slate-500">
-              Paste a JSON array of records from CareCo. Each record can include:
+              Drag and drop a JSON file, browse to select one, or paste JSON directly below. Each record can include:
               <code className="mx-1 text-xs bg-slate-100 px-1 rounded">patientReference</code>,
               <code className="mx-1 text-xs bg-slate-100 px-1 rounded">programType</code>,
               <code className="mx-1 text-xs bg-slate-100 px-1 rounded">callDate</code>,
@@ -1229,6 +1272,36 @@ export default function CallsPage({ practices }: CallsPageProps) {
               <code className="mx-1 text-xs bg-slate-100 px-1 rounded">assessment</code>,
               <code className="mx-1 text-xs bg-slate-100 px-1 rounded">plan</code>
             </p>
+
+            <div
+              onDrop={handleDrop}
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onClick={() => fileInputRef.current?.click()}
+              className={`relative border-2 border-dashed rounded-lg p-6 text-center cursor-pointer transition-colors ${
+                dragOver
+                  ? "border-blue-400 bg-blue-50"
+                  : "border-slate-300 hover:border-slate-400 bg-slate-50 hover:bg-slate-100"
+              }`}
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".json,application/json"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) handleFileRead(file);
+                  e.target.value = "";
+                }}
+              />
+              <Upload className={`w-8 h-8 mx-auto mb-2 ${dragOver ? "text-blue-500" : "text-slate-400"}`} />
+              <p className={`text-sm font-medium ${dragOver ? "text-blue-600" : "text-slate-600"}`}>
+                {dragOver ? "Drop your JSON file here" : "Drag & drop a JSON file here"}
+              </p>
+              <p className="text-xs text-slate-400 mt-1">or click to browse files</p>
+            </div>
+
             <details className="text-xs">
               <summary className="cursor-pointer text-blue-600 hover:text-blue-800 font-medium">Show example JSON</summary>
               <pre className="mt-2 bg-slate-50 p-3 rounded-lg overflow-x-auto text-slate-700">{`[
