@@ -2298,6 +2298,74 @@ export async function registerAdminRoutes(app: Express) {
   // AMBIENT AI -- Time Tracking
   // ---------------------------------------------------------------
 
+  app.get("/api/admin/tc-time-logs", adminAuth, requirePermission(Permission.VIEW_TIME_ENTRIES), async (req, res) => {
+    try {
+      const month = (req.query.month as string || "").toUpperCase();
+      const year = parseInt(req.query.year as string) || new Date().getFullYear();
+      const staffName = req.query.staffName as string | undefined;
+      const programType = req.query.programType as string | undefined;
+      const practiceId = req.query.practiceId ? parseInt(req.query.practiceId as string) : undefined;
+      const page = Math.max(1, parseInt(req.query.page as string) || 1);
+      const limit = Math.min(100, Math.max(10, parseInt(req.query.limit as string) || 50));
+
+      const conditions: any[] = [];
+      if (month) conditions.push(eq(tcStaffTimeLogs.month, month));
+      conditions.push(eq(tcStaffTimeLogs.year, year));
+      if (staffName) conditions.push(eq(tcStaffTimeLogs.staffName, staffName));
+      if (programType) conditions.push(eq(tcStaffTimeLogs.programType, programType));
+      if (practiceId) conditions.push(eq(tcStaffTimeLogs.practiceId, practiceId));
+
+      const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+
+      const [countResult] = await db.select({ count: sql<number>`count(*)` })
+        .from(tcStaffTimeLogs)
+        .where(whereClause);
+      const totalCount = Number(countResult.count);
+
+      const logs = await db.select({
+        id: tcStaffTimeLogs.id,
+        staffName: tcStaffTimeLogs.staffName,
+        staffRole: tcStaffTimeLogs.staffRole,
+        programType: tcStaffTimeLogs.programType,
+        minutes: tcStaffTimeLogs.minutes,
+        logDate: tcStaffTimeLogs.logDate,
+        department: tcStaffTimeLogs.department,
+        practiceId: tcStaffTimeLogs.practiceId,
+      })
+        .from(tcStaffTimeLogs)
+        .where(whereClause)
+        .orderBy(sql`${tcStaffTimeLogs.logDate} DESC, ${tcStaffTimeLogs.staffName} ASC`)
+        .limit(limit)
+        .offset((page - 1) * limit);
+
+      const totalMinutes = await db.select({ sum: sql<number>`COALESCE(SUM(minutes), 0)` })
+        .from(tcStaffTimeLogs)
+        .where(whereClause);
+
+      const uniqueStaff = await db.select({ count: sql<number>`COUNT(DISTINCT staff_name)` })
+        .from(tcStaffTimeLogs)
+        .where(whereClause);
+
+      const uniquePrograms = await db.select({ count: sql<number>`COUNT(DISTINCT program_type)` })
+        .from(tcStaffTimeLogs)
+        .where(whereClause);
+
+      res.json({
+        success: true,
+        logs,
+        totalCount,
+        totalPages: Math.ceil(totalCount / limit),
+        currentPage: page,
+        totalMinutes: Number(totalMinutes[0].sum),
+        uniqueStaff: Number(uniqueStaff[0].count),
+        uniquePrograms: Number(uniquePrograms[0].count),
+      });
+    } catch (error) {
+      console.error("TC time logs error:", error);
+      res.status(500).json({ success: false, message: "Failed to load time logs" });
+    }
+  });
+
   app.get("/api/admin/time-entries", adminAuth, requirePermission(Permission.VIEW_TIME_ENTRIES), async (req, res) => {
     try {
       const filters: any = {};
