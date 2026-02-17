@@ -2334,6 +2334,87 @@ export async function registerAdminRoutes(app: Express) {
     }
   });
 
+  app.get("/api/admin/staff-performance", adminAuth, requirePermission(Permission.VIEW_TIME_ENTRIES), async (req, res) => {
+    try {
+      const month = req.query.month as string;
+      const year = parseInt(req.query.year as string);
+      const practiceId = req.query.practiceId ? parseInt(req.query.practiceId as string) : undefined;
+
+      if (!month || !year) {
+        return res.status(400).json({ success: false, message: "month and year are required" });
+      }
+
+      const conditions: any[] = [
+        eq(tcStaffTimeLogs.month, month),
+        eq(tcStaffTimeLogs.year, year),
+      ];
+      if (practiceId) conditions.push(eq(tcStaffTimeLogs.practiceId, practiceId));
+
+      const rows = await db.select({
+        staffTcId: tcStaffTimeLogs.staffTcId,
+        staffName: tcStaffTimeLogs.staffName,
+        staffRole: tcStaffTimeLogs.staffRole,
+        programType: tcStaffTimeLogs.programType,
+        totalMinutes: sql<number>`COALESCE(SUM(${tcStaffTimeLogs.minutes}), 0)`.as("total_minutes"),
+        uniquePatients: sql<number>`COUNT(DISTINCT ${tcStaffTimeLogs.patientTcId})`.as("unique_patients"),
+        taskCount: sql<number>`COUNT(*)`.as("task_count"),
+        activeDays: sql<number>`COUNT(DISTINCT ${tcStaffTimeLogs.logDate})`.as("active_days"),
+      })
+        .from(tcStaffTimeLogs)
+        .where(and(...conditions))
+        .groupBy(
+          tcStaffTimeLogs.staffTcId,
+          tcStaffTimeLogs.staffName,
+          tcStaffTimeLogs.staffRole,
+          tcStaffTimeLogs.programType
+        );
+
+      const staffMap: Record<string, any> = {};
+      for (const row of rows) {
+        const key = row.staffTcId || row.staffName || "unknown";
+        if (!staffMap[key]) {
+          staffMap[key] = {
+            staffTcId: row.staffTcId,
+            staffName: row.staffName || "Unknown",
+            staffRole: row.staffRole,
+            totalMinutes: 0,
+            uniquePatients: 0,
+            taskCount: 0,
+            activeDays: 0,
+            programs: {} as Record<string, { minutes: number; patients: number; tasks: number }>,
+          };
+        }
+        const staff = staffMap[key];
+        staff.totalMinutes += Number(row.totalMinutes);
+        staff.uniquePatients += Number(row.uniquePatients);
+        staff.taskCount += Number(row.taskCount);
+        if (Number(row.activeDays) > staff.activeDays) staff.activeDays = Number(row.activeDays);
+        staff.programs[row.programType] = {
+          minutes: Number(row.totalMinutes),
+          patients: Number(row.uniquePatients),
+          tasks: Number(row.taskCount),
+        };
+      }
+
+      const staffList = Object.values(staffMap)
+        .map((s: any) => {
+          const avgTimePerPatient = s.uniquePatients > 0 ? Math.round(s.totalMinutes / s.uniquePatients) : 0;
+          const patientsScore = Math.min(100, Math.round((s.uniquePatients / 50) * 100));
+          const timeScore = Math.min(100, Math.round((avgTimePerPatient / 30) * 100));
+          const taskScore = Math.min(100, Math.round((s.taskCount / 100) * 100));
+          const daysScore = Math.min(100, Math.round((s.activeDays / 22) * 100));
+          const combinedScore = Math.round((patientsScore + timeScore + taskScore + daysScore) / 4);
+          return { ...s, avgTimePerPatient, combinedScore, patientsScore, timeScore, taskScore, daysScore };
+        })
+        .sort((a: any, b: any) => b.combinedScore - a.combinedScore);
+
+      res.json({ success: true, staff: staffList });
+    } catch (error) {
+      console.error("Staff performance error:", error);
+      res.status(500).json({ success: false, message: "Failed to fetch staff performance" });
+    }
+  });
+
   app.get("/api/admin/time-entries/report", adminAuth, requirePermission(Permission.VIEW_TIME_ENTRIES), async (req, res) => {
     try {
       const entries = await storage.getTimeEntries({
