@@ -60,6 +60,62 @@ function formatDate(dateStr: string): string {
   return new Date(dateStr).toLocaleString();
 }
 
+interface TranscriptSegment {
+  start: number;
+  end: number;
+  speaker?: string;
+  text: string;
+}
+
+const SPEAKER_COLORS = [
+  "text-blue-700 bg-blue-100",
+  "text-emerald-700 bg-emerald-100",
+  "text-purple-700 bg-purple-100",
+  "text-amber-700 bg-amber-100",
+  "text-rose-700 bg-rose-100",
+  "text-cyan-700 bg-cyan-100",
+];
+
+function TranscriptDisplay({ transcript }: { transcript: Transcript }) {
+  let segments: TranscriptSegment[] = [];
+  try {
+    if (transcript.segments) {
+      segments = JSON.parse(transcript.segments);
+    }
+  } catch {
+    segments = [];
+  }
+
+  const hasSpeakers = segments.length > 0 && segments.some((s) => s.speaker && s.speaker !== "Manual Entry");
+
+  if (!hasSpeakers) {
+    return (
+      <div className="bg-slate-50 rounded-lg p-3 max-h-60 overflow-y-auto text-sm text-slate-700 whitespace-pre-wrap">
+        {transcript.content}
+      </div>
+    );
+  }
+
+  const speakerNames = [...new Set(segments.map((s) => s.speaker).filter(Boolean))];
+
+  return (
+    <div className="bg-slate-50 rounded-lg p-3 max-h-72 overflow-y-auto space-y-2">
+      {segments.map((seg, i) => {
+        const colorIdx = speakerNames.indexOf(seg.speaker || "") % SPEAKER_COLORS.length;
+        const colorClass = SPEAKER_COLORS[colorIdx] || SPEAKER_COLORS[0];
+        return (
+          <div key={i} className="flex gap-2">
+            <span className={`text-xs font-semibold px-1.5 py-0.5 rounded shrink-0 mt-0.5 ${colorClass}`}>
+              {seg.speaker || "Unknown"}
+            </span>
+            <p className="text-sm text-slate-700">{seg.text}</p>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function StatusBadge({ status }: { status: string }) {
   const colors: Record<string, string> = {
     recording: "bg-red-100 text-red-700",
@@ -890,9 +946,7 @@ export default function CallsPage({ practices }: CallsPageProps) {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="px-4 pb-4">
-                  <div className="bg-slate-50 rounded-lg p-3 max-h-60 overflow-y-auto text-sm text-slate-700 whitespace-pre-wrap">
-                    {transcript.content}
-                  </div>
+                  <TranscriptDisplay transcript={transcript} />
                 </CardContent>
               </Card>
             )}
@@ -1304,9 +1358,7 @@ export default function CallsPage({ practices }: CallsPageProps) {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="px-4 pb-4">
-                  <div className="bg-slate-50 rounded-lg p-3 max-h-60 overflow-y-auto text-sm text-slate-700 whitespace-pre-wrap">
-                    {transcript.content}
-                  </div>
+                  <TranscriptDisplay transcript={transcript} />
                 </CardContent>
               </Card>
             )}

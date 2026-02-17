@@ -247,13 +247,18 @@ async function transcribeWithDeepgramRaw(audioBuffer: Buffer, mimeType: string):
   const data = JSON.parse(responseText) as any;
   console.log(`[Transcription] Deepgram metadata: ${JSON.stringify(data.metadata || {}).substring(0, 300)}`);
   const alt = data.results?.channels?.[0]?.alternatives?.[0];
-  console.log(`[Transcription] Deepgram raw response: transcript="${(alt?.transcript || '').substring(0, 80)}", confidence=${alt?.confidence || 0}, words=${alt?.words?.length || 0}`);
+  const speakerSet = new Set((alt?.words || []).map((w: any) => w.speaker));
+  console.log(`[Transcription] Deepgram raw response: transcript="${(alt?.transcript || '').substring(0, 80)}", confidence=${alt?.confidence || 0}, words=${alt?.words?.length || 0}, speakers=${JSON.stringify([...speakerSet])}`);
+  if (alt?.words?.length > 0) {
+    console.log(`[Transcription] First word sample: ${JSON.stringify(alt.words[0])}`);
+  }
 
   const segments: TranscriptionSegment[] = [];
   if (alt?.words) {
     let currentSegment: TranscriptionSegment | null = null;
     for (const word of alt.words) {
-      const speaker = `Speaker ${(word.speaker ?? 0) + 1}`;
+      const speakerNum = word.speaker !== undefined && word.speaker !== null ? word.speaker : 0;
+      const speaker = `Speaker ${speakerNum + 1}`;
       if (!currentSegment || currentSegment.speaker !== speaker) {
         if (currentSegment) segments.push(currentSegment);
         currentSegment = { start: word.start, end: word.end, speaker, text: word.punctuated_word || word.word };
@@ -264,6 +269,7 @@ async function transcribeWithDeepgramRaw(audioBuffer: Buffer, mimeType: string):
     }
     if (currentSegment) segments.push(currentSegment);
   }
+  console.log(`[Transcription] Parsed ${segments.length} segments: ${segments.map(s => `${s.speaker}: "${s.text.substring(0, 30)}..."`).join(', ')}`);
 
   return {
     content: alt?.transcript || "",
