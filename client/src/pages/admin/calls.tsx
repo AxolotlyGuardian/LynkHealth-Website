@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { adminFetch } from "@/lib/admin-auth";
@@ -94,6 +94,15 @@ export default function CallsPage({ practices }: CallsPageProps) {
   const [activeCallId, setActiveCallId] = useState<number | null>(null);
   const [callTimer, setCallTimer] = useState(0);
 
+  // Mic test state
+  const [micTesting, setMicTesting] = useState(false);
+  const [micLevel, setMicLevel] = useState(0);
+  const [micStatus, setMicStatus] = useState<"idle" | "testing" | "pass" | "fail">("idle");
+  const [micDeviceName, setMicDeviceName] = useState("");
+  const micStreamRef = useRef<MediaStream | null>(null);
+  const micContextRef = useRef<AudioContext | null>(null);
+  const micAnimRef = useRef<number | null>(null);
+
   // SOAP editing state
   const [editingSoap, setEditingSoap] = useState(false);
   const [soapForm, setSoapForm] = useState({ subjective: "", objective: "", assessment: "", plan: "" });
@@ -168,6 +177,69 @@ export default function CallsPage({ practices }: CallsPageProps) {
       setLoading(false);
     }
   };
+
+  const stopMicTest = useCallback(() => {
+    if (micAnimRef.current) cancelAnimationFrame(micAnimRef.current);
+    micAnimRef.current = null;
+    if (micStreamRef.current) {
+      micStreamRef.current.getTracks().forEach((t) => t.stop());
+      micStreamRef.current = null;
+    }
+    if (micContextRef.current) {
+      micContextRef.current.close().catch(() => {});
+      micContextRef.current = null;
+    }
+    setMicTesting(false);
+    setMicLevel(0);
+  }, []);
+
+  const startMicTest = useCallback(async () => {
+    stopMicTest();
+    setMicStatus("testing");
+    setMicDeviceName("");
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true },
+      });
+      micStreamRef.current = stream;
+
+      const tracks = stream.getAudioTracks();
+      if (tracks.length > 0) {
+        setMicDeviceName(tracks[0].label || "Unknown microphone");
+      }
+
+      const audioContext = new AudioContext();
+      micContextRef.current = audioContext;
+      const source = audioContext.createMediaStreamSource(stream);
+      const analyser = audioContext.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      const dataArray = new Uint8Array(analyser.frequencyBinCount);
+
+      let peakLevel = 0;
+      const startTime = Date.now();
+
+      const checkLevel = () => {
+        if (!micStreamRef.current) return;
+        analyser.getByteFrequencyData(dataArray);
+        const avg = dataArray.reduce((a, b) => a + b, 0) / dataArray.length;
+        setMicLevel(avg);
+        if (avg > peakLevel) peakLevel = avg;
+
+        if (Date.now() - startTime > 5000) {
+          setMicStatus(peakLevel > 10 ? "pass" : "fail");
+          stopMicTest();
+          return;
+        }
+        micAnimRef.current = requestAnimationFrame(checkLevel);
+      };
+      setMicTesting(true);
+      checkLevel();
+    } catch (err: any) {
+      setMicStatus("fail");
+      setMicDeviceName(err.message || "Microphone access denied");
+    }
+  }, [stopMicTest]);
 
   const handleStartCall = async () => {
     setError(null);
@@ -346,6 +418,9 @@ export default function CallsPage({ practices }: CallsPageProps) {
     setCallTimer(0);
     setEditingSoap(false);
     setError(null);
+    stopMicTest();
+    setMicStatus("idle");
+    setMicDeviceName("");
   };
 
   const resetImport = () => {
@@ -603,6 +678,70 @@ export default function CallsPage({ practices }: CallsPageProps) {
                   </select>
                 </div>
               </div>
+              <Card className="border-slate-200 bg-slate-50">
+                <CardHeader className="py-3 px-4">
+                  <CardTitle className="text-sm flex items-center gap-2">
+                    <Mic className="w-4 h-4" />
+                    Test Equipment
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="px-4 pb-4 space-y-3">
+                  <div className="flex items-center gap-3">
+                    <Button
+                      variant={micStatus === "pass" ? "outline" : "secondary"}
+                      size="sm"
+                      onClick={startMicTest}
+                      disabled={micTesting}
+                      className="gap-2"
+                    >
+                      {micTesting ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : micStatus === "pass" ? (
+                        <CheckCircle2 className="w-4 h-4 text-green-600" />
+                      ) : micStatus === "fail" ? (
+                        <AlertCircle className="w-4 h-4 text-red-600" />
+                      ) : (
+                        <Mic className="w-4 h-4" />
+                      )}
+                      {micTesting ? "Testing..." : micStatus === "pass" ? "Mic OK" : micStatus === "fail" ? "Test Again" : "Test Microphone"}
+                    </Button>
+                    {micDeviceName && (
+                      <span className="text-xs text-slate-500 truncate max-w-[200px]">{micDeviceName}</span>
+                    )}
+                  </div>
+
+                  {(micTesting || micStatus !== "idle") && (
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs text-slate-500 w-14">Level:</span>
+                        <div className="flex-1 h-4 bg-slate-200 rounded-full overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-75 ${
+                              micLevel > 30 ? "bg-green-500" : micLevel > 10 ? "bg-yellow-500" : "bg-red-400"
+                            }`}
+                            style={{ width: `${Math.min(100, (micLevel / 80) * 100)}%` }}
+                          />
+                        </div>
+                        <span className="text-xs font-mono text-slate-500 w-8">{Math.round(micLevel)}</span>
+                      </div>
+                      {micTesting && (
+                        <p className="text-xs text-slate-500">Speak into your microphone — testing for 5 seconds...</p>
+                      )}
+                      {micStatus === "pass" && (
+                        <p className="text-xs text-green-600 flex items-center gap-1">
+                          <CheckCircle2 className="w-3 h-3" /> Microphone is working — audio detected
+                        </p>
+                      )}
+                      {micStatus === "fail" && (
+                        <p className="text-xs text-red-600 flex items-center gap-1">
+                          <AlertCircle className="w-3 h-3" /> No audio detected — check your microphone settings or try a different mic
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
               <Button onClick={handleStartCall} className="w-full gap-2 mt-2" size="lg">
                 <Mic className="w-5 h-5" />
                 Start Call Session
