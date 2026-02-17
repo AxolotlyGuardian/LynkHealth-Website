@@ -1857,7 +1857,8 @@ export async function registerAdminRoutes(app: Express) {
   });
 
   // Upload audio and transcribe
-  app.post("/api/admin/calls/:id/transcribe", adminAuth, requirePermission(Permission.MANAGE_CALLS), async (req, res) => {
+  const transcribeUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } });
+  app.post("/api/admin/calls/:id/transcribe", adminAuth, requirePermission(Permission.MANAGE_CALLS), transcribeUpload.single("audio"), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const session = await storage.getCallSession(id);
@@ -1893,46 +1894,35 @@ export async function registerAdminRoutes(app: Express) {
 
         res.json({ success: true, transcript });
       } else {
-        const chunks: Buffer[] = [];
-        req.on("data", (chunk: Buffer) => chunks.push(chunk));
-        req.on("end", async () => {
-          try {
-            const audioBuffer = Buffer.concat(chunks);
-            if (audioBuffer.length === 0) {
-              return res.status(400).json({ success: false, message: "No audio data received" });
-            }
+        const audioBuffer = req.file?.buffer;
+        if (!audioBuffer || audioBuffer.length === 0) {
+          return res.status(400).json({ success: false, message: "No audio data received. Send audio as FormData with field name 'audio'." });
+        }
 
-            const mimeType = contentType.split(";")[0] || "audio/webm";
-            const result = await transcribeAudio(audioBuffer, mimeType);
+        const mimeType = req.file?.mimetype || "audio/webm";
+        const result = await transcribeAudio(audioBuffer, mimeType);
 
-            const transcript = await storage.createTranscript({
-              callSessionId: id,
-              content: result.content,
-              segments: JSON.stringify(result.segments),
-              provider: result.provider,
-              languageCode: result.languageCode,
-              confidenceScore: String(result.confidenceScore),
-            });
-
-            await storage.updateCallSession(id, { status: "generating" });
-
-            await writeAuditLog(auditFromRequest(req, {
-              action: AuditAction.CALL_TRANSCRIBED,
-              resourceType: "transcript",
-              resourceId: String(transcript.id),
-              outcome: "success",
-              phiAccessed: true,
-              details: { provider: result.provider, callSessionId: id, confidence: result.confidenceScore },
-            }));
-
-            res.json({ success: true, transcript });
-          } catch (error: any) {
-            console.error("Transcription error:", error);
-            await storage.updateCallSession(id, { status: "review" });
-            res.status(500).json({ success: false, message: error.message || "Transcription failed" });
-          }
+        const transcript = await storage.createTranscript({
+          callSessionId: id,
+          content: result.content,
+          segments: JSON.stringify(result.segments),
+          provider: result.provider,
+          languageCode: result.languageCode,
+          confidenceScore: String(result.confidenceScore),
         });
-        return;
+
+        await storage.updateCallSession(id, { status: "generating" });
+
+        await writeAuditLog(auditFromRequest(req, {
+          action: AuditAction.CALL_TRANSCRIBED,
+          resourceType: "transcript",
+          resourceId: String(transcript.id),
+          outcome: "success",
+          phiAccessed: true,
+          details: { provider: result.provider, callSessionId: id, confidence: result.confidenceScore },
+        }));
+
+        res.json({ success: true, transcript });
       }
     } catch (error) {
       if (error instanceof z.ZodError) {

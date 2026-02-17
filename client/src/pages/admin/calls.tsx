@@ -217,11 +217,15 @@ export default function CallsPage({ practices }: CallsPageProps) {
 
     try {
       if (config?.transcriptionAvailable) {
-        // Send audio for automatic transcription
-        const res = await adminFetch(`/api/admin/calls/${activeCallId}/transcribe`, {
+        // Send audio for automatic transcription via FormData
+        const formData = new FormData();
+        formData.append("audio", audioBlob, "recording.webm");
+        const token = localStorage.getItem("admin_token");
+        const res = await fetch(`/api/admin/calls/${activeCallId}/transcribe`, {
           method: "POST",
-          headers: { "Content-Type": audioBlob.type },
-          body: audioBlob,
+          credentials: "same-origin",
+          headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+          body: formData,
         });
         const data = await res.json();
         if (data.success) {
