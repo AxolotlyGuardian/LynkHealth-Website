@@ -339,9 +339,37 @@ function NewEncounterDialog({
 
   const startRecording = useCallback(async () => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+          sampleRate: 16000,
+          channelCount: 1,
+        },
+      });
       streamRef.current = stream;
-      const recorder = new MediaRecorder(stream, { mimeType: "audio/webm" });
+
+      const mimeOptions = [
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/ogg;codecs=opus",
+        "audio/mp4",
+      ];
+      let selectedMime = "";
+      for (const mime of mimeOptions) {
+        if (MediaRecorder.isTypeSupported(mime)) {
+          selectedMime = mime;
+          break;
+        }
+      }
+
+      const recorderOptions: MediaRecorderOptions = selectedMime
+        ? { mimeType: selectedMime }
+        : {};
+
+      console.log("[Recording] Using mime type:", selectedMime || "browser default");
+      const recorder = new MediaRecorder(stream, recorderOptions);
       chunksRef.current = [];
       recorder.ondataavailable = (e) => {
         if (e.data.size > 0) chunksRef.current.push(e.data);
@@ -349,10 +377,12 @@ function NewEncounterDialog({
       recorder.onstop = () => {
         if (timerRef.current) clearInterval(timerRef.current);
         stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(chunksRef.current, { type: "audio/webm" });
+        const actualMime = recorder.mimeType || selectedMime || "audio/webm";
+        console.log("[Recording] Stopped. Chunks:", chunksRef.current.length, "Total size:", chunksRef.current.reduce((s, c) => s + c.size, 0), "MIME:", actualMime);
+        const blob = new Blob(chunksRef.current, { type: actualMime });
         uploadAudio(blob);
       };
-      recorder.start();
+      recorder.start(1000);
       mediaRecorderRef.current = recorder;
       setIsRecording(true);
       setRecordingTime(0);

@@ -12,7 +12,7 @@
  * Audio is processed server-side; raw audio is never stored permanently.
  */
 
-import { openai, ensureCompatibleFormat } from "./replit_integrations/audio/client";
+import { openai, ensureCompatibleFormat, convertToWav, detectAudioFormat } from "./replit_integrations/audio/client";
 import { toFile } from "openai";
 
 export interface TranscriptionSegment {
@@ -30,25 +30,60 @@ export interface TranscriptionResult {
   confidenceScore: number;            // 0-1
 }
 
+function analyzeAudioBuffer(buffer: Buffer, label: string): void {
+  const format = detectAudioFormat(buffer);
+  console.log(`[Audio Diagnostics] ${label}: ${buffer.length} bytes, detected format: ${format}`);
+
+  if (format === "wav" && buffer.length > 44) {
+    const dataStart = 44;
+    const sampleCount = Math.min((buffer.length - dataStart) / 2, 1000);
+    let maxAmplitude = 0;
+    let sumSquared = 0;
+    for (let i = 0; i < sampleCount; i++) {
+      const sample = Math.abs(buffer.readInt16LE(dataStart + i * 2));
+      maxAmplitude = Math.max(maxAmplitude, sample);
+      sumSquared += sample * sample;
+    }
+    const rms = Math.sqrt(sumSquared / sampleCount);
+    console.log(`[Audio Diagnostics] ${label}: WAV peak amplitude=${maxAmplitude}/32767, RMS=${rms.toFixed(1)}, ${maxAmplitude < 100 ? "SILENT - audio appears to contain no speech" : "audio has content"}`);
+  }
+}
+
+async function prepareAudioBuffer(audioBuffer: Buffer, mimeType: string): Promise<{ wavBuffer: Buffer; originalFormat: string }> {
+  const originalFormat = detectAudioFormat(audioBuffer);
+  console.log(`[Transcription] Original audio: ${audioBuffer.length} bytes, mime=${mimeType}, detected=${originalFormat}`);
+
+  if (originalFormat === "wav") {
+    return { wavBuffer: audioBuffer, originalFormat };
+  }
+
+  console.log(`[Transcription] Converting ${originalFormat} to WAV via ffmpeg...`);
+  const wavBuffer = await convertToWav(audioBuffer);
+  console.log(`[Transcription] Converted to WAV: ${wavBuffer.length} bytes`);
+  return { wavBuffer, originalFormat };
+}
+
 /**
  * Transcribe audio using Deepgram Nova-2 Medical.
- * Requires DEEPGRAM_API_KEY environment variable.
+ * Always converts to WAV first for maximum reliability.
  */
-async function transcribeWithDeepgram(audioBuffer: Buffer, mimeType: string): Promise<TranscriptionResult> {
+async function transcribeWithDeepgram(wavBuffer: Buffer): Promise<TranscriptionResult> {
   const apiKey = process.env.DEEPGRAM_API_KEY || process.env.DEEPGRAM_API_SECRET;
   if (!apiKey) {
     throw new Error("DEEPGRAM_API_KEY is required for transcription");
   }
 
-  console.log(`[Transcription] Sending ${audioBuffer.length} bytes (${mimeType}) to Deepgram Nova-2 Medical`);
+  analyzeAudioBuffer(wavBuffer, "Deepgram input");
+
+  console.log(`[Transcription] Sending ${wavBuffer.length} bytes (audio/wav) to Deepgram Nova-2 Medical`);
   
-  const response = await fetch("https://api.deepgram.com/v1/listen?model=nova-2-medical&smart_format=true&diarize=true&punctuate=true&language=en-US", {
+  const response = await fetch("https://api.deepgram.com/v1/listen?model=nova-2-medical&smart_format=true&diarize=true&punctuate=true&language=en-US&encoding=linear16&sample_rate=16000&channels=1", {
     method: "POST",
     headers: {
       "Authorization": `Token ${apiKey}`,
-      "Content-Type": mimeType,
+      "Content-Type": "audio/wav",
     },
-    body: audioBuffer,
+    body: wavBuffer,
   });
 
   if (!response.ok) {
@@ -67,11 +102,11 @@ async function transcribeWithDeepgram(audioBuffer: Buffer, mimeType: string): Pr
     throw new Error("No transcription result returned from Deepgram");
   }
   
-  // If Deepgram returns empty transcript, fall back to OpenAI
   if (!alternative.transcript || alternative.transcript.trim().length === 0) {
-    console.warn(`[Transcription] Deepgram returned empty transcript, attempting OpenAI fallback...`);
+    console.warn(`[Transcription] Deepgram returned empty transcript`);
     if (process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
-      return transcribeWithOpenAI(audioBuffer, mimeType);
+      console.log(`[Transcription] Falling back to OpenAI...`);
+      return transcribeWithOpenAI(wavBuffer);
     }
   }
 
@@ -88,7 +123,6 @@ async function transcribeWithDeepgram(audioBuffer: Buffer, mimeType: string): Pr
       }
     }
   } else if (alternative.words) {
-    // Fallback: group words into segments by speaker
     let currentSegment: TranscriptionSegment | null = null;
     for (const word of alternative.words) {
       const speaker = `Speaker ${(word.speaker ?? 0) + 1}`;
@@ -119,22 +153,19 @@ async function transcribeWithDeepgram(audioBuffer: Buffer, mimeType: string): Pr
 
 /**
  * Transcribe audio using OpenAI Whisper (gpt-4o-mini-transcribe).
- * Requires AI_INTEGRATIONS_OPENAI_API_KEY environment variable.
+ * Accepts WAV buffer directly.
  */
-async function transcribeWithOpenAI(audioBuffer: Buffer, mimeType: string): Promise<TranscriptionResult> {
+async function transcribeWithOpenAI(wavBuffer: Buffer): Promise<TranscriptionResult> {
   const apiKey = process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
   if (!apiKey) {
     throw new Error("AI_INTEGRATIONS_OPENAI_API_KEY is required for OpenAI transcription");
   }
 
-  // Convert to compatible format (WAV or MP3)
-  const { buffer: compatibleBuffer, format } = await ensureCompatibleFormat(audioBuffer);
+  analyzeAudioBuffer(wavBuffer, "OpenAI input");
 
-  // Create a file object from the buffer
-  const file = await toFile(compatibleBuffer, `audio.${format}`);
+  const file = await toFile(wavBuffer, "audio.wav");
 
-  // Call OpenAI transcription API
-  console.log(`[Transcription] Sending ${compatibleBuffer.length} bytes (${format}) to OpenAI gpt-4o-mini-transcribe`);
+  console.log(`[Transcription] Sending ${wavBuffer.length} bytes (wav) to OpenAI gpt-4o-mini-transcribe`);
   const response = await openai.audio.transcriptions.create({
     file,
     model: "gpt-4o-mini-transcribe",
@@ -143,7 +174,6 @@ async function transcribeWithOpenAI(audioBuffer: Buffer, mimeType: string): Prom
   const text = typeof response === "string" ? response : (response as any).text || "";
   console.log(`[Transcription] OpenAI response text length: ${text.length}, preview: "${text.substring(0, 100)}"`);
 
-  // Create a single segment with the full transcript
   const segments: TranscriptionSegment[] = [{
     start: 0,
     end: 0,
@@ -159,9 +189,6 @@ async function transcribeWithOpenAI(audioBuffer: Buffer, mimeType: string): Prom
   };
 }
 
-/**
- * Create a manual transcription result from user-provided text.
- */
 function createManualTranscription(text: string): TranscriptionResult {
   return {
     content: text,
@@ -179,22 +206,22 @@ function createManualTranscription(text: string): TranscriptionResult {
 
 /**
  * Main transcription entry point.
- * Routes to the configured provider.
+ * Converts audio to WAV first, then routes to configured provider.
  * Priority: Deepgram > OpenAI > Error
  */
 export async function transcribeAudio(
   audioBuffer: Buffer,
   mimeType: string = "audio/webm",
 ): Promise<TranscriptionResult> {
-  // Use Deepgram if configured (check for non-empty key)
+  const { wavBuffer } = await prepareAudioBuffer(audioBuffer, mimeType);
+
   const dgKey = process.env.DEEPGRAM_API_KEY || process.env.DEEPGRAM_API_SECRET;
   if (dgKey && dgKey.trim().length > 0) {
-    return transcribeWithDeepgram(audioBuffer, mimeType);
+    return transcribeWithDeepgram(wavBuffer);
   }
 
-  // Fallback to OpenAI if configured
   if (process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
-    return transcribeWithOpenAI(audioBuffer, mimeType);
+    return transcribeWithOpenAI(wavBuffer);
   }
 
   throw new Error(
@@ -202,16 +229,10 @@ export async function transcribeAudio(
   );
 }
 
-/**
- * Create a transcription from manually entered text.
- */
 export function transcribeManual(text: string): TranscriptionResult {
   return createManualTranscription(text);
 }
 
-/**
- * Check if automatic transcription is available.
- */
 export function isTranscriptionConfigured(): boolean {
   const dgKey = process.env.DEEPGRAM_API_KEY || process.env.DEEPGRAM_API_SECRET;
   return !!(dgKey && dgKey.trim().length > 0) || !!process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
