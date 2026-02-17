@@ -40,6 +40,8 @@ async function transcribeWithDeepgram(audioBuffer: Buffer, mimeType: string): Pr
     throw new Error("DEEPGRAM_API_KEY is required for transcription");
   }
 
+  console.log(`[Transcription] Sending ${audioBuffer.length} bytes (${mimeType}) to Deepgram Nova-2 Medical`);
+  
   const response = await fetch("https://api.deepgram.com/v1/listen?model=nova-2-medical&smart_format=true&diarize=true&punctuate=true&language=en-US", {
     method: "POST",
     headers: {
@@ -51,6 +53,7 @@ async function transcribeWithDeepgram(audioBuffer: Buffer, mimeType: string): Pr
 
   if (!response.ok) {
     const errorText = await response.text();
+    console.error(`[Transcription] Deepgram API error (${response.status}): ${errorText}`);
     throw new Error(`Deepgram API error (${response.status}): ${errorText}`);
   }
 
@@ -58,8 +61,18 @@ async function transcribeWithDeepgram(audioBuffer: Buffer, mimeType: string): Pr
   const channel = data.results?.channels?.[0];
   const alternative = channel?.alternatives?.[0];
 
+  console.log(`[Transcription] Deepgram response: transcript length=${alternative?.transcript?.length || 0}, confidence=${alternative?.confidence || 0}, words=${alternative?.words?.length || 0}`);
+
   if (!alternative) {
     throw new Error("No transcription result returned from Deepgram");
+  }
+  
+  // If Deepgram returns empty transcript, fall back to OpenAI
+  if (!alternative.transcript || alternative.transcript.trim().length === 0) {
+    console.warn(`[Transcription] Deepgram returned empty transcript, attempting OpenAI fallback...`);
+    if (process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
+      return transcribeWithOpenAI(audioBuffer, mimeType);
+    }
   }
 
   const segments: TranscriptionSegment[] = [];
