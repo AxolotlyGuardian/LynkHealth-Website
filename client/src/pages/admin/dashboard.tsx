@@ -2881,10 +2881,6 @@ export default function AdminDashboard() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("dashboard");
   const [snapshots, setSnapshots] = useState<ProgramSnapshot[]>([]);
-  const [revenue, setRevenue] = useState<RevenueSnapshot[]>([]);
-  const [revenueByCode, setRevenueByCode] = useState<RevenueByCode[]>([]);
-  const [codeDescriptions, setCodeDescriptions] = useState<Record<string, string>>({});
-  const [expandedPrograms, setExpandedPrograms] = useState<Set<string>>(new Set());
   const [practices, setPractices] = useState<Practice[]>([]);
   const [inquiries, setInquiries] = useState<{
     contactInquiries: ContactInquiry[];
@@ -2958,9 +2954,6 @@ export default function AdminDashboard() {
         setSnapshots(dashData.snapshots);
         setPractices(dashData.practices);
         setDepartmentsByPractice(dashData.departmentsByPractice || {});
-        setRevenue(dashData.revenue || []);
-        setRevenueByCode(dashData.revenueByCode || []);
-        setCodeDescriptions(dashData.codeDescriptions || {});
         const lynk = (dashData.practices as Practice[]).find((p: Practice) => p.name.toLowerCase() === "lynk healthcare");
         if (lynk) setLynkPracticeId(lynk.id);
       }
@@ -3060,7 +3053,6 @@ export default function AdminDashboard() {
     { id: "inquiries", label: "Inquiries", icon: Mail, roles: ["super_admin", "admin"] },
     { id: "practices", label: "Practices", icon: Building2, roles: ["super_admin", "admin"] },
     { id: "staffing", label: "Staffing", icon: Users, roles: ["super_admin", "admin"] },
-    { id: "finance", label: "Finance", icon: DollarSign, roles: ["super_admin"] },
     { id: "users", label: "User Mgmt", icon: UserCog, roles: ["super_admin"] },
   ];
 
@@ -3146,7 +3138,6 @@ export default function AdminDashboard() {
               {activeTab === "inquiries" && "Contact Inquiries"}
               {activeTab === "practices" && "Partner Practices"}
               {activeTab === "staffing" && "Staffing & FTE Report"}
-              {activeTab === "finance" && "Finance"}
               {activeTab === "users" && "User Management"}
             </h1>
           </div>
@@ -3356,217 +3347,6 @@ export default function AdminDashboard() {
                           </Card>
                         </div>
 
-                        {(() => {
-                          let filteredRevenue: RevenueSnapshot[];
-                          if (selectedPracticeId === "all") {
-                            filteredRevenue = revenue.filter((r) => {
-                              if (r.practiceId === lynkPracticeId) return !!r.department;
-                              return !r.department;
-                            });
-                          } else if (selectedDepartment === "all") {
-                            filteredRevenue = revenue.filter((r) => r.practiceId === selectedPracticeId && !r.department);
-                          } else {
-                            filteredRevenue = revenue.filter((r) => r.practiceId === selectedPracticeId && r.department === selectedDepartment);
-                          }
-                          let filteredCodeRevenue: RevenueByCode[];
-                          if (selectedPracticeId === "all") {
-                            filteredCodeRevenue = revenueByCode.filter((r) => {
-                              if (r.practiceId === lynkPracticeId) return !!r.department;
-                              return !r.department;
-                            });
-                          } else if (selectedDepartment === "all") {
-                            filteredCodeRevenue = revenueByCode.filter((r) => r.practiceId === selectedPracticeId && !r.department);
-                          } else {
-                            filteredCodeRevenue = revenueByCode.filter((r) => r.practiceId === selectedPracticeId && r.department === selectedDepartment);
-                          }
-                          const totalRev = filteredCodeRevenue.length > 0
-                            ? filteredCodeRevenue.reduce((sum, r) => sum + (r.totalRevenue || 0), 0)
-                            : filteredRevenue.reduce((sum, r) => sum + (r.totalRevenue || 0), 0);
-                          const totalClaims = filteredCodeRevenue.length > 0
-                            ? filteredCodeRevenue.reduce((sum, r) => sum + (r.claimCount || 0), 0)
-                            : filteredRevenue.reduce((sum, r) => sum + (r.claimCount || 0), 0);
-
-                          if (totalRev > 0 || totalClaims > 0) {
-                            const aggregated = new Map<string, { programType: string; claimCount: number; totalRevenue: number; concatenated: number; nonConcatenated: number }>();
-                            filteredRevenue.forEach((r) => {
-                              const key = r.programType || "Unknown";
-                              const existing = aggregated.get(key);
-                              if (existing) {
-                                existing.claimCount += r.claimCount || 0;
-                                existing.totalRevenue += r.totalRevenue || 0;
-                                existing.concatenated += r.concatenatedCount || 0;
-                                existing.nonConcatenated += r.nonConcatenatedCount || 0;
-                              } else {
-                                aggregated.set(key, { programType: key, claimCount: r.claimCount || 0, totalRevenue: r.totalRevenue || 0, concatenated: r.concatenatedCount || 0, nonConcatenated: r.nonConcatenatedCount || 0 });
-                              }
-                            });
-                            const programRevenue = Array.from(aggregated.values())
-                              .filter(r => r.totalRevenue > 0)
-                              .sort((a, b) => b.totalRevenue - a.totalRevenue);
-
-                            const codesByProgram = new Map<string, Array<{ cptCode: string; claimCount: number; totalRevenue: number }>>();
-                            filteredCodeRevenue.forEach((r) => {
-                              const prog = r.programType || "Unknown";
-                              if (!codesByProgram.has(prog)) codesByProgram.set(prog, []);
-                              const arr = codesByProgram.get(prog)!;
-                              const existing = arr.find(x => x.cptCode === r.cptCode);
-                              if (existing) {
-                                existing.claimCount += r.claimCount || 0;
-                                existing.totalRevenue += r.totalRevenue || 0;
-                              } else {
-                                arr.push({ cptCode: r.cptCode || "Unknown", claimCount: r.claimCount || 0, totalRevenue: r.totalRevenue || 0 });
-                              }
-                            });
-
-                            const toggleProgram = (prog: string) => {
-                              setExpandedPrograms(prev => {
-                                const next = new Set(prev);
-                                if (next.has(prog)) next.delete(prog);
-                                else next.add(prog);
-                                return next;
-                              });
-                            };
-
-                            return (
-                              <Card className="mb-4 border-green-200">
-                                <CardHeader className="py-3 px-4 bg-green-50 rounded-t-lg">
-                                  <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-2">
-                                      <DollarSign className="w-5 h-5 text-green-600" />
-                                      <CardTitle className="text-base font-semibold text-green-800">Monthly Revenue</CardTitle>
-                                    </div>
-                                    <div className="text-right">
-                                      <p className="text-2xl font-bold text-green-700">
-                                        ${(totalRev / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                      </p>
-                                      <p className="text-xs text-green-600">{totalClaims.toLocaleString()} claims submitted</p>
-                                      {(() => {
-                                        const totalConcat = programRevenue.reduce((s, r) => s + r.concatenated, 0);
-                                        const totalNonConcat = programRevenue.reduce((s, r) => s + r.nonConcatenated, 0);
-                                        const totalActual = totalConcat + totalNonConcat;
-                                        if (totalActual > 0) {
-                                          return (
-                                            <p className="text-xs text-slate-500 mt-0.5">
-                                              <span className="inline-flex items-center gap-1 mr-2">
-                                                <span className="w-1.5 h-1.5 rounded-full bg-blue-400 inline-block"></span>
-                                                {totalNonConcat.toLocaleString()} single-code
-                                              </span>
-                                              <span className="inline-flex items-center gap-1">
-                                                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block"></span>
-                                                {totalConcat.toLocaleString()} multi-code
-                                              </span>
-                                            </p>
-                                          );
-                                        }
-                                        return null;
-                                      })()}
-                                    </div>
-                                  </div>
-                                </CardHeader>
-                                <CardContent className="px-4 pb-4">
-                                  <div className="overflow-x-auto">
-                                    <table className="w-full">
-                                      <thead>
-                                        <tr className="border-b border-slate-200">
-                                          <th className="px-3 py-2 text-xs font-medium text-slate-500 text-left w-6"></th>
-                                          <th className="px-3 py-2 text-xs font-medium text-slate-500 text-left">Program</th>
-                                          <th className="px-3 py-2 text-xs font-medium text-slate-500 text-right">Claims</th>
-                                          <th className="px-3 py-2 text-xs font-medium text-slate-500 text-right">Revenue</th>
-                                          <th className="px-3 py-2 text-xs font-medium text-slate-500 text-right">Avg/Claim</th>
-                                        </tr>
-                                      </thead>
-                                      <tbody>
-                                        {programRevenue.map((r) => {
-                                          const isExpanded = expandedPrograms.has(r.programType);
-                                          const programCodes = (codesByProgram.get(r.programType) || [])
-                                            .filter(c => c.totalRevenue > 0)
-                                            .sort((a, b) => b.totalRevenue - a.totalRevenue);
-                                          const hasDetails = programCodes.length > 0;
-                                          const displayClaims = hasDetails
-                                            ? programCodes.reduce((sum, c) => sum + c.claimCount, 0)
-                                            : r.claimCount;
-                                          const displayRevenue = hasDetails
-                                            ? programCodes.reduce((sum, c) => sum + c.totalRevenue, 0)
-                                            : r.totalRevenue;
-                                          return (
-                                            <>
-                                              <tr
-                                                key={r.programType}
-                                                className={`border-b border-slate-100 ${hasDetails ? "cursor-pointer hover:bg-green-50/50" : ""}`}
-                                                onClick={() => hasDetails && toggleProgram(r.programType)}
-                                              >
-                                                <td className="px-1 py-2 text-center w-6">
-                                                  {hasDetails && (
-                                                    isExpanded
-                                                      ? <ChevronUp className="w-4 h-4 text-green-500 inline" />
-                                                      : <ChevronDown className="w-4 h-4 text-slate-400 inline" />
-                                                  )}
-                                                </td>
-                                                <td className="px-3 py-2 text-sm font-medium text-slate-700">{r.programType}</td>
-                                                <td className="px-3 py-2 text-sm text-right text-slate-600">{displayClaims.toLocaleString()}</td>
-                                                <td className="px-3 py-2 text-sm text-right font-semibold text-green-700">
-                                                  ${(displayRevenue / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                                </td>
-                                                <td className="px-3 py-2 text-sm text-right text-slate-500">
-                                                  ${(displayClaims ? (displayRevenue / displayClaims / 100) : 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                                </td>
-                                              </tr>
-                                              {isExpanded && (
-                                                <>
-                                                  {(r.concatenated > 0 || r.nonConcatenated > 0) && (
-                                                    <tr className="border-b border-slate-100 bg-blue-50/40">
-                                                      <td className="py-1.5"></td>
-                                                      <td colSpan={4} className="px-3 py-1.5 pl-8">
-                                                        <div className="flex items-center gap-4 text-xs">
-                                                          <span className="text-slate-500 font-medium">Claim Breakdown:</span>
-                                                          <span className="inline-flex items-center gap-1">
-                                                            <span className="w-2 h-2 rounded-full bg-blue-400 inline-block"></span>
-                                                            <span className="text-slate-600">{r.nonConcatenated.toLocaleString()} single-code</span>
-                                                          </span>
-                                                          <span className="inline-flex items-center gap-1">
-                                                            <span className="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>
-                                                            <span className="text-slate-600">{r.concatenated.toLocaleString()} multi-code (concatenated)</span>
-                                                          </span>
-                                                          {(r.concatenated + r.nonConcatenated) > 0 && (
-                                                            <span className="text-slate-400 ml-1">
-                                                              ({Math.round((r.concatenated / (r.concatenated + r.nonConcatenated)) * 100)}% concatenated)
-                                                            </span>
-                                                          )}
-                                                        </div>
-                                                      </td>
-                                                    </tr>
-                                                  )}
-                                                  {programCodes.map((c) => (
-                                                    <tr key={`${r.programType}-${c.cptCode}`} className="border-b border-slate-50 bg-slate-50/50">
-                                                      <td className="py-1.5"></td>
-                                                      <td className="px-3 py-1.5 pl-8">
-                                                        <span className="text-xs font-mono font-medium text-slate-600">{c.cptCode}</span>
-                                                        <span className="text-xs text-slate-400 ml-2">{codeDescriptions[c.cptCode] || ""}</span>
-                                                      </td>
-                                                      <td className="px-3 py-1.5 text-xs text-right text-slate-500">{c.claimCount.toLocaleString()}</td>
-                                                      <td className="px-3 py-1.5 text-xs text-right text-green-600">
-                                                        ${(c.totalRevenue / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                                      </td>
-                                                      <td className="px-3 py-1.5 text-xs text-right text-slate-400">
-                                                        ${(c.claimCount ? (c.totalRevenue / c.claimCount / 100) : 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                                                      </td>
-                                                    </tr>
-                                                  ))}
-                                                </>
-                                              )}
-                                            </>
-                                          );
-                                        })}
-                                      </tbody>
-                                    </table>
-                                  </div>
-                                </CardContent>
-                              </Card>
-                            );
-                          }
-                          return null;
-                        })()}
-
                         <ProgramCard title="Chronic Care Management" icon={Heart} programType="CCM" snapshots={filtered} color="text-red-500" />
                         <ProgramCard title="Principal Care Management" icon={ClipboardCheck} programType="PCM" snapshots={filtered} color="text-blue-500" />
                         <ProgramCard title="Behavioral Health Integration" icon={Brain} programType="BHI" snapshots={filtered} color="text-purple-500" />
@@ -3712,17 +3492,6 @@ export default function AdminDashboard() {
 
               {activeTab === "staffing" && <StaffingTab practices={practices} currentMonth={currentMonth} currentYear={currentYear} lynkPracticeId={lynkPracticeId} departmentsByPractice={departmentsByPractice} />}
 
-              {activeTab === "finance" && (
-                <FinancePage
-                  practices={practices}
-                  currentMonth={currentMonth}
-                  currentYear={currentYear}
-                  lynkPracticeId={lynkPracticeId}
-                  departmentsByPractice={departmentsByPractice}
-                  selectedPractice={selectedPracticeId === "all" ? "all" : String(selectedPracticeId)}
-                  selectedDepartment={selectedDepartment}
-                />
-              )}
 
               {activeTab === "users" && <UserManagement />}
 
