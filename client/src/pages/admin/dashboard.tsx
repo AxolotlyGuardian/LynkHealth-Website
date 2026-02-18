@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, Link } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { adminFetch, getAdminUser, clearAdminAuth } from "@/lib/admin-auth";
 import {
   LayoutDashboard,
@@ -485,6 +486,8 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
     AWV: "bg-cyan-50 text-cyan-700", TCM: "bg-amber-50 text-amber-700",
   };
 
+  const [activeTab, setActiveTab] = useState("overview");
+
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-3">
@@ -507,500 +510,698 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
             }`}>{practice.status}</span>
           </div>
         </CardHeader>
-        <CardContent>
-          {depts.length > 0 && (
-            <div className="mb-4">
-              <p className="text-xs text-slate-500 mb-2">Departments / Locations</p>
-              <div className="flex flex-wrap gap-1">
-                {depts.map((d: string, i: number) => (
-                  <span key={i} className="bg-slate-100 text-slate-600 px-2 py-1 rounded text-xs">{d.replace(/\s*\[\d+\]\s*$/, '')}</span>
-                ))}
-              </div>
+        {depts.length > 0 && (
+          <CardContent className="pt-0">
+            <p className="text-xs text-slate-500 mb-2">Departments / Locations</p>
+            <div className="flex flex-wrap gap-1">
+              {depts.map((d: string, i: number) => (
+                <span key={i} className="bg-slate-100 text-slate-600 px-2 py-1 rounded text-xs">{d.replace(/\s*\[\d+\]\s*$/, '')}</span>
+              ))}
             </div>
-          )}
-        </CardContent>
+          </CardContent>
+        )}
       </Card>
 
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-base">Staffing Overview</CardTitle>
-            <div className="flex gap-2">
-              <select className="border rounded px-2 py-1 text-xs" value={staffMonth} onChange={(e) => setStaffMonth(e.target.value)}>
-                {MONTHS_LIST.map(m => <option key={m} value={m}>{MONTH_DISPLAY[m]}</option>)}
-              </select>
-              <select className="border rounded px-2 py-1 text-xs" value={staffYear} onChange={(e) => setStaffYear(parseInt(e.target.value))}>
-                {[2024, 2025, 2026].map(y => <option key={y} value={y}>{y}</option>)}
-              </select>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {staffingQuery.isLoading ? (
-            <div className="flex items-center justify-center py-8">
-              <Loader2 className="w-5 h-5 animate-spin text-slate-400" />
-            </div>
-          ) : practiceStaffList.length === 0 ? (
-            <p className="text-sm text-slate-500 text-center py-6">No staffing data for {MONTH_DISPLAY[staffMonth]} {staffYear}.</p>
-          ) : (
-            <>
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-4">
-                <div className="bg-green-50 rounded-lg p-3 text-center">
-                  <p className="text-xs text-slate-500">Revenue</p>
-                  <p className="text-xl font-bold text-green-700">${(practiceTotalRevenue / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</p>
-                </div>
-                <div className="bg-indigo-50 rounded-lg p-3 text-center">
-                  <p className="text-xs text-slate-500">Claims</p>
-                  <p className="text-xl font-bold text-indigo-700">{practiceTotalClaims.toLocaleString()}</p>
-                </div>
-                <div className="bg-slate-50 rounded-lg p-3 text-center">
-                  <p className="text-xs text-slate-500">Staff</p>
-                  <p className="text-xl font-bold">{practiceStaffList.length}</p>
-                </div>
-                <div className="bg-blue-50 rounded-lg p-3 text-center">
-                  <p className="text-xs text-slate-500">Total Hours</p>
-                  <p className="text-xl font-bold text-blue-700">{practiceTotalHours.toLocaleString()}</p>
-                </div>
-                <div className="bg-emerald-50 rounded-lg p-3 text-center">
-                  <p className="text-xs text-slate-500">FTE</p>
-                  <p className="text-xl font-bold text-emerald-700">{practiceTotalFTE.toFixed(2)}</p>
-                </div>
-                <div className="bg-amber-50 rounded-lg p-3 text-center">
-                  <p className="text-xs text-slate-500">Encounters</p>
-                  <p className="text-xl font-bold text-amber-700">{practiceTotalLogs.toLocaleString()}</p>
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
+        <TabsList className="w-full justify-start border-b rounded-none bg-transparent p-0 h-auto">
+          <TabsTrigger value="overview" className="rounded-none border-b-2 border-transparent data-[state=active]:border-amber-600 data-[state=active]:bg-transparent data-[state=active]:text-amber-700 data-[state=active]:shadow-none px-4 py-2.5 text-sm">
+            <LayoutDashboard className="w-4 h-4 mr-1.5" /> Overview
+          </TabsTrigger>
+          <TabsTrigger value="staffing" className="rounded-none border-b-2 border-transparent data-[state=active]:border-amber-600 data-[state=active]:bg-transparent data-[state=active]:text-amber-700 data-[state=active]:shadow-none px-4 py-2.5 text-sm">
+            <Users className="w-4 h-4 mr-1.5" /> Staffing
+          </TabsTrigger>
+          <TabsTrigger value="patients" className="rounded-none border-b-2 border-transparent data-[state=active]:border-amber-600 data-[state=active]:bg-transparent data-[state=active]:text-amber-700 data-[state=active]:shadow-none px-4 py-2.5 text-sm">
+            <Heart className="w-4 h-4 mr-1.5" /> Patients
+          </TabsTrigger>
+          <TabsTrigger value="billing" className="rounded-none border-b-2 border-transparent data-[state=active]:border-amber-600 data-[state=active]:bg-transparent data-[state=active]:text-amber-700 data-[state=active]:shadow-none px-4 py-2.5 text-sm">
+            <DollarSign className="w-4 h-4 mr-1.5" /> Billing
+          </TabsTrigger>
+          <TabsTrigger value="integrations" className="rounded-none border-b-2 border-transparent data-[state=active]:border-amber-600 data-[state=active]:bg-transparent data-[state=active]:text-amber-700 data-[state=active]:shadow-none px-4 py-2.5 text-sm">
+            <Settings className="w-4 h-4 mr-1.5" /> Integrations
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="overview" className="mt-4 space-y-4">
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-base">Practice Snapshot</CardTitle>
+                <div className="flex gap-2">
+                  <select className="border rounded px-2 py-1 text-xs" value={staffMonth} onChange={(e) => setStaffMonth(e.target.value)}>
+                    {MONTHS_LIST.map(m => <option key={m} value={m}>{MONTH_DISPLAY[m]}</option>)}
+                  </select>
+                  <select className="border rounded px-2 py-1 text-xs" value={staffYear} onChange={(e) => setStaffYear(parseInt(e.target.value))}>
+                    {[2024, 2025, 2026].map(y => <option key={y} value={y}>{y}</option>)}
+                  </select>
                 </div>
               </div>
+            </CardHeader>
+            <CardContent>
+              {staffingQuery.isLoading ? (
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="w-5 h-5 animate-spin text-slate-400" />
+                </div>
+              ) : practiceStaffList.length === 0 ? (
+                <p className="text-sm text-slate-500 text-center py-6">No data for {MONTH_DISPLAY[staffMonth]} {staffYear}.</p>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-4">
+                    <div className="bg-green-50 rounded-lg p-3 text-center">
+                      <p className="text-xs text-slate-500">Revenue</p>
+                      <p className="text-xl font-bold text-green-700">${(practiceTotalRevenue / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</p>
+                    </div>
+                    <div className="bg-indigo-50 rounded-lg p-3 text-center">
+                      <p className="text-xs text-slate-500">Claims</p>
+                      <p className="text-xl font-bold text-indigo-700">{practiceTotalClaims.toLocaleString()}</p>
+                    </div>
+                    <div className="bg-slate-50 rounded-lg p-3 text-center">
+                      <p className="text-xs text-slate-500">Staff</p>
+                      <p className="text-xl font-bold">{practiceStaffList.length}</p>
+                    </div>
+                    <div className="bg-blue-50 rounded-lg p-3 text-center">
+                      <p className="text-xs text-slate-500">Total Hours</p>
+                      <p className="text-xl font-bold text-blue-700">{practiceTotalHours.toLocaleString()}</p>
+                    </div>
+                    <div className="bg-emerald-50 rounded-lg p-3 text-center">
+                      <p className="text-xs text-slate-500">FTE</p>
+                      <p className="text-xl font-bold text-emerald-700">{practiceTotalFTE.toFixed(2)}</p>
+                    </div>
+                    <div className="bg-amber-50 rounded-lg p-3 text-center">
+                      <p className="text-xs text-slate-500">Encounters</p>
+                      <p className="text-xl font-bold text-amber-700">{practiceTotalLogs.toLocaleString()}</p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {Object.entries(practiceProgramTotals).sort((a, b) => b[1] - a[1]).map(([prog, mins]) => (
+                      <span key={prog} className={`px-2 py-1 rounded text-xs font-medium ${programColors[prog] || "bg-slate-50 text-slate-700"}`}>
+                        {prog}: {Math.round(mins / 60 * 10) / 10}h
+                      </span>
+                    ))}
+                  </div>
+                </>
+              )}
+            </CardContent>
+          </Card>
 
-              <div className="flex flex-wrap gap-1.5 mb-4">
-                {Object.entries(practiceProgramTotals).sort((a, b) => b[1] - a[1]).map(([prog, mins]) => (
-                  <span key={prog} className={`px-2 py-1 rounded text-xs font-medium ${programColors[prog] || "bg-slate-50 text-slate-700"}`}>
-                    {prog}: {Math.round(mins / 60 * 10) / 10}h
-                  </span>
-                ))}
+          {enrollmentData && (enrollmentData.totalNewEnrollments > 0 || enrollmentData.deltas?.length > 0) && (
+            <Card className="border-amber-200">
+              <CardHeader className="pb-2">
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <Users className="h-4 w-4 text-amber-600" />
+                    New Enrollments — {MONTH_DISPLAY[staffMonth]} {staffYear}
+                  </CardTitle>
+                  {enrollmentData.enrollmentSpecialist && (
+                    <span className="text-sm font-medium text-amber-700 bg-amber-50 px-2.5 py-1 rounded">
+                      {enrollmentData.enrollmentSpecialist.staffName}
+                    </span>
+                  )}
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
+                  <div className="bg-amber-50 rounded-lg p-3 text-center">
+                    <p className="text-xs text-amber-600">New Enrollments</p>
+                    <p className="text-2xl font-bold text-amber-700">+{enrollmentData.totalNewEnrollments}</p>
+                    <p className="text-[10px] text-amber-500">vs {MONTH_DISPLAY[enrollmentData.previousMonth]} {enrollmentData.previousYear}</p>
+                  </div>
+                  <div className="bg-slate-50 rounded-lg p-3 text-center">
+                    <p className="text-xs text-slate-500">Total Enrolled</p>
+                    <p className="text-2xl font-bold">{enrollmentData.deltas?.reduce((s: number, d: any) => s + d.currentEnrolled, 0).toLocaleString()}</p>
+                  </div>
+                  <div className="bg-slate-50 rounded-lg p-3 text-center">
+                    <p className="text-xs text-slate-500">Programs with Growth</p>
+                    <p className="text-2xl font-bold">{enrollmentData.deltas?.filter((d: any) => d.newEnrollments > 0).length}</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+        </TabsContent>
+
+        <TabsContent value="staffing" className="mt-4 space-y-4">
+          <Card>
+            <CardHeader className="pb-3">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-base">Staff Performance</CardTitle>
+                <div className="flex gap-2">
+                  <select className="border rounded px-2 py-1 text-xs" value={staffMonth} onChange={(e) => setStaffMonth(e.target.value)}>
+                    {MONTHS_LIST.map(m => <option key={m} value={m}>{MONTH_DISPLAY[m]}</option>)}
+                  </select>
+                  <select className="border rounded px-2 py-1 text-xs" value={staffYear} onChange={(e) => setStaffYear(parseInt(e.target.value))}>
+                    {[2024, 2025, 2026].map(y => <option key={y} value={y}>{y}</option>)}
+                  </select>
+                </div>
               </div>
+            </CardHeader>
+            <CardContent>
+              {staffingQuery.isLoading ? (
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="w-5 h-5 animate-spin text-slate-400" />
+                </div>
+              ) : practiceStaffList.length === 0 ? (
+                <p className="text-sm text-slate-500 text-center py-6">No staffing data for {MONTH_DISPLAY[staffMonth]} {staffYear}.</p>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-4">
+                    <div className="bg-green-50 rounded-lg p-3 text-center">
+                      <p className="text-xs text-slate-500">Revenue</p>
+                      <p className="text-xl font-bold text-green-700">${(practiceTotalRevenue / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</p>
+                    </div>
+                    <div className="bg-indigo-50 rounded-lg p-3 text-center">
+                      <p className="text-xs text-slate-500">Claims</p>
+                      <p className="text-xl font-bold text-indigo-700">{practiceTotalClaims.toLocaleString()}</p>
+                    </div>
+                    <div className="bg-slate-50 rounded-lg p-3 text-center">
+                      <p className="text-xs text-slate-500">Staff</p>
+                      <p className="text-xl font-bold">{practiceStaffList.length}</p>
+                    </div>
+                    <div className="bg-blue-50 rounded-lg p-3 text-center">
+                      <p className="text-xs text-slate-500">Total Hours</p>
+                      <p className="text-xl font-bold text-blue-700">{practiceTotalHours.toLocaleString()}</p>
+                    </div>
+                    <div className="bg-emerald-50 rounded-lg p-3 text-center">
+                      <p className="text-xs text-slate-500">FTE</p>
+                      <p className="text-xl font-bold text-emerald-700">{practiceTotalFTE.toFixed(2)}</p>
+                    </div>
+                    <div className="bg-amber-50 rounded-lg p-3 text-center">
+                      <p className="text-xs text-slate-500">Encounters</p>
+                      <p className="text-xl font-bold text-amber-700">{practiceTotalLogs.toLocaleString()}</p>
+                    </div>
+                  </div>
 
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b bg-slate-50">
-                      <th className="text-left py-2 px-3 font-medium">Staff Member</th>
-                      <th className="text-right py-2 px-3 font-medium">Revenue</th>
-                      <th className="text-right py-2 px-3 font-medium">Claims</th>
-                      <th className="text-right py-2 px-3 font-medium">Hours</th>
-                      <th className="text-center py-2 px-3 font-medium">FTE</th>
-                      <th className="text-right py-2 px-3 font-medium">Encounters</th>
-                      <th className="text-left py-2 px-3 font-medium">Programs</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {practiceStaffList.map((s) => {
-                      const hrs = Math.round(s.totalMinutes / 60 * 10) / 10;
-                      const fte = Math.round(hrs / FTE_HOURS * 100) / 100;
-                      const rev = s.revenueCents / 100;
-                      const deptBreakdowns = Array.from(s.deptBreakdown.values()).sort((a, b) => b.revenueCents - a.revenueCents);
-                      const hasDepts = isLynkPractice && deptBreakdowns.length > 1;
-                      const isOpen = expandedStaffId === s.id;
-                      return (
-                        <Fragment key={s.id}>
-                          <tr className={`border-b hover:bg-slate-50 ${hasDepts ? "cursor-pointer" : ""} ${isOpen ? "bg-blue-50/50" : ""}`} onClick={() => hasDepts && setExpandedStaffId(isOpen ? null : s.id)}>
-                            <td className="py-2 px-3">
-                              <div className="flex items-center gap-1.5">
-                                {hasDepts ? (
-                                  isOpen ? <ChevronUp className="h-3.5 w-3.5 text-slate-400 flex-shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 text-slate-400 flex-shrink-0" />
-                                ) : <span className="w-3.5" />}
-                                <span className="font-medium">{s.name}</span>
-                                <span className="text-xs text-slate-400">{s.role}</span>
-                              </div>
-                            </td>
-                            <td className="py-2 px-3 text-right tabular-nums font-medium text-green-700">${rev.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</td>
-                            <td className="py-2 px-3 text-right tabular-nums">{s.estimatedClaims.toLocaleString()}</td>
-                            <td className="py-2 px-3 text-right tabular-nums">{hrs.toLocaleString()}</td>
-                            <td className="py-2 px-3 text-center">
-                              <span className={`px-2 py-0.5 rounded text-xs font-medium ${
-                                fte >= 1 ? "bg-green-100 text-green-700" : fte >= 0.5 ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-600"
-                              }`}>{fte.toFixed(2)}</span>
-                            </td>
-                            <td className="py-2 px-3 text-right tabular-nums">{s.logCount.toLocaleString()}</td>
-                            <td className="py-2 px-3">
-                              <div className="flex flex-wrap gap-1">
-                                {Object.entries(s.programs).sort((a, b) => b[1] - a[1]).map(([prog, mins]) => (
-                                  <span key={prog} className={`px-1.5 py-0.5 rounded text-xs font-medium ${programColors[prog] || "bg-slate-50 text-slate-700"}`}>
-                                    {prog}: {Math.round(mins / 60 * 10) / 10}h
-                                  </span>
-                                ))}
-                              </div>
-                            </td>
-                          </tr>
-                          {isOpen && deptBreakdowns.map((db, j) => {
-                            const dbHrs = Math.round(db.minutes / 60 * 10) / 10;
-                            const dbRev = db.revenueCents / 100;
-                            return (
-                              <tr key={`dept-${j}`} className="border-b bg-slate-50/80">
-                                <td className="py-1.5 px-3 pl-10">
-                                  <span className="text-xs text-slate-500 font-medium">{db.name}</span>
+                  <div className="flex flex-wrap gap-1.5 mb-4">
+                    {Object.entries(practiceProgramTotals).sort((a, b) => b[1] - a[1]).map(([prog, mins]) => (
+                      <span key={prog} className={`px-2 py-1 rounded text-xs font-medium ${programColors[prog] || "bg-slate-50 text-slate-700"}`}>
+                        {prog}: {Math.round(mins / 60 * 10) / 10}h
+                      </span>
+                    ))}
+                  </div>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b bg-slate-50">
+                          <th className="text-left py-2 px-3 font-medium">Staff Member</th>
+                          <th className="text-right py-2 px-3 font-medium">Revenue</th>
+                          <th className="text-right py-2 px-3 font-medium">Claims</th>
+                          <th className="text-right py-2 px-3 font-medium">Hours</th>
+                          <th className="text-center py-2 px-3 font-medium">FTE</th>
+                          <th className="text-right py-2 px-3 font-medium">Encounters</th>
+                          <th className="text-left py-2 px-3 font-medium">Programs</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {practiceStaffList.map((s) => {
+                          const hrs = Math.round(s.totalMinutes / 60 * 10) / 10;
+                          const fte = Math.round(hrs / FTE_HOURS * 100) / 100;
+                          const rev = s.revenueCents / 100;
+                          const deptBreakdowns = Array.from(s.deptBreakdown.values()).sort((a, b) => b.revenueCents - a.revenueCents);
+                          const hasDepts = isLynkPractice && deptBreakdowns.length > 1;
+                          const isOpen = expandedStaffId === s.id;
+                          return (
+                            <Fragment key={s.id}>
+                              <tr className={`border-b hover:bg-slate-50 ${hasDepts ? "cursor-pointer" : ""} ${isOpen ? "bg-blue-50/50" : ""}`} onClick={() => hasDepts && setExpandedStaffId(isOpen ? null : s.id)}>
+                                <td className="py-2 px-3">
+                                  <div className="flex items-center gap-1.5">
+                                    {hasDepts ? (
+                                      isOpen ? <ChevronUp className="h-3.5 w-3.5 text-slate-400 flex-shrink-0" /> : <ChevronDown className="h-3.5 w-3.5 text-slate-400 flex-shrink-0" />
+                                    ) : <span className="w-3.5" />}
+                                    <span className="font-medium">{s.name}</span>
+                                    <span className="text-xs text-slate-400">{s.role}</span>
+                                  </div>
                                 </td>
-                                <td className="py-1.5 px-3 text-right tabular-nums text-xs text-green-600">${dbRev.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</td>
-                                <td className="py-1.5 px-3 text-right tabular-nums text-xs text-slate-600">{db.claims.toLocaleString()}</td>
-                                <td className="py-1.5 px-3 text-right tabular-nums text-xs text-slate-600">{dbHrs.toLocaleString()}</td>
-                                <td className="py-1.5 px-3 text-center text-xs text-slate-400">—</td>
-                                <td className="py-1.5 px-3 text-right tabular-nums text-xs text-slate-600">{db.encounters.toLocaleString()}</td>
-                                <td className="py-1.5 px-3">
+                                <td className="py-2 px-3 text-right tabular-nums font-medium text-green-700">${rev.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</td>
+                                <td className="py-2 px-3 text-right tabular-nums">{s.estimatedClaims.toLocaleString()}</td>
+                                <td className="py-2 px-3 text-right tabular-nums">{hrs.toLocaleString()}</td>
+                                <td className="py-2 px-3 text-center">
+                                  <span className={`px-2 py-0.5 rounded text-xs font-medium ${
+                                    fte >= 1 ? "bg-green-100 text-green-700" : fte >= 0.5 ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-600"
+                                  }`}>{fte.toFixed(2)}</span>
+                                </td>
+                                <td className="py-2 px-3 text-right tabular-nums">{s.logCount.toLocaleString()}</td>
+                                <td className="py-2 px-3">
                                   <div className="flex flex-wrap gap-1">
-                                    {Object.entries(db.programs).sort((a, b) => b[1] - a[1]).map(([prog, mins]) => (
-                                      <span key={prog} className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${programColors[prog] || "bg-slate-50 text-slate-700"}`}>
+                                    {Object.entries(s.programs).sort((a, b) => b[1] - a[1]).map(([prog, mins]) => (
+                                      <span key={prog} className={`px-1.5 py-0.5 rounded text-xs font-medium ${programColors[prog] || "bg-slate-50 text-slate-700"}`}>
                                         {prog}: {Math.round(mins / 60 * 10) / 10}h
                                       </span>
                                     ))}
                                   </div>
                                 </td>
                               </tr>
-                            );
-                          })}
-                        </Fragment>
-                      );
-                    })}
-                  </tbody>
-                  <tfoot>
-                    <tr className="bg-slate-100 font-bold">
-                      <td className="py-2 px-3">Total ({practiceStaffList.length} staff)</td>
-                      <td className="py-2 px-3 text-right text-green-700">${(practiceTotalRevenue / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</td>
-                      <td className="py-2 px-3 text-right">{practiceTotalClaims.toLocaleString()}</td>
-                      <td className="py-2 px-3 text-right">{practiceTotalHours.toLocaleString()}</td>
-                      <td className="py-2 px-3 text-center">{practiceTotalFTE.toFixed(2)}</td>
-                      <td className="py-2 px-3 text-right">{practiceTotalLogs.toLocaleString()}</td>
-                      <td className="py-2 px-3"></td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-            </>
+                              {isOpen && deptBreakdowns.map((db, j) => {
+                                const dbHrs = Math.round(db.minutes / 60 * 10) / 10;
+                                const dbRev = db.revenueCents / 100;
+                                return (
+                                  <tr key={`dept-${j}`} className="border-b bg-slate-50/80">
+                                    <td className="py-1.5 px-3 pl-10">
+                                      <span className="text-xs text-slate-500 font-medium">{db.name}</span>
+                                    </td>
+                                    <td className="py-1.5 px-3 text-right tabular-nums text-xs text-green-600">${dbRev.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</td>
+                                    <td className="py-1.5 px-3 text-right tabular-nums text-xs text-slate-600">{db.claims.toLocaleString()}</td>
+                                    <td className="py-1.5 px-3 text-right tabular-nums text-xs text-slate-600">{dbHrs.toLocaleString()}</td>
+                                    <td className="py-1.5 px-3 text-center text-xs text-slate-400">—</td>
+                                    <td className="py-1.5 px-3 text-right tabular-nums text-xs text-slate-600">{db.encounters.toLocaleString()}</td>
+                                    <td className="py-1.5 px-3">
+                                      <div className="flex flex-wrap gap-1">
+                                        {Object.entries(db.programs).sort((a, b) => b[1] - a[1]).map(([prog, mins]) => (
+                                          <span key={prog} className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${programColors[prog] || "bg-slate-50 text-slate-700"}`}>
+                                            {prog}: {Math.round(mins / 60 * 10) / 10}h
+                                          </span>
+                                        ))}
+                                      </div>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </Fragment>
+                          );
+                        })}
+                      </tbody>
+                      <tfoot>
+                        <tr className="bg-slate-100 font-bold">
+                          <td className="py-2 px-3">Total ({practiceStaffList.length} staff)</td>
+                          <td className="py-2 px-3 text-right text-green-700">${(practiceTotalRevenue / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</td>
+                          <td className="py-2 px-3 text-right">{practiceTotalClaims.toLocaleString()}</td>
+                          <td className="py-2 px-3 text-right">{practiceTotalHours.toLocaleString()}</td>
+                          <td className="py-2 px-3 text-center">{practiceTotalFTE.toFixed(2)}</td>
+                          <td className="py-2 px-3 text-right">{practiceTotalLogs.toLocaleString()}</td>
+                          <td className="py-2 px-3"></td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                </>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="patients" className="mt-4 space-y-4">
+          {enrollmentData && (enrollmentData.totalNewEnrollments > 0 || enrollmentData.deltas?.length > 0) && (
+            <Card className="border-amber-200">
+              <CardHeader className="pb-2">
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <Users className="h-4 w-4 text-amber-600" />
+                    New Enrollments — {MONTH_DISPLAY[staffMonth]} {staffYear}
+                  </CardTitle>
+                  {enrollmentData.enrollmentSpecialist && (
+                    <span className="text-sm font-medium text-amber-700 bg-amber-50 px-2.5 py-1 rounded">
+                      {enrollmentData.enrollmentSpecialist.staffName}
+                    </span>
+                  )}
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
+                  <div className="bg-amber-50 rounded-lg p-3 text-center">
+                    <p className="text-xs text-amber-600">New Enrollments</p>
+                    <p className="text-2xl font-bold text-amber-700">+{enrollmentData.totalNewEnrollments}</p>
+                    <p className="text-[10px] text-amber-500">vs {MONTH_DISPLAY[enrollmentData.previousMonth]} {enrollmentData.previousYear}</p>
+                  </div>
+                  <div className="bg-slate-50 rounded-lg p-3 text-center">
+                    <p className="text-xs text-slate-500">Total Enrolled</p>
+                    <p className="text-2xl font-bold">{enrollmentData.deltas?.reduce((s: number, d: any) => s + d.currentEnrolled, 0).toLocaleString()}</p>
+                  </div>
+                  <div className="bg-slate-50 rounded-lg p-3 text-center">
+                    <p className="text-xs text-slate-500">Programs with Growth</p>
+                    <p className="text-2xl font-bold">{enrollmentData.deltas?.filter((d: any) => d.newEnrollments > 0).length}</p>
+                  </div>
+                </div>
+                {enrollmentData.deltas?.filter((d: any) => d.newEnrollments > 0).length > 0 && (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b bg-amber-50/50">
+                          <th className="text-left py-2 px-3 font-medium">Program</th>
+                          <th className="text-right py-2 px-3 font-medium">New</th>
+                          <th className="text-right py-2 px-3 font-medium">Previous</th>
+                          <th className="text-right py-2 px-3 font-medium">Current</th>
+                          <th className="text-right py-2 px-3 font-medium">Growth</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {enrollmentData.deltas?.filter((d: any) => d.newEnrollments > 0).map((d: any, i: number) => (
+                          <tr key={i} className="border-b hover:bg-amber-50/30">
+                            <td className="py-1.5 px-3">
+                              <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${programColors[d.programType] || "bg-slate-50 text-slate-700"}`}>
+                                {d.programType}
+                              </span>
+                            </td>
+                            <td className="py-1.5 px-3 text-right font-bold text-amber-700">+{d.newEnrollments}</td>
+                            <td className="py-1.5 px-3 text-right tabular-nums text-slate-500">{d.previousEnrolled.toLocaleString()}</td>
+                            <td className="py-1.5 px-3 text-right tabular-nums">{d.currentEnrolled.toLocaleString()}</td>
+                            <td className="py-1.5 px-3 text-right text-xs text-green-600">
+                              {d.previousEnrolled > 0 ? `+${((d.newEnrollments / d.previousEnrolled) * 100).toFixed(1)}%` : "New"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                      <tfoot>
+                        <tr className="bg-amber-50 font-bold">
+                          <td className="py-2 px-3">Total</td>
+                          <td className="py-2 px-3 text-right text-amber-700">+{enrollmentData.totalNewEnrollments}</td>
+                          <td className="py-2 px-3" colSpan={3}></td>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
           )}
-        </CardContent>
-      </Card>
 
-      {enrollmentData && (enrollmentData.totalNewEnrollments > 0 || enrollmentData.deltas?.length > 0) && (
-        <Card className="border-amber-200">
-          <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-base flex items-center gap-2">
-                <Users className="h-4 w-4 text-amber-600" />
-                New Enrollments — {MONTH_DISPLAY[staffMonth]} {staffYear}
-              </CardTitle>
-              {enrollmentData.enrollmentSpecialist && (
-                <span className="text-sm font-medium text-amber-700 bg-amber-50 px-2.5 py-1 rounded">
-                  {enrollmentData.enrollmentSpecialist.staffName}
-                </span>
-              )}
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
-              <div className="bg-amber-50 rounded-lg p-3 text-center">
-                <p className="text-xs text-amber-600">New Enrollments</p>
-                <p className="text-2xl font-bold text-amber-700">+{enrollmentData.totalNewEnrollments}</p>
-                <p className="text-[10px] text-amber-500">vs {MONTH_DISPLAY[enrollmentData.previousMonth]} {enrollmentData.previousYear}</p>
-              </div>
-              <div className="bg-slate-50 rounded-lg p-3 text-center">
-                <p className="text-xs text-slate-500">Total Enrolled</p>
-                <p className="text-2xl font-bold">{enrollmentData.deltas?.reduce((s: number, d: any) => s + d.currentEnrolled, 0).toLocaleString()}</p>
-              </div>
-              <div className="bg-slate-50 rounded-lg p-3 text-center">
-                <p className="text-xs text-slate-500">Programs with Growth</p>
-                <p className="text-2xl font-bold">{enrollmentData.deltas?.filter((d: any) => d.newEnrollments > 0).length}</p>
-              </div>
-            </div>
-            {enrollmentData.deltas?.filter((d: any) => d.newEnrollments > 0).length > 0 && (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b bg-amber-50/50">
-                      <th className="text-left py-2 px-3 font-medium">Program</th>
-                      <th className="text-right py-2 px-3 font-medium">New</th>
-                      <th className="text-right py-2 px-3 font-medium">Previous</th>
-                      <th className="text-right py-2 px-3 font-medium">Current</th>
-                      <th className="text-right py-2 px-3 font-medium">Growth</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {enrollmentData.deltas?.filter((d: any) => d.newEnrollments > 0).map((d: any, i: number) => (
-                      <tr key={i} className="border-b hover:bg-amber-50/30">
-                        <td className="py-1.5 px-3">
-                          <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${programColors[d.programType] || "bg-slate-50 text-slate-700"}`}>
-                            {d.programType}
-                          </span>
-                        </td>
-                        <td className="py-1.5 px-3 text-right font-bold text-amber-700">+{d.newEnrollments}</td>
-                        <td className="py-1.5 px-3 text-right tabular-nums text-slate-500">{d.previousEnrolled.toLocaleString()}</td>
-                        <td className="py-1.5 px-3 text-right tabular-nums">{d.currentEnrolled.toLocaleString()}</td>
-                        <td className="py-1.5 px-3 text-right text-xs text-green-600">
-                          {d.previousEnrolled > 0 ? `+${((d.newEnrollments / d.previousEnrolled) * 100).toFixed(1)}%` : "New"}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr className="bg-amber-50 font-bold">
-                      <td className="py-2 px-3">Total</td>
-                      <td className="py-2 px-3 text-right text-amber-700">+{enrollmentData.totalNewEnrollments}</td>
-                      <td className="py-2 px-3" colSpan={3}></td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      )}
+          {(!enrollmentData || (enrollmentData.totalNewEnrollments === 0 && (!enrollmentData.deltas || enrollmentData.deltas.length === 0))) && (
+            <Card>
+              <CardContent className="py-12 text-center">
+                <Heart className="w-10 h-10 text-slate-300 mx-auto mb-3" />
+                <p className="text-sm text-slate-500 font-medium">No patient enrollment data for {MONTH_DISPLAY[staffMonth]} {staffYear}</p>
+                <p className="text-xs text-slate-400 mt-1">Run a ThoroughCare sync to pull the latest patient data.</p>
+              </CardContent>
+            </Card>
+          )}
 
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base flex items-center gap-2">
-            <Settings className="w-4 h-4" /> Billing Configuration
-          </CardTitle>
-          <p className="text-xs text-slate-500">Choose how invoice rates are determined for this practice.</p>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-4">
-            <div className="flex flex-col gap-3">
-              <div className="flex items-center gap-4">
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="billingMode"
-                    value="allowable_claim_rate"
-                    checked={billingMode === "allowable_claim_rate"}
-                    onChange={() => setBillingMode("allowable_claim_rate")}
-                    className="accent-amber-600"
-                  />
-                  <span className="text-sm font-medium">Allowable Claim Rate</span>
-                </label>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="billingMode"
-                    value="reimbursed_amount"
-                    checked={billingMode === "reimbursed_amount"}
-                    onChange={() => setBillingMode("reimbursed_amount")}
-                    className="accent-amber-600"
-                  />
-                  <span className="text-sm font-medium">Reimbursed Amount (ERA/EOB)</span>
-                </label>
-              </div>
-
-              {billingMode === "allowable_claim_rate" && (
-                <div className="flex items-end gap-3 p-3 bg-blue-50 rounded-lg border border-blue-100">
-                  <div>
-                    <label className="text-xs text-blue-700 font-medium mb-1 block">Invoice Rate Tier</label>
-                    <select
-                      className="border border-blue-200 rounded px-3 py-1.5 text-sm bg-white"
-                      value={claimRateTier}
-                      onChange={(e) => setClaimRateTier(parseInt(e.target.value))}
-                    >
-                      <option value={60}>60% of Claim Rate</option>
-                      <option value={55}>55% of Claim Rate</option>
-                      <option value={50}>50% of Claim Rate</option>
-                    </select>
-                  </div>
-                  <div className="flex items-center gap-1 text-xs text-blue-600">
-                    <Info className="w-3.5 h-3.5" />
-                    Invoice rates auto-calculate from claim rate x {claimRateTier}%
-                  </div>
+          {athenaPracticeId && (
+            <Card>
+              <CardHeader className="pb-3">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <FileSpreadsheet className="w-4 h-4" /> AthenaOne Patient Sync
+                </CardTitle>
+                <p className="text-xs text-slate-500">Sync patient demographics from AthenaOne EHR.</p>
+              </CardHeader>
+              <CardContent>
+                <div className="flex items-center gap-2">
+                  <Button
+                    size="sm"
+                    onClick={syncAthenaPatients}
+                    disabled={syncingAthena}
+                    className="bg-blue-600 hover:bg-blue-700"
+                  >
+                    {syncingAthena ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <Download className="w-3 h-3 mr-1" />}
+                    Sync Patients from AthenaOne
+                  </Button>
                 </div>
-              )}
-
-              {billingMode === "reimbursed_amount" && (
-                <div className="p-3 bg-amber-50 rounded-lg border border-amber-200">
-                  <div className="flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 text-amber-600 mt-0.5 flex-shrink-0" />
-                    <div>
-                      <p className="text-sm font-medium text-amber-800">ERA/EOB Upload Required</p>
-                      <p className="text-xs text-amber-600 mt-1">
-                        Invoice rate = 50% of the reimbursed amount from ERA/EOB data. Upload 835 files in the ERA/EOB tab to set rates for this practice.
+                {athenaSyncResult && (
+                  <div className={`mt-3 p-3 rounded-lg border text-sm ${athenaSyncResult.success ? "bg-green-50 border-green-200 text-green-800" : "bg-red-50 border-red-200 text-red-800"}`}>
+                    <p className="font-medium">{athenaSyncResult.message}</p>
+                    {athenaSyncResult.success && (
+                      <p className="text-xs mt-1">
+                        Fetched: {athenaSyncResult.totalFetched} | New: {athenaSyncResult.created} | Updated: {athenaSyncResult.updated}
+                        {athenaSyncResult.errors > 0 && ` | Errors: ${athenaSyncResult.errors}`}
                       </p>
-                    </div>
+                    )}
                   </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
+        </TabsContent>
+
+        <TabsContent value="billing" className="mt-4 space-y-4">
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base flex items-center gap-2">
+                <Settings className="w-4 h-4" /> Billing Configuration
+              </CardTitle>
+              <p className="text-xs text-slate-500">Choose how invoice rates are determined for this practice.</p>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                <div className="flex flex-col gap-3">
+                  <div className="flex items-center gap-4">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="billingMode"
+                        value="allowable_claim_rate"
+                        checked={billingMode === "allowable_claim_rate"}
+                        onChange={() => setBillingMode("allowable_claim_rate")}
+                        className="accent-amber-600"
+                      />
+                      <span className="text-sm font-medium">Allowable Claim Rate</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="billingMode"
+                        value="reimbursed_amount"
+                        checked={billingMode === "reimbursed_amount"}
+                        onChange={() => setBillingMode("reimbursed_amount")}
+                        className="accent-amber-600"
+                      />
+                      <span className="text-sm font-medium">Reimbursed Amount (ERA/EOB)</span>
+                    </label>
+                  </div>
+
+                  {billingMode === "allowable_claim_rate" && (
+                    <div className="flex items-end gap-3 p-3 bg-blue-50 rounded-lg border border-blue-100">
+                      <div>
+                        <label className="text-xs text-blue-700 font-medium mb-1 block">Invoice Rate Tier</label>
+                        <select
+                          className="border border-blue-200 rounded px-3 py-1.5 text-sm bg-white"
+                          value={claimRateTier}
+                          onChange={(e) => setClaimRateTier(parseInt(e.target.value))}
+                        >
+                          <option value={60}>60% of Claim Rate</option>
+                          <option value={55}>55% of Claim Rate</option>
+                          <option value={50}>50% of Claim Rate</option>
+                        </select>
+                      </div>
+                      <div className="flex items-center gap-1 text-xs text-blue-600">
+                        <Info className="w-3.5 h-3.5" />
+                        Invoice rates auto-calculate from claim rate x {claimRateTier}%
+                      </div>
+                    </div>
+                  )}
+
+                  {billingMode === "reimbursed_amount" && (
+                    <div className="p-3 bg-amber-50 rounded-lg border border-amber-200">
+                      <div className="flex items-start gap-2">
+                        <AlertTriangle className="w-4 h-4 text-amber-600 mt-0.5 flex-shrink-0" />
+                        <div>
+                          <p className="text-sm font-medium text-amber-800">ERA/EOB Upload Required</p>
+                          <p className="text-xs text-amber-600 mt-1">
+                            Invoice rate = 50% of the reimbursed amount from ERA/EOB data. Upload 835 files in the ERA/EOB tab to set rates for this practice.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  <Button
+                    size="sm"
+                    onClick={saveBillingSettings}
+                    disabled={savingBillingSettings}
+                    className="w-fit bg-amber-600 hover:bg-amber-700"
+                  >
+                    {savingBillingSettings ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : null}
+                    Save Billing Settings
+                  </Button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base">Billing Rates</CardTitle>
+              <p className="text-xs text-slate-500">
+                {billingMode === "allowable_claim_rate"
+                  ? `Invoice rates are auto-calculated at ${claimRateTier}% of the claim rate. Rates are read-only in this mode.`
+                  : "Invoice rates are derived from ERA/EOB reimbursed amounts at 50%. Upload ERA files to populate rates."}
+              </p>
+            </CardHeader>
+            <CardContent>
+              <div className="flex items-end gap-3 mb-4">
+                <div>
+                  <label className="text-xs text-slate-500 mb-1 block">Program</label>
+                  <select className="border rounded px-3 py-1.5 text-sm" value={rateProgram} onChange={(e) => setRateProgram(e.target.value)}>
+                    {PROGRAMS.map(p => <option key={p} value={p}>{p}</option>)}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs text-slate-500 mb-1 block">Year</label>
+                  <select className="border rounded px-3 py-1.5 text-sm" value={rateYear} onChange={(e) => setRateYear(parseInt(e.target.value))}>
+                    {[2024, 2025, 2026].map(y => <option key={y} value={y}>{y}</option>)}
+                  </select>
+                </div>
+              </div>
+
+              {billingMode === "reimbursed_amount" ? (
+                eraRatesLoading ? (
+                  <div className="flex items-center justify-center py-6">
+                    <Loader2 className="w-5 h-5 animate-spin text-slate-400" />
+                  </div>
+                ) : Object.keys(eraRates).length === 0 ? (
+                  <div className="text-center py-6">
+                    <AlertTriangle className="w-8 h-8 text-amber-400 mx-auto mb-2" />
+                    <p className="text-sm text-slate-600 font-medium">No ERA/EOB data available</p>
+                    <p className="text-xs text-slate-400 mt-1">Upload 835 files in the ERA/EOB tab to populate reimbursed rates for this practice.</p>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b bg-slate-50">
+                          <th className="text-left py-2 px-3 font-medium">CPT Code</th>
+                          <th className="text-right py-2 px-3 font-medium">Avg Reimbursed</th>
+                          <th className="text-right py-2 px-3 font-medium">Invoice Rate (50%)</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {Object.entries(eraRates).sort(([a], [b]) => a.localeCompare(b)).map(([code, avgPaidCents]) => (
+                          <tr key={code} className="border-b hover:bg-slate-50">
+                            <td className="py-2 px-3 font-mono text-xs">{code}</td>
+                            <td className="py-2 px-3 text-right text-slate-500">{formatCurrency(avgPaidCents)}</td>
+                            <td className="py-2 px-3 text-right font-medium text-blue-700">{formatCurrency(Math.round(avgPaidCents * 0.5))}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )
+              ) : ratesLoading ? (
+                <div className="flex items-center justify-center py-6">
+                  <Loader2 className="w-5 h-5 animate-spin text-slate-400" />
+                </div>
+              ) : filteredRates.length === 0 ? (
+                <p className="text-sm text-slate-500 text-center py-4">No billing codes found for {rateProgram} in {rateYear}.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b bg-slate-50">
+                        <th className="text-left py-2 px-3 font-medium">CPT Code</th>
+                        <th className="text-left py-2 px-3 font-medium">Description</th>
+                        <th className="text-right py-2 px-3 font-medium">Claim Rate</th>
+                        <th className="text-right py-2 px-3 font-medium">Invoice Rate ({claimRateTier}%)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredRates.map((r: any) => (
+                        <tr key={r.id} className="border-b hover:bg-slate-50">
+                          <td className="py-2 px-3 font-mono text-xs">{r.cptCode}</td>
+                          <td className="py-2 px-3 text-slate-600 text-xs">{r.description || "—"}</td>
+                          <td className="py-2 px-3 text-right text-slate-500">{formatCurrency(r.claimRateCents)}</td>
+                          <td className="py-2 px-3 text-right font-medium text-blue-700">{formatCurrency(r.invoiceRateCents)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               )}
+            </CardContent>
+          </Card>
+        </TabsContent>
 
-              <Button
-                size="sm"
-                onClick={saveBillingSettings}
-                disabled={savingBillingSettings}
-                className="w-fit bg-amber-600 hover:bg-amber-700"
-              >
-                {savingBillingSettings ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : null}
-                Save Billing Settings
-              </Button>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+        <TabsContent value="integrations" className="mt-4 space-y-4">
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base flex items-center gap-2">
+                <FileSpreadsheet className="w-4 h-4" /> AthenaOne EHR Integration
+              </CardTitle>
+              <p className="text-xs text-slate-500">Connect this practice to AthenaOne to sync patient data for care managers.</p>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-4">
+                <div className="flex items-end gap-3">
+                  <div className="flex-1">
+                    <label className="text-xs text-slate-500 font-medium mb-1 block">AthenaOne Practice ID</label>
+                    <input
+                      type="text"
+                      className="border rounded px-3 py-1.5 text-sm w-full"
+                      placeholder="e.g. 195900"
+                      value={athenaPracticeId}
+                      onChange={(e) => setAthenaPracticeId(e.target.value)}
+                    />
+                  </div>
+                  <Button
+                    size="sm"
+                    onClick={saveAthenaConfig}
+                    disabled={savingAthenaConfig}
+                    className="bg-slate-700 hover:bg-slate-800"
+                  >
+                    {savingAthenaConfig ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : null}
+                    Save
+                  </Button>
+                </div>
 
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base flex items-center gap-2">
-            <FileSpreadsheet className="w-4 h-4" /> AthenaOne EHR Integration
-          </CardTitle>
-          <p className="text-xs text-slate-500">Connect this practice to AthenaOne to sync patient data for care managers.</p>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-4">
-            <div className="flex items-end gap-3">
-              <div className="flex-1">
-                <label className="text-xs text-slate-500 font-medium mb-1 block">AthenaOne Practice ID</label>
-                <input
-                  type="text"
-                  className="border rounded px-3 py-1.5 text-sm w-full"
-                  placeholder="e.g. 195900"
-                  value={athenaPracticeId}
-                  onChange={(e) => setAthenaPracticeId(e.target.value)}
-                />
-              </div>
-              <Button
-                size="sm"
-                onClick={saveAthenaConfig}
-                disabled={savingAthenaConfig}
-                className="bg-slate-700 hover:bg-slate-800"
-              >
-                {savingAthenaConfig ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : null}
-                Save
-              </Button>
-            </div>
+                {athenaPracticeId && (
+                  <div className="flex items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={testAthenaConnection}
+                      disabled={testingAthena}
+                    >
+                      {testingAthena ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : null}
+                      Test Connection
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={syncAthenaPatients}
+                      disabled={syncingAthena}
+                      className="bg-blue-600 hover:bg-blue-700"
+                    >
+                      {syncingAthena ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <Download className="w-3 h-3 mr-1" />}
+                      Sync Patients
+                    </Button>
+                  </div>
+                )}
 
-            {athenaPracticeId && (
-              <div className="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={testAthenaConnection}
-                  disabled={testingAthena}
-                >
-                  {testingAthena ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : null}
-                  Test Connection
-                </Button>
-                <Button
-                  size="sm"
-                  onClick={syncAthenaPatients}
-                  disabled={syncingAthena}
-                  className="bg-blue-600 hover:bg-blue-700"
-                >
-                  {syncingAthena ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <Download className="w-3 h-3 mr-1" />}
-                  Sync Patients
-                </Button>
-              </div>
-            )}
+                {athenaTestResult && (
+                  <div className={`p-3 rounded-lg border text-sm ${athenaTestResult.success ? "bg-green-50 border-green-200 text-green-800" : "bg-red-50 border-red-200 text-red-800"}`}>
+                    {athenaTestResult.message}
+                  </div>
+                )}
 
-            {athenaTestResult && (
-              <div className={`p-3 rounded-lg border text-sm ${athenaTestResult.success ? "bg-green-50 border-green-200 text-green-800" : "bg-red-50 border-red-200 text-red-800"}`}>
-                {athenaTestResult.message}
-              </div>
-            )}
-
-            {athenaSyncResult && (
-              <div className={`p-3 rounded-lg border text-sm ${athenaSyncResult.success ? "bg-green-50 border-green-200 text-green-800" : "bg-red-50 border-red-200 text-red-800"}`}>
-                <p className="font-medium">{athenaSyncResult.message}</p>
-                {athenaSyncResult.success && (
-                  <p className="text-xs mt-1">
-                    Fetched: {athenaSyncResult.totalFetched} | New: {athenaSyncResult.created} | Updated: {athenaSyncResult.updated}
-                    {athenaSyncResult.errors > 0 && ` | Errors: ${athenaSyncResult.errors}`}
-                  </p>
+                {athenaSyncResult && (
+                  <div className={`p-3 rounded-lg border text-sm ${athenaSyncResult.success ? "bg-green-50 border-green-200 text-green-800" : "bg-red-50 border-red-200 text-red-800"}`}>
+                    <p className="font-medium">{athenaSyncResult.message}</p>
+                    {athenaSyncResult.success && (
+                      <p className="text-xs mt-1">
+                        Fetched: {athenaSyncResult.totalFetched} | New: {athenaSyncResult.created} | Updated: {athenaSyncResult.updated}
+                        {athenaSyncResult.errors > 0 && ` | Errors: ${athenaSyncResult.errors}`}
+                      </p>
+                    )}
+                  </div>
                 )}
               </div>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+            </CardContent>
+          </Card>
 
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base">Billing Rates</CardTitle>
-          <p className="text-xs text-slate-500">
-            {billingMode === "allowable_claim_rate"
-              ? `Invoice rates are auto-calculated at ${claimRateTier}% of the claim rate. Rates are read-only in this mode.`
-              : "Invoice rates are derived from ERA/EOB reimbursed amounts at 50%. Upload ERA files to populate rates."}
-          </p>
-        </CardHeader>
-        <CardContent>
-          <div className="flex items-end gap-3 mb-4">
-            <div>
-              <label className="text-xs text-slate-500 mb-1 block">Program</label>
-              <select className="border rounded px-3 py-1.5 text-sm" value={rateProgram} onChange={(e) => setRateProgram(e.target.value)}>
-                {PROGRAMS.map(p => <option key={p} value={p}>{p}</option>)}
-              </select>
-            </div>
-            <div>
-              <label className="text-xs text-slate-500 mb-1 block">Year</label>
-              <select className="border rounded px-3 py-1.5 text-sm" value={rateYear} onChange={(e) => setRateYear(parseInt(e.target.value))}>
-                {[2024, 2025, 2026].map(y => <option key={y} value={y}>{y}</option>)}
-              </select>
-            </div>
-          </div>
-
-          {billingMode === "reimbursed_amount" ? (
-            eraRatesLoading ? (
-              <div className="flex items-center justify-center py-6">
-                <Loader2 className="w-5 h-5 animate-spin text-slate-400" />
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base flex items-center gap-2">
+                <Activity className="w-4 h-4" /> ThoroughCare Connection
+              </CardTitle>
+              <p className="text-xs text-slate-500">This practice is linked to ThoroughCare for care management data.</p>
+            </CardHeader>
+            <CardContent>
+              <div className="flex items-center gap-4">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-slate-500">Org ID:</span>
+                  <span className="font-mono text-sm font-medium">{practice.thoroughcareId || "Not configured"}</span>
+                </div>
+                {practice.thoroughcareAlias && (
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-slate-500">Alias:</span>
+                    <span className="font-mono text-sm font-medium">{practice.thoroughcareAlias}</span>
+                  </div>
+                )}
+                {practice.tcDepartment && (
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-slate-500">Department:</span>
+                    <span className="text-sm">{practice.tcDepartment}</span>
+                  </div>
+                )}
               </div>
-            ) : Object.keys(eraRates).length === 0 ? (
-              <div className="text-center py-6">
-                <AlertTriangle className="w-8 h-8 text-amber-400 mx-auto mb-2" />
-                <p className="text-sm text-slate-600 font-medium">No ERA/EOB data available</p>
-                <p className="text-xs text-slate-400 mt-1">Upload 835 files in the ERA/EOB tab to populate reimbursed rates for this practice.</p>
-              </div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b bg-slate-50">
-                      <th className="text-left py-2 px-3 font-medium">CPT Code</th>
-                      <th className="text-right py-2 px-3 font-medium">Avg Reimbursed</th>
-                      <th className="text-right py-2 px-3 font-medium">Invoice Rate (50%)</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {Object.entries(eraRates).sort(([a], [b]) => a.localeCompare(b)).map(([code, avgPaidCents]) => (
-                      <tr key={code} className="border-b hover:bg-slate-50">
-                        <td className="py-2 px-3 font-mono text-xs">{code}</td>
-                        <td className="py-2 px-3 text-right text-slate-500">{formatCurrency(avgPaidCents)}</td>
-                        <td className="py-2 px-3 text-right font-medium text-blue-700">{formatCurrency(Math.round(avgPaidCents * 0.5))}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )
-          ) : ratesLoading ? (
-            <div className="flex items-center justify-center py-6">
-              <Loader2 className="w-5 h-5 animate-spin text-slate-400" />
-            </div>
-          ) : filteredRates.length === 0 ? (
-            <p className="text-sm text-slate-500 text-center py-4">No billing codes found for {rateProgram} in {rateYear}.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b bg-slate-50">
-                    <th className="text-left py-2 px-3 font-medium">CPT Code</th>
-                    <th className="text-left py-2 px-3 font-medium">Description</th>
-                    <th className="text-right py-2 px-3 font-medium">Claim Rate</th>
-                    <th className="text-right py-2 px-3 font-medium">Invoice Rate ({claimRateTier}%)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredRates.map((r: any) => (
-                    <tr key={r.id} className="border-b hover:bg-slate-50">
-                      <td className="py-2 px-3 font-mono text-xs">{r.cptCode}</td>
-                      <td className="py-2 px-3 text-slate-600 text-xs">{r.description || "—"}</td>
-                      <td className="py-2 px-3 text-right text-slate-500">{formatCurrency(r.claimRateCents)}</td>
-                      <td className="py-2 px-3 text-right font-medium text-blue-700">{formatCurrency(r.invoiceRateCents)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
