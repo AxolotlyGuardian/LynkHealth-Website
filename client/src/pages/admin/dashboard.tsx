@@ -1393,12 +1393,26 @@ function EraTab({ practices, currentMonth, currentYear, lynkPracticeId, departme
               dragCounterRef.current = 0;
               setDragging(false);
               const files = e.dataTransfer.files;
-              console.log("[DragDrop] DROP event fired! files:", files?.length, "types:", Array.from(e.dataTransfer.types));
+              const items = e.dataTransfer.items;
+              console.log("[DragDrop] DROP event fired! files:", files?.length, "items:", items?.length, "types:", Array.from(e.dataTransfer.types));
+              if (items && items.length > 0) {
+                for (let i = 0; i < items.length; i++) {
+                  console.log("[DragDrop] item", i, "kind:", items[i].kind, "type:", items[i].type);
+                  if (items[i].kind === "file") {
+                    const file = items[i].getAsFile();
+                    if (file) {
+                      console.log("[DragDrop] File from items:", file.name, file.size, file.type);
+                      setUploadFile(file);
+                      return;
+                    }
+                  }
+                }
+              }
               if (files && files.length > 0) {
-                console.log("[DragDrop] File received:", files[0].name, files[0].size, files[0].type);
+                console.log("[DragDrop] File from FileList:", files[0].name, files[0].size, files[0].type);
                 setUploadFile(files[0]);
               } else {
-                console.log("[DragDrop] No files in drop event");
+                console.log("[DragDrop] No files found in drop event. Try opening the app in a full browser tab.");
               }
             }}
           >
