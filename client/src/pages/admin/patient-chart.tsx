@@ -4,6 +4,7 @@ import { adminFetch } from "@/lib/admin-auth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   ArrowLeft,
   User,
@@ -21,6 +22,9 @@ import {
   Loader2,
   Calendar,
   UserCheck,
+  ChevronRight,
+  Target,
+  Clock,
 } from "lucide-react";
 
 interface PatientChartProps {
@@ -31,6 +35,7 @@ interface PatientChartProps {
 
 export default function PatientChart({ practiceId, patientId, onBack }: PatientChartProps) {
   const [activeTab, setActiveTab] = useState("overview");
+  const [selectedCarePlan, setSelectedCarePlan] = useState<any>(null);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["/api/admin/practices", practiceId, "patients", patientId, "detail"],
@@ -166,28 +171,29 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
               </CardHeader>
               <CardContent>
                 {carePlans?.length > 0 ? (
-                  <div className="space-y-3">
+                  <div className="space-y-2">
                     {carePlans.map((cp: any) => (
-                      <div key={cp.id} className="bg-slate-50 rounded-lg border p-3">
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="text-sm font-semibold">{cp.title}</span>
-                          {statusBadge(cp.status)}
+                      <button
+                        key={cp.id}
+                        onClick={() => setSelectedCarePlan(cp)}
+                        className="w-full text-left bg-slate-50 rounded-lg border p-3 hover:bg-amber-50/50 hover:border-amber-200 transition-colors cursor-pointer group"
+                      >
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-2">
+                            <ClipboardCheck className="w-4 h-4 text-amber-600 shrink-0" />
+                            <span className="text-sm font-semibold">{cp.title}</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            {statusBadge(cp.status)}
+                            <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-amber-600 transition-colors" />
+                          </div>
                         </div>
                         {cp.items?.length > 0 && (
-                          <ul className="space-y-1">
-                            {cp.items.map((item: any) => (
-                              <li key={item.id} className="text-xs text-slate-600 flex items-start gap-2">
-                                {item.status === "completed" ? (
-                                  <CheckCircle2 className="w-3.5 h-3.5 text-green-500 mt-0.5 shrink-0" />
-                                ) : (
-                                  <div className="w-3.5 h-3.5 rounded-full border-2 border-slate-300 mt-0.5 shrink-0" />
-                                )}
-                                <span className={item.status === "completed" ? "line-through text-slate-400" : ""}>{item.description}</span>
-                              </li>
-                            ))}
-                          </ul>
+                          <div className="mt-2 flex items-center gap-3 text-xs text-slate-500">
+                            <span>{cp.items.filter((i: any) => i.status === "completed").length}/{cp.items.length} items completed</span>
+                          </div>
                         )}
-                      </div>
+                      </button>
                     ))}
                   </div>
                 ) : <EmptyState message="No care plans" />}
@@ -355,6 +361,85 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
           </Card>
         </TabsContent>
       </Tabs>
+
+      <Dialog open={!!selectedCarePlan} onOpenChange={(open) => !open && setSelectedCarePlan(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ClipboardCheck className="w-5 h-5 text-amber-600" />
+              {selectedCarePlan?.title}
+            </DialogTitle>
+          </DialogHeader>
+          {selectedCarePlan && (
+            <div className="space-y-4">
+              <div className="flex items-center gap-3 text-sm">
+                {statusBadge(selectedCarePlan.status)}
+                <span className="text-slate-400">|</span>
+                <span className="text-xs text-slate-500 flex items-center gap-1">
+                  <Clock className="w-3 h-3" />
+                  Created {selectedCarePlan.createdAt ? new Date(selectedCarePlan.createdAt).toLocaleDateString() : "—"}
+                </span>
+              </div>
+
+              <div>
+                <h4 className="text-sm font-semibold text-slate-700 flex items-center gap-2 mb-3">
+                  <Target className="w-4 h-4 text-amber-600" />
+                  Goals & Items
+                  {selectedCarePlan.items?.length > 0 && (
+                    <span className="text-xs text-slate-400 font-normal">
+                      ({selectedCarePlan.items.filter((i: any) => i.status === "completed").length}/{selectedCarePlan.items.length} completed)
+                    </span>
+                  )}
+                </h4>
+                {selectedCarePlan.items?.length > 0 ? (
+                  <div className="space-y-2">
+                    {selectedCarePlan.items.map((item: any) => (
+                      <div key={item.id} className={`rounded-lg border p-3 ${item.status === "completed" ? "bg-green-50/50 border-green-200" : "bg-slate-50"}`}>
+                        <div className="flex items-start gap-2">
+                          {item.status === "completed" ? (
+                            <CheckCircle2 className="w-4 h-4 text-green-500 mt-0.5 shrink-0" />
+                          ) : (
+                            <div className="w-4 h-4 rounded-full border-2 border-slate-300 mt-0.5 shrink-0" />
+                          )}
+                          <div className="flex-1 min-w-0">
+                            <p className={`text-sm ${item.status === "completed" ? "line-through text-slate-400" : "text-slate-700"}`}>
+                              {item.description}
+                            </p>
+                            <div className="flex items-center gap-3 mt-1">
+                              {item.itemType && (
+                                <span className="text-[10px] uppercase text-slate-400 font-medium">{item.itemType}</span>
+                              )}
+                              {item.targetDate && (
+                                <span className="text-xs text-slate-400 flex items-center gap-1">
+                                  <Calendar className="w-3 h-3" /> Target: {item.targetDate}
+                                </span>
+                              )}
+                              {item.completedAt && (
+                                <span className="text-xs text-green-600">
+                                  Completed: {new Date(item.completedAt).toLocaleDateString()}
+                                </span>
+                              )}
+                            </div>
+                            {item.notes && (
+                              <p className="text-xs text-slate-500 mt-1 italic">{item.notes}</p>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-8 bg-slate-50 rounded-lg border border-dashed">
+                    <Target className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                    <p className="text-sm text-slate-400">No goals or items added yet</p>
+                    <p className="text-xs text-slate-400 mt-1">Goals and tasks will appear here as they are created</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
