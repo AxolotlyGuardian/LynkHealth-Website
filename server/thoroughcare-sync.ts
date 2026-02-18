@@ -11,6 +11,7 @@ import {
 import { db } from "./db";
 import { practices, programSnapshots, revenueSnapshots, revenueByCode, tcSyncLog, tcStaffTimeLogs, staffRoleOverrides, prnPatientStatus } from "@shared/schema";
 import { eq, and, sql, desc } from "drizzle-orm";
+import { storage } from "./storage";
 
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 
@@ -85,7 +86,7 @@ export async function runFullSync(month?: string, year?: number): Promise<SyncPr
     const orgData = await syncOrganizations();
 
     updateProgress("Patients", 10, "Building patient-to-practice mapping...");
-    const patientData = await buildPatientOrgMap(orgData.tcOrgIds, orgData.lynkDeptToDbId);
+    const patientData = await buildPatientOrgMap(orgData.tcOrgIds, orgData.lynkDeptToDbId, orgData.orgToDbMap);
 
     updateProgress("Enrollments", 20, "Fetching enrollment data...");
     const enrollmentData = await syncEnrollments(patientData);
@@ -167,7 +168,7 @@ export async function runHistoricalSync(totalMonths: number = 24): Promise<SyncP
     const orgData = await syncOrganizations();
 
     updateProgress("Patients", 5, "Building patient-to-practice mapping...");
-    const patientData = await buildPatientOrgMap(orgData.tcOrgIds, orgData.lynkDeptToDbId);
+    const patientData = await buildPatientOrgMap(orgData.tcOrgIds, orgData.lynkDeptToDbId, orgData.orgToDbMap);
 
     updateProgress("Enrollments", 10, "Fetching enrollment data...");
     const enrollmentData = await syncEnrollments(patientData);
@@ -363,19 +364,48 @@ interface PatientData {
   prnPatients: Set<string>;
 }
 
-async function buildPatientOrgMap(tcOrgIds: number[], lynkDeptToDbId: Map<string, number>): Promise<PatientData> {
+function parseFhirPatient(patient: any, practiceId: number) {
+  const nameEntry = patient.name?.[0] || {};
+  const firstName = nameEntry.given?.join(" ") || "";
+  const lastName = nameEntry.family || "";
+  const phone = patient.telecom?.find((t: any) => t.system === "phone")?.value || null;
+  const email = patient.telecom?.find((t: any) => t.system === "email")?.value || null;
+  const addr = patient.address?.[0] || {};
+
+  const flags = patient.extension?.find((e: any) => e.url === "flags")?.value || [];
+  const isInactive = flags.includes("INACTIVE");
+
+  return {
+    practiceId,
+    thoroughcareId: String(patient.id),
+    firstName,
+    lastName,
+    dateOfBirth: patient.birthDate || null,
+    gender: patient.gender || null,
+    phone,
+    email,
+    address: [addr.line?.join(", ")].filter(Boolean).join("") || null,
+    city: addr.city || null,
+    state: addr.state || null,
+    zipCode: addr.postalCode || null,
+    status: isInactive ? "inactive" : "active",
+  };
+}
+
+async function buildPatientOrgMap(tcOrgIds: number[], lynkDeptToDbId: Map<string, number>, orgToDbMap?: Map<number, number>): Promise<PatientData> {
   const orgMap = new Map<string, number>();
   const deptMap = new Map<string, string>();
   const inactivePatients = new Set<string>();
   const prnPatients = new Set<string>();
+  let storedCount = 0;
 
   for (let i = 0; i < tcOrgIds.length; i++) {
     const orgId = tcOrgIds[i];
     updateProgress("Patients", 10 + Math.round((i / tcOrgIds.length) * 8), `Fetching patients for org ${i + 1}/${tcOrgIds.length}...`);
 
     try {
-      const patients = await fetchPatientsForOrg(orgId);
-      for (const patient of patients) {
+      const fetchedPatients = await fetchPatientsForOrg(orgId);
+      for (const patient of fetchedPatients) {
         const patientId = String(patient.id);
         orgMap.set(patientId, orgId);
         const deptExt = patient.extension?.find((e: any) => e.url === "department");
@@ -392,6 +422,29 @@ async function buildPatientOrgMap(tcOrgIds: number[], lynkDeptToDbId: Map<string
         if (flags.includes("INACTIVE")) {
           inactivePatients.add(patientId);
         }
+
+        if (orgToDbMap) {
+          let practiceId: number | undefined;
+          if (orgId === LYNK_TC_ORG_ID && deptExt?.value) {
+            const deptVal = deptExt.value;
+            const deptClean = extractDeptName(deptVal);
+            practiceId = lynkDeptToDbId.get(deptVal) || lynkDeptToDbId.get(deptClean);
+          }
+          if (!practiceId) {
+            practiceId = orgToDbMap.get(orgId);
+          }
+          if (practiceId) {
+            try {
+              const parsed = parseFhirPatient(patient, practiceId);
+              if (parsed.firstName || parsed.lastName) {
+                await storage.upsertThoroughcarePatient(parsed);
+                storedCount++;
+              }
+            } catch (err: any) {
+              console.error(`[TC Sync] Error storing patient ${patientId}:`, err.message);
+            }
+          }
+        }
       }
     } catch (err) {
       console.error(`[TC Sync] Error fetching patients for org ${orgId}:`, err);
@@ -399,7 +452,8 @@ async function buildPatientOrgMap(tcOrgIds: number[], lynkDeptToDbId: Map<string
   }
 
   const deptCount = new Set(deptMap.values()).size;
-  updateProgress("Patients", 18, `Mapped ${orgMap.size} patients to ${tcOrgIds.length} organizations (${inactivePatients.size} inactive, ${prnPatients.size} PRN, ${deptCount} departments)`);
+  const storedMsg = orgToDbMap ? `, ${storedCount} stored in DB` : "";
+  updateProgress("Patients", 18, `Mapped ${orgMap.size} patients to ${tcOrgIds.length} organizations (${inactivePatients.size} inactive, ${prnPatients.size} PRN, ${deptCount} departments${storedMsg})`);
   return { orgMap, deptMap, inactivePatients, lynkDeptToDbId, prnPatients };
 }
 
@@ -1410,7 +1464,7 @@ export async function runRevenueSync(month?: string, year?: number): Promise<Syn
     const orgData = await syncOrganizations();
 
     updateProgress("Patients", 15, "Building patient-to-practice mapping...");
-    const patientData = await buildPatientOrgMap(orgData.tcOrgIds, orgData.lynkDeptToDbId);
+    const patientData = await buildPatientOrgMap(orgData.tcOrgIds, orgData.lynkDeptToDbId, orgData.orgToDbMap);
 
     updateProgress("Claims", 30, `Fetching claims for ${targetMonth} ${targetYear}...`);
     const result = await syncClaimsForMonth(targetMonth, targetYear, patientData);
@@ -1471,7 +1525,7 @@ export async function runHistoricalRevenueSync(totalMonths: number = 24): Promis
     const orgData = await syncOrganizations();
 
     updateProgress("Patients", 8, "Building patient-to-practice mapping...");
-    const patientData = await buildPatientOrgMap(orgData.tcOrgIds, orgData.lynkDeptToDbId);
+    const patientData = await buildPatientOrgMap(orgData.tcOrgIds, orgData.lynkDeptToDbId, orgData.orgToDbMap);
     const { orgMap, deptMap } = patientData;
 
     const allPractices = await db.select().from(practices);
