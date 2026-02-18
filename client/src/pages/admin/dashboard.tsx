@@ -1031,12 +1031,18 @@ function EraTab({ practices, currentMonth, currentYear, lynkPracticeId, departme
     };
     const handleDrop = (e: DragEvent) => {
       e.preventDefault();
+      console.log("[DragDrop] Window-level drop detected on:", (e.target as HTMLElement)?.tagName, (e.target as HTMLElement)?.className?.slice(0, 60));
+    };
+    const handleDragEnter = (e: DragEvent) => {
+      console.log("[DragDrop] Window-level dragEnter on:", (e.target as HTMLElement)?.tagName, (e.target as HTMLElement)?.className?.slice(0, 60));
     };
     window.addEventListener("dragover", handleDragOver);
     window.addEventListener("drop", handleDrop);
+    window.addEventListener("dragenter", handleDragEnter);
     return () => {
       window.removeEventListener("dragover", handleDragOver);
       window.removeEventListener("drop", handleDrop);
+      window.removeEventListener("dragenter", handleDragEnter);
     };
   }, []);
 
@@ -1366,6 +1372,7 @@ function EraTab({ practices, currentMonth, currentYear, lynkPracticeId, departme
               e.preventDefault();
               e.stopPropagation();
               dragCounterRef.current++;
+              console.log("[DragDrop] dragEnter, counter:", dragCounterRef.current, "target:", (e.target as HTMLElement).tagName);
               if (dragCounterRef.current === 1) setDragging(true);
             }}
             onDragOver={(e) => {
@@ -1377,6 +1384,7 @@ function EraTab({ practices, currentMonth, currentYear, lynkPracticeId, departme
               e.preventDefault();
               e.stopPropagation();
               dragCounterRef.current--;
+              console.log("[DragDrop] dragLeave, counter:", dragCounterRef.current, "target:", (e.target as HTMLElement).tagName);
               if (dragCounterRef.current === 0) setDragging(false);
             }}
             onDrop={(e) => {
@@ -1385,8 +1393,12 @@ function EraTab({ practices, currentMonth, currentYear, lynkPracticeId, departme
               dragCounterRef.current = 0;
               setDragging(false);
               const files = e.dataTransfer.files;
+              console.log("[DragDrop] DROP event fired! files:", files?.length, "types:", Array.from(e.dataTransfer.types));
               if (files && files.length > 0) {
+                console.log("[DragDrop] File received:", files[0].name, files[0].size, files[0].type);
                 setUploadFile(files[0]);
+              } else {
+                console.log("[DragDrop] No files in drop event");
               }
             }}
           >
