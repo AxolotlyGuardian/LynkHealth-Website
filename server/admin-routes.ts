@@ -1310,9 +1310,8 @@ export async function registerAdminRoutes(app: Express) {
       const isPdf = file.originalname.toLowerCase().endsWith(".pdf") || file.mimetype === "application/pdf";
       let content: string;
       if (isPdf) {
-        const pdfModule = await import("pdf-parse");
-        const pdfParseFn = pdfModule.default || pdfModule;
-        const pdfData = await pdfParseFn(file.buffer);
+        const { PDFParse } = await import("pdf-parse");
+        const pdfData = await PDFParse(file.buffer);
         content = pdfData.text;
       } else {
         content = file.buffer.toString("utf-8");
@@ -1649,8 +1648,8 @@ export async function registerAdminRoutes(app: Express) {
       if (!req.file) {
         return res.status(400).json({ success: false, message: "No file uploaded" });
       }
-      const pdfParse = (await import("pdf-parse")).default;
-      const data = await pdfParse(req.file.buffer);
+      const { PDFParse } = await import("pdf-parse");
+      const data = await PDFParse(req.file.buffer);
       const text = data.text || "";
       const pageCount = data.numpages || 0;
       console.log(`[PDF Parse] Extracted ${text.length} chars from ${pageCount} pages`);
