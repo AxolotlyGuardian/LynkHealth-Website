@@ -838,6 +838,46 @@ export async function registerAdminRoutes(app: Express) {
     }
   });
 
+  app.get("/api/admin/practices/:practiceId/patients/:patientId", adminAuth, requirePermission(Permission.VIEW_PRACTICES), async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.patientId);
+      const patient = await storage.getPatient(patientId);
+      if (!patient) return res.status(404).json({ success: false, message: "Patient not found" });
+
+      const [conditions, medications, allergies, vitals, insurance, enrollments, plans] = await Promise.all([
+        storage.getPatientConditions(patientId),
+        storage.getPatientMedications(patientId),
+        storage.getPatientAllergies(patientId),
+        storage.getPatientVitals(patientId, 10),
+        storage.getPatientInsurance(patientId),
+        storage.getEnrollments(patientId),
+        storage.getCarePlans(patientId),
+      ]);
+
+      const carePlansWithItems = await Promise.all(
+        plans.map(async (plan) => {
+          const items = await storage.getCarePlanItems(plan.id);
+          return { ...plan, items };
+        })
+      );
+
+      res.json({
+        success: true,
+        patient,
+        conditions,
+        medications,
+        allergies,
+        vitals,
+        insurance,
+        enrollments,
+        carePlans: carePlansWithItems,
+      });
+    } catch (error: any) {
+      console.error("Error fetching patient detail:", error);
+      res.status(500).json({ success: false, message: "Failed to fetch patient details" });
+    }
+  });
+
   app.get("/api/admin/snapshots", adminAuth, requirePermission(Permission.VIEW_SNAPSHOTS), async (req, res) => {
     try {
       const { practiceId, programType, month, year } = req.query;
