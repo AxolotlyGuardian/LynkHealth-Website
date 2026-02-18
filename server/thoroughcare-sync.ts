@@ -621,6 +621,7 @@ async function resolveOverlapWithCarePlans(enrollmentData: EnrollmentData): Prom
 
   if (totalOverlap === 0) {
     updateProgress("CarePlans", 50, "No dual-enrolled patients found, skipping CarePlan resolution");
+    await storeCarePlansForDbPatients();
     return;
   }
 
@@ -711,6 +712,60 @@ async function resolveOverlapWithCarePlans(enrollmentData: EnrollmentData): Prom
   }
 
   updateProgress("CarePlans", 53, `Resolved ${resolved} dual-enrollments. Post-dedup: ${postSummary.join(", ")}`);
+
+  await storeCarePlansForDbPatients();
+}
+
+async function storeCarePlansForDbPatients(): Promise<void> {
+  const tcToDb = await buildTcToDbPatientMap();
+  if (tcToDb.size === 0) return;
+
+  const tcPatientIds = Array.from(tcToDb.keys());
+
+  updateProgress("CarePlans", 54, `Fetching care plans for ${tcPatientIds.length} stored patients...`);
+
+  const allCarePlans = await fetchCarePlansForPatientsBatch(tcPatientIds, (completed, total) => {
+    const pct = 54 + Math.round((completed / total) * 4);
+    updateProgress("CarePlans", Math.min(pct, 58), `Fetching care plans: ${completed}/${total}...`);
+  });
+
+  let stored = 0;
+  for (const [tcPatientId, programCodes] of Array.from(allCarePlans.entries())) {
+    const dbPatient = tcToDb.get(tcPatientId);
+    if (!dbPatient || programCodes.length === 0) continue;
+
+    for (const programCode of programCodes) {
+      try {
+        const enrollment = await db.select().from(programEnrollments)
+          .where(and(
+            eq(programEnrollments.patientId, dbPatient.dbId),
+            eq(programEnrollments.programType, programCode)
+          ));
+
+        if (enrollment.length === 0) continue;
+
+        const existing = await db.select().from(carePlans)
+          .where(and(
+            eq(carePlans.patientId, dbPatient.dbId),
+            eq(carePlans.enrollmentId, enrollment[0].id)
+          ));
+
+        if (existing.length === 0) {
+          await db.insert(carePlans).values({
+            patientId: dbPatient.dbId,
+            enrollmentId: enrollment[0].id,
+            title: `${programCode} Care Plan`,
+            status: "active",
+          });
+          stored++;
+        }
+      } catch (err: any) {
+        console.error(`[TC Sync] Error storing care plan for patient ${tcPatientId}:`, err.message);
+      }
+    }
+  }
+
+  updateProgress("CarePlans", 58, `Stored ${stored} care plan records`);
 }
 
 interface TimeData {
