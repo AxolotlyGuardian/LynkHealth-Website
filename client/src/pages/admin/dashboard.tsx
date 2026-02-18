@@ -36,6 +36,8 @@ import UserManagement from "@/pages/clinical/users";
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import CallsPage from "./calls";
 import TimeTrackingPage from "./time-tracking";
+import { Input } from "@/components/ui/input";
+import { Search } from "lucide-react";
 
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
 const MONTH_NAMES: Record<string, string> = {
@@ -43,6 +45,126 @@ const MONTH_NAMES: Record<string, string> = {
   MAY: "May", JUN: "June", JUL: "July", AUG: "August",
   SEP: "September", OCT: "October", NOV: "November", DEC: "December",
 };
+
+function PracticePatientList({ practiceId }: { practiceId?: number }) {
+  const [searchTerm, setSearchTerm] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const limit = 20;
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchTerm);
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchTerm]);
+
+  const { data, isLoading } = useQuery({
+    queryKey: ["/api/admin/practices", practiceId, "patients", debouncedSearch, page],
+    queryFn: async () => {
+      if (!practiceId) return null;
+      const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+      if (debouncedSearch) params.set("search", debouncedSearch);
+      const res = await adminFetch(`/api/admin/practices/${practiceId}/patients?${params}`);
+      return res.json();
+    },
+    enabled: !!practiceId,
+  });
+
+  if (!practiceId) return null;
+
+  const patients = data?.patients || [];
+  const total = data?.total || 0;
+  const totalPages = Math.ceil(total / limit);
+
+  const ehrSourceBadge = (source: string | null) => {
+    if (source === "athenaone") return <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-50 text-blue-700 border border-blue-200">AthenaOne</span>;
+    if (source === "thoroughcare") return <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200">ThoroughCare</span>;
+    return <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-50 text-slate-500 border border-slate-200">Manual</span>;
+  };
+
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Users className="w-4 h-4 text-amber-600" /> Patient Roster
+          </CardTitle>
+          <span className="text-sm text-slate-500">{total} patient{total !== 1 ? "s" : ""}</span>
+        </div>
+        <div className="relative mt-2">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          <Input
+            placeholder="Search by name or MRN..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="pl-9 h-9 text-sm"
+          />
+        </div>
+      </CardHeader>
+      <CardContent>
+        {isLoading ? (
+          <div className="flex items-center justify-center py-8">
+            <Loader2 className="w-5 h-5 animate-spin text-slate-400" />
+          </div>
+        ) : patients.length === 0 ? (
+          <div className="text-center py-8">
+            <Users className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+            <p className="text-sm text-slate-500">{debouncedSearch ? "No patients match your search." : "No patients synced for this practice yet."}</p>
+            <p className="text-xs text-slate-400 mt-1">Run a ThoroughCare or AthenaOne sync to pull patient records.</p>
+          </div>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b bg-slate-50/50">
+                    <th className="text-left py-2 px-3 font-medium">Name</th>
+                    <th className="text-left py-2 px-3 font-medium">DOB</th>
+                    <th className="text-left py-2 px-3 font-medium">Gender</th>
+                    <th className="text-left py-2 px-3 font-medium">MRN</th>
+                    <th className="text-left py-2 px-3 font-medium">Source</th>
+                    <th className="text-left py-2 px-3 font-medium">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {patients.map((p: any) => (
+                    <tr key={p.id} className="border-b hover:bg-slate-50/50">
+                      <td className="py-2 px-3 font-medium">{p.lastName}, {p.firstName}</td>
+                      <td className="py-2 px-3 text-slate-600">{p.dateOfBirth || "—"}</td>
+                      <td className="py-2 px-3 text-slate-600 capitalize">{p.gender || "—"}</td>
+                      <td className="py-2 px-3 text-slate-600">{p.mrn || "—"}</td>
+                      <td className="py-2 px-3">{ehrSourceBadge(p.ehrSource)}</td>
+                      <td className="py-2 px-3">
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${p.status === "active" ? "bg-green-50 text-green-700 border border-green-200" : "bg-slate-50 text-slate-500 border border-slate-200"}`}>
+                          {p.status || "active"}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between mt-3 pt-3 border-t">
+                <p className="text-xs text-slate-500">Page {page} of {totalPages}</p>
+                <div className="flex gap-1">
+                  <Button size="sm" variant="outline" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page <= 1} className="h-7 px-2 text-xs">
+                    <ChevronLeft className="w-3 h-3" />
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page >= totalPages} className="h-7 px-2 text-xs">
+                    <ChevronRight className="w-3 h-3" />
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
 
 function ProgramCard({ title, icon: Icon, programType, snapshots, color }: {
   title: string;
@@ -877,6 +999,8 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
               </CardContent>
             </Card>
           )}
+
+          <PracticePatientList practiceId={selectedPractice?.id} />
         </TabsContent>
 
         <TabsContent value="billing" className="mt-4 space-y-4">
