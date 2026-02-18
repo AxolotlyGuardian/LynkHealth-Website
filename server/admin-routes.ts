@@ -824,6 +824,20 @@ export async function registerAdminRoutes(app: Express) {
     }
   });
 
+  app.get("/api/admin/practices/:id/patients", adminAuth, requirePermission(Permission.VIEW_PRACTICES), async (req, res) => {
+    try {
+      const practiceId = parseInt(req.params.id);
+      const search = req.query.search as string | undefined;
+      const page = req.query.page ? parseInt(req.query.page as string) : 1;
+      const limit = req.query.limit ? parseInt(req.query.limit as string) : 25;
+      const result = await storage.listPatients(practiceId, search, page, limit);
+      res.json({ success: true, ...result });
+    } catch (error: any) {
+      console.error("Error fetching practice patients:", error);
+      res.status(500).json({ success: false, message: "Failed to fetch patients" });
+    }
+  });
+
   app.get("/api/admin/snapshots", adminAuth, requirePermission(Permission.VIEW_SNAPSHOTS), async (req, res) => {
     try {
       const { practiceId, programType, month, year } = req.query;
