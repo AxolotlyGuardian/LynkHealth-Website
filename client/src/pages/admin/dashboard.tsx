@@ -1024,6 +1024,64 @@ function EraTab({ practices, currentMonth, currentYear, lynkPracticeId, departme
   const [dragging, setDragging] = useState(false);
   const dragCounterRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const dropZoneRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const preventDefaults = (e: DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    document.addEventListener("dragover", preventDefaults);
+    document.addEventListener("drop", preventDefaults);
+    return () => {
+      document.removeEventListener("dragover", preventDefaults);
+      document.removeEventListener("drop", preventDefaults);
+    };
+  }, []);
+
+  useEffect(() => {
+    const zone = dropZoneRef.current;
+    if (!zone) return;
+
+    const handleDragEnter = (e: DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dragCounterRef.current++;
+      setDragging(true);
+    };
+    const handleDragLeave = (e: DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dragCounterRef.current--;
+      if (dragCounterRef.current <= 0) {
+        dragCounterRef.current = 0;
+        setDragging(false);
+      }
+    };
+    const handleDragOver = (e: DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    const handleDrop = (e: DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      dragCounterRef.current = 0;
+      setDragging(false);
+      const file = e.dataTransfer?.files?.[0];
+      if (file) setUploadFile(file);
+    };
+
+    zone.addEventListener("dragenter", handleDragEnter);
+    zone.addEventListener("dragleave", handleDragLeave);
+    zone.addEventListener("dragover", handleDragOver);
+    zone.addEventListener("drop", handleDrop);
+    return () => {
+      zone.removeEventListener("dragenter", handleDragEnter);
+      zone.removeEventListener("dragleave", handleDragLeave);
+      zone.removeEventListener("dragover", handleDragOver);
+      zone.removeEventListener("drop", handleDrop);
+    };
+  }, []);
 
   const otherPractices = practices.filter(p => p.id !== lynkPracticeId);
 
@@ -1339,6 +1397,7 @@ function EraTab({ practices, currentMonth, currentYear, lynkPracticeId, departme
             }}
           />
           <div
+            ref={dropZoneRef}
             className={`relative border-2 border-dashed rounded-lg p-8 text-center transition-colors cursor-pointer ${
               dragging
                 ? "border-blue-400 bg-blue-50"
@@ -1346,30 +1405,6 @@ function EraTab({ practices, currentMonth, currentYear, lynkPracticeId, departme
                 ? "border-green-300 bg-green-50/50"
                 : "border-slate-300 bg-slate-50/50 hover:border-slate-400 hover:bg-slate-100/50"
             }`}
-            onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); }}
-            onDragEnter={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              dragCounterRef.current++;
-              setDragging(true);
-            }}
-            onDragLeave={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              dragCounterRef.current--;
-              if (dragCounterRef.current <= 0) {
-                dragCounterRef.current = 0;
-                setDragging(false);
-              }
-            }}
-            onDrop={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              dragCounterRef.current = 0;
-              setDragging(false);
-              const file = e.dataTransfer.files?.[0];
-              if (file) setUploadFile(file);
-            }}
             onClick={() => fileInputRef.current?.click()}
           >
             {dragging ? (
