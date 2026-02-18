@@ -497,16 +497,20 @@ async function syncEnrollments(patientData: PatientData): Promise<EnrollmentData
   });
 
   const tcToDb = await buildTcToDbPatientMap();
+  console.log(`[TC Sync] TC-to-DB patient map size: ${tcToDb.size}`);
 
   const byOrg = new Map<number, Map<string, ProgramStats>>();
   const byOrgDept = new Map<number, Map<string, Map<string, ProgramStats>>>();
   let storedEnrollments = 0;
+  let unmatchedPatients = 0;
+  let skippedNoRef = 0;
+  const enrollmentByKey = new Map<string, { patientId: number; practiceId: number; programType: string; status: string }>();
 
   for (const enrollment of enrollments) {
     const patientRef = enrollment.patient?.reference;
     let programCode = enrollment.type?.coding?.[0]?.code;
 
-    if (!programCode || !patientRef) continue;
+    if (!programCode || !patientRef) { skippedNoRef++; continue; }
 
     programCode = programCode.toUpperCase();
 
@@ -543,30 +547,87 @@ async function syncEnrollments(patientData: PatientData): Promise<EnrollmentData
     }
 
     const dbPatient = tcToDb.get(patientId);
-    if (dbPatient) {
+    if (!dbPatient) {
+      unmatchedPatients++;
+    } else {
+      const enrollStatus = (isActive && !isPatientInactive) ? "enrolled" : "inactive";
+      const key = `${dbPatient.dbId}:${programCode}`;
+      const existing = enrollmentByKey.get(key);
+      if (!existing || (enrollStatus === "enrolled" && existing.status !== "enrolled")) {
+        enrollmentByKey.set(key, {
+          patientId: dbPatient.dbId,
+          practiceId: dbPatient.practiceId,
+          programType: programCode,
+          status: enrollStatus,
+        });
+      }
+    }
+  }
+
+  const enrollmentBatch = Array.from(enrollmentByKey.values());
+
+  if (enrollmentBatch.length > 0) {
+    const existingEnrollments = await db.select({
+      patientId: programEnrollments.patientId,
+      programType: programEnrollments.programType,
+      id: programEnrollments.id,
+    }).from(programEnrollments);
+    const existingSet = new Map<string, number>();
+    for (const e of existingEnrollments) {
+      existingSet.set(`${e.patientId}:${e.programType}`, e.id);
+    }
+
+    const toInsert: typeof enrollmentBatch = [];
+    const toUpdate: Array<{ id: number; status: string }> = [];
+
+    for (const e of enrollmentBatch) {
+      const key = `${e.patientId}:${e.programType}`;
+      const existingId = existingSet.get(key);
+      if (existingId) {
+        toUpdate.push({ id: existingId, status: e.status });
+      } else {
+        toInsert.push(e);
+      }
+    }
+
+    const BATCH_SIZE = 200;
+    for (let i = 0; i < toInsert.length; i += BATCH_SIZE) {
+      const batch = toInsert.slice(i, i + BATCH_SIZE);
       try {
-        const enrollStatus = (isActive && !isPatientInactive) ? "enrolled" : "inactive";
-        const existing = await db.select().from(programEnrollments)
-          .where(and(
-            eq(programEnrollments.patientId, dbPatient.dbId),
-            eq(programEnrollments.programType, programCode)
-          ));
-        if (existing.length > 0) {
-          await db.update(programEnrollments)
-            .set({ status: enrollStatus, updatedAt: new Date() })
-            .where(eq(programEnrollments.id, existing[0].id));
-        } else {
-          await db.insert(programEnrollments).values({
-            patientId: dbPatient.dbId,
-            practiceId: dbPatient.practiceId,
-            programType: programCode,
-            status: enrollStatus,
-            enrolledAt: new Date(),
-          });
+        await db.insert(programEnrollments).values(batch.map(e => ({
+          patientId: e.patientId,
+          practiceId: e.practiceId,
+          programType: e.programType,
+          status: e.status,
+          enrolledAt: new Date(),
+        })));
+        storedEnrollments += batch.length;
+      } catch (err: any) {
+        for (const e of batch) {
+          try {
+            await db.insert(programEnrollments).values({
+              patientId: e.patientId,
+              practiceId: e.practiceId,
+              programType: e.programType,
+              status: e.status,
+              enrolledAt: new Date(),
+            });
+            storedEnrollments++;
+          } catch (innerErr: any) {
+            console.error(`[TC Sync] Error storing enrollment:`, innerErr.message);
+          }
         }
+      }
+    }
+
+    for (const u of toUpdate) {
+      try {
+        await db.update(programEnrollments)
+          .set({ status: u.status, updatedAt: new Date() })
+          .where(eq(programEnrollments.id, u.id));
         storedEnrollments++;
       } catch (err: any) {
-        console.error(`[TC Sync] Error storing enrollment for patient ${patientId}:`, err.message);
+        console.error(`[TC Sync] Error updating enrollment ${u.id}:`, err.message);
       }
     }
   }
@@ -578,6 +639,7 @@ async function syncEnrollments(patientData: PatientData): Promise<EnrollmentData
     if (total > 0) orgSummary += `org${orgId}:${total} `;
   });
 
+  console.log(`[TC Sync] Enrollment summary: ${enrollments.length} total, ${storedEnrollments} stored, ${unmatchedPatients} unmatched, ${skippedNoRef} skipped (no ref), ${enrollmentBatch.length} batched`);
   updateProgress("Enrollments", 38, `Processed ${enrollments.length} enrollments, ${storedEnrollments} stored (${orgSummary.trim()})`);
   return { totalEnrollments: enrollments.length, byOrg, byOrgDept };
 }
@@ -717,54 +779,46 @@ async function resolveOverlapWithCarePlans(enrollmentData: EnrollmentData): Prom
 }
 
 async function storeCarePlansForDbPatients(): Promise<void> {
-  const tcToDb = await buildTcToDbPatientMap();
-  if (tcToDb.size === 0) return;
+  const allEnrollments = await db.select().from(programEnrollments);
+  if (allEnrollments.length === 0) return;
 
-  const tcPatientIds = Array.from(tcToDb.keys());
+  const existingCarePlans = await db.select({ patientId: carePlans.patientId, enrollmentId: carePlans.enrollmentId }).from(carePlans);
+  const existingCpSet = new Set(existingCarePlans.map(cp => `${cp.patientId}:${cp.enrollmentId}`));
 
-  updateProgress("CarePlans", 54, `Fetching care plans for ${tcPatientIds.length} stored patients...`);
-
-  const allCarePlans = await fetchCarePlansForPatientsBatch(tcPatientIds, (completed, total) => {
-    const pct = 54 + Math.round((completed / total) * 4);
-    updateProgress("CarePlans", Math.min(pct, 58), `Fetching care plans: ${completed}/${total}...`);
-  });
+  const carePlanBatch: Array<{ patientId: number; enrollmentId: number; title: string; status: string }> = [];
+  for (const e of allEnrollments) {
+    const key = `${e.patientId}:${e.id}`;
+    if (existingCpSet.has(key)) continue;
+    carePlanBatch.push({
+      patientId: e.patientId,
+      enrollmentId: e.id,
+      title: `${e.programType} Care Plan`,
+      status: e.status === "enrolled" ? "active" : "inactive",
+    });
+  }
 
   let stored = 0;
-  for (const [tcPatientId, programCodes] of Array.from(allCarePlans.entries())) {
-    const dbPatient = tcToDb.get(tcPatientId);
-    if (!dbPatient || programCodes.length === 0) continue;
-
-    for (const programCode of programCodes) {
+  if (carePlanBatch.length > 0) {
+    const BATCH_SIZE = 200;
+    for (let i = 0; i < carePlanBatch.length; i += BATCH_SIZE) {
+      const batch = carePlanBatch.slice(i, i + BATCH_SIZE);
       try {
-        const enrollment = await db.select().from(programEnrollments)
-          .where(and(
-            eq(programEnrollments.patientId, dbPatient.dbId),
-            eq(programEnrollments.programType, programCode)
-          ));
-
-        if (enrollment.length === 0) continue;
-
-        const existing = await db.select().from(carePlans)
-          .where(and(
-            eq(carePlans.patientId, dbPatient.dbId),
-            eq(carePlans.enrollmentId, enrollment[0].id)
-          ));
-
-        if (existing.length === 0) {
-          await db.insert(carePlans).values({
-            patientId: dbPatient.dbId,
-            enrollmentId: enrollment[0].id,
-            title: `${programCode} Care Plan`,
-            status: "active",
-          });
-          stored++;
-        }
+        await db.insert(carePlans).values(batch);
+        stored += batch.length;
       } catch (err: any) {
-        console.error(`[TC Sync] Error storing care plan for patient ${tcPatientId}:`, err.message);
+        for (const cp of batch) {
+          try {
+            await db.insert(carePlans).values(cp);
+            stored++;
+          } catch (innerErr: any) {
+            console.error(`[TC Sync] Error storing care plan:`, innerErr.message);
+          }
+        }
       }
     }
   }
 
+  console.log(`[TC Sync] Care plans: ${carePlanBatch.length} new, ${stored} stored`);
   updateProgress("CarePlans", 58, `Stored ${stored} care plan records`);
 }
 
