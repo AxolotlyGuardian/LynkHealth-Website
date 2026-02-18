@@ -2,7 +2,7 @@ import type { Express, Request, Response, NextFunction } from "express";
 // @ts-ignore - No type definitions available
 import rateLimit from "express-rate-limit";
 import { storage } from "./storage";
-import { adminLoginSchema, changePasswordSchema, adminPasswordSchema, cptBillingCodes, staffRoleOverrides, tcStaffTimeLogs, programSnapshots, practices, eraUploads, eraLineItems, adminUsers, transcripts, soapNotes } from "@shared/schema";
+import { adminLoginSchema, changePasswordSchema, adminPasswordSchema, cptBillingCodes, staffRoleOverrides, tcStaffTimeLogs, programSnapshots, practices, patients, eraUploads, eraLineItems, adminUsers, transcripts, soapNotes } from "@shared/schema";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { z } from "zod";
@@ -865,6 +865,15 @@ export async function registerAdminRoutes(app: Express) {
         })
       );
 
+      let timeLogs: any[] = [];
+      if (patient.thoroughcareId) {
+        try {
+          timeLogs = await db.select().from(tcStaffTimeLogs)
+            .where(eq(tcStaffTimeLogs.patientTcId, patient.thoroughcareId))
+            .orderBy(desc(tcStaffTimeLogs.logDate));
+        } catch (err) {}
+      }
+
       res.json({
         success: true,
         patient,
@@ -877,10 +886,39 @@ export async function registerAdminRoutes(app: Express) {
         carePlans: carePlansWithItems,
         procedures,
         encounters,
+        timeLogs,
       });
     } catch (error: any) {
       console.error("Error fetching patient detail:", error);
       res.status(500).json({ success: false, message: "Failed to fetch patient details" });
+    }
+  });
+
+  app.post("/api/admin/practices/:practiceId/patients/bulk-reassign", adminAuth, requirePermission(Permission.MANAGE_PRACTICES), async (req, res) => {
+    try {
+      const practiceId = parseInt(req.params.practiceId);
+      const { patientIds, careManagerId, careManagerName } = req.body;
+      if (!Array.isArray(patientIds) || patientIds.length === 0) {
+        return res.status(400).json({ success: false, message: "No patients selected" });
+      }
+      let updated = 0;
+      for (const pid of patientIds) {
+        const patient = await storage.getPatient(pid);
+        if (patient && patient.practiceId === practiceId) {
+          await db.update(patients)
+            .set({
+              assignedCareManagerId: careManagerId || null,
+              careManagerName: careManagerName || null,
+              updatedAt: new Date(),
+            })
+            .where(eq(patients.id, pid));
+          updated++;
+        }
+      }
+      res.json({ success: true, updated });
+    } catch (error: any) {
+      console.error("Error bulk reassigning patients:", error);
+      res.status(500).json({ success: false, message: "Failed to reassign patients" });
     }
   });
 

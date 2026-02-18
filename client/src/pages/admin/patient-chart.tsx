@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { adminFetch } from "@/lib/admin-auth";
 import { Button } from "@/components/ui/button";
@@ -8,34 +8,13 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import {
-  ArrowLeft,
-  User,
-  Phone,
-  Mail,
-  MapPin,
-  Heart,
-  ClipboardCheck,
-  Activity,
-  Shield,
-  AlertTriangle,
-  FileText,
-  Thermometer,
-  CheckCircle2,
-  Loader2,
-  Calendar,
-  UserCheck,
-  ChevronRight,
-  Target,
-  Clock,
-  RefreshCw,
-  Stethoscope,
-  Pill,
-  Siren,
-  Eye,
-  Bell,
-  Monitor,
-  CreditCard,
-  FolderOpen,
+  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+} from "recharts";
+import {
+  ArrowLeft, User, Phone, Mail, MapPin, Heart, ClipboardCheck, Activity,
+  AlertTriangle, FileText, Thermometer, CheckCircle2, Loader2, Calendar,
+  UserCheck, ChevronRight, Target, Clock, RefreshCw, Stethoscope, Pill,
+  Eye, Monitor, CreditCard, FolderOpen, MessageSquare, CircleDot, Shield,
 } from "lucide-react";
 
 interface PatientChartProps {
@@ -68,6 +47,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
       if (data.procedures?.synced > 0) parts.push(`${data.procedures.synced} procedures`);
       if (data.encounters?.synced > 0) parts.push(`${data.encounters.synced} encounters`);
       if (data.vitals?.synced > 0) parts.push(`${data.vitals.synced} vitals`);
+      if (data.timeLogs?.synced > 0) parts.push(`${data.timeLogs.synced} time logs`);
       toast({
         title: "Patient Sync Complete",
         description: parts.length > 0 ? `Synced: ${parts.join(", ")}` : "Patient data is up to date",
@@ -108,7 +88,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
     );
   }
 
-  const { patient, conditions, medications, allergies, vitals, enrollments, carePlans, insurance, procedures, encounters } = data;
+  const { patient, conditions, medications, allergies, vitals, enrollments, carePlans, insurance, procedures, encounters, timeLogs } = data;
 
   const ehrSourceBadge = (source: string | null) => {
     if (source === "athenaone") return <span className="px-2 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">AthenaOne</span>;
@@ -128,6 +108,8 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
   const surgicalHistory = procedures?.filter((p: any) => p.status === "completed") || [];
   const insuranceSummary = insurance?.map((ins: any) => ins.payerName).filter(Boolean).join(" | ") || "No insurance on file";
   const lastEncounter = encounters?.length > 0 ? encounters[0] : null;
+  const activeEnrollments = enrollments?.filter((e: any) => e.status === "enrolled") || [];
+  const fullName = `${patient.lastName}, ${patient.firstName}${patient.middleName ? " " + patient.middleName : ""}`;
 
   return (
     <div className="space-y-4">
@@ -145,14 +127,23 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
                 <User className="w-7 h-7 text-amber-700" />
               </div>
               <div>
-                <h2 className="text-xl font-bold text-slate-800">
-                  {patient.lastName}, {patient.firstName}
-                </h2>
+                <h2 className="text-xl font-bold text-slate-800">{fullName}</h2>
                 <div className="flex flex-wrap items-center gap-2 mt-1">
                   {statusBadge(patient.status || "active")}
                   {ehrSourceBadge(patient.ehrSource)}
                   {patient.mrn && <span className="text-xs text-slate-500">MRN: {patient.mrn}</span>}
                   {patient.thoroughcareId && <span className="text-xs text-slate-400">TC ID: {patient.thoroughcareId}</span>}
+                </div>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-2 text-xs text-slate-500">
+                  {patient.careManagerName && (
+                    <span><strong className="text-slate-700">Care Manager:</strong> {patient.careManagerName}</span>
+                  )}
+                  {patient.primaryProviderName && (
+                    <span><strong className="text-slate-700">Primary Provider:</strong> {patient.primaryProviderName}</span>
+                  )}
+                  {patient.location && (
+                    <span><strong className="text-slate-700">Location:</strong> {patient.location}</span>
+                  )}
                 </div>
               </div>
             </div>
@@ -185,10 +176,10 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
                   {lastEncounter.startDate ? new Date(lastEncounter.startDate).toLocaleDateString() : "Unknown"}
                 </span>
               )}
-              {enrollments?.length > 0 && (
+              {activeEnrollments.length > 0 && (
                 <span className="text-slate-500">
                   <strong className="text-slate-700">Programs:</strong>{" "}
-                  {enrollments.filter((e: any) => e.status === "enrolled").map((e: any) => e.programType).join(", ")}
+                  {activeEnrollments.map((e: any) => e.programType).join(", ")}
                 </span>
               )}
             </div>
@@ -198,705 +189,1134 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-4 mt-4 pt-3 border-t border-amber-100">
-            <InfoField icon={Calendar} label="Date of Birth" value={patient.dateOfBirth || "\u2014"} />
-            <InfoField icon={User} label="Gender" value={patient.gender ? patient.gender.charAt(0).toUpperCase() + patient.gender.slice(1) : "\u2014"} />
-            <InfoField icon={Phone} label="Phone" value={patient.phone || "\u2014"} />
-            <InfoField icon={Mail} label="Email" value={patient.email || "\u2014"} />
-            <InfoField icon={MapPin} label="Address" value={[patient.address, patient.city, patient.state, patient.zipCode].filter(Boolean).join(", ") || "\u2014"} />
-            <InfoField icon={UserCheck} label="Emergency Contact" value={patient.emergencyContactName ? `${patient.emergencyContactName}${patient.emergencyContactPhone ? ` (${patient.emergencyContactPhone})` : ""}` : "\u2014"} />
+            <InfoField icon={Calendar} label="Date of Birth" value={patient.dateOfBirth || "—"} />
+            <InfoField icon={User} label="Gender" value={patient.gender ? patient.gender.charAt(0).toUpperCase() + patient.gender.slice(1) : "—"} />
+            <div className="flex items-start gap-2">
+              <Phone className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
+              <div className="min-w-0">
+                <p className="text-[10px] text-slate-400 uppercase tracking-wide">Phone</p>
+                <div className="flex items-center gap-1">
+                  <p className="text-sm text-slate-700 truncate">{patient.phone || "—"}</p>
+                  {patient.phoneNotes && (
+                    <span className="relative group">
+                      <MessageSquare className="w-3 h-3 text-amber-500 cursor-help" />
+                      <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1 px-2 py-1 bg-slate-800 text-white text-[10px] rounded shadow-lg whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-50">
+                        {patient.phoneNotes}
+                      </span>
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+            <InfoField icon={Mail} label="Email" value={patient.email || "—"} />
+            <InfoField icon={MapPin} label="Address" value={[patient.address, patient.city, patient.state, patient.zipCode].filter(Boolean).join(", ") || "—"} />
+            <InfoField icon={UserCheck} label="Emergency Contact" value={patient.emergencyContactName ? `${patient.emergencyContactName}${patient.emergencyContactPhone ? ` (${patient.emergencyContactPhone})` : ""}` : "—"} />
           </div>
         </CardContent>
       </Card>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="w-full grid grid-cols-10 bg-white border rounded-lg h-auto p-1">
-          <TabsTrigger value="patient-info" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs py-1.5">
-            Patient Info
-          </TabsTrigger>
-          <TabsTrigger value="summary-of-care" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs py-1.5">
-            Summary
-          </TabsTrigger>
-          <TabsTrigger value="care-management" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs py-1.5">
-            Care Mgmt
-          </TabsTrigger>
-          <TabsTrigger value="clinical-data" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs py-1.5">
-            Clinical
-          </TabsTrigger>
-          <TabsTrigger value="encounters" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs py-1.5">
-            Encounters
-          </TabsTrigger>
-          <TabsTrigger value="billing" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs py-1.5">
-            Billing
-          </TabsTrigger>
-          <TabsTrigger value="alerts" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs py-1.5">
-            Alerts
-          </TabsTrigger>
-          <TabsTrigger value="documents" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs py-1.5">
-            Documents
-          </TabsTrigger>
-          <TabsTrigger value="devices" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs py-1.5">
-            Devices
-          </TabsTrigger>
-          <TabsTrigger value="insurance" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs py-1.5">
-            Insurance
-          </TabsTrigger>
+          {[
+            { value: "patient-info", label: "Patient Info" },
+            { value: "summary-of-care", label: "Summary" },
+            { value: "care-management", label: "Care Mgmt" },
+            { value: "clinical-data", label: "Clinical" },
+            { value: "encounters", label: "Encounters" },
+            { value: "billing", label: "Billing" },
+            { value: "time-logs", label: "Time Logs" },
+            { value: "documents", label: "Documents" },
+            { value: "devices", label: "Devices" },
+            { value: "insurance", label: "Insurance" },
+          ].map((tab) => (
+            <TabsTrigger
+              key={tab.value}
+              value={tab.value}
+              className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs py-1.5"
+            >
+              {tab.label}
+            </TabsTrigger>
+          ))}
         </TabsList>
 
-        {/* Patient Info Tab */}
-        <TabsContent value="patient-info" className="mt-4 space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm flex items-center gap-2">
-                  <Heart className="w-4 h-4 text-amber-600" /> Program Enrollments
-                  <span className="text-xs text-slate-400 font-normal">({enrollments?.length || 0})</span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {enrollments?.length > 0 ? (
-                  <div className="space-y-2">
-                    {enrollments.map((e: any) => (
-                      <div key={e.id} className="flex items-center justify-between bg-slate-50 rounded-lg px-3 py-2.5 border">
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold text-sm">{e.programType}</span>
-                        </div>
-                        {statusBadge(e.status)}
-                      </div>
-                    ))}
-                  </div>
-                ) : <EmptyState message="No program enrollments" />}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm flex items-center gap-2">
-                  <Stethoscope className="w-4 h-4 text-amber-600" /> Surgical History
-                  <span className="text-xs text-slate-400 font-normal">({procedures?.length || 0})</span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {procedures?.length > 0 ? (
-                  <div className="space-y-1.5">
-                    {procedures.map((p: any) => (
-                      <div key={p.id} className="bg-slate-50 rounded-lg border px-3 py-2 text-sm">
-                        <p className="font-medium">{p.description}</p>
-                        <div className="flex items-center gap-3 mt-0.5 text-xs text-slate-400">
-                          {p.performedDate && <span>Date: {new Date(p.performedDate).toLocaleDateString()}</span>}
-                          {p.performer && <span>By: {p.performer}</span>}
-                          {p.procedureCode && <span>Code: {p.procedureCode}</span>}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : <EmptyState message="No surgical history recorded" />}
-              </CardContent>
-            </Card>
-          </div>
-
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm flex items-center gap-2">
-                <FileText className="w-4 h-4 text-amber-600" /> Insurance Overview
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {insurance?.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {insurance.map((ins: any) => (
-                    <div key={ins.id} className="bg-slate-50 rounded-lg border p-3">
-                      <div className="flex items-center justify-between">
-                        <p className="font-semibold text-sm">{ins.payerName || "Unknown Payer"}</p>
-                        <Badge variant="outline" className="text-[10px]">{ins.insuranceType || "Primary"}</Badge>
-                      </div>
-                      {ins.planName && <p className="text-xs text-slate-500 mt-1">{ins.planName}</p>}
-                      <div className="flex items-center gap-3 mt-1 text-xs text-slate-400">
-                        {ins.memberId && <span>ID: {ins.memberId}</span>}
-                        {ins.groupNumber && <span>Group: {ins.groupNumber}</span>}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : <EmptyState message="No insurance information" />}
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* Summary of Care Tab */}
-        <TabsContent value="summary-of-care" className="mt-4 space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm flex items-center gap-2">
-                  <Activity className="w-4 h-4 text-amber-600" /> Active Conditions
-                  <span className="text-xs text-slate-400 font-normal">({conditions?.length || 0})</span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {conditions?.length > 0 ? (
-                  <div className="space-y-1.5">
-                    {conditions.map((c: any) => (
-                      <div key={c.id} className="bg-slate-50 rounded-lg border px-3 py-2 text-sm">
-                        <p className="font-medium">{c.description || c.name}</p>
-                        <div className="flex items-center gap-2 mt-0.5">
-                          {c.icdCode && <span className="text-xs text-slate-400">ICD-10: {c.icdCode}</span>}
-                          {c.onsetDate && <span className="text-xs text-slate-400">Onset: {c.onsetDate}</span>}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : <EmptyState message="No conditions recorded" />}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm flex items-center gap-2">
-                  <Pill className="w-4 h-4 text-amber-600" /> Current Medications
-                  <span className="text-xs text-slate-400 font-normal">({medications?.length || 0})</span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {medications?.length > 0 ? (
-                  <div className="space-y-1.5">
-                    {medications.map((m: any) => (
-                      <div key={m.id} className="bg-slate-50 rounded-lg border px-3 py-2 text-sm">
-                        <p className="font-medium">{m.name}</p>
-                        <div className="flex items-center gap-3 mt-0.5 text-xs text-slate-400">
-                          {m.dosage && <span>{m.dosage}</span>}
-                          {m.frequency && <span>{m.frequency}</span>}
-                          {m.prescribedBy && <span>Rx: {m.prescribedBy}</span>}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : <EmptyState message="No medications recorded" />}
-              </CardContent>
-            </Card>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-600" /> Allergies
-                  <span className="text-xs text-slate-400 font-normal">({allergies?.length || 0})</span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {allergies?.length > 0 ? (
-                  <div className="space-y-1.5">
-                    {allergies.map((a: any) => (
-                      <div key={a.id} className="bg-slate-50 rounded-lg border px-3 py-2 text-sm flex items-center justify-between">
-                        <div>
-                          <span className="font-medium">{a.allergen}</span>
-                          {a.reaction && <span className="text-xs text-slate-400 ml-2">({a.reaction})</span>}
-                        </div>
-                        {a.severity && (
-                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${a.severity === "severe" || a.severity === "high" ? "bg-red-50 text-red-600 border border-red-200" : a.severity === "moderate" ? "bg-yellow-50 text-yellow-700 border border-yellow-200" : "bg-slate-50 text-slate-500 border border-slate-200"}`}>
-                            {a.severity}
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                ) : <EmptyState message="No allergies recorded" />}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm flex items-center gap-2">
-                  <Thermometer className="w-4 h-4 text-amber-600" /> Recent Vitals
-                  <span className="text-xs text-slate-400 font-normal">({vitals?.length || 0})</span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {vitals?.length > 0 ? (
-                  <div className="space-y-1.5">
-                    {vitals.slice(0, 8).map((v: any) => (
-                      <div key={v.id} className="bg-slate-50 rounded-lg border px-3 py-2 text-sm flex items-center justify-between">
-                        <span className="font-medium">{v.vitalType}</span>
-                        <div className="flex items-center gap-2 text-xs">
-                          <span className="font-semibold">{v.value} {v.unit || ""}</span>
-                          {v.recordedAt && <span className="text-slate-400">{new Date(v.recordedAt).toLocaleDateString()}</span>}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : <EmptyState message="No vitals recorded" />}
-              </CardContent>
-            </Card>
-          </div>
-        </TabsContent>
-
-        {/* Care Management Tab */}
-        <TabsContent value="care-management" className="mt-4 space-y-4">
-          <div className="grid grid-cols-1 gap-4">
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm flex items-center gap-2">
-                  <ClipboardCheck className="w-4 h-4 text-amber-600" /> Care Plans
-                  <span className="text-xs text-slate-400 font-normal">({carePlans?.length || 0})</span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {carePlans?.length > 0 ? (
-                  <div className="space-y-2">
-                    {carePlans.map((cp: any) => (
-                      <button
-                        key={cp.id}
-                        onClick={() => setSelectedCarePlan(cp)}
-                        className="w-full text-left bg-slate-50 rounded-lg border p-3 hover:bg-amber-50/50 hover:border-amber-200 transition-colors cursor-pointer group"
-                      >
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <ClipboardCheck className="w-4 h-4 text-amber-600 shrink-0" />
-                            <span className="text-sm font-semibold">{cp.title}</span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            {statusBadge(cp.status)}
-                            <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-amber-600 transition-colors" />
-                          </div>
-                        </div>
-                        {cp.items?.length > 0 && (() => {
-                          const goals = cp.items.filter((i: any) => i.itemType === "goal");
-                          const interventions = cp.items.filter((i: any) => i.itemType === "intervention");
-                          const barriers = cp.items.filter((i: any) => i.itemType === "barrier");
-                          return (
-                            <div className="mt-2 flex items-center gap-3 text-xs text-slate-500 flex-wrap">
-                              {goals.length > 0 && <span className="bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded">{goals.length} Goals</span>}
-                              {interventions.length > 0 && <span className="bg-purple-50 text-purple-600 px-1.5 py-0.5 rounded">{interventions.length} Interventions</span>}
-                              {barriers.length > 0 && <span className="bg-orange-50 text-orange-600 px-1.5 py-0.5 rounded">{barriers.length} Barriers</span>}
-                            </div>
-                          );
-                        })()}
-                      </button>
-                    ))}
-                  </div>
-                ) : <EmptyState message="No care plans - run a TC sync to pull care plan data" />}
-              </CardContent>
-            </Card>
-          </div>
-        </TabsContent>
-
-        {/* Clinical Data Tab */}
-        <TabsContent value="clinical-data" className="mt-4 space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm flex items-center gap-2">
-                  <Activity className="w-4 h-4 text-amber-600" /> Conditions
-                  <span className="text-xs text-slate-400 font-normal">({conditions?.length || 0})</span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {conditions?.length > 0 ? (
-                  <div className="space-y-1.5">
-                    {conditions.map((c: any) => (
-                      <div key={c.id} className="bg-slate-50 rounded-lg border px-3 py-2 text-sm">
-                        <p className="font-medium">{c.description || c.name}</p>
-                        {c.icdCode && <p className="text-xs text-slate-400 mt-0.5">ICD-10: {c.icdCode}</p>}
-                        {c.onsetDate && <p className="text-xs text-slate-400">Onset: {c.onsetDate}</p>}
-                      </div>
-                    ))}
-                  </div>
-                ) : <EmptyState message="No conditions recorded" />}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm flex items-center gap-2">
-                  <Pill className="w-4 h-4 text-amber-600" /> Medications
-                  <span className="text-xs text-slate-400 font-normal">({medications?.length || 0})</span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {medications?.length > 0 ? (
-                  <div className="space-y-1.5">
-                    {medications.map((m: any) => (
-                      <div key={m.id} className="bg-slate-50 rounded-lg border px-3 py-2 text-sm">
-                        <p className="font-medium">{m.name}</p>
-                        {m.dosage && <p className="text-xs text-slate-400 mt-0.5">{m.dosage}</p>}
-                        {m.frequency && <p className="text-xs text-slate-400">{m.frequency}</p>}
-                      </div>
-                    ))}
-                  </div>
-                ) : <EmptyState message="No medications recorded" />}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 text-amber-600" /> Allergies
-                  <span className="text-xs text-slate-400 font-normal">({allergies?.length || 0})</span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                {allergies?.length > 0 ? (
-                  <div className="space-y-1.5">
-                    {allergies.map((a: any) => (
-                      <div key={a.id} className="bg-slate-50 rounded-lg border px-3 py-2 text-sm flex items-center justify-between">
-                        <span className="font-medium">{a.allergen}</span>
-                        {a.severity && (
-                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${a.severity === "severe" || a.severity === "high" ? "bg-red-50 text-red-600 border border-red-200" : a.severity === "moderate" ? "bg-yellow-50 text-yellow-700 border border-yellow-200" : "bg-slate-50 text-slate-500 border border-slate-200"}`}>
-                            {a.severity}
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                ) : <EmptyState message="No allergies recorded" />}
-              </CardContent>
-            </Card>
-          </div>
-
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm flex items-center gap-2">
-                <Thermometer className="w-4 h-4 text-amber-600" /> Vitals / Observations
-                <span className="text-xs text-slate-400 font-normal">({vitals?.length || 0})</span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {vitals?.length > 0 ? (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b bg-slate-50/50">
-                        <th className="text-left py-2 px-3 font-medium">Type</th>
-                        <th className="text-left py-2 px-3 font-medium">Value</th>
-                        <th className="text-left py-2 px-3 font-medium">Unit</th>
-                        <th className="text-left py-2 px-3 font-medium">Date</th>
-                        <th className="text-left py-2 px-3 font-medium">Source</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {vitals.map((v: any) => (
-                        <tr key={v.id} className="border-b">
-                          <td className="py-2 px-3 font-medium">{v.vitalType}</td>
-                          <td className="py-2 px-3">{v.value}</td>
-                          <td className="py-2 px-3 text-slate-500">{v.unit || "\u2014"}</td>
-                          <td className="py-2 px-3 text-slate-500">{v.recordedAt ? new Date(v.recordedAt).toLocaleDateString() : "\u2014"}</td>
-                          <td className="py-2 px-3">
-                            {v.source === "thoroughcare" ? (
-                              <span className="text-xs bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded border border-amber-200">TC</span>
-                            ) : (
-                              <span className="text-xs bg-slate-50 text-slate-500 px-1.5 py-0.5 rounded border border-slate-200">{v.source || "Manual"}</span>
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : <EmptyState message="No vitals recorded" />}
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* Encounters Tab */}
-        <TabsContent value="encounters" className="mt-4 space-y-4">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm flex items-center gap-2">
-                <Eye className="w-4 h-4 text-amber-600" /> Visit History
-                <span className="text-xs text-slate-400 font-normal">({encounters?.length || 0})</span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {encounters?.length > 0 ? (
-                <div className="space-y-2">
-                  {encounters.map((enc: any) => (
-                    <div key={enc.id} className="bg-slate-50 rounded-lg border p-3">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <Eye className="w-4 h-4 text-slate-400" />
-                          <span className="text-sm font-semibold capitalize">{enc.encounterType.replace(/-/g, " ")}</span>
-                        </div>
-                        {statusBadge(enc.status)}
-                      </div>
-                      <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs text-slate-500">
-                        {enc.startDate && (
-                          <div>
-                            <span className="text-slate-400 block">Date</span>
-                            <span className="font-medium">{new Date(enc.startDate).toLocaleDateString()}</span>
-                          </div>
-                        )}
-                        {enc.provider && (
-                          <div>
-                            <span className="text-slate-400 block">Provider</span>
-                            <span className="font-medium">{enc.provider}</span>
-                          </div>
-                        )}
-                        {enc.location && (
-                          <div>
-                            <span className="text-slate-400 block">Location</span>
-                            <span className="font-medium">{enc.location}</span>
-                          </div>
-                        )}
-                        {enc.reasonDisplay && (
-                          <div>
-                            <span className="text-slate-400 block">Reason</span>
-                            <span className="font-medium">{enc.reasonDisplay}</span>
-                          </div>
-                        )}
-                      </div>
-                      {enc.description && enc.description !== enc.reasonDisplay && (
-                        <p className="text-xs text-slate-500 mt-2">{enc.description}</p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              ) : <EmptyState message="No encounters recorded - run a TC sync to pull visit history" />}
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* Billing Tab */}
-        <TabsContent value="billing" className="mt-4 space-y-4">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm flex items-center gap-2">
-                <CreditCard className="w-4 h-4 text-amber-600" /> Billing Information
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-3">
-                {enrollments?.length > 0 && (
-                  <div>
-                    <p className="text-xs text-slate-400 uppercase font-medium mb-2">Active Programs</p>
-                    <div className="space-y-1.5">
-                      {enrollments.filter((e: any) => e.status === "enrolled").map((e: any) => (
-                        <div key={e.id} className="bg-slate-50 rounded-lg border px-3 py-2 text-sm flex items-center justify-between">
-                          <span className="font-medium">{e.programType}</span>
-                          <span className="text-xs text-slate-400">Enrolled: {new Date(e.enrolledAt).toLocaleDateString()}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-                <EmptyState message="Detailed billing/claims data available in the Billing module" />
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* Alerts Tab */}
-        <TabsContent value="alerts" className="mt-4 space-y-4">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm flex items-center gap-2">
-                <Bell className="w-4 h-4 text-amber-600" /> Alerts & Notifications
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <EmptyState message="No alerts - alert data is managed within ThoroughCare" />
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* Documents Tab */}
-        <TabsContent value="documents" className="mt-4 space-y-4">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm flex items-center gap-2">
-                <FolderOpen className="w-4 h-4 text-amber-600" /> Documents
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <EmptyState message="Document management is handled within ThoroughCare" />
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* Devices Tab */}
-        <TabsContent value="devices" className="mt-4 space-y-4">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm flex items-center gap-2">
-                <Monitor className="w-4 h-4 text-amber-600" /> RPM Devices
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {enrollments?.some((e: any) => e.programType === "RPM" && e.status === "enrolled") ? (
-                <div className="bg-green-50 rounded-lg border border-green-200 p-3">
-                  <p className="text-sm font-medium text-green-700">RPM Enrolled</p>
-                  <p className="text-xs text-green-600 mt-1">Patient is enrolled in Remote Patient Monitoring. Device data is managed within ThoroughCare.</p>
-                </div>
-              ) : (
-                <EmptyState message="No RPM enrollment - device data not available" />
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        {/* Insurance Tab */}
-        <TabsContent value="insurance" className="mt-4 space-y-4">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-sm flex items-center gap-2">
-                <FileText className="w-4 h-4 text-amber-600" /> Insurance Coverage
-                <span className="text-xs text-slate-400 font-normal">({insurance?.length || 0})</span>
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {insurance?.length > 0 ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {insurance.map((ins: any) => (
-                    <div key={ins.id} className="bg-slate-50 rounded-lg border p-3">
-                      <p className="font-semibold text-sm">{ins.payerName || "Unknown Payer"}</p>
-                      {ins.planName && <p className="text-xs text-slate-500 mt-1">{ins.planName}</p>}
-                      <div className="grid grid-cols-2 gap-2 mt-2">
-                        {ins.memberId && (
-                          <div>
-                            <p className="text-[10px] text-slate-400 uppercase">Member ID</p>
-                            <p className="text-xs font-medium">{ins.memberId}</p>
-                          </div>
-                        )}
-                        {ins.groupNumber && (
-                          <div>
-                            <p className="text-[10px] text-slate-400 uppercase">Group #</p>
-                            <p className="text-xs font-medium">{ins.groupNumber}</p>
-                          </div>
-                        )}
-                        {ins.coverageType && (
-                          <div>
-                            <p className="text-[10px] text-slate-400 uppercase">Type</p>
-                            <p className="text-xs font-medium capitalize">{ins.coverageType}</p>
-                          </div>
-                        )}
-                        {ins.insuranceType && (
-                          <div>
-                            <p className="text-[10px] text-slate-400 uppercase">Priority</p>
-                            <p className="text-xs font-medium capitalize">{ins.insuranceType}</p>
-                          </div>
-                        )}
-                        {ins.effectiveDate && (
-                          <div>
-                            <p className="text-[10px] text-slate-400 uppercase">Effective</p>
-                            <p className="text-xs font-medium">{ins.effectiveDate}</p>
-                          </div>
-                        )}
-                        {ins.status && (
-                          <div>
-                            <p className="text-[10px] text-slate-400 uppercase">Status</p>
-                            <p className="text-xs font-medium capitalize">{ins.status}</p>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : <EmptyState message="No insurance information" />}
-            </CardContent>
-          </Card>
-        </TabsContent>
+        <PatientInfoTab enrollments={enrollments} procedures={procedures} insurance={insurance} patient={patient} statusBadge={statusBadge} />
+        <SummaryOfCareTab conditions={conditions} medications={medications} allergies={allergies} vitals={vitals} enrollments={enrollments} />
+        <CareManagementTab carePlans={carePlans} statusBadge={statusBadge} setSelectedCarePlan={setSelectedCarePlan} />
+        <ClinicalDataTab conditions={conditions} medications={medications} allergies={allergies} vitals={vitals} />
+        <EncountersTab encounters={encounters} />
+        <BillingTab enrollments={enrollments} />
+        <TimeLogsTab timeLogs={timeLogs} />
+        <DocumentsTab />
+        <DevicesTab enrollments={enrollments} />
+        <InsuranceTab insurance={insurance} />
       </Tabs>
 
-      <Dialog open={!!selectedCarePlan} onOpenChange={(open) => !open && setSelectedCarePlan(null)}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <ClipboardCheck className="w-5 h-5 text-amber-600" />
-              {selectedCarePlan?.title}
-            </DialogTitle>
-          </DialogHeader>
-          {selectedCarePlan && (() => {
-            const goals = selectedCarePlan.items?.filter((i: any) => i.itemType === "goal") || [];
-            const interventions = selectedCarePlan.items?.filter((i: any) => i.itemType === "intervention") || [];
-            const barriers = selectedCarePlan.items?.filter((i: any) => i.itemType === "barrier") || [];
-            const other = selectedCarePlan.items?.filter((i: any) => !["goal", "intervention", "barrier"].includes(i.itemType)) || [];
-            const hasItems = selectedCarePlan.items?.length > 0;
+      <CarePlanDialog
+        selectedCarePlan={selectedCarePlan}
+        onClose={() => setSelectedCarePlan(null)}
+        statusBadge={statusBadge}
+      />
+    </div>
+  );
+}
 
-            const renderItemList = (items: any[], label: string, headingClass: string, iconClass: string, icon: any) => {
-              if (items.length === 0) return null;
-              const IconComp = icon;
-              const completed = items.filter((i: any) => i.status === "completed").length;
-              const inProgress = items.filter((i: any) => i.status === "active" || i.status === "in-progress").length;
-              return (
-                <div>
-                  <div className="flex items-center justify-between mb-2">
-                    <h4 className={`text-sm font-semibold flex items-center gap-2 ${headingClass}`}>
-                      <IconComp className={`w-4 h-4 ${iconClass}`} />
-                      {label}
-                    </h4>
-                    <div className="flex items-center gap-2 text-xs">
-                      {completed > 0 && <span className="text-green-600">{completed} Achieved</span>}
-                      {inProgress > 0 && <span className="text-blue-600">{inProgress} In Progress</span>}
-                      {items.length - completed - inProgress > 0 && <span className="text-slate-400">{items.length - completed - inProgress} Pending</span>}
+function PatientInfoTab({ enrollments, procedures, insurance, patient, statusBadge }: any) {
+  return (
+    <TabsContent value="patient-info" className="mt-4 space-y-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Card className="bg-slate-50/50">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <Heart className="w-4 h-4 text-amber-600" /> Program Enrollments
+              <span className="text-xs text-slate-400 font-normal">({enrollments?.length || 0})</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {enrollments?.length > 0 ? (
+              <div className="space-y-2">
+                {enrollments.map((e: any) => (
+                  <div key={e.id} className="flex items-center justify-between bg-white rounded-lg px-3 py-2.5 border">
+                    <div>
+                      <span className="font-semibold text-sm">{e.programType}</span>
+                      {e.enrolledAt && (
+                        <p className="text-xs text-slate-400">Enrolled: {new Date(e.enrolledAt).toLocaleDateString()}</p>
+                      )}
+                    </div>
+                    {statusBadge(e.status)}
+                  </div>
+                ))}
+              </div>
+            ) : <EmptyState message="No program enrollments" />}
+          </CardContent>
+        </Card>
+
+        <Card className="bg-slate-50/50">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <UserCheck className="w-4 h-4 text-amber-600" /> Care Team
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              <div className="bg-white rounded-lg border px-3 py-2.5">
+                <p className="text-[10px] text-slate-400 uppercase">Care Manager</p>
+                <p className="text-sm font-medium">{patient.careManagerName || "Not assigned"}</p>
+              </div>
+              <div className="bg-white rounded-lg border px-3 py-2.5">
+                <p className="text-[10px] text-slate-400 uppercase">Primary Provider</p>
+                <p className="text-sm font-medium">{patient.primaryProviderName || "Not assigned"}</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card className="bg-slate-50/50">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm flex items-center gap-2">
+            <Stethoscope className="w-4 h-4 text-amber-600" /> Surgical History
+            <span className="text-xs text-slate-400 font-normal">({procedures?.length || 0})</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {procedures?.length > 0 ? (
+            <div className="space-y-1.5">
+              {procedures.map((p: any) => (
+                <div key={p.id} className="bg-white rounded-lg border px-3 py-2 text-sm">
+                  <p className="font-medium">{p.description}</p>
+                  <div className="flex items-center gap-3 mt-0.5 text-xs text-slate-400">
+                    {p.performedDate && <span>Date: {new Date(p.performedDate).toLocaleDateString()}</span>}
+                    {p.performer && <span>By: {p.performer}</span>}
+                    {p.procedureCode && <span>Code: {p.procedureCode}</span>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : <EmptyState message="No surgical history recorded" />}
+        </CardContent>
+      </Card>
+
+      <Card className="bg-slate-50/50">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm flex items-center gap-2">
+            <FileText className="w-4 h-4 text-amber-600" /> Insurance Overview
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {insurance?.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {insurance.map((ins: any) => (
+                <div key={ins.id} className="bg-white rounded-lg border p-3">
+                  <div className="flex items-center justify-between">
+                    <p className="font-semibold text-sm">{ins.payerName || "Unknown Payer"}</p>
+                    <Badge variant="outline" className="text-[10px]">{ins.insuranceType || "Primary"}</Badge>
+                  </div>
+                  {ins.planName && <p className="text-xs text-slate-500 mt-1">{ins.planName}</p>}
+                  <div className="flex items-center gap-3 mt-1 text-xs text-slate-400">
+                    {ins.memberId && <span>ID: {ins.memberId}</span>}
+                    {ins.groupNumber && <span>Group: {ins.groupNumber}</span>}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : <EmptyState message="No insurance information" />}
+        </CardContent>
+      </Card>
+    </TabsContent>
+  );
+}
+
+function SummaryOfCareTab({ conditions, medications, allergies, vitals, enrollments }: any) {
+  const activePrograms = enrollments?.filter((e: any) => e.status === "enrolled").map((e: any) => e.programType) || [];
+
+  return (
+    <TabsContent value="summary-of-care" className="mt-4 space-y-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Card className="bg-slate-50/50">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <Activity className="w-4 h-4 text-amber-600" /> Active Conditions
+              <span className="text-xs text-slate-400 font-normal">({conditions?.length || 0})</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {conditions?.length > 0 ? (
+              <div className="space-y-1.5">
+                {conditions.map((c: any) => (
+                  <div key={c.id} className="bg-white rounded-lg border px-3 py-2 text-sm">
+                    <div className="flex items-center justify-between">
+                      <p className="font-medium">{c.description || c.name}</p>
+                      <Badge variant="outline" className={`text-[10px] ${c.status === "active" ? "bg-green-50 text-green-700 border-green-200" : "bg-slate-50 text-slate-500 border-slate-200"}`}>
+                        {c.status === "active" ? "Managing" : "Unmanaged"}
+                      </Badge>
+                    </div>
+                    <div className="flex items-center gap-2 mt-1 flex-wrap">
+                      {c.icdCode && <span className="text-xs text-slate-400">{c.icdCode}</span>}
+                      {activePrograms.length > 0 && activePrograms.map((prog: string) => (
+                        <span key={prog} className="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">{prog}</span>
+                      ))}
                     </div>
                   </div>
-                  <div className="space-y-1.5">
-                    {items.map((item: any) => (
-                      <div key={item.id} className={`rounded-lg border px-3 py-2 ${item.status === "completed" ? "bg-green-50/50 border-green-200" : "bg-slate-50"}`}>
-                        <div className="flex items-start gap-2">
-                          {item.status === "completed" ? (
-                            <CheckCircle2 className="w-3.5 h-3.5 text-green-500 mt-0.5 shrink-0" />
-                          ) : (
-                            <div className="w-3.5 h-3.5 rounded-full border-2 border-slate-300 mt-0.5 shrink-0" />
-                          )}
-                          <div className="flex-1 min-w-0">
-                            <p className={`text-sm ${item.status === "completed" ? "line-through text-slate-400" : "text-slate-700"}`}>
-                              {item.description}
-                            </p>
-                            {(item.targetDate || item.completedAt) && (
-                              <div className="flex items-center gap-3 mt-1 flex-wrap">
-                                {item.targetDate && (
-                                  <span className="text-xs text-slate-400 flex items-center gap-1">
-                                    <Calendar className="w-3 h-3" /> Target: {item.targetDate}
-                                  </span>
-                                )}
-                                {item.completedAt && (
-                                  <span className="text-xs text-green-600">
-                                    Completed: {new Date(item.completedAt).toLocaleDateString()}
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                            {item.notes && <p className="text-xs text-slate-500 mt-1 italic">{item.notes}</p>}
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              );
-            };
+                ))}
+              </div>
+            ) : <EmptyState message="No conditions recorded" />}
+          </CardContent>
+        </Card>
 
-            return (
-              <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-1">
-                <div className="flex items-center gap-3 text-sm">
-                  {statusBadge(selectedCarePlan.status)}
-                  <span className="text-slate-400">|</span>
-                  <span className="text-xs text-slate-500 flex items-center gap-1">
-                    <Clock className="w-3 h-3" />
-                    Created {selectedCarePlan.createdAt ? new Date(selectedCarePlan.createdAt).toLocaleDateString() : "\u2014"}
+        <Card className="bg-slate-50/50">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <Pill className="w-4 h-4 text-amber-600" /> Current Medications
+              <span className="text-xs text-slate-400 font-normal">({medications?.length || 0})</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {medications?.length > 0 ? (
+              <div className="space-y-1.5">
+                {medications.map((m: any) => (
+                  <div key={m.id} className="bg-white rounded-lg border px-3 py-2 text-sm">
+                    <p className="font-medium">{m.name}</p>
+                    <div className="flex items-center gap-3 mt-0.5 text-xs text-slate-400">
+                      {m.dosage && <span>{m.dosage}</span>}
+                      {m.frequency && <span>{m.frequency}</span>}
+                      {m.prescribedBy && <span>Rx: {m.prescribedBy}</span>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : <EmptyState message="No medications recorded" />}
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Card className="bg-slate-50/50">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-600" /> Allergies
+              <span className="text-xs text-slate-400 font-normal">({allergies?.length || 0})</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {allergies?.length > 0 ? (
+              <div className="space-y-1.5">
+                {allergies.map((a: any) => (
+                  <div key={a.id} className="bg-white rounded-lg border px-3 py-2 text-sm flex items-center justify-between">
+                    <div>
+                      <span className="font-medium">{a.allergen}</span>
+                      {a.reaction && <span className="text-xs text-slate-400 ml-2">({a.reaction})</span>}
+                    </div>
+                    {a.severity && (
+                      <SeverityBadge severity={a.severity} />
+                    )}
+                  </div>
+                ))}
+              </div>
+            ) : <EmptyState message="No allergies recorded" />}
+          </CardContent>
+        </Card>
+
+        <Card className="bg-slate-50/50">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <Thermometer className="w-4 h-4 text-amber-600" /> Recent Vitals
+              <span className="text-xs text-slate-400 font-normal">({vitals?.length || 0})</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {vitals?.length > 0 ? (
+              <div className="space-y-1.5">
+                {vitals.slice(0, 8).map((v: any) => (
+                  <div key={v.id} className="bg-white rounded-lg border px-3 py-2 text-sm flex items-center justify-between">
+                    <span className="font-medium">{v.vitalType}</span>
+                    <div className="flex items-center gap-2 text-xs">
+                      <span className="font-semibold">{v.value} {v.unit || ""}</span>
+                      {v.recordedAt && <span className="text-slate-400">{new Date(v.recordedAt).toLocaleDateString()}</span>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : <EmptyState message="No vitals recorded" />}
+          </CardContent>
+        </Card>
+      </div>
+    </TabsContent>
+  );
+}
+
+function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan }: any) {
+  const allItems = useMemo(() => {
+    if (!carePlans?.length) return [];
+    return carePlans.flatMap((cp: any) => (cp.items || []).map((item: any) => ({ ...item, carePlanTitle: cp.title, carePlanStatus: cp.status })));
+  }, [carePlans]);
+
+  const groupedByCondition = useMemo(() => {
+    const groups: Record<string, any[]> = {};
+    allItems.forEach((item: any) => {
+      const key = item.conditionName || "Uncategorized";
+      if (!groups[key]) groups[key] = [];
+      groups[key].push(item);
+    });
+    return groups;
+  }, [allItems]);
+
+  const conditionNames = Object.keys(groupedByCondition).sort((a, b) => {
+    if (a === "Uncategorized") return 1;
+    if (b === "Uncategorized") return -1;
+    return a.localeCompare(b);
+  });
+
+  const getStatusLabel = (status: string) => {
+    const map: Record<string, { label: string; cls: string }> = {
+      "completed": { label: "Achieved", cls: "bg-green-50 text-green-700 border-green-200" },
+      "achieved": { label: "Achieved", cls: "bg-green-50 text-green-700 border-green-200" },
+      "closed:met": { label: "Closed: Met", cls: "bg-green-50 text-green-700 border-green-200" },
+      "active": { label: "In Progress", cls: "bg-blue-50 text-blue-700 border-blue-200" },
+      "in-progress": { label: "In Progress", cls: "bg-blue-50 text-blue-700 border-blue-200" },
+      "in_progress": { label: "In Progress", cls: "bg-blue-50 text-blue-700 border-blue-200" },
+      "pending": { label: "Pending", cls: "bg-slate-50 text-slate-500 border-slate-200" },
+    };
+    const found = map[status?.toLowerCase()] || { label: status || "Pending", cls: "bg-slate-50 text-slate-500 border-slate-200" };
+    return found;
+  };
+
+  return (
+    <TabsContent value="care-management" className="mt-4 space-y-4">
+      <div className="flex items-center justify-between">
+        <h3 className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+          <ClipboardCheck className="w-4 h-4 text-amber-600" /> Care Plans
+          <span className="text-xs text-slate-400 font-normal">({carePlans?.length || 0})</span>
+        </h3>
+        {carePlans?.length > 0 && (
+          <div className="flex items-center gap-2">
+            {carePlans.map((cp: any) => (
+              <Button
+                key={cp.id}
+                variant="outline"
+                size="sm"
+                className="text-xs border-amber-200 hover:bg-amber-50"
+                onClick={() => setSelectedCarePlan(cp)}
+              >
+                <Eye className="w-3 h-3 mr-1" /> {cp.title}
+              </Button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {conditionNames.length > 0 ? (
+        conditionNames.map((condName) => {
+          const items = groupedByCondition[condName];
+          const goals = items.filter((i: any) => i.itemType === "goal");
+          const interventions = items.filter((i: any) => i.itemType === "intervention");
+          const barriers = items.filter((i: any) => i.itemType === "barrier");
+
+          return (
+            <Card key={condName} className="bg-slate-50/50">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <Activity className="w-4 h-4 text-amber-600" />
+                  {condName}
+                  <span className="text-xs text-slate-400 font-normal">
+                    ({goals.length} goals, {interventions.length} interventions, {barriers.length} barriers)
                   </span>
-                </div>
-
-                {hasItems ? (
-                  <div className="space-y-4">
-                    {renderItemList(goals, "Goals", "text-blue-700", "text-blue-500", Target)}
-                    {renderItemList(interventions, "Interventions", "text-purple-700", "text-purple-500", Activity)}
-                    {renderItemList(barriers, "Barriers", "text-orange-700", "text-orange-500", AlertTriangle)}
-                    {renderItemList(other, "Other Items", "text-slate-700", "text-slate-500", FileText)}
-                  </div>
-                ) : (
-                  <div className="text-center py-8 bg-slate-50 rounded-lg border border-dashed">
-                    <Target className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                    <p className="text-sm text-slate-400">No goals or items synced yet</p>
-                    <p className="text-xs text-slate-400 mt-1">Run a ThoroughCare sync to pull in goals, interventions, and barriers</p>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {goals.length > 0 && (
+                  <div>
+                    <h4 className="text-xs font-semibold text-blue-700 uppercase mb-1.5 flex items-center gap-1">
+                      <Target className="w-3.5 h-3.5" /> Goals
+                    </h4>
+                    <div className="space-y-1.5">
+                      {goals.map((item: any) => (
+                        <CarePlanItemRow key={item.id} item={item} getStatusLabel={getStatusLabel} />
+                      ))}
+                    </div>
                   </div>
                 )}
-              </div>
-            );
-          })()}
-        </DialogContent>
-      </Dialog>
+                {interventions.length > 0 && (
+                  <div>
+                    <h4 className="text-xs font-semibold text-purple-700 uppercase mb-1.5 flex items-center gap-1">
+                      <Activity className="w-3.5 h-3.5" /> Interventions
+                    </h4>
+                    <div className="space-y-1.5">
+                      {interventions.map((item: any) => (
+                        <CarePlanItemRow key={item.id} item={item} getStatusLabel={getStatusLabel} />
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {barriers.length > 0 && (
+                  <div>
+                    <h4 className="text-xs font-semibold text-orange-700 uppercase mb-1.5 flex items-center gap-1">
+                      <AlertTriangle className="w-3.5 h-3.5" /> Barriers
+                    </h4>
+                    <div className="space-y-1.5">
+                      {barriers.map((item: any) => (
+                        <CarePlanItemRow key={item.id} item={item} getStatusLabel={getStatusLabel} />
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          );
+        })
+      ) : (
+        <Card className="bg-slate-50/50">
+          <CardContent className="pt-6">
+            <EmptyState message="No care plans — run a TC sync to pull care plan data" />
+          </CardContent>
+        </Card>
+      )}
+    </TabsContent>
+  );
+}
+
+function CarePlanItemRow({ item, getStatusLabel }: { item: any; getStatusLabel: (s: string) => { label: string; cls: string } }) {
+  const st = getStatusLabel(item.status);
+  const isComplete = ["completed", "achieved", "closed:met"].includes(item.status?.toLowerCase());
+
+  return (
+    <div className={`rounded-lg border px-3 py-2 ${isComplete ? "bg-green-50/50 border-green-200" : "bg-white"}`}>
+      <div className="flex items-start gap-2">
+        {isComplete ? (
+          <CheckCircle2 className="w-3.5 h-3.5 text-green-500 mt-0.5 shrink-0" />
+        ) : (
+          <CircleDot className="w-3.5 h-3.5 text-slate-300 mt-0.5 shrink-0" />
+        )}
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center justify-between gap-2">
+            <p className={`text-sm ${isComplete ? "line-through text-slate-400" : "text-slate-700"}`}>{item.description}</p>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border ${st.cls}`}>{st.label}</span>
+              {!isComplete && (
+                <Button variant="ghost" size="sm" className="h-5 px-1.5 text-[10px] text-amber-600 hover:bg-amber-50">
+                  Resolve
+                </Button>
+              )}
+            </div>
+          </div>
+          <div className="flex items-center gap-3 mt-1 flex-wrap">
+            {item.targetDate && (
+              <span className="text-xs text-slate-400 flex items-center gap-1">
+                <Calendar className="w-3 h-3" /> Target: {item.targetDate}
+              </span>
+            )}
+            {item.completedAt && (
+              <span className="text-xs text-green-600">Completed: {new Date(item.completedAt).toLocaleDateString()}</span>
+            )}
+          </div>
+          {item.notes && <p className="text-xs text-slate-500 mt-1 italic">{item.notes}</p>}
+        </div>
+      </div>
     </div>
+  );
+}
+
+function ClinicalDataTab({ conditions, medications, allergies, vitals }: any) {
+  const vitalsByType = useMemo(() => {
+    if (!vitals?.length) return {};
+    const groups: Record<string, any[]> = {};
+    vitals.forEach((v: any) => {
+      const t = v.vitalType || "Unknown";
+      if (!groups[t]) groups[t] = [];
+      groups[t].push(v);
+    });
+    Object.keys(groups).forEach((k) => {
+      groups[k].sort((a: any, b: any) => new Date(a.recordedAt || 0).getTime() - new Date(b.recordedAt || 0).getTime());
+    });
+    return groups;
+  }, [vitals]);
+
+  const chartTypes = ["Blood Pressure", "Body Weight", "BMI", "Blood Glucose"];
+  const chartableVitals = chartTypes.filter((t) => vitalsByType[t]?.length > 0);
+
+  return (
+    <TabsContent value="clinical-data" className="mt-4 space-y-4">
+      <Card className="bg-slate-50/50">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm flex items-center gap-2">
+            <Activity className="w-4 h-4 text-amber-600" /> Conditions
+            <span className="text-xs text-slate-400 font-normal">({conditions?.length || 0})</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {conditions?.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b bg-slate-100/50">
+                    <th className="text-left py-2 px-3 font-medium">Description</th>
+                    <th className="text-left py-2 px-3 font-medium">ICD-10</th>
+                    <th className="text-left py-2 px-3 font-medium">Onset</th>
+                    <th className="text-left py-2 px-3 font-medium">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {conditions.map((c: any) => (
+                    <tr key={c.id} className="border-b hover:bg-white">
+                      <td className="py-2 px-3 font-medium">{c.description || c.name}</td>
+                      <td className="py-2 px-3 text-slate-500">{c.icdCode || "—"}</td>
+                      <td className="py-2 px-3 text-slate-500">{c.onsetDate || "—"}</td>
+                      <td className="py-2 px-3">
+                        <Badge variant="outline" className={`text-[10px] ${c.status === "active" ? "bg-green-50 text-green-700 border-green-200" : "bg-slate-50 text-slate-500"}`}>
+                          {c.status === "active" ? "Managing" : c.status || "Unknown"}
+                        </Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <EmptyState message="No conditions recorded" />}
+        </CardContent>
+      </Card>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Card className="bg-slate-50/50">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <Pill className="w-4 h-4 text-amber-600" /> Medications
+              <span className="text-xs text-slate-400 font-normal">({medications?.length || 0})</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {medications?.length > 0 ? (
+              <div className="space-y-1.5">
+                {medications.map((m: any) => (
+                  <div key={m.id} className="bg-white rounded-lg border px-3 py-2 text-sm">
+                    <p className="font-medium">{m.name}</p>
+                    <div className="flex items-center gap-3 mt-0.5 text-xs text-slate-400">
+                      {m.dosage && <span>{m.dosage}</span>}
+                      {m.frequency && <span>{m.frequency}</span>}
+                      {m.prescribedBy && <span>Rx: {m.prescribedBy}</span>}
+                      {m.startDate && <span>Start: {m.startDate}</span>}
+                      {m.status && <span className="capitalize">{m.status}</span>}
+                    </div>
+                    {m.notes && <p className="text-xs text-slate-500 mt-1 italic">{m.notes}</p>}
+                  </div>
+                ))}
+              </div>
+            ) : <EmptyState message="No medications recorded" />}
+          </CardContent>
+        </Card>
+
+        <Card className="bg-slate-50/50">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-600" /> Allergies
+              <span className="text-xs text-slate-400 font-normal">({allergies?.length || 0})</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {allergies?.length > 0 ? (
+              <div className="space-y-1.5">
+                {allergies.map((a: any) => (
+                  <div key={a.id} className="bg-white rounded-lg border px-3 py-2 text-sm flex items-center justify-between">
+                    <div>
+                      <span className="font-medium">{a.allergen}</span>
+                      {a.reaction && <span className="text-xs text-slate-400 ml-2">({a.reaction})</span>}
+                    </div>
+                    {a.severity && <SeverityBadge severity={a.severity} />}
+                  </div>
+                ))}
+              </div>
+            ) : <EmptyState message="No allergies recorded" />}
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card className="bg-slate-50/50">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm flex items-center gap-2">
+            <Thermometer className="w-4 h-4 text-amber-600" /> Vitals & Charts
+            <span className="text-xs text-slate-400 font-normal">({vitals?.length || 0})</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {vitals?.length > 0 ? (
+            <div className="space-y-6">
+              {chartableVitals.map((vType) => {
+                const readings = vitalsByType[vType];
+                const last5 = readings.slice(-5);
+                const chartData = last5.map((v: any) => ({
+                  date: v.recordedAt ? new Date(v.recordedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "",
+                  value: parseFloat(v.value) || 0,
+                }));
+
+                return (
+                  <div key={vType}>
+                    <h4 className="text-sm font-semibold text-slate-700 mb-2">{vType}</h4>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                          <thead>
+                            <tr className="border-b bg-slate-100/50">
+                              <th className="text-left py-1.5 px-2 font-medium text-xs">Date</th>
+                              <th className="text-left py-1.5 px-2 font-medium text-xs">Value</th>
+                              <th className="text-left py-1.5 px-2 font-medium text-xs">Unit</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {last5.map((v: any) => (
+                              <tr key={v.id} className="border-b">
+                                <td className="py-1.5 px-2 text-xs">{v.recordedAt ? new Date(v.recordedAt).toLocaleDateString() : "—"}</td>
+                                <td className="py-1.5 px-2 text-xs font-semibold">{v.value}</td>
+                                <td className="py-1.5 px-2 text-xs text-slate-500">{v.unit || "—"}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                      <div className="h-40">
+                        <ResponsiveContainer width="100%" height="100%">
+                          <LineChart data={chartData}>
+                            <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+                            <XAxis dataKey="date" tick={{ fontSize: 10 }} stroke="#94a3b8" />
+                            <YAxis tick={{ fontSize: 10 }} stroke="#94a3b8" />
+                            <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8 }} />
+                            <Line
+                              type="monotone"
+                              dataKey="value"
+                              stroke="#d97706"
+                              strokeWidth={2}
+                              dot={{ fill: "#0d9488", r: 4 }}
+                              activeDot={{ r: 6, fill: "#d97706" }}
+                            />
+                          </LineChart>
+                        </ResponsiveContainer>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+
+              {Object.keys(vitalsByType).filter((t) => !chartTypes.includes(t)).length > 0 && (
+                <div>
+                  <h4 className="text-sm font-semibold text-slate-700 mb-2">Other Vitals</h4>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="border-b bg-slate-100/50">
+                          <th className="text-left py-2 px-3 font-medium">Type</th>
+                          <th className="text-left py-2 px-3 font-medium">Value</th>
+                          <th className="text-left py-2 px-3 font-medium">Unit</th>
+                          <th className="text-left py-2 px-3 font-medium">Date</th>
+                          <th className="text-left py-2 px-3 font-medium">Source</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {Object.keys(vitalsByType)
+                          .filter((t) => !chartTypes.includes(t))
+                          .flatMap((t) => vitalsByType[t])
+                          .map((v: any) => (
+                            <tr key={v.id} className="border-b">
+                              <td className="py-2 px-3 font-medium">{v.vitalType}</td>
+                              <td className="py-2 px-3">{v.value}</td>
+                              <td className="py-2 px-3 text-slate-500">{v.unit || "—"}</td>
+                              <td className="py-2 px-3 text-slate-500">{v.recordedAt ? new Date(v.recordedAt).toLocaleDateString() : "—"}</td>
+                              <td className="py-2 px-3">
+                                {v.source === "thoroughcare" ? (
+                                  <span className="text-xs bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded border border-amber-200">TC</span>
+                                ) : (
+                                  <span className="text-xs bg-slate-50 text-slate-500 px-1.5 py-0.5 rounded border border-slate-200">{v.source || "Manual"}</span>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : <EmptyState message="No vitals recorded" />}
+        </CardContent>
+      </Card>
+    </TabsContent>
+  );
+}
+
+function EncountersTab({ encounters }: any) {
+  return (
+    <TabsContent value="encounters" className="mt-4 space-y-4">
+      <Card className="bg-slate-50/50">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm flex items-center gap-2">
+            <Eye className="w-4 h-4 text-amber-600" /> Encounter History
+            <span className="text-xs text-slate-400 font-normal">({encounters?.length || 0})</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {encounters?.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b bg-slate-100/50">
+                    <th className="text-left py-2 px-3 font-medium">Classification</th>
+                    <th className="text-left py-2 px-3 font-medium">Encounter Code</th>
+                    <th className="text-left py-2 px-3 font-medium">Procedure Name</th>
+                    <th className="text-left py-2 px-3 font-medium">ICD-10</th>
+                    <th className="text-left py-2 px-3 font-medium">Date of Service</th>
+                    <th className="text-left py-2 px-3 font-medium">Status</th>
+                    <th className="text-left py-2 px-3 font-medium">Provider</th>
+                    <th className="text-left py-2 px-3 font-medium">Source</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {encounters.map((enc: any) => (
+                    <tr key={enc.id} className="border-b hover:bg-white">
+                      <td className="py-2 px-3 capitalize">{enc.encounterType?.replace(/-/g, " ") || "—"}</td>
+                      <td className="py-2 px-3 text-slate-500">{enc.encounterCode || "—"}</td>
+                      <td className="py-2 px-3">{enc.description || enc.reasonDisplay || "—"}</td>
+                      <td className="py-2 px-3 text-slate-500">{enc.diagnosisCode || "—"}</td>
+                      <td className="py-2 px-3">{enc.startDate ? new Date(enc.startDate).toLocaleDateString() : "—"}</td>
+                      <td className="py-2 px-3">
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${enc.status === "completed" || enc.status === "finished" ? "bg-green-50 text-green-700 border border-green-200" : "bg-slate-50 text-slate-500 border border-slate-200"}`}>
+                          {enc.status || "—"}
+                        </span>
+                      </td>
+                      <td className="py-2 px-3">{enc.provider || "—"}</td>
+                      <td className="py-2 px-3">
+                        {enc.source === "thoroughcare" ? (
+                          <span className="text-xs bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded border border-amber-200">TC</span>
+                        ) : (
+                          <span className="text-xs bg-slate-50 text-slate-500 px-1.5 py-0.5 rounded border border-slate-200">{enc.source || "Manual"}</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <EmptyState message="No encounters recorded — run a TC sync to pull visit history" />}
+        </CardContent>
+      </Card>
+    </TabsContent>
+  );
+}
+
+function BillingTab({ enrollments }: any) {
+  const activeEnrollments = enrollments?.filter((e: any) => e.status === "enrolled") || [];
+
+  return (
+    <TabsContent value="billing" className="mt-4 space-y-4">
+      <Card className="bg-slate-50/50">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm flex items-center gap-2">
+            <CreditCard className="w-4 h-4 text-amber-600" /> Active Program Enrollments
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {activeEnrollments.length > 0 ? (
+            <div className="space-y-1.5">
+              {activeEnrollments.map((e: any) => (
+                <div key={e.id} className="bg-white rounded-lg border px-3 py-2 text-sm flex items-center justify-between">
+                  <span className="font-medium">{e.programType}</span>
+                  <span className="text-xs text-slate-400">
+                    Enrolled: {e.enrolledAt ? new Date(e.enrolledAt).toLocaleDateString() : "—"}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : <EmptyState message="No active enrollments" />}
+          <div className="mt-4 bg-amber-50 rounded-lg border border-amber-200 p-3">
+            <p className="text-xs text-amber-700">Detailed billing and claims data is available in the Billing module.</p>
+          </div>
+        </CardContent>
+      </Card>
+    </TabsContent>
+  );
+}
+
+function TimeLogsTab({ timeLogs }: any) {
+  const grouped = useMemo(() => {
+    if (!timeLogs?.length) return {};
+    const groups: Record<string, any[]> = {};
+    timeLogs.forEach((log: any) => {
+      const key = log.month && log.year ? `${log.month} ${log.year}` : "Unknown";
+      if (!groups[key]) groups[key] = [];
+      groups[key].push(log);
+    });
+    return groups;
+  }, [timeLogs]);
+
+  const totalMinutes = timeLogs?.reduce((sum: number, l: any) => sum + (l.minutes || 0), 0) || 0;
+
+  const formatMinutes = (mins: number) => {
+    const m = Math.floor(mins);
+    const s = Math.round((mins - m) * 60);
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  };
+
+  return (
+    <TabsContent value="time-logs" className="mt-4 space-y-4">
+      <Card className="bg-slate-50/50">
+        <CardHeader className="pb-2">
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <Clock className="w-4 h-4 text-amber-600" /> Time Logs
+              <span className="text-xs text-slate-400 font-normal">({timeLogs?.length || 0} entries)</span>
+            </CardTitle>
+            <div className="text-sm font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded px-3 py-1">
+              Total: {formatMinutes(totalMinutes)}
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {timeLogs?.length > 0 ? (
+            <div className="space-y-4">
+              {Object.entries(grouped).map(([monthKey, logs]) => {
+                const monthTotal = (logs as any[]).reduce((sum: number, l: any) => sum + (l.minutes || 0), 0);
+                return (
+                  <div key={monthKey}>
+                    <div className="flex items-center justify-between mb-2">
+                      <h4 className="text-xs font-semibold text-slate-600 uppercase">{monthKey}</h4>
+                      <span className="text-xs font-semibold text-amber-700">{formatMinutes(monthTotal)} billable</span>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr className="border-b bg-slate-100/50">
+                            <th className="text-left py-2 px-3 font-medium">Category</th>
+                            <th className="text-left py-2 px-3 font-medium">Logged By</th>
+                            <th className="text-left py-2 px-3 font-medium">Performed By</th>
+                            <th className="text-left py-2 px-3 font-medium">Date</th>
+                            <th className="text-left py-2 px-3 font-medium">Time</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {(logs as any[]).map((log: any) => (
+                            <tr key={log.id} className="border-b hover:bg-white">
+                              <td className="py-2 px-3">
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200">
+                                  {log.programType || "—"}
+                                </span>
+                              </td>
+                              <td className="py-2 px-3">{log.staffName || "—"}</td>
+                              <td className="py-2 px-3">{log.staffName || "—"}</td>
+                              <td className="py-2 px-3 text-slate-500">{log.logDate ? new Date(log.logDate).toLocaleDateString() : "—"}</td>
+                              <td className="py-2 px-3 font-semibold">{formatMinutes(log.minutes || 0)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : <EmptyState message="No time logs recorded — run a TC sync to pull time log data" />}
+        </CardContent>
+      </Card>
+    </TabsContent>
+  );
+}
+
+function DocumentsTab() {
+  return (
+    <TabsContent value="documents" className="mt-4 space-y-4">
+      <Card className="bg-slate-50/50">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm flex items-center gap-2">
+            <FolderOpen className="w-4 h-4 text-amber-600" /> Documents
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="bg-amber-50 rounded-lg border border-amber-200 p-4 text-center">
+            <FolderOpen className="w-8 h-8 text-amber-400 mx-auto mb-2" />
+            <p className="text-sm text-amber-700 font-medium">Document Management</p>
+            <p className="text-xs text-amber-600 mt-1">Documents are managed within ThoroughCare. Access the TC portal to view and upload patient documents.</p>
+          </div>
+        </CardContent>
+      </Card>
+    </TabsContent>
+  );
+}
+
+function DevicesTab({ enrollments }: any) {
+  const rpmEnrolled = enrollments?.some((e: any) => e.programType === "RPM" && e.status === "enrolled");
+
+  return (
+    <TabsContent value="devices" className="mt-4 space-y-4">
+      <Card className="bg-slate-50/50">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm flex items-center gap-2">
+            <Monitor className="w-4 h-4 text-amber-600" /> RPM Devices
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {rpmEnrolled ? (
+            <div className="space-y-3">
+              <div className="bg-green-50 rounded-lg border border-green-200 p-3">
+                <p className="text-sm font-medium text-green-700 flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4" /> RPM Enrolled
+                </p>
+                <p className="text-xs text-green-600 mt-1">Patient is enrolled in Remote Patient Monitoring.</p>
+              </div>
+              <div className="bg-amber-50 rounded-lg border border-amber-200 p-3">
+                <p className="text-xs text-amber-700">Device assignments and readings are managed within ThoroughCare. Access the TC portal for device details and data.</p>
+              </div>
+            </div>
+          ) : (
+            <EmptyState message="No RPM enrollment — device data not available" />
+          )}
+        </CardContent>
+      </Card>
+    </TabsContent>
+  );
+}
+
+function InsuranceTab({ insurance }: any) {
+  return (
+    <TabsContent value="insurance" className="mt-4 space-y-4">
+      <Card className="bg-slate-50/50">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm flex items-center gap-2">
+            <Shield className="w-4 h-4 text-amber-600" /> Insurance Coverage
+            <span className="text-xs text-slate-400 font-normal">({insurance?.length || 0})</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {insurance?.length > 0 ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {insurance.map((ins: any) => (
+                <div key={ins.id} className="bg-white rounded-lg border p-4">
+                  <div className="flex items-center justify-between mb-2">
+                    <p className="font-semibold text-sm">{ins.payerName || "Unknown Payer"}</p>
+                    <Badge variant="outline" className="text-[10px]">{ins.insuranceType || "Primary"}</Badge>
+                  </div>
+                  {ins.planName && <p className="text-xs text-slate-500 mb-2">{ins.planName}</p>}
+                  <div className="grid grid-cols-2 gap-3">
+                    {ins.memberId && (
+                      <div>
+                        <p className="text-[10px] text-slate-400 uppercase">Member ID</p>
+                        <p className="text-xs font-medium">{ins.memberId}</p>
+                      </div>
+                    )}
+                    {ins.groupNumber && (
+                      <div>
+                        <p className="text-[10px] text-slate-400 uppercase">Group #</p>
+                        <p className="text-xs font-medium">{ins.groupNumber}</p>
+                      </div>
+                    )}
+                    {ins.coverageType && (
+                      <div>
+                        <p className="text-[10px] text-slate-400 uppercase">Coverage</p>
+                        <p className="text-xs font-medium capitalize">{ins.coverageType}</p>
+                      </div>
+                    )}
+                    {ins.insuranceType && (
+                      <div>
+                        <p className="text-[10px] text-slate-400 uppercase">Priority</p>
+                        <p className="text-xs font-medium capitalize">{ins.insuranceType}</p>
+                      </div>
+                    )}
+                    {ins.effectiveDate && (
+                      <div>
+                        <p className="text-[10px] text-slate-400 uppercase">Effective</p>
+                        <p className="text-xs font-medium">{ins.effectiveDate}</p>
+                      </div>
+                    )}
+                    {ins.terminationDate && (
+                      <div>
+                        <p className="text-[10px] text-slate-400 uppercase">Termination</p>
+                        <p className="text-xs font-medium">{ins.terminationDate}</p>
+                      </div>
+                    )}
+                    {ins.copay && (
+                      <div>
+                        <p className="text-[10px] text-slate-400 uppercase">Copay</p>
+                        <p className="text-xs font-medium">{ins.copay}</p>
+                      </div>
+                    )}
+                    {ins.deductible && (
+                      <div>
+                        <p className="text-[10px] text-slate-400 uppercase">Deductible</p>
+                        <p className="text-xs font-medium">{ins.deductible}</p>
+                      </div>
+                    )}
+                    {ins.status && (
+                      <div>
+                        <p className="text-[10px] text-slate-400 uppercase">Status</p>
+                        <p className="text-xs font-medium capitalize">{ins.status}</p>
+                      </div>
+                    )}
+                    {ins.payerId && (
+                      <div>
+                        <p className="text-[10px] text-slate-400 uppercase">Payer ID</p>
+                        <p className="text-xs font-medium">{ins.payerId}</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : <EmptyState message="No insurance information" />}
+        </CardContent>
+      </Card>
+    </TabsContent>
+  );
+}
+
+function CarePlanDialog({ selectedCarePlan, onClose, statusBadge }: any) {
+  const groupedByCondition = useMemo(() => {
+    if (!selectedCarePlan?.items?.length) return {};
+    const groups: Record<string, any[]> = {};
+    selectedCarePlan.items.forEach((item: any) => {
+      const key = item.conditionName || "Uncategorized";
+      if (!groups[key]) groups[key] = [];
+      groups[key].push(item);
+    });
+    return groups;
+  }, [selectedCarePlan]);
+
+  const getStatusLabel = (status: string) => {
+    const map: Record<string, { label: string; cls: string }> = {
+      "completed": { label: "Achieved", cls: "bg-green-50 text-green-700 border-green-200" },
+      "achieved": { label: "Achieved", cls: "bg-green-50 text-green-700 border-green-200" },
+      "closed:met": { label: "Closed: Met", cls: "bg-green-50 text-green-700 border-green-200" },
+      "active": { label: "In Progress", cls: "bg-blue-50 text-blue-700 border-blue-200" },
+      "in-progress": { label: "In Progress", cls: "bg-blue-50 text-blue-700 border-blue-200" },
+      "in_progress": { label: "In Progress", cls: "bg-blue-50 text-blue-700 border-blue-200" },
+      "pending": { label: "Pending", cls: "bg-slate-50 text-slate-500 border-slate-200" },
+    };
+    return map[status?.toLowerCase()] || { label: status || "Pending", cls: "bg-slate-50 text-slate-500 border-slate-200" };
+  };
+
+  return (
+    <Dialog open={!!selectedCarePlan} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <ClipboardCheck className="w-5 h-5 text-amber-600" />
+            {selectedCarePlan?.title}
+          </DialogTitle>
+        </DialogHeader>
+        {selectedCarePlan && (
+          <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-1">
+            <div className="flex items-center gap-3 text-sm">
+              {statusBadge(selectedCarePlan.status)}
+              <span className="text-slate-400">|</span>
+              <span className="text-xs text-slate-500 flex items-center gap-1">
+                <Clock className="w-3 h-3" />
+                Created {selectedCarePlan.createdAt ? new Date(selectedCarePlan.createdAt).toLocaleDateString() : "—"}
+              </span>
+            </div>
+
+            {Object.keys(groupedByCondition).length > 0 ? (
+              Object.entries(groupedByCondition).map(([condName, items]) => {
+                const goals = (items as any[]).filter((i: any) => i.itemType === "goal");
+                const interventions = (items as any[]).filter((i: any) => i.itemType === "intervention");
+                const barriers = (items as any[]).filter((i: any) => i.itemType === "barrier");
+                const other = (items as any[]).filter((i: any) => !["goal", "intervention", "barrier"].includes(i.itemType));
+
+                const renderSection = (sectionItems: any[], label: string, headingCls: string, Icon: any) => {
+                  if (sectionItems.length === 0) return null;
+                  return (
+                    <div className="mt-2">
+                      <h5 className={`text-xs font-semibold uppercase mb-1 flex items-center gap-1 ${headingCls}`}>
+                        <Icon className="w-3.5 h-3.5" /> {label}
+                      </h5>
+                      <div className="space-y-1">
+                        {sectionItems.map((item: any) => {
+                          const st = getStatusLabel(item.status);
+                          const isComplete = ["completed", "achieved", "closed:met"].includes(item.status?.toLowerCase());
+                          return (
+                            <div key={item.id} className={`rounded-lg border px-3 py-2 ${isComplete ? "bg-green-50/50 border-green-200" : "bg-slate-50"}`}>
+                              <div className="flex items-start gap-2">
+                                {isComplete ? (
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-green-500 mt-0.5 shrink-0" />
+                                ) : (
+                                  <CircleDot className="w-3.5 h-3.5 text-slate-300 mt-0.5 shrink-0" />
+                                )}
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <p className={`text-sm ${isComplete ? "line-through text-slate-400" : "text-slate-700"}`}>{item.description}</p>
+                                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border shrink-0 ${st.cls}`}>{st.label}</span>
+                                  </div>
+                                  {(item.targetDate || item.completedAt) && (
+                                    <div className="flex items-center gap-3 mt-1 flex-wrap">
+                                      {item.targetDate && <span className="text-xs text-slate-400 flex items-center gap-1"><Calendar className="w-3 h-3" /> Target: {item.targetDate}</span>}
+                                      {item.completedAt && <span className="text-xs text-green-600">Completed: {new Date(item.completedAt).toLocaleDateString()}</span>}
+                                    </div>
+                                  )}
+                                  {item.notes && <p className="text-xs text-slate-500 mt-1 italic">{item.notes}</p>}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                };
+
+                return (
+                  <div key={condName} className="border rounded-lg p-3">
+                    <h4 className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+                      <Activity className="w-4 h-4 text-amber-600" /> {condName}
+                    </h4>
+                    {renderSection(goals, "Goals", "text-blue-700", Target)}
+                    {renderSection(interventions, "Interventions", "text-purple-700", Activity)}
+                    {renderSection(barriers, "Barriers", "text-orange-700", AlertTriangle)}
+                    {renderSection(other, "Other", "text-slate-700", FileText)}
+                  </div>
+                );
+              })
+            ) : (
+              <div className="text-center py-8 bg-slate-50 rounded-lg border border-dashed">
+                <Target className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                <p className="text-sm text-slate-400">No goals or items synced yet</p>
+                <p className="text-xs text-slate-400 mt-1">Run a ThoroughCare sync to pull in goals, interventions, and barriers</p>
+              </div>
+            )}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -910,6 +1330,15 @@ function InfoField({ icon: Icon, label, value }: { icon: any; label: string; val
       </div>
     </div>
   );
+}
+
+function SeverityBadge({ severity }: { severity: string }) {
+  const cls = severity === "severe" || severity === "high"
+    ? "bg-red-50 text-red-600 border border-red-200"
+    : severity === "moderate"
+    ? "bg-yellow-50 text-yellow-700 border border-yellow-200"
+    : "bg-slate-50 text-slate-500 border border-slate-200";
+  return <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${cls}`}>{severity}</span>;
 }
 
 function EmptyState({ message }: { message: string }) {

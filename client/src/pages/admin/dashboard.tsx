@@ -52,6 +52,11 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
   const [statusTab, setStatusTab] = useState<"active" | "inactive">("active");
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [showReassign, setShowReassign] = useState(false);
+  const [reassignName, setReassignName] = useState("");
+  const [reassigning, setReassigning] = useState(false);
+  const queryClient = useQueryClient();
   const limit = 20;
 
   useEffect(() => {
@@ -96,7 +101,7 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
 
   if (!practiceId) return null;
 
-  const patients = data?.patients || [];
+  const patientsList = data?.patients || [];
   const total = data?.total || 0;
   const totalPages = Math.ceil(total / limit);
   const activeTotal = activeCount?.total || 0;
@@ -105,6 +110,48 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
   const handleTabChange = (tab: "active" | "inactive") => {
     setStatusTab(tab);
     setPage(1);
+    setSelectedIds(new Set());
+  };
+
+  const toggleSelect = (id: number) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleAll = () => {
+    if (selectedIds.size === patientsList.length) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(patientsList.map((p: any) => p.id)));
+    }
+  };
+
+  const handleBulkReassign = async () => {
+    if (!reassignName.trim() || selectedIds.size === 0) return;
+    setReassigning(true);
+    try {
+      const res = await adminFetch(`/api/admin/practices/${practiceId}/patients/bulk-reassign`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ patientIds: Array.from(selectedIds), careManagerName: reassignName.trim() }),
+      });
+      const result = await res.json();
+      if (result.success) {
+        setSelectedIds(new Set());
+        setShowReassign(false);
+        setReassignName("");
+        queryClient.invalidateQueries({ queryKey: ["/api/admin/practices", practiceId, "patients"] });
+        alert(`Successfully reassigned ${result.updated} patient(s) to ${reassignName.trim()}`);
+      } else {
+        alert(result.message || "Failed to reassign patients");
+      }
+    } catch (e) {
+      alert("Failed to reassign patients. Please try again.");
+    }
+    setReassigning(false);
   };
 
   const ehrSourceBadge = (source: string | null) => {
@@ -120,7 +167,31 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
           <CardTitle className="text-base flex items-center gap-2">
             <Users className="w-4 h-4 text-amber-600" /> Patient Roster
           </CardTitle>
+          {selectedIds.size > 0 && (
+            <Button size="sm" variant="outline" className="h-7 text-xs gap-1" onClick={() => setShowReassign(true)}>
+              <UserCog className="w-3 h-3" /> Reassign ({selectedIds.size})
+            </Button>
+          )}
         </div>
+        {showReassign && (
+          <div className="mt-2 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+            <p className="text-sm font-medium mb-2">Reassign {selectedIds.size} patient(s) to:</p>
+            <div className="flex gap-2">
+              <Input
+                placeholder="Care Manager name..."
+                value={reassignName}
+                onChange={(e) => setReassignName(e.target.value)}
+                className="h-8 text-sm flex-1"
+              />
+              <Button size="sm" className="h-8 bg-amber-600 hover:bg-amber-700 text-white" onClick={handleBulkReassign} disabled={reassigning || !reassignName.trim()}>
+                {reassigning ? <Loader2 className="w-3 h-3 animate-spin" /> : "Reassign"}
+              </Button>
+              <Button size="sm" variant="ghost" className="h-8" onClick={() => { setShowReassign(false); setReassignName(""); }}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        )}
         <div className="flex items-center gap-1 mt-2 border-b">
           <button
             onClick={() => handleTabChange("active")}
@@ -150,7 +221,7 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
           <div className="flex items-center justify-center py-8">
             <Loader2 className="w-5 h-5 animate-spin text-slate-400" />
           </div>
-        ) : patients.length === 0 ? (
+        ) : patientsList.length === 0 ? (
           <div className="text-center py-8">
             <Users className="w-8 h-8 text-slate-300 mx-auto mb-2" />
             <p className="text-sm text-slate-500">{debouncedSearch ? "No patients match your search." : statusTab === "inactive" ? "No inactive patients." : "No patients synced for this practice yet."}</p>
@@ -162,16 +233,23 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
               <table className="w-full text-sm">
                 <thead>
                   <tr className="border-b bg-slate-50/50">
+                    <th className="py-2 px-2 w-8">
+                      <input type="checkbox" checked={selectedIds.size === patientsList.length && patientsList.length > 0} onChange={toggleAll} className="rounded border-slate-300" />
+                    </th>
                     <th className="text-left py-2 px-3 font-medium">Name</th>
                     <th className="text-left py-2 px-3 font-medium">DOB</th>
                     <th className="text-left py-2 px-3 font-medium">Gender</th>
                     <th className="text-left py-2 px-3 font-medium">MRN</th>
+                    <th className="text-left py-2 px-3 font-medium">Care Manager</th>
                     <th className="text-left py-2 px-3 font-medium">Source</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {patients.map((p: any) => (
-                    <tr key={p.id} className="border-b hover:bg-slate-50/50 transition-colors">
+                  {patientsList.map((p: any) => (
+                    <tr key={p.id} className={`border-b hover:bg-slate-50/50 transition-colors ${selectedIds.has(p.id) ? "bg-amber-50/50" : ""}`}>
+                      <td className="py-2 px-2">
+                        <input type="checkbox" checked={selectedIds.has(p.id)} onChange={() => toggleSelect(p.id)} className="rounded border-slate-300" />
+                      </td>
                       <td className="py-2 px-3">
                         <button
                           className="font-medium text-amber-700 hover:underline text-left"
@@ -183,6 +261,7 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
                       <td className="py-2 px-3 text-slate-600">{p.dateOfBirth || "—"}</td>
                       <td className="py-2 px-3 text-slate-600 capitalize">{p.gender || "—"}</td>
                       <td className="py-2 px-3 text-slate-600">{p.mrn || "—"}</td>
+                      <td className="py-2 px-3 text-slate-600 text-xs">{p.careManagerName || "—"}</td>
                       <td className="py-2 px-3">{ehrSourceBadge(p.ehrSource)}</td>
                     </tr>
                   ))}

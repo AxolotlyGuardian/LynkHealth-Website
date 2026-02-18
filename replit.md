@@ -23,6 +23,8 @@ The system implements a multi-tenant architecture with 6-role RBAC (Super Admin,
 
 The system incorporates robust HIPAA compliance controls, including audit logging, the multi-tenant RBAC system described above, AES-256-GCM field-level encryption for PHI/PII, strong authentication policies (password complexity, expiry, lockout), secure session management (httpOnly/Secure/SameSite cookies, inactivity timeout), and transmission security (HTTPS, HSTS, helmet CSP, CORS, rate limiting). PHI-safe logging redacts sensitive data from response bodies. Admin role is excluded from all financial permissions (billing, invoices, ERA/EOB, revenue).
 
+The patient chart (admin) features 10 tabs: Patient Info, Summary, Care Mgmt, Clinical, Encounters, Billing, Time Logs, Documents, Devices, Insurance. The Clinical tab includes vitals charting via `recharts` (LineChart for BP, Weight, BMI, Blood Glucose). Care Management tab groups care plan items by diagnosis (`conditionName`) with nested goals/interventions/barriers. Time Logs tab shows staff time entries from `tcStaffTimeLogs` grouped by month with billable totals. Patient fields include `middleName`, `phoneNotes`, `careManagerName`, `primaryProviderName`, `location`. Bulk patient reassignment is available from the patient roster via checkboxes and POST to `/api/admin/practices/:practiceId/patients/bulk-reassign`.
+
 The system design prioritizes robust validation, error handling, and SEO. A comprehensive cache management system ensures performance and content freshness through aggressive static asset caching, service workers, and build-time timestamp injection.
 
 ## External Dependencies
