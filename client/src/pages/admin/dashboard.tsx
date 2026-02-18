@@ -1024,62 +1024,19 @@ function EraTab({ practices, currentMonth, currentYear, lynkPracticeId, departme
   const [dragging, setDragging] = useState(false);
   const dragCounterRef = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const dropZoneRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const preventDefaults = (e: DragEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-    };
-    document.addEventListener("dragover", preventDefaults);
-    document.addEventListener("drop", preventDefaults);
-    return () => {
-      document.removeEventListener("dragover", preventDefaults);
-      document.removeEventListener("drop", preventDefaults);
-    };
-  }, []);
-
-  useEffect(() => {
-    const zone = dropZoneRef.current;
-    if (!zone) return;
-
-    const handleDragEnter = (e: DragEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      dragCounterRef.current++;
-      setDragging(true);
-    };
-    const handleDragLeave = (e: DragEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      dragCounterRef.current--;
-      if (dragCounterRef.current <= 0) {
-        dragCounterRef.current = 0;
-        setDragging(false);
-      }
-    };
     const handleDragOver = (e: DragEvent) => {
       e.preventDefault();
-      e.stopPropagation();
     };
     const handleDrop = (e: DragEvent) => {
       e.preventDefault();
-      e.stopPropagation();
-      dragCounterRef.current = 0;
-      setDragging(false);
-      const file = e.dataTransfer?.files?.[0];
-      if (file) setUploadFile(file);
     };
-
-    zone.addEventListener("dragenter", handleDragEnter);
-    zone.addEventListener("dragleave", handleDragLeave);
-    zone.addEventListener("dragover", handleDragOver);
-    zone.addEventListener("drop", handleDrop);
+    window.addEventListener("dragover", handleDragOver);
+    window.addEventListener("drop", handleDrop);
     return () => {
-      zone.removeEventListener("dragenter", handleDragEnter);
-      zone.removeEventListener("dragleave", handleDragLeave);
-      zone.removeEventListener("dragover", handleDragOver);
-      zone.removeEventListener("drop", handleDrop);
+      window.removeEventListener("dragover", handleDragOver);
+      window.removeEventListener("drop", handleDrop);
     };
   }, []);
 
@@ -1397,56 +1354,74 @@ function EraTab({ practices, currentMonth, currentYear, lynkPracticeId, departme
             }}
           />
 
-          {uploadFile ? (
-            <div className="border-2 border-green-300 bg-green-50/50 rounded-lg p-6">
-              <div className="flex items-center gap-4">
+          <div
+            className={`relative border-2 border-dashed rounded-lg p-8 text-center transition-all ${
+              dragging
+                ? "border-blue-500 bg-blue-50 shadow-lg shadow-blue-100"
+                : uploadFile
+                ? "border-green-400 bg-green-50/50"
+                : "border-slate-300 bg-slate-50/50 hover:border-slate-400"
+            }`}
+            onDragEnter={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              dragCounterRef.current++;
+              if (dragCounterRef.current === 1) setDragging(true);
+            }}
+            onDragOver={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              e.dataTransfer.dropEffect = "copy";
+            }}
+            onDragLeave={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              dragCounterRef.current--;
+              if (dragCounterRef.current === 0) setDragging(false);
+            }}
+            onDrop={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              dragCounterRef.current = 0;
+              setDragging(false);
+              const files = e.dataTransfer.files;
+              if (files && files.length > 0) {
+                setUploadFile(files[0]);
+              }
+            }}
+          >
+            {dragging ? (
+              <>
+                <Download className="w-12 h-12 text-blue-500 mx-auto mb-3 animate-bounce" />
+                <p className="text-base font-semibold text-blue-600">Drop your file here!</p>
+              </>
+            ) : uploadFile ? (
+              <div className="flex items-center gap-4 text-left">
                 <FileSpreadsheet className="w-10 h-10 text-green-500 flex-shrink-0" />
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium text-green-700 truncate">{uploadFile.name}</p>
                   <p className="text-xs text-green-600 mt-0.5">{(uploadFile.size / 1024).toFixed(1)} KB</p>
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="gap-1.5 text-slate-600"
-                    onClick={() => fileInputRef.current?.click()}
-                  >
+                  <Button variant="outline" size="sm" className="gap-1.5 text-slate-600" onClick={(e) => { e.stopPropagation(); fileInputRef.current?.click(); }}>
                     Change File
                   </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="gap-1.5 text-red-500 hover:text-red-700 hover:border-red-300"
-                    onClick={() => setUploadFile(null)}
-                  >
-                    <X className="w-3.5 h-3.5" />
-                    Remove
+                  <Button variant="outline" size="sm" className="gap-1.5 text-red-500 hover:text-red-700 hover:border-red-300" onClick={(e) => { e.stopPropagation(); setUploadFile(null); }}>
+                    <X className="w-3.5 h-3.5" /> Remove
                   </Button>
                 </div>
               </div>
-            </div>
-          ) : (
-            <div
-              ref={dropZoneRef}
-              className={`border-2 border-dashed rounded-lg p-8 text-center transition-colors ${
-                dragging ? "border-blue-400 bg-blue-50" : "border-slate-300 bg-slate-50/50"
-              }`}
-            >
-              <Upload className="w-10 h-10 text-slate-400 mx-auto mb-3" />
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-1.5 mb-3"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <Upload className="w-3.5 h-3.5" />
-                Choose File
-              </Button>
-              <p className="text-xs text-slate-400">or drag & drop your file here</p>
-              <p className="text-[10px] text-slate-400 mt-1">Accepted: .835, .edi, .txt, .x12, .pdf</p>
-            </div>
-          )}
+            ) : (
+              <>
+                <Upload className="w-10 h-10 text-slate-400 mx-auto mb-3" />
+                <Button variant="outline" size="sm" className="gap-1.5 mb-3" onClick={() => fileInputRef.current?.click()}>
+                  <Upload className="w-3.5 h-3.5" /> Choose File
+                </Button>
+                <p className="text-xs text-slate-400">or drag & drop your file here</p>
+                <p className="text-[10px] text-slate-400 mt-1">Accepted: .835, .edi, .txt, .x12, .pdf</p>
+              </>
+            )}
+          </div>
 
           <div className="mt-4 flex justify-end">
             <Button
