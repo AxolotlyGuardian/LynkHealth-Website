@@ -25,7 +25,7 @@ if (process.env.SENDGRID_API_KEY) {
 }
 
 const NOTIFICATION_EMAIL = "info@lynkhealthcare.com";
-const FROM_EMAIL = "noreply@lynkhealthcare.com";
+const FROM_EMAIL = "info@lynkhealthcare.com";
 
 async function sendContactNotificationEmail(data: {
   type: string;
