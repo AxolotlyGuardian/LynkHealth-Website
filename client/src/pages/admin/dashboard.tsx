@@ -1031,18 +1031,12 @@ function EraTab({ practices, currentMonth, currentYear, lynkPracticeId, departme
     };
     const handleDrop = (e: DragEvent) => {
       e.preventDefault();
-      console.log("[DragDrop] Window-level drop detected on:", (e.target as HTMLElement)?.tagName, (e.target as HTMLElement)?.className?.slice(0, 60));
-    };
-    const handleDragEnter = (e: DragEvent) => {
-      console.log("[DragDrop] Window-level dragEnter on:", (e.target as HTMLElement)?.tagName, (e.target as HTMLElement)?.className?.slice(0, 60));
     };
     window.addEventListener("dragover", handleDragOver);
     window.addEventListener("drop", handleDrop);
-    window.addEventListener("dragenter", handleDragEnter);
     return () => {
       window.removeEventListener("dragover", handleDragOver);
       window.removeEventListener("drop", handleDrop);
-      window.removeEventListener("dragenter", handleDragEnter);
     };
   }, []);
 
@@ -1372,7 +1366,6 @@ function EraTab({ practices, currentMonth, currentYear, lynkPracticeId, departme
               e.preventDefault();
               e.stopPropagation();
               dragCounterRef.current++;
-              console.log("[DragDrop] dragEnter, counter:", dragCounterRef.current, "target:", (e.target as HTMLElement).tagName);
               if (dragCounterRef.current === 1) setDragging(true);
             }}
             onDragOver={(e) => {
@@ -1384,7 +1377,6 @@ function EraTab({ practices, currentMonth, currentYear, lynkPracticeId, departme
               e.preventDefault();
               e.stopPropagation();
               dragCounterRef.current--;
-              console.log("[DragDrop] dragLeave, counter:", dragCounterRef.current, "target:", (e.target as HTMLElement).tagName);
               if (dragCounterRef.current === 0) setDragging(false);
             }}
             onDrop={(e) => {
@@ -1394,25 +1386,39 @@ function EraTab({ practices, currentMonth, currentYear, lynkPracticeId, departme
               setDragging(false);
               const files = e.dataTransfer.files;
               const items = e.dataTransfer.items;
-              console.log("[DragDrop] DROP event fired! files:", files?.length, "items:", items?.length, "types:", Array.from(e.dataTransfer.types));
+              if (files && files.length > 0) {
+                setUploadFile(files[0]);
+                return;
+              }
               if (items && items.length > 0) {
                 for (let i = 0; i < items.length; i++) {
-                  console.log("[DragDrop] item", i, "kind:", items[i].kind, "type:", items[i].type);
                   if (items[i].kind === "file") {
                     const file = items[i].getAsFile();
                     if (file) {
-                      console.log("[DragDrop] File from items:", file.name, file.size, file.type);
                       setUploadFile(file);
                       return;
                     }
                   }
                 }
-              }
-              if (files && files.length > 0) {
-                console.log("[DragDrop] File from FileList:", files[0].name, files[0].size, files[0].type);
-                setUploadFile(files[0]);
-              } else {
-                console.log("[DragDrop] No files found in drop event. Try opening the app in a full browser tab.");
+                for (let i = 0; i < items.length; i++) {
+                  if (items[i].kind === "string") {
+                    items[i].getAsString(async (urlOrData: string) => {
+                      try {
+                        const response = await fetch(urlOrData);
+                        if (response.ok) {
+                          const blob = await response.blob();
+                          const urlParts = urlOrData.split("/");
+                          const filename = urlParts[urlParts.length - 1] || "dropped-file";
+                          const droppedFile = new File([blob], decodeURIComponent(filename), { type: blob.type || "application/octet-stream" });
+                          setUploadFile(droppedFile);
+                        }
+                      } catch {
+                        fileInputRef.current?.click();
+                      }
+                    });
+                    return;
+                  }
+                }
               }
             }}
           >
