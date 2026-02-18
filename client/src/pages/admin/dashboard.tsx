@@ -1396,43 +1396,57 @@ function EraTab({ practices, currentMonth, currentYear, lynkPracticeId, departme
               e.target.value = "";
             }}
           />
-          <div
-            ref={dropZoneRef}
-            className={`relative border-2 border-dashed rounded-lg p-8 text-center transition-colors cursor-pointer ${
-              dragging
-                ? "border-blue-400 bg-blue-50"
-                : uploadFile
-                ? "border-green-300 bg-green-50/50"
-                : "border-slate-300 bg-slate-50/50 hover:border-slate-400 hover:bg-slate-100/50"
-            }`}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            {dragging ? (
-              <div className="pointer-events-none">
-                <Download className="w-10 h-10 text-blue-400 mx-auto mb-2" />
-                <p className="text-sm font-medium text-blue-600">Drop your file here</p>
+
+          {uploadFile ? (
+            <div className="border-2 border-green-300 bg-green-50/50 rounded-lg p-6">
+              <div className="flex items-center gap-4">
+                <FileSpreadsheet className="w-10 h-10 text-green-500 flex-shrink-0" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-green-700 truncate">{uploadFile.name}</p>
+                  <p className="text-xs text-green-600 mt-0.5">{(uploadFile.size / 1024).toFixed(1)} KB</p>
+                </div>
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-1.5 text-slate-600"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    Change File
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-1.5 text-red-500 hover:text-red-700 hover:border-red-300"
+                    onClick={() => setUploadFile(null)}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    Remove
+                  </Button>
+                </div>
               </div>
-            ) : uploadFile ? (
-              <div className="pointer-events-none">
-                <FileSpreadsheet className="w-10 h-10 text-green-500 mx-auto mb-2" />
-                <p className="text-sm font-medium text-green-700">{uploadFile.name}</p>
-                <p className="text-xs text-green-600 mt-1">{(uploadFile.size / 1024).toFixed(1)} KB</p>
-                <button
-                  className="text-xs text-slate-500 hover:text-red-500 mt-2 underline pointer-events-auto"
-                  onClick={(e) => { e.stopPropagation(); setUploadFile(null); }}
-                >
-                  Remove file
-                </button>
-              </div>
-            ) : (
-              <div className="pointer-events-none">
-                <Upload className="w-10 h-10 text-slate-400 mx-auto mb-2" />
-                <p className="text-sm font-medium text-slate-600">Drag & drop your ERA/EOB file here</p>
-                <p className="text-xs text-slate-400 mt-1">or click to browse files</p>
-                <p className="text-[10px] text-slate-400 mt-2">Accepted formats: .835, .edi, .txt, .x12, .pdf</p>
-              </div>
-            )}
-          </div>
+            </div>
+          ) : (
+            <div
+              ref={dropZoneRef}
+              className={`border-2 border-dashed rounded-lg p-8 text-center transition-colors ${
+                dragging ? "border-blue-400 bg-blue-50" : "border-slate-300 bg-slate-50/50"
+              }`}
+            >
+              <Upload className="w-10 h-10 text-slate-400 mx-auto mb-3" />
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-1.5 mb-3"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                <Upload className="w-3.5 h-3.5" />
+                Choose File
+              </Button>
+              <p className="text-xs text-slate-400">or drag & drop your file here</p>
+              <p className="text-[10px] text-slate-400 mt-1">Accepted: .835, .edi, .txt, .x12, .pdf</p>
+            </div>
+          )}
 
           <div className="mt-4 flex justify-end">
             <Button
