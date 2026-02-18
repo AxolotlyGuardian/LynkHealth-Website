@@ -20,6 +20,7 @@ export interface EraParseResult {
   totalBilledCents: number;
   totalAdjustmentCents: number;
   errors: string[];
+  warnings: string[];
   payerName: string;
   payeeName: string;
   checkNumber: string;
@@ -260,6 +261,7 @@ export function parse835(content: string): EraParseResult {
     totalBilledCents,
     totalAdjustmentCents,
     errors,
+    warnings: [],
     payerName,
     payeeName,
     checkNumber,

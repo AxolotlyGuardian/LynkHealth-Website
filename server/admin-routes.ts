@@ -12,6 +12,7 @@ import { db } from "./db";
 import { eq, and, desc, sql } from "drizzle-orm";
 import multer from "multer";
 import { parse835, mapCptToProgram } from "./era-parser";
+import { parsePdfEob, is835Content } from "./pdf-eob-parser";
 import { writeAuditLog, auditFromRequest, getAuditLogs, AuditAction, getClientIp } from "./audit";
 import { requirePermission, requireAnyPermission, Permission, hasPermission, getEffectivePermissions, clearPermissionCache, getRoleDefaultPermissions, getAllPermissions, getAssignablePermissions } from "./rbac";
 import { sendEmail, buildPasswordResetEmail } from "./email";
@@ -1309,16 +1310,22 @@ export async function registerAdminRoutes(app: Express) {
 
       const isPdf = file.originalname.toLowerCase().endsWith(".pdf") || file.mimetype === "application/pdf";
       let content: string;
+      let fileFormat: "835" | "pdf_eob" = "835";
+
       if (isPdf) {
         const { PDFParse } = await import("pdf-parse");
         const parser = new PDFParse({ data: new Uint8Array(file.buffer), verbosity: 0 });
-        await parser.load({ data: new Uint8Array(file.buffer) });
+        await (parser as any).load({ data: new Uint8Array(file.buffer) });
         const pdfData = await parser.getText();
         content = pdfData.text;
+        fileFormat = is835Content(content) ? "835" : "pdf_eob";
       } else {
         content = file.buffer.toString("utf-8");
+        fileFormat = is835Content(content) ? "835" : "pdf_eob";
       }
-      const result = parse835(content);
+
+      console.log(`[ERA Upload] Detected format: ${fileFormat} for file: ${file.originalname}`);
+      const result = fileFormat === "835" ? parse835(content) : parsePdfEob(content);
 
       const [uploadRecord] = await db.insert(eraUploads).values({
         practiceId: parseInt(practiceId),
@@ -1404,6 +1411,8 @@ export async function registerAdminRoutes(app: Express) {
           payerName: result.payerName,
           payeeName: result.payeeName,
           errors: result.errors,
+          warnings: result.warnings || [],
+          fileFormat,
         },
       });
     } catch (error: any) {
@@ -1652,7 +1661,7 @@ export async function registerAdminRoutes(app: Express) {
       }
       const { PDFParse } = await import("pdf-parse");
       const parser = new PDFParse({ data: new Uint8Array(req.file.buffer), verbosity: 0 });
-      await parser.load({ data: new Uint8Array(req.file.buffer) });
+      await (parser as any).load({ data: new Uint8Array(req.file.buffer) });
       const data = await parser.getText();
       const text = data.text || "";
       const pageCount = data.total || 0;
