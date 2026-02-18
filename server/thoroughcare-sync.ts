@@ -14,9 +14,11 @@ import {
   fetchGoalsForPatient,
   fetchConditionsForPatient,
   fetchEnrollmentsForPatient,
+  fetchMedicationsForPatient,
+  fetchAllergiesForPatient,
 } from "./thoroughcare-client";
 import { db } from "./db";
-import { practices, programSnapshots, revenueSnapshots, revenueByCode, tcSyncLog, tcStaffTimeLogs, staffRoleOverrides, prnPatientStatus, patients, programEnrollments, carePlans, carePlanItems, patientConditions } from "@shared/schema";
+import { practices, programSnapshots, revenueSnapshots, revenueByCode, tcSyncLog, tcStaffTimeLogs, staffRoleOverrides, prnPatientStatus, patients, programEnrollments, carePlans, carePlanItems, patientConditions, patientMedications, patientAllergies } from "@shared/schema";
 import { eq, and, sql, desc } from "drizzle-orm";
 import { storage } from "./storage";
 
@@ -1087,11 +1089,15 @@ export interface PatientSyncResult {
   carePlanItems: { synced: number; total: number };
   goals: { synced: number; total: number };
   carePlans: { synced: number; total: number };
+  medications: { synced: number; total: number };
+  allergies: { synced: number; total: number };
   rawData: {
     tcEnrollments: any[];
     tcConditions: any[];
     tcCarePlans: any[];
     tcGoals: any[];
+    tcMedications: any[];
+    tcAllergies: any[];
   };
   errors: string[];
 }
@@ -1116,26 +1122,32 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     carePlanItems: { synced: 0, total: 0 },
     goals: { synced: 0, total: 0 },
     carePlans: { synced: 0, total: 0 },
-    rawData: { tcEnrollments: [], tcConditions: [], tcCarePlans: [], tcGoals: [] },
+    medications: { synced: 0, total: 0 },
+    allergies: { synced: 0, total: 0 },
+    rawData: { tcEnrollments: [], tcConditions: [], tcCarePlans: [], tcGoals: [], tcMedications: [], tcAllergies: [] },
     errors: [],
   };
 
   console.log(`[TC Patient Sync] Starting sync for patient ${dbPatientId} (TC ID: ${tcId})`);
 
-  const [tcEnrollments, tcConditions, tcCarePlans, tcGoals] = await Promise.all([
+  const [tcEnrollments, tcConditions, tcCarePlans, tcGoals, tcMedications, tcAllergies] = await Promise.all([
     fetchEnrollmentsForPatient(tcId).catch(err => { result.errors.push(`Enrollments: ${err.message}`); return []; }),
     fetchConditionsForPatient(tcId).catch(err => { result.errors.push(`Conditions: ${err.message}`); return []; }),
     fetchCarePlanDetailsForPatient(tcId).catch(err => { result.errors.push(`CarePlans: ${err.message}`); return []; }),
     fetchGoalsForPatient(tcId).catch(err => { result.errors.push(`Goals: ${err.message}`); return []; }),
+    fetchMedicationsForPatient(tcId).catch(err => { result.errors.push(`Medications: ${err.message}`); return []; }),
+    fetchAllergiesForPatient(tcId).catch(err => { result.errors.push(`Allergies: ${err.message}`); return []; }),
   ]);
 
-  result.rawData = { tcEnrollments, tcConditions, tcCarePlans: tcCarePlans as any, tcGoals };
+  result.rawData = { tcEnrollments, tcConditions, tcCarePlans: tcCarePlans as any, tcGoals, tcMedications, tcAllergies };
   result.enrollments.total = tcEnrollments.length;
   result.conditions.total = tcConditions.length;
   result.goals.total = tcGoals.length;
+  result.medications.total = tcMedications.length;
+  result.allergies.total = tcAllergies.length;
   result.carePlanItems.total = tcCarePlans.reduce((sum, cp) => sum + cp.goals.length + cp.activities.length, 0);
 
-  console.log(`[TC Patient Sync] Fetched: ${tcEnrollments.length} enrollments, ${tcConditions.length} conditions, ${tcCarePlans.length} care plans (with ${result.carePlanItems.total} items), ${tcGoals.length} goals`);
+  console.log(`[TC Patient Sync] Fetched: ${tcEnrollments.length} enrollments, ${tcConditions.length} conditions, ${tcCarePlans.length} care plans (with ${result.carePlanItems.total} items), ${tcGoals.length} goals, ${tcMedications.length} medications, ${tcAllergies.length} allergies`);
 
   if (tcCarePlans.length === 0) {
     console.warn(`[TC Patient Sync] Zero care plans returned from TC for patient ${tcId} - TC may use different query param`);
@@ -1356,7 +1368,82 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     }
   }
 
-  console.log(`[TC Patient Sync] Complete for patient ${dbPatientId}: ${result.enrollments.synced}/${result.enrollments.total} enrollments, ${result.conditions.synced}/${result.conditions.total} conditions, ${result.carePlanItems.synced} care plan items, ${result.goals.synced}/${result.goals.total} goals, ${result.errors.length} errors`);
+  // Sync medications
+  const existingMedSet = new Set<string>();
+  const existingMeds = await db.select({
+    name: patientMedications.name,
+  }).from(patientMedications).where(eq(patientMedications.patientId, dbPatientId));
+  for (const m of existingMeds) {
+    existingMedSet.add(m.name.toLowerCase());
+  }
+
+  for (const med of tcMedications) {
+    if (existingMedSet.has(med.name.toLowerCase())) continue;
+    try {
+      await db.insert(patientMedications).values({
+        patientId: dbPatientId,
+        name: med.name,
+        dosage: med.dosage || null,
+        frequency: med.frequency || null,
+        prescribedBy: med.prescribedBy || null,
+        startDate: med.startDate || null,
+        status: med.status === "stopped" || med.status === "cancelled" ? "inactive" : "active",
+      });
+      existingMedSet.add(med.name.toLowerCase());
+      result.medications.synced++;
+    } catch (err: any) {
+      result.errors.push(`Insert medication "${med.name}": ${err.message}`);
+    }
+  }
+
+  // Sync allergies
+  const existingAllergySet = new Set<string>();
+  const existingAllergies = await db.select({
+    allergen: patientAllergies.allergen,
+  }).from(patientAllergies).where(eq(patientAllergies.patientId, dbPatientId));
+  for (const a of existingAllergies) {
+    existingAllergySet.add(a.allergen.toLowerCase());
+  }
+
+  for (const allergy of tcAllergies) {
+    if (existingAllergySet.has(allergy.allergen.toLowerCase())) continue;
+    try {
+      await db.insert(patientAllergies).values({
+        patientId: dbPatientId,
+        allergen: allergy.allergen,
+        reaction: allergy.reaction || null,
+        severity: allergy.severity || "moderate",
+        status: allergy.status === "inactive" || allergy.status === "resolved" ? "inactive" : "active",
+      });
+      existingAllergySet.add(allergy.allergen.toLowerCase());
+      result.allergies.synced++;
+    } catch (err: any) {
+      result.errors.push(`Insert allergy "${allergy.allergen}": ${err.message}`);
+    }
+  }
+
+  // Update care plan titles and status from TC data
+  for (const cpDetail of tcCarePlans) {
+    const programCode = cpDetail.programCode;
+    if (!programCode) continue;
+    const enrollmentId = enrollmentByProgram.get(programCode);
+    if (!enrollmentId) continue;
+    const cpId = cpByEnrollment.get(enrollmentId);
+    if (!cpId) continue;
+    try {
+      await db.update(carePlans)
+        .set({
+          title: cpDetail.title || `${programCode} Care Plan`,
+          status: cpDetail.status === "completed" || cpDetail.status === "revoked" ? "completed" : "active",
+          updatedAt: new Date(),
+        })
+        .where(eq(carePlans.id, cpId));
+    } catch (err: any) {
+      result.errors.push(`Update care plan title for ${programCode}: ${err.message}`);
+    }
+  }
+
+  console.log(`[TC Patient Sync] Complete for patient ${dbPatientId}: ${result.enrollments.synced}/${result.enrollments.total} enrollments, ${result.conditions.synced}/${result.conditions.total} conditions, ${result.carePlanItems.synced} care plan items, ${result.goals.synced}/${result.goals.total} goals, ${result.medications.synced}/${result.medications.total} medications, ${result.allergies.synced}/${result.allergies.total} allergies, ${result.errors.length} errors`);
   return result;
 }
 

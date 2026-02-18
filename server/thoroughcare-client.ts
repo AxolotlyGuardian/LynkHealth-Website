@@ -472,6 +472,83 @@ export async function fetchEnrollmentsForPatient(tcPatientId: string): Promise<A
   }
 }
 
+export async function fetchMedicationsForPatient(tcPatientId: string): Promise<Array<{ name: string; dosage?: string; frequency?: string; status: string; prescribedBy?: string; startDate?: string }>> {
+  try {
+    let data = await tcFetch("/v1/MedicationRequest", { patient_id: tcPatientId });
+    if (!data.entry || data.entry.length === 0) {
+      data = await tcFetch("/v1/MedicationRequest", { patient: `Patient/${tcPatientId}` });
+    }
+    if (!data.entry || data.entry.length === 0) {
+      data = await tcFetch("/v1/MedicationStatement", { patient_id: tcPatientId });
+    }
+    if (!data.entry || data.entry.length === 0) {
+      data = await tcFetch("/v1/MedicationStatement", { patient: `Patient/${tcPatientId}` });
+    }
+    const results: Array<{ name: string; dosage?: string; frequency?: string; status: string; prescribedBy?: string; startDate?: string }> = [];
+    if (!data.entry) return results;
+    for (const entry of data.entry) {
+      const resource = entry.resource;
+      if (!resource) continue;
+      const name = resource.medicationCodeableConcept?.text
+        || resource.medicationCodeableConcept?.coding?.[0]?.display
+        || resource.medicationReference?.display
+        || "";
+      if (!name) continue;
+      const status = resource.status || "active";
+      const dosageInst = resource.dosageInstruction?.[0] || resource.dosage?.[0];
+      const dosage = dosageInst?.doseAndRate?.[0]?.doseQuantity
+        ? `${dosageInst.doseAndRate[0].doseQuantity.value} ${dosageInst.doseAndRate[0].doseQuantity.unit || ""}`.trim()
+        : dosageInst?.text || undefined;
+      let frequency: string | undefined;
+      if (dosageInst?.timing?.code?.text) {
+        frequency = dosageInst.timing.code.text;
+      } else if (dosageInst?.timing?.repeat?.frequency && dosageInst?.timing?.repeat?.period) {
+        frequency = `${dosageInst.timing.repeat.frequency}x per ${dosageInst.timing.repeat.period} ${dosageInst.timing.repeat.periodUnit || ""}`.trim();
+      } else if (dosageInst?.text && !dosage) {
+        frequency = dosageInst.text;
+      }
+      const prescribedBy = resource.requester?.display || resource.informationSource?.display || undefined;
+      const startDate = resource.authoredOn || resource.effectivePeriod?.start || resource.dateAsserted || undefined;
+      results.push({ name, dosage, frequency, status, prescribedBy, startDate });
+    }
+    return results;
+  } catch (err: any) {
+    console.error(`[TC API] Error fetching medications for patient ${tcPatientId}: ${err.message}`);
+    return [];
+  }
+}
+
+export async function fetchAllergiesForPatient(tcPatientId: string): Promise<Array<{ allergen: string; reaction?: string; severity?: string; status: string }>> {
+  try {
+    let data = await tcFetch("/v1/AllergyIntolerance", { patient_id: tcPatientId });
+    if (!data.entry || data.entry.length === 0) {
+      data = await tcFetch("/v1/AllergyIntolerance", { patient: `Patient/${tcPatientId}` });
+    }
+    const results: Array<{ allergen: string; reaction?: string; severity?: string; status: string }> = [];
+    if (!data.entry) return results;
+    for (const entry of data.entry) {
+      const resource = entry.resource;
+      if (!resource || resource.resourceType !== "AllergyIntolerance") continue;
+      const allergen = resource.code?.text
+        || resource.code?.coding?.[0]?.display
+        || "";
+      if (!allergen) continue;
+      const reactionEntry = resource.reaction?.[0];
+      const reaction = reactionEntry?.manifestation?.[0]?.coding?.[0]?.display
+        || reactionEntry?.manifestation?.[0]?.text
+        || reactionEntry?.description
+        || undefined;
+      const severity = reactionEntry?.severity || resource.criticality || undefined;
+      const status = resource.clinicalStatus?.coding?.[0]?.code || "active";
+      results.push({ allergen, reaction, severity, status });
+    }
+    return results;
+  } catch (err: any) {
+    console.error(`[TC API] Error fetching allergies for patient ${tcPatientId}: ${err.message}`);
+    return [];
+  }
+}
+
 export async function testConnection(): Promise<{ success: boolean; message: string }> {
   try {
     await getAccessToken();
