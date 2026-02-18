@@ -1021,6 +1021,7 @@ function EraTab({ practices, currentMonth, currentYear, lynkPracticeId, departme
   const [uploadPractice, setUploadPractice] = useState<string>("");
   const [viewingUpload, setViewingUpload] = useState<number | null>(null);
   const [reconView, setReconView] = useState(false);
+  const [dragging, setDragging] = useState(false);
 
   const otherPractices = practices.filter(p => p.id !== lynkPracticeId);
 
@@ -1307,7 +1308,7 @@ function EraTab({ practices, currentMonth, currentYear, lynkPracticeId, departme
           <p className="text-xs text-slate-500">Upload an X12 835 Electronic Remittance Advice file for parsing and reconciliation.</p>
         </CardHeader>
         <CardContent>
-          <div className="flex flex-wrap items-end gap-3">
+          <div className="flex flex-wrap items-end gap-3 mb-4">
             <div className="flex-1 min-w-[200px]">
               <label className="text-xs font-medium text-slate-600 block mb-1">Practice</label>
               <select className="border rounded px-3 py-1.5 text-sm w-full" value={uploadPractice} onChange={(e) => setUploadPractice(e.target.value)}>
@@ -1322,15 +1323,65 @@ function EraTab({ practices, currentMonth, currentYear, lynkPracticeId, departme
                 })()}
               </select>
             </div>
-            <div className="flex-1 min-w-[200px]">
-              <label className="text-xs font-medium text-slate-600 block mb-1">835 File</label>
-              <input
-                type="file"
-                accept=".835,.edi,.txt,.x12"
-                className="border rounded px-3 py-1.5 text-sm w-full"
-                onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
-              />
-            </div>
+          </div>
+
+          <div
+            className={`relative border-2 border-dashed rounded-lg p-8 text-center transition-colors cursor-pointer ${
+              dragging
+                ? "border-blue-400 bg-blue-50"
+                : uploadFile
+                ? "border-green-300 bg-green-50/50"
+                : "border-slate-300 bg-slate-50/50 hover:border-slate-400 hover:bg-slate-100/50"
+            }`}
+            onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); setDragging(true); }}
+            onDragEnter={(e) => { e.preventDefault(); e.stopPropagation(); setDragging(true); }}
+            onDragLeave={(e) => { e.preventDefault(); e.stopPropagation(); setDragging(false); }}
+            onDrop={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setDragging(false);
+              const file = e.dataTransfer.files?.[0];
+              if (file) setUploadFile(file);
+            }}
+            onClick={() => {
+              const input = document.createElement("input");
+              input.type = "file";
+              input.accept = ".835,.edi,.txt,.x12";
+              input.onchange = (e: any) => {
+                const file = e.target.files?.[0];
+                if (file) setUploadFile(file);
+              };
+              input.click();
+            }}
+          >
+            {dragging ? (
+              <>
+                <Download className="w-10 h-10 text-blue-400 mx-auto mb-2" />
+                <p className="text-sm font-medium text-blue-600">Drop your file here</p>
+              </>
+            ) : uploadFile ? (
+              <>
+                <FileSpreadsheet className="w-10 h-10 text-green-500 mx-auto mb-2" />
+                <p className="text-sm font-medium text-green-700">{uploadFile.name}</p>
+                <p className="text-xs text-green-600 mt-1">{(uploadFile.size / 1024).toFixed(1)} KB</p>
+                <button
+                  className="text-xs text-slate-500 hover:text-red-500 mt-2 underline"
+                  onClick={(e) => { e.stopPropagation(); setUploadFile(null); }}
+                >
+                  Remove file
+                </button>
+              </>
+            ) : (
+              <>
+                <Upload className="w-10 h-10 text-slate-400 mx-auto mb-2" />
+                <p className="text-sm font-medium text-slate-600">Drag & drop your 835 file here</p>
+                <p className="text-xs text-slate-400 mt-1">or click to browse files</p>
+                <p className="text-[10px] text-slate-400 mt-2">Accepted formats: .835, .edi, .txt, .x12</p>
+              </>
+            )}
+          </div>
+
+          <div className="mt-4 flex justify-end">
             <Button
               size="sm"
               disabled={!uploadFile || !uploadPractice || uploading}
