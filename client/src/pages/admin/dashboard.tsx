@@ -205,6 +205,7 @@ function PracticePatientList({ practiceId }: { practiceId?: number }) {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [statusTab, setStatusTab] = useState<"active" | "inactive">("active");
   const limit = 20;
 
   useEffect(() => {
@@ -216,12 +217,32 @@ function PracticePatientList({ practiceId }: { practiceId?: number }) {
   }, [searchTerm]);
 
   const { data, isLoading } = useQuery({
-    queryKey: ["/api/admin/practices", practiceId, "patients", debouncedSearch, page],
+    queryKey: ["/api/admin/practices", practiceId, "patients", debouncedSearch, page, statusTab],
     queryFn: async () => {
       if (!practiceId) return null;
-      const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+      const params = new URLSearchParams({ page: String(page), limit: String(limit), status: statusTab });
       if (debouncedSearch) params.set("search", debouncedSearch);
       const res = await adminFetch(`/api/admin/practices/${practiceId}/patients?${params}`);
+      return res.json();
+    },
+    enabled: !!practiceId,
+  });
+
+  const { data: activeCount } = useQuery({
+    queryKey: ["/api/admin/practices", practiceId, "patients", "count", "active"],
+    queryFn: async () => {
+      if (!practiceId) return null;
+      const res = await adminFetch(`/api/admin/practices/${practiceId}/patients?limit=1&status=active`);
+      return res.json();
+    },
+    enabled: !!practiceId,
+  });
+
+  const { data: inactiveCount } = useQuery({
+    queryKey: ["/api/admin/practices", practiceId, "patients", "count", "inactive"],
+    queryFn: async () => {
+      if (!practiceId) return null;
+      const res = await adminFetch(`/api/admin/practices/${practiceId}/patients?limit=1&status=inactive`);
       return res.json();
     },
     enabled: !!practiceId,
@@ -232,6 +253,14 @@ function PracticePatientList({ practiceId }: { practiceId?: number }) {
   const patients = data?.patients || [];
   const total = data?.total || 0;
   const totalPages = Math.ceil(total / limit);
+  const activeTotal = activeCount?.total || 0;
+  const inactiveTotal = inactiveCount?.total || 0;
+
+  const handleTabChange = (tab: "active" | "inactive") => {
+    setStatusTab(tab);
+    setPage(1);
+    setExpandedId(null);
+  };
 
   const ehrSourceBadge = (source: string | null) => {
     if (source === "athenaone") return <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-50 text-blue-700 border border-blue-200">AthenaOne</span>;
@@ -246,7 +275,20 @@ function PracticePatientList({ practiceId }: { practiceId?: number }) {
           <CardTitle className="text-base flex items-center gap-2">
             <Users className="w-4 h-4 text-amber-600" /> Patient Roster
           </CardTitle>
-          <span className="text-sm text-slate-500">{total} patient{total !== 1 ? "s" : ""}</span>
+        </div>
+        <div className="flex items-center gap-1 mt-2 border-b">
+          <button
+            onClick={() => handleTabChange("active")}
+            className={`px-3 py-1.5 text-sm font-medium border-b-2 transition-colors ${statusTab === "active" ? "border-amber-600 text-amber-700" : "border-transparent text-slate-500 hover:text-slate-700"}`}
+          >
+            Active Patients <span className="ml-1 text-xs text-slate-400">({activeTotal})</span>
+          </button>
+          <button
+            onClick={() => handleTabChange("inactive")}
+            className={`px-3 py-1.5 text-sm font-medium border-b-2 transition-colors ${statusTab === "inactive" ? "border-amber-600 text-amber-700" : "border-transparent text-slate-500 hover:text-slate-700"}`}
+          >
+            Inactive Patients <span className="ml-1 text-xs text-slate-400">({inactiveTotal})</span>
+          </button>
         </div>
         <div className="relative mt-2">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
@@ -266,8 +308,8 @@ function PracticePatientList({ practiceId }: { practiceId?: number }) {
         ) : patients.length === 0 ? (
           <div className="text-center py-8">
             <Users className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-            <p className="text-sm text-slate-500">{debouncedSearch ? "No patients match your search." : "No patients synced for this practice yet."}</p>
-            <p className="text-xs text-slate-400 mt-1">Run a ThoroughCare or AthenaOne sync to pull patient records.</p>
+            <p className="text-sm text-slate-500">{debouncedSearch ? "No patients match your search." : statusTab === "inactive" ? "No inactive patients." : "No patients synced for this practice yet."}</p>
+            {statusTab === "active" && !debouncedSearch && <p className="text-xs text-slate-400 mt-1">Run a ThoroughCare or AthenaOne sync to pull patient records.</p>}
           </div>
         ) : (
           <>
@@ -280,7 +322,6 @@ function PracticePatientList({ practiceId }: { practiceId?: number }) {
                     <th className="text-left py-2 px-3 font-medium">Gender</th>
                     <th className="text-left py-2 px-3 font-medium">MRN</th>
                     <th className="text-left py-2 px-3 font-medium">Source</th>
-                    <th className="text-left py-2 px-3 font-medium">Status</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -298,15 +339,10 @@ function PracticePatientList({ practiceId }: { practiceId?: number }) {
                         <td className="py-2 px-3 text-slate-600 capitalize">{p.gender || "—"}</td>
                         <td className="py-2 px-3 text-slate-600">{p.mrn || "—"}</td>
                         <td className="py-2 px-3">{ehrSourceBadge(p.ehrSource)}</td>
-                        <td className="py-2 px-3">
-                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${p.status === "active" ? "bg-green-50 text-green-700 border border-green-200" : "bg-slate-50 text-slate-500 border border-slate-200"}`}>
-                            {p.status || "active"}
-                          </span>
-                        </td>
                       </tr>
                       {expandedId === p.id && (
                         <tr>
-                          <td colSpan={6} className="p-3">
+                          <td colSpan={5} className="p-3">
                             <PatientDetailPanel practiceId={practiceId} patientId={p.id} />
                           </td>
                         </tr>

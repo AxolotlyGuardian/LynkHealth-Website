@@ -55,7 +55,7 @@ export interface IStorage {
   deleteCptBillingCode(id: number): Promise<void>;
 
   // Patients
-  listPatients(practiceId?: number, search?: string, page?: number, limit?: number): Promise<{ patients: Patient[]; total: number }>;
+  listPatients(practiceId?: number, search?: string, page?: number, limit?: number, status?: string): Promise<{ patients: Patient[]; total: number }>;
   getPatient(id: number): Promise<Patient | undefined>;
   createPatient(patient: InsertPatient): Promise<Patient>;
   updatePatient(id: number, updates: Partial<InsertPatient>): Promise<Patient | undefined>;
@@ -795,9 +795,10 @@ export class DatabaseStorage implements IStorage {
   // Patients
   // ============================================================
 
-  async listPatients(practiceId?: number, search?: string, page: number = 1, limit: number = 25): Promise<{ patients: Patient[]; total: number }> {
+  async listPatients(practiceId?: number, search?: string, page: number = 1, limit: number = 25, status?: string): Promise<{ patients: Patient[]; total: number }> {
     const conditions = [];
     if (practiceId) conditions.push(eq(patients.practiceId, practiceId));
+    if (status) conditions.push(eq(patients.status, status));
     if (search) {
       if (isEncryptionConfigured()) {
         conditions.push(
