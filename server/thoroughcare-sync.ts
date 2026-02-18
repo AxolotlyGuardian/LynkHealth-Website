@@ -10,6 +10,10 @@ import {
   fetchFullCarePlans,
   fetchAllGoals,
   fetchAllConditions,
+  fetchCarePlanDetailsForPatient,
+  fetchGoalsForPatient,
+  fetchConditionsForPatient,
+  fetchEnrollmentsForPatient,
 } from "./thoroughcare-client";
 import { db } from "./db";
 import { practices, programSnapshots, revenueSnapshots, revenueByCode, tcSyncLog, tcStaffTimeLogs, staffRoleOverrides, prnPatientStatus, patients, programEnrollments, carePlans, carePlanItems, patientConditions } from "@shared/schema";
@@ -1073,6 +1077,287 @@ async function syncConditionsAndCarePlanDetails(): Promise<void> {
   console.log(`[TC Sync] Goals from Goal endpoint: ${allGoals.length} goals processed, ${storedGoalsFromEndpoint} placed, skipped: ${skippedGoalNoPatient} (no patient), ${skippedGoalNoCarePlan} (no care plan), ${skippedGoalDup} (duplicates)`);
   console.log(`[TC Sync] Totals: ${storedConditions} conditions + ${storedItems} care plan items stored`);
   updateProgress("CarePlanDetails", 58, `Stored ${storedConditions} conditions, ${storedItems} care plan items (${fetchErrors.length} fetch errors)`);
+}
+
+export interface PatientSyncResult {
+  patientId: number;
+  tcPatientId: string;
+  enrollments: { synced: number; total: number };
+  conditions: { synced: number; total: number };
+  carePlanItems: { synced: number; total: number };
+  goals: { synced: number; total: number };
+  carePlans: { synced: number; total: number };
+  rawData: {
+    tcEnrollments: any[];
+    tcConditions: any[];
+    tcCarePlans: any[];
+    tcGoals: any[];
+  };
+  errors: string[];
+}
+
+export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyncResult> {
+  const [patient] = await db.select({
+    id: patients.id,
+    thoroughcareId: patients.thoroughcareId,
+    practiceId: patients.practiceId,
+  }).from(patients).where(eq(patients.id, dbPatientId));
+
+  if (!patient || !patient.thoroughcareId) {
+    throw new Error(`Patient ${dbPatientId} not found or has no ThoroughCare ID`);
+  }
+
+  const tcId = patient.thoroughcareId;
+  const result: PatientSyncResult = {
+    patientId: dbPatientId,
+    tcPatientId: tcId,
+    enrollments: { synced: 0, total: 0 },
+    conditions: { synced: 0, total: 0 },
+    carePlanItems: { synced: 0, total: 0 },
+    goals: { synced: 0, total: 0 },
+    carePlans: { synced: 0, total: 0 },
+    rawData: { tcEnrollments: [], tcConditions: [], tcCarePlans: [], tcGoals: [] },
+    errors: [],
+  };
+
+  console.log(`[TC Patient Sync] Starting sync for patient ${dbPatientId} (TC ID: ${tcId})`);
+
+  const [tcEnrollments, tcConditions, tcCarePlans, tcGoals] = await Promise.all([
+    fetchEnrollmentsForPatient(tcId).catch(err => { result.errors.push(`Enrollments: ${err.message}`); return []; }),
+    fetchConditionsForPatient(tcId).catch(err => { result.errors.push(`Conditions: ${err.message}`); return []; }),
+    fetchCarePlanDetailsForPatient(tcId).catch(err => { result.errors.push(`CarePlans: ${err.message}`); return []; }),
+    fetchGoalsForPatient(tcId).catch(err => { result.errors.push(`Goals: ${err.message}`); return []; }),
+  ]);
+
+  result.rawData = { tcEnrollments, tcConditions, tcCarePlans: tcCarePlans as any, tcGoals };
+  result.enrollments.total = tcEnrollments.length;
+  result.conditions.total = tcConditions.length;
+  result.goals.total = tcGoals.length;
+  result.carePlanItems.total = tcCarePlans.reduce((sum, cp) => sum + cp.goals.length + cp.activities.length, 0);
+
+  console.log(`[TC Patient Sync] Fetched: ${tcEnrollments.length} enrollments, ${tcConditions.length} conditions, ${tcCarePlans.length} care plans (with ${result.carePlanItems.total} items), ${tcGoals.length} goals`);
+
+  if (tcCarePlans.length === 0) {
+    console.warn(`[TC Patient Sync] Zero care plans returned from TC for patient ${tcId} - TC may use different query param`);
+  }
+  if (tcGoals.length === 0) {
+    console.warn(`[TC Patient Sync] Zero goals returned from TC for patient ${tcId}`);
+  }
+  for (const cp of tcCarePlans) {
+    console.log(`[TC Patient Sync] CarePlan: program=${cp.programCode || "NONE"}, goals=${cp.goals.length}, activities=${cp.activities.length}, conditions=${cp.conditions.length}`);
+  }
+
+  const existingEnrollments = await db.select({
+    id: programEnrollments.id,
+    programType: programEnrollments.programType,
+  }).from(programEnrollments).where(eq(programEnrollments.patientId, dbPatientId));
+  const existingEnrollmentSet = new Map<string, number>();
+  for (const e of existingEnrollments) {
+    existingEnrollmentSet.set(e.programType, e.id);
+  }
+
+  for (const enrollment of tcEnrollments) {
+    const existingId = existingEnrollmentSet.get(enrollment.programCode);
+    if (existingId) {
+      try {
+        await db.update(programEnrollments)
+          .set({ status: enrollment.status, updatedAt: new Date() })
+          .where(eq(programEnrollments.id, existingId));
+        result.enrollments.synced++;
+      } catch (err: any) {
+        result.errors.push(`Update enrollment ${enrollment.programCode}: ${err.message}`);
+      }
+    } else {
+      try {
+        const [newEnrollment] = await db.insert(programEnrollments).values({
+          patientId: dbPatientId,
+          practiceId: patient.practiceId,
+          programType: enrollment.programCode,
+          status: enrollment.status,
+          enrolledAt: new Date(),
+        }).returning();
+        existingEnrollmentSet.set(enrollment.programCode, newEnrollment.id);
+        result.enrollments.synced++;
+      } catch (err: any) {
+        result.errors.push(`Insert enrollment ${enrollment.programCode}: ${err.message}`);
+      }
+    }
+  }
+
+  const enrollmentIds = await db.select({
+    id: programEnrollments.id,
+    programType: programEnrollments.programType,
+  }).from(programEnrollments).where(eq(programEnrollments.patientId, dbPatientId));
+  const enrollmentByProgram = new Map<string, number>();
+  for (const e of enrollmentIds) {
+    enrollmentByProgram.set(e.programType, e.id);
+  }
+
+  const existingCps = await db.select({
+    id: carePlans.id,
+    enrollmentId: carePlans.enrollmentId,
+  }).from(carePlans).where(eq(carePlans.patientId, dbPatientId));
+  const cpByEnrollment = new Map<number, number>();
+  for (const cp of existingCps) {
+    cpByEnrollment.set(cp.enrollmentId, cp.id);
+  }
+
+  for (const [programType, enrollmentId] of enrollmentByProgram.entries()) {
+    if (cpByEnrollment.has(enrollmentId)) continue;
+    try {
+      const enrollmentRecord = enrollmentIds.find(e => e.id === enrollmentId);
+      const [newCp] = await db.insert(carePlans).values({
+        patientId: dbPatientId,
+        enrollmentId,
+        title: `${programType} Care Plan`,
+        status: "active",
+      }).returning();
+      cpByEnrollment.set(enrollmentId, newCp.id);
+      result.carePlans.synced++;
+    } catch (err: any) {
+      result.errors.push(`Insert care plan for ${programType}: ${err.message}`);
+    }
+  }
+  result.carePlans.total = enrollmentByProgram.size;
+
+  const existingCondSet = new Set<string>();
+  const existingConds = await db.select({
+    description: patientConditions.description,
+  }).from(patientConditions).where(eq(patientConditions.patientId, dbPatientId));
+  for (const c of existingConds) {
+    existingCondSet.add(c.description);
+  }
+
+  for (const cond of tcConditions) {
+    if (existingCondSet.has(cond.description)) continue;
+    try {
+      await db.insert(patientConditions).values({
+        patientId: dbPatientId,
+        icdCode: cond.icdCode || "unknown",
+        description: cond.description,
+        status: cond.status,
+        onsetDate: cond.onsetDate || null,
+      });
+      existingCondSet.add(cond.description);
+      result.conditions.synced++;
+    } catch (err: any) {
+      result.errors.push(`Insert condition "${cond.description}": ${err.message}`);
+    }
+  }
+
+  const existingItemSet = new Set<string>();
+  const allCpIds = Array.from(cpByEnrollment.values());
+  if (allCpIds.length > 0) {
+    const existingItems = await db.select({
+      carePlanId: carePlanItems.carePlanId,
+      itemType: carePlanItems.itemType,
+      description: carePlanItems.description,
+    }).from(carePlanItems).where(sql`${carePlanItems.carePlanId} IN (${sql.join(allCpIds.map(id => sql`${id}`), sql`, `)})`);
+    for (const item of existingItems) {
+      existingItemSet.add(`${item.carePlanId}:${item.itemType}:${item.description}`);
+    }
+  }
+
+  for (const cpDetail of tcCarePlans) {
+    const programCode = cpDetail.programCode;
+    let carePlanId: number | undefined;
+
+    if (programCode) {
+      const enrollmentId = enrollmentByProgram.get(programCode);
+      if (enrollmentId) {
+        carePlanId = cpByEnrollment.get(enrollmentId);
+      }
+    }
+
+    if (!carePlanId && allCpIds.length > 0) {
+      carePlanId = allCpIds[0];
+      if (programCode) {
+        console.log(`[TC Patient Sync] Falling back to first care plan for program ${programCode} (no enrollment match)`);
+      }
+    }
+
+    if (!carePlanId) {
+      result.errors.push(`No care plan available for TC CarePlan (program: ${programCode || "unknown"})`);
+      continue;
+    }
+
+    for (const goal of cpDetail.goals) {
+      const key = `${carePlanId}:goal:${goal.description}`;
+      if (existingItemSet.has(key)) continue;
+      try {
+        await db.insert(carePlanItems).values({
+          carePlanId,
+          itemType: "goal",
+          description: goal.description,
+          status: goal.status === "achieved" ? "completed" : "active",
+        });
+        existingItemSet.add(key);
+        result.carePlanItems.synced++;
+      } catch (err: any) {
+        result.errors.push(`Insert goal "${goal.description}": ${err.message}`);
+      }
+    }
+
+    for (const act of cpDetail.activities) {
+      const itemType = act.type === "barrier" ? "barrier" : "intervention";
+      const key = `${carePlanId}:${itemType}:${act.description}`;
+      if (existingItemSet.has(key)) continue;
+      try {
+        await db.insert(carePlanItems).values({
+          carePlanId,
+          itemType,
+          description: act.description,
+          status: act.status === "completed" || act.status === "resolved" ? "completed" : "active",
+        });
+        existingItemSet.add(key);
+        result.carePlanItems.synced++;
+      } catch (err: any) {
+        result.errors.push(`Insert ${itemType} "${act.description}": ${err.message}`);
+      }
+    }
+
+    for (const cond of cpDetail.conditions) {
+      if (existingCondSet.has(cond.description)) continue;
+      try {
+        await db.insert(patientConditions).values({
+          patientId: dbPatientId,
+          icdCode: cond.code || "unknown",
+          description: cond.description,
+          status: "active",
+        });
+        existingCondSet.add(cond.description);
+        result.conditions.synced++;
+      } catch (err: any) {
+        result.errors.push(`Insert condition from care plan "${cond.description}": ${err.message}`);
+      }
+    }
+  }
+
+  for (const goal of tcGoals) {
+    let placed = false;
+    for (const cpId of allCpIds) {
+      const key = `${cpId}:goal:${goal.description}`;
+      if (existingItemSet.has(key)) { placed = true; break; }
+      try {
+        await db.insert(carePlanItems).values({
+          carePlanId: cpId,
+          itemType: "goal",
+          description: goal.description,
+          status: goal.status === "achieved" || goal.status === "completed" ? "completed" : "active",
+          targetDate: goal.targetDate || null,
+        });
+        existingItemSet.add(key);
+        result.goals.synced++;
+        placed = true;
+        break;
+      } catch (err: any) {
+        result.errors.push(`Insert goal from Goal endpoint "${goal.description}": ${err.message}`);
+      }
+    }
+  }
+
+  console.log(`[TC Patient Sync] Complete for patient ${dbPatientId}: ${result.enrollments.synced}/${result.enrollments.total} enrollments, ${result.conditions.synced}/${result.conditions.total} conditions, ${result.carePlanItems.synced} care plan items, ${result.goals.synced}/${result.goals.total} goals, ${result.errors.length} errors`);
+  return result;
 }
 
 interface TimeData {

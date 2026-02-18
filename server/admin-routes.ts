@@ -6,7 +6,7 @@ import { adminLoginSchema, changePasswordSchema, adminPasswordSchema, cptBilling
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { z } from "zod";
-import { runFullSync, runHistoricalSync, runRevenueSync, runHistoricalRevenueSync, getSyncStatus } from "./thoroughcare-sync";
+import { runFullSync, runHistoricalSync, runRevenueSync, runHistoricalRevenueSync, getSyncStatus, syncSinglePatient } from "./thoroughcare-sync";
 import { testConnection } from "./thoroughcare-client";
 import { db } from "./db";
 import { eq, and, desc, sql } from "drizzle-orm";
@@ -972,6 +972,20 @@ export async function registerAdminRoutes(app: Express) {
       res.json(result);
     } catch (error) {
       res.status(500).json({ success: false, message: "Connection test failed" });
+    }
+  });
+
+  app.post("/api/admin/tc/sync-patient/:patientId", adminAuth, requirePermission(Permission.TRIGGER_SYNC), async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.patientId);
+      if (isNaN(patientId)) {
+        return res.status(400).json({ error: "Invalid patient ID" });
+      }
+      const result = await syncSinglePatient(patientId);
+      res.json(result);
+    } catch (error: any) {
+      console.error("[Admin] Patient sync error:", error);
+      res.status(500).json({ error: error.message || "Patient sync failed" });
     }
   });
 

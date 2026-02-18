@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { adminFetch } from "@/lib/admin-auth";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -25,6 +26,7 @@ import {
   ChevronRight,
   Target,
   Clock,
+  RefreshCw,
 } from "lucide-react";
 
 interface PatientChartProps {
@@ -36,6 +38,34 @@ interface PatientChartProps {
 export default function PatientChart({ practiceId, patientId, onBack }: PatientChartProps) {
   const [activeTab, setActiveTab] = useState("overview");
   const [selectedCarePlan, setSelectedCarePlan] = useState<any>(null);
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+
+  const syncMutation = useMutation({
+    mutationFn: async () => {
+      const res = await adminFetch(`/api/admin/tc/sync-patient/${patientId}`, { method: "POST" });
+      if (!res.ok) throw new Error("Sync failed");
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/practices", practiceId, "patients", patientId, "detail"] });
+      const parts = [];
+      if (data.conditions?.synced > 0) parts.push(`${data.conditions.synced} conditions`);
+      if (data.carePlanItems?.synced > 0) parts.push(`${data.carePlanItems.synced} care plan items`);
+      if (data.goals?.synced > 0) parts.push(`${data.goals.synced} goals`);
+      if (data.enrollments?.synced > 0) parts.push(`${data.enrollments.synced} enrollments`);
+      toast({
+        title: "Patient Sync Complete",
+        description: parts.length > 0 ? `Synced: ${parts.join(", ")}` : "Patient data is up to date",
+      });
+      if (data.errors?.length > 0) {
+        console.warn("[Patient Sync] Errors:", data.errors);
+      }
+    },
+    onError: () => {
+      toast({ title: "Sync Failed", description: "Could not sync patient data from ThoroughCare", variant: "destructive" });
+    },
+  });
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["/api/admin/practices", practiceId, "patients", patientId, "detail"],
@@ -108,6 +138,18 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
                 </div>
               </div>
             </div>
+            {patient.thoroughcareId && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => syncMutation.mutate()}
+                disabled={syncMutation.isPending}
+                className="border-amber-300 text-amber-700 hover:bg-amber-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${syncMutation.isPending ? "animate-spin" : ""}`} />
+                {syncMutation.isPending ? "Syncing..." : "Sync from TC"}
+              </Button>
+            )}
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-4 mt-5 pt-4 border-t border-amber-100">

@@ -349,6 +349,129 @@ export async function fetchAllConditions(
   }
 }
 
+export async function fetchCarePlanDetailsForPatient(tcPatientId: string): Promise<TCCarePlanDetail[]> {
+  let data = await tcFetch("/v1/CarePlan", { patient_id: tcPatientId });
+  if (!data.entry || data.entry.length === 0) {
+    data = await tcFetch("/v1/CarePlan", { patient: `Patient/${tcPatientId}` });
+  }
+  const results: TCCarePlanDetail[] = [];
+  if (!data.entry) return results;
+
+  for (const entry of data.entry) {
+    const resource = entry.resource;
+    if (!resource || resource.resourceType !== "CarePlan") continue;
+
+    const programCode = resource.category?.[0]?.coding?.[0]?.code?.toUpperCase() || "";
+    const status = resource.status || "active";
+    const title = resource.title || `${programCode} Care Plan`;
+
+    const conditions: TCCarePlanDetail["conditions"] = [];
+    if (resource.addresses) {
+      for (const addr of resource.addresses) {
+        if (addr.display) {
+          conditions.push({ description: addr.display, code: addr.reference?.split("/")?.[1] });
+        }
+      }
+    }
+
+    const goals: TCCarePlanDetail["goals"] = [];
+    if (resource.goal) {
+      for (const g of resource.goal) {
+        if (g.display) {
+          goals.push({ description: g.display, status: "active" });
+        }
+      }
+    }
+
+    const activities: TCCarePlanDetail["activities"] = [];
+    if (resource.activity) {
+      for (const act of resource.activity) {
+        const desc = act.detail?.description || act.detail?.code?.text || act.plannedActivityReference?.display || "";
+        if (!desc) continue;
+        const actStatus = act.detail?.status || act.outcomeCodeableConcept?.[0]?.coding?.[0]?.code || "in-progress";
+        const actType = act.detail?.kind || act.detail?.category?.coding?.[0]?.code || "intervention";
+        activities.push({ description: desc, status: actStatus, type: actType });
+      }
+    }
+
+    results.push({ tcPatientId, programCode, status, title, conditions, goals, activities });
+  }
+  return results;
+}
+
+export async function fetchGoalsForPatient(tcPatientId: string): Promise<Array<{ description: string; status: string; targetDate?: string; category?: string }>> {
+  try {
+    let data = await tcFetch("/v1/Goal", { patient_id: tcPatientId });
+    if (!data.entry || data.entry.length === 0) {
+      data = await tcFetch("/v1/Goal", { patient: `Patient/${tcPatientId}` });
+    }
+    const results: Array<{ description: string; status: string; targetDate?: string; category?: string }> = [];
+    if (!data.entry) return results;
+    for (const entry of data.entry) {
+      const resource = entry.resource;
+      if (!resource || resource.resourceType !== "Goal") continue;
+      const desc = resource.description?.text || resource.description?.coding?.[0]?.display || "";
+      if (!desc) continue;
+      const status = resource.lifecycleStatus || resource.achievementStatus?.coding?.[0]?.code || "active";
+      const targetDate = resource.target?.[0]?.dueDate;
+      const category = resource.category?.[0]?.coding?.[0]?.display || resource.category?.[0]?.text;
+      results.push({ description: desc, status, targetDate, category });
+    }
+    return results;
+  } catch (err: any) {
+    console.error(`[TC API] Error fetching goals for patient ${tcPatientId}: ${err.message}`);
+    return [];
+  }
+}
+
+export async function fetchConditionsForPatient(tcPatientId: string): Promise<Array<{ description: string; icdCode?: string; status: string; onsetDate?: string }>> {
+  try {
+    let data = await tcFetch("/v1/Condition", { patient_id: tcPatientId });
+    if (!data.entry || data.entry.length === 0) {
+      data = await tcFetch("/v1/Condition", { patient: `Patient/${tcPatientId}` });
+    }
+    const results: Array<{ description: string; icdCode?: string; status: string; onsetDate?: string }> = [];
+    if (!data.entry) return results;
+    for (const entry of data.entry) {
+      const resource = entry.resource;
+      if (!resource || resource.resourceType !== "Condition") continue;
+      const desc = resource.code?.text || resource.code?.coding?.[0]?.display || "";
+      if (!desc) continue;
+      const icdCode = resource.code?.coding?.find((c: any) => c.system?.includes("icd"))?.code;
+      const status = resource.clinicalStatus?.coding?.[0]?.code || "active";
+      const onsetDate = resource.onsetDateTime || resource.onsetPeriod?.start;
+      results.push({ description: desc, icdCode, status, onsetDate });
+    }
+    return results;
+  } catch (err: any) {
+    console.error(`[TC API] Error fetching conditions for patient ${tcPatientId}: ${err.message}`);
+    return [];
+  }
+}
+
+export async function fetchEnrollmentsForPatient(tcPatientId: string): Promise<Array<{ programCode: string; status: string; tcEpisodeId: string }>> {
+  try {
+    let data = await tcFetch("/v1/EpisodeOfCare", { patient_id: tcPatientId });
+    if (!data.entry || data.entry.length === 0) {
+      data = await tcFetch("/v1/EpisodeOfCare", { patient: `Patient/${tcPatientId}` });
+    }
+    const results: Array<{ programCode: string; status: string; tcEpisodeId: string }> = [];
+    if (!data.entry) return results;
+    for (const entry of data.entry) {
+      const resource = entry.resource;
+      if (!resource) continue;
+      const programCode = resource.type?.coding?.[0]?.code?.toUpperCase();
+      if (!programCode) continue;
+      const status = resource.status?.toLowerCase() === "active" ? "enrolled" : "inactive";
+      results.push({ programCode, status, tcEpisodeId: String(resource.id || "") });
+    }
+    return results;
+  } catch (err: any) {
+    console.error(`[TC API] Error fetching enrollments for patient ${tcPatientId}: ${err.message}`);
+    return [];
+  }
+}
+
 export async function testConnection(): Promise<{ success: boolean; message: string }> {
   try {
     await getAccessToken();
