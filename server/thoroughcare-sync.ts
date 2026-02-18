@@ -520,7 +520,7 @@ async function syncEnrollments(patientData: PatientData): Promise<EnrollmentData
   let storedEnrollments = 0;
   let unmatchedPatients = 0;
   let skippedNoRef = 0;
-  const enrollmentByKey = new Map<string, { patientId: number; practiceId: number; programType: string; status: string }>();
+  const enrollmentByKey = new Map<string, { patientId: number; practiceId: number; programType: string; status: string; enrolledAt: Date }>();
 
   for (const enrollment of enrollments) {
     const patientRef = enrollment.patient?.reference;
@@ -562,6 +562,9 @@ async function syncEnrollments(patientData: PatientData): Promise<EnrollmentData
       if (deptStats) deptStats.inactive++;
     }
 
+    const periodStart = enrollment.period?.start;
+    const enrolledAt = periodStart ? new Date(periodStart) : new Date();
+
     const dbPatient = tcToDb.get(patientId);
     if (!dbPatient) {
       unmatchedPatients++;
@@ -575,6 +578,7 @@ async function syncEnrollments(patientData: PatientData): Promise<EnrollmentData
           practiceId: dbPatient.practiceId,
           programType: programCode,
           status: enrollStatus,
+          enrolledAt,
         });
       }
     }
@@ -615,7 +619,7 @@ async function syncEnrollments(patientData: PatientData): Promise<EnrollmentData
           practiceId: e.practiceId,
           programType: e.programType,
           status: e.status,
-          enrolledAt: new Date(),
+          enrolledAt: e.enrolledAt,
         })));
         storedEnrollments += batch.length;
       } catch (err: any) {
@@ -626,7 +630,7 @@ async function syncEnrollments(patientData: PatientData): Promise<EnrollmentData
               practiceId: e.practiceId,
               programType: e.programType,
               status: e.status,
-              enrolledAt: new Date(),
+              enrolledAt: e.enrolledAt,
             });
             storedEnrollments++;
           } catch (innerErr: any) {
@@ -1187,11 +1191,12 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
   }
 
   for (const enrollment of tcEnrollments) {
+    const enrolledDate = enrollment.periodStart ? new Date(enrollment.periodStart) : new Date();
     const existingId = existingEnrollmentSet.get(enrollment.programCode);
     if (existingId) {
       try {
         await db.update(programEnrollments)
-          .set({ status: enrollment.status, updatedAt: new Date() })
+          .set({ status: enrollment.status, enrolledAt: enrolledDate, updatedAt: new Date() })
           .where(eq(programEnrollments.id, existingId));
         result.enrollments.synced++;
       } catch (err: any) {
@@ -1204,7 +1209,7 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
           practiceId: patient.practiceId,
           programType: enrollment.programCode,
           status: enrollment.status,
-          enrolledAt: new Date(),
+          enrolledAt: enrolledDate,
         }).returning();
         existingEnrollmentSet.set(enrollment.programCode, newEnrollment.id);
         result.enrollments.synced++;

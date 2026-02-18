@@ -449,13 +449,13 @@ export async function fetchConditionsForPatient(tcPatientId: string): Promise<Ar
   }
 }
 
-export async function fetchEnrollmentsForPatient(tcPatientId: string): Promise<Array<{ programCode: string; status: string; tcEpisodeId: string }>> {
+export async function fetchEnrollmentsForPatient(tcPatientId: string): Promise<Array<{ programCode: string; status: string; tcEpisodeId: string; periodStart?: string; periodEnd?: string }>> {
   try {
     let data = await tcFetch("/v1/EpisodeOfCare", { patient_id: tcPatientId });
     if (!data.entry || data.entry.length === 0) {
       data = await tcFetch("/v1/EpisodeOfCare", { patient: `Patient/${tcPatientId}` });
     }
-    const results: Array<{ programCode: string; status: string; tcEpisodeId: string }> = [];
+    const results: Array<{ programCode: string; status: string; tcEpisodeId: string; periodStart?: string; periodEnd?: string }> = [];
     if (!data.entry) return results;
     for (const entry of data.entry) {
       const resource = entry.resource;
@@ -463,7 +463,13 @@ export async function fetchEnrollmentsForPatient(tcPatientId: string): Promise<A
       const programCode = resource.type?.coding?.[0]?.code?.toUpperCase();
       if (!programCode) continue;
       const status = resource.status?.toLowerCase() === "active" ? "enrolled" : "inactive";
-      results.push({ programCode, status, tcEpisodeId: String(resource.id || "") });
+      results.push({
+        programCode,
+        status,
+        tcEpisodeId: String(resource.id || ""),
+        periodStart: resource.period?.start || undefined,
+        periodEnd: resource.period?.end || undefined,
+      });
     }
     return results;
   } catch (err: any) {

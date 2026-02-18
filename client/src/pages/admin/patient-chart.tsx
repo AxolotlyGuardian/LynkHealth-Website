@@ -209,35 +209,35 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
       </Card>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="w-full justify-start bg-white border rounded-lg h-auto p-1 flex-wrap gap-0.5">
-          <TabsTrigger value="patient-info" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs px-3 py-1.5">
+        <TabsList className="w-full grid grid-cols-10 bg-white border rounded-lg h-auto p-1">
+          <TabsTrigger value="patient-info" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs py-1.5">
             Patient Info
           </TabsTrigger>
-          <TabsTrigger value="summary-of-care" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs px-3 py-1.5">
-            Summary of Care
+          <TabsTrigger value="summary-of-care" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs py-1.5">
+            Summary
           </TabsTrigger>
-          <TabsTrigger value="care-management" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs px-3 py-1.5">
-            Care Management
+          <TabsTrigger value="care-management" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs py-1.5">
+            Care Mgmt
           </TabsTrigger>
-          <TabsTrigger value="clinical-data" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs px-3 py-1.5">
-            Clinical Data
+          <TabsTrigger value="clinical-data" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs py-1.5">
+            Clinical
           </TabsTrigger>
-          <TabsTrigger value="encounters" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs px-3 py-1.5">
+          <TabsTrigger value="encounters" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs py-1.5">
             Encounters
           </TabsTrigger>
-          <TabsTrigger value="billing" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs px-3 py-1.5">
+          <TabsTrigger value="billing" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs py-1.5">
             Billing
           </TabsTrigger>
-          <TabsTrigger value="alerts" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs px-3 py-1.5">
+          <TabsTrigger value="alerts" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs py-1.5">
             Alerts
           </TabsTrigger>
-          <TabsTrigger value="documents" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs px-3 py-1.5">
+          <TabsTrigger value="documents" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs py-1.5">
             Documents
           </TabsTrigger>
-          <TabsTrigger value="devices" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs px-3 py-1.5">
+          <TabsTrigger value="devices" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs py-1.5">
             Devices
           </TabsTrigger>
-          <TabsTrigger value="insurance" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs px-3 py-1.5">
+          <TabsTrigger value="insurance" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs py-1.5">
             Insurance
           </TabsTrigger>
         </TabsList>
