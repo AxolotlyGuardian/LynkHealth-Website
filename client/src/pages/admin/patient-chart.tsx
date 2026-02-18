@@ -6,6 +6,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Badge } from "@/components/ui/badge";
 import {
   ArrowLeft,
   User,
@@ -27,6 +28,14 @@ import {
   Target,
   Clock,
   RefreshCw,
+  Stethoscope,
+  Pill,
+  Siren,
+  Eye,
+  Bell,
+  Monitor,
+  CreditCard,
+  FolderOpen,
 } from "lucide-react";
 
 interface PatientChartProps {
@@ -36,7 +45,7 @@ interface PatientChartProps {
 }
 
 export default function PatientChart({ practiceId, patientId, onBack }: PatientChartProps) {
-  const [activeTab, setActiveTab] = useState("overview");
+  const [activeTab, setActiveTab] = useState("patient-info");
   const [selectedCarePlan, setSelectedCarePlan] = useState<any>(null);
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -56,6 +65,9 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
       if (data.enrollments?.synced > 0) parts.push(`${data.enrollments.synced} enrollments`);
       if (data.medications?.synced > 0) parts.push(`${data.medications.synced} medications`);
       if (data.allergies?.synced > 0) parts.push(`${data.allergies.synced} allergies`);
+      if (data.procedures?.synced > 0) parts.push(`${data.procedures.synced} procedures`);
+      if (data.encounters?.synced > 0) parts.push(`${data.encounters.synced} encounters`);
+      if (data.vitals?.synced > 0) parts.push(`${data.vitals.synced} vitals`);
       toast({
         title: "Patient Sync Complete",
         description: parts.length > 0 ? `Synced: ${parts.join(", ")}` : "Patient data is up to date",
@@ -96,7 +108,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
     );
   }
 
-  const { patient, conditions, medications, allergies, vitals, enrollments, carePlans, insurance } = data;
+  const { patient, conditions, medications, allergies, vitals, enrollments, carePlans, insurance, procedures, encounters } = data;
 
   const ehrSourceBadge = (source: string | null) => {
     if (source === "athenaone") return <span className="px-2 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">AthenaOne</span>;
@@ -112,6 +124,10 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
       </span>
     );
   };
+
+  const surgicalHistory = procedures?.filter((p: any) => p.status === "completed") || [];
+  const insuranceSummary = insurance?.map((ins: any) => ins.payerName).filter(Boolean).join(" | ") || "No insurance on file";
+  const lastEncounter = encounters?.length > 0 ? encounters[0] : null;
 
   return (
     <div className="space-y-4">
@@ -154,34 +170,80 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
             )}
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-4 mt-5 pt-4 border-t border-amber-100">
-            <InfoField icon={Calendar} label="Date of Birth" value={patient.dateOfBirth || "—"} />
-            <InfoField icon={User} label="Gender" value={patient.gender ? patient.gender.charAt(0).toUpperCase() + patient.gender.slice(1) : "—"} />
-            <InfoField icon={Phone} label="Phone" value={patient.phone || "—"} />
-            <InfoField icon={Mail} label="Email" value={patient.email || "—"} />
-            <InfoField icon={MapPin} label="Address" value={[patient.address, patient.city, patient.state, patient.zipCode].filter(Boolean).join(", ") || "—"} />
-            <InfoField icon={UserCheck} label="Emergency Contact" value={patient.emergencyContactName ? `${patient.emergencyContactName}${patient.emergencyContactPhone ? ` (${patient.emergencyContactPhone})` : ""}` : "—"} />
+          <div className="mt-4 pt-3 border-t border-amber-100 space-y-2">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+              <span className="text-slate-500"><strong className="text-slate-700">INSURANCE:</strong> {insuranceSummary}</span>
+              {surgicalHistory.length > 0 && (
+                <span className="text-slate-500">
+                  <strong className="text-slate-700">Surgical Hx:</strong>{" "}
+                  {surgicalHistory.map((p: any) => p.description).join(", ")}
+                </span>
+              )}
+              {lastEncounter && (
+                <span className="text-slate-500">
+                  <strong className="text-slate-700">Last Visit:</strong>{" "}
+                  {lastEncounter.startDate ? new Date(lastEncounter.startDate).toLocaleDateString() : "Unknown"}
+                </span>
+              )}
+              {enrollments?.length > 0 && (
+                <span className="text-slate-500">
+                  <strong className="text-slate-700">Programs:</strong>{" "}
+                  {enrollments.filter((e: any) => e.status === "enrolled").map((e: any) => e.programType).join(", ")}
+                </span>
+              )}
+            </div>
+            {patient.notes && (
+              <p className="text-xs text-slate-500 italic bg-yellow-50 border border-yellow-100 rounded px-2 py-1">{patient.notes}</p>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-4 mt-4 pt-3 border-t border-amber-100">
+            <InfoField icon={Calendar} label="Date of Birth" value={patient.dateOfBirth || "\u2014"} />
+            <InfoField icon={User} label="Gender" value={patient.gender ? patient.gender.charAt(0).toUpperCase() + patient.gender.slice(1) : "\u2014"} />
+            <InfoField icon={Phone} label="Phone" value={patient.phone || "\u2014"} />
+            <InfoField icon={Mail} label="Email" value={patient.email || "\u2014"} />
+            <InfoField icon={MapPin} label="Address" value={[patient.address, patient.city, patient.state, patient.zipCode].filter(Boolean).join(", ") || "\u2014"} />
+            <InfoField icon={UserCheck} label="Emergency Contact" value={patient.emergencyContactName ? `${patient.emergencyContactName}${patient.emergencyContactPhone ? ` (${patient.emergencyContactPhone})` : ""}` : "\u2014"} />
           </div>
         </CardContent>
       </Card>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="w-full justify-start bg-white border rounded-lg h-auto p-1 flex-wrap">
-          <TabsTrigger value="overview" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-sm px-4 py-2">
-            Overview
+        <TabsList className="w-full justify-start bg-white border rounded-lg h-auto p-1 flex-wrap gap-0.5">
+          <TabsTrigger value="patient-info" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs px-3 py-1.5">
+            Patient Info
           </TabsTrigger>
-          <TabsTrigger value="care-management" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-sm px-4 py-2">
+          <TabsTrigger value="summary-of-care" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs px-3 py-1.5">
+            Summary of Care
+          </TabsTrigger>
+          <TabsTrigger value="care-management" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs px-3 py-1.5">
             Care Management
           </TabsTrigger>
-          <TabsTrigger value="clinical-data" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-sm px-4 py-2">
+          <TabsTrigger value="clinical-data" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs px-3 py-1.5">
             Clinical Data
           </TabsTrigger>
-          <TabsTrigger value="billing" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-sm px-4 py-2">
+          <TabsTrigger value="encounters" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs px-3 py-1.5">
+            Encounters
+          </TabsTrigger>
+          <TabsTrigger value="billing" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs px-3 py-1.5">
+            Billing
+          </TabsTrigger>
+          <TabsTrigger value="alerts" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs px-3 py-1.5">
+            Alerts
+          </TabsTrigger>
+          <TabsTrigger value="documents" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs px-3 py-1.5">
+            Documents
+          </TabsTrigger>
+          <TabsTrigger value="devices" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs px-3 py-1.5">
+            Devices
+          </TabsTrigger>
+          <TabsTrigger value="insurance" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs px-3 py-1.5">
             Insurance
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="overview" className="mt-4 space-y-4">
+        {/* Patient Info Tab */}
+        <TabsContent value="patient-info" className="mt-4 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <Card>
               <CardHeader className="pb-2">
@@ -206,6 +268,171 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
               </CardContent>
             </Card>
 
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <Stethoscope className="w-4 h-4 text-amber-600" /> Surgical History
+                  <span className="text-xs text-slate-400 font-normal">({procedures?.length || 0})</span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {procedures?.length > 0 ? (
+                  <div className="space-y-1.5">
+                    {procedures.map((p: any) => (
+                      <div key={p.id} className="bg-slate-50 rounded-lg border px-3 py-2 text-sm">
+                        <p className="font-medium">{p.description}</p>
+                        <div className="flex items-center gap-3 mt-0.5 text-xs text-slate-400">
+                          {p.performedDate && <span>Date: {new Date(p.performedDate).toLocaleDateString()}</span>}
+                          {p.performer && <span>By: {p.performer}</span>}
+                          {p.procedureCode && <span>Code: {p.procedureCode}</span>}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : <EmptyState message="No surgical history recorded" />}
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm flex items-center gap-2">
+                <FileText className="w-4 h-4 text-amber-600" /> Insurance Overview
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {insurance?.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {insurance.map((ins: any) => (
+                    <div key={ins.id} className="bg-slate-50 rounded-lg border p-3">
+                      <div className="flex items-center justify-between">
+                        <p className="font-semibold text-sm">{ins.payerName || "Unknown Payer"}</p>
+                        <Badge variant="outline" className="text-[10px]">{ins.insuranceType || "Primary"}</Badge>
+                      </div>
+                      {ins.planName && <p className="text-xs text-slate-500 mt-1">{ins.planName}</p>}
+                      <div className="flex items-center gap-3 mt-1 text-xs text-slate-400">
+                        {ins.memberId && <span>ID: {ins.memberId}</span>}
+                        {ins.groupNumber && <span>Group: {ins.groupNumber}</span>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : <EmptyState message="No insurance information" />}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Summary of Care Tab */}
+        <TabsContent value="summary-of-care" className="mt-4 space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <Activity className="w-4 h-4 text-amber-600" /> Active Conditions
+                  <span className="text-xs text-slate-400 font-normal">({conditions?.length || 0})</span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {conditions?.length > 0 ? (
+                  <div className="space-y-1.5">
+                    {conditions.map((c: any) => (
+                      <div key={c.id} className="bg-slate-50 rounded-lg border px-3 py-2 text-sm">
+                        <p className="font-medium">{c.description || c.name}</p>
+                        <div className="flex items-center gap-2 mt-0.5">
+                          {c.icdCode && <span className="text-xs text-slate-400">ICD-10: {c.icdCode}</span>}
+                          {c.onsetDate && <span className="text-xs text-slate-400">Onset: {c.onsetDate}</span>}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : <EmptyState message="No conditions recorded" />}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <Pill className="w-4 h-4 text-amber-600" /> Current Medications
+                  <span className="text-xs text-slate-400 font-normal">({medications?.length || 0})</span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {medications?.length > 0 ? (
+                  <div className="space-y-1.5">
+                    {medications.map((m: any) => (
+                      <div key={m.id} className="bg-slate-50 rounded-lg border px-3 py-2 text-sm">
+                        <p className="font-medium">{m.name}</p>
+                        <div className="flex items-center gap-3 mt-0.5 text-xs text-slate-400">
+                          {m.dosage && <span>{m.dosage}</span>}
+                          {m.frequency && <span>{m.frequency}</span>}
+                          {m.prescribedBy && <span>Rx: {m.prescribedBy}</span>}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : <EmptyState message="No medications recorded" />}
+              </CardContent>
+            </Card>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-600" /> Allergies
+                  <span className="text-xs text-slate-400 font-normal">({allergies?.length || 0})</span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {allergies?.length > 0 ? (
+                  <div className="space-y-1.5">
+                    {allergies.map((a: any) => (
+                      <div key={a.id} className="bg-slate-50 rounded-lg border px-3 py-2 text-sm flex items-center justify-between">
+                        <div>
+                          <span className="font-medium">{a.allergen}</span>
+                          {a.reaction && <span className="text-xs text-slate-400 ml-2">({a.reaction})</span>}
+                        </div>
+                        {a.severity && (
+                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${a.severity === "severe" || a.severity === "high" ? "bg-red-50 text-red-600 border border-red-200" : a.severity === "moderate" ? "bg-yellow-50 text-yellow-700 border border-yellow-200" : "bg-slate-50 text-slate-500 border border-slate-200"}`}>
+                            {a.severity}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : <EmptyState message="No allergies recorded" />}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <Thermometer className="w-4 h-4 text-amber-600" /> Recent Vitals
+                  <span className="text-xs text-slate-400 font-normal">({vitals?.length || 0})</span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {vitals?.length > 0 ? (
+                  <div className="space-y-1.5">
+                    {vitals.slice(0, 8).map((v: any) => (
+                      <div key={v.id} className="bg-slate-50 rounded-lg border px-3 py-2 text-sm flex items-center justify-between">
+                        <span className="font-medium">{v.vitalType}</span>
+                        <div className="flex items-center gap-2 text-xs">
+                          <span className="font-semibold">{v.value} {v.unit || ""}</span>
+                          {v.recordedAt && <span className="text-slate-400">{new Date(v.recordedAt).toLocaleDateString()}</span>}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : <EmptyState message="No vitals recorded" />}
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+
+        {/* Care Management Tab */}
+        <TabsContent value="care-management" className="mt-4 space-y-4">
+          <div className="grid grid-cols-1 gap-4">
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm flex items-center gap-2">
@@ -247,13 +474,14 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
                       </button>
                     ))}
                   </div>
-                ) : <EmptyState message="No care plans" />}
+                ) : <EmptyState message="No care plans - run a TC sync to pull care plan data" />}
               </CardContent>
             </Card>
           </div>
         </TabsContent>
 
-        <TabsContent value="care-management" className="mt-4 space-y-4">
+        {/* Clinical Data Tab */}
+        <TabsContent value="clinical-data" className="mt-4 space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <Card>
               <CardHeader className="pb-2">
@@ -280,7 +508,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
             <Card>
               <CardHeader className="pb-2">
                 <CardTitle className="text-sm flex items-center gap-2">
-                  <Shield className="w-4 h-4 text-amber-600" /> Medications
+                  <Pill className="w-4 h-4 text-amber-600" /> Medications
                   <span className="text-xs text-slate-400 font-normal">({medications?.length || 0})</span>
                 </CardTitle>
               </CardHeader>
@@ -313,7 +541,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
                       <div key={a.id} className="bg-slate-50 rounded-lg border px-3 py-2 text-sm flex items-center justify-between">
                         <span className="font-medium">{a.allergen}</span>
                         {a.severity && (
-                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${a.severity === "severe" ? "bg-red-50 text-red-600 border border-red-200" : a.severity === "moderate" ? "bg-yellow-50 text-yellow-700 border border-yellow-200" : "bg-slate-50 text-slate-500 border border-slate-200"}`}>
+                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${a.severity === "severe" || a.severity === "high" ? "bg-red-50 text-red-600 border border-red-200" : a.severity === "moderate" ? "bg-yellow-50 text-yellow-700 border border-yellow-200" : "bg-slate-50 text-slate-500 border border-slate-200"}`}>
                             {a.severity}
                           </span>
                         )}
@@ -324,13 +552,11 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
               </CardContent>
             </Card>
           </div>
-        </TabsContent>
 
-        <TabsContent value="clinical-data" className="mt-4 space-y-4">
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-sm flex items-center gap-2">
-                <Thermometer className="w-4 h-4 text-amber-600" /> Recent Vitals
+                <Thermometer className="w-4 h-4 text-amber-600" /> Vitals / Observations
                 <span className="text-xs text-slate-400 font-normal">({vitals?.length || 0})</span>
               </CardTitle>
             </CardHeader>
@@ -344,6 +570,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
                         <th className="text-left py-2 px-3 font-medium">Value</th>
                         <th className="text-left py-2 px-3 font-medium">Unit</th>
                         <th className="text-left py-2 px-3 font-medium">Date</th>
+                        <th className="text-left py-2 px-3 font-medium">Source</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -351,8 +578,15 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
                         <tr key={v.id} className="border-b">
                           <td className="py-2 px-3 font-medium">{v.vitalType}</td>
                           <td className="py-2 px-3">{v.value}</td>
-                          <td className="py-2 px-3 text-slate-500">{v.unit || "—"}</td>
-                          <td className="py-2 px-3 text-slate-500">{v.recordedAt ? new Date(v.recordedAt).toLocaleDateString() : "—"}</td>
+                          <td className="py-2 px-3 text-slate-500">{v.unit || "\u2014"}</td>
+                          <td className="py-2 px-3 text-slate-500">{v.recordedAt ? new Date(v.recordedAt).toLocaleDateString() : "\u2014"}</td>
+                          <td className="py-2 px-3">
+                            {v.source === "thoroughcare" ? (
+                              <span className="text-xs bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded border border-amber-200">TC</span>
+                            ) : (
+                              <span className="text-xs bg-slate-50 text-slate-500 px-1.5 py-0.5 rounded border border-slate-200">{v.source || "Manual"}</span>
+                            )}
+                          </td>
                         </tr>
                       ))}
                     </tbody>
@@ -363,7 +597,144 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
           </Card>
         </TabsContent>
 
+        {/* Encounters Tab */}
+        <TabsContent value="encounters" className="mt-4 space-y-4">
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm flex items-center gap-2">
+                <Eye className="w-4 h-4 text-amber-600" /> Visit History
+                <span className="text-xs text-slate-400 font-normal">({encounters?.length || 0})</span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {encounters?.length > 0 ? (
+                <div className="space-y-2">
+                  {encounters.map((enc: any) => (
+                    <div key={enc.id} className="bg-slate-50 rounded-lg border p-3">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <Eye className="w-4 h-4 text-slate-400" />
+                          <span className="text-sm font-semibold capitalize">{enc.encounterType.replace(/-/g, " ")}</span>
+                        </div>
+                        {statusBadge(enc.status)}
+                      </div>
+                      <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs text-slate-500">
+                        {enc.startDate && (
+                          <div>
+                            <span className="text-slate-400 block">Date</span>
+                            <span className="font-medium">{new Date(enc.startDate).toLocaleDateString()}</span>
+                          </div>
+                        )}
+                        {enc.provider && (
+                          <div>
+                            <span className="text-slate-400 block">Provider</span>
+                            <span className="font-medium">{enc.provider}</span>
+                          </div>
+                        )}
+                        {enc.location && (
+                          <div>
+                            <span className="text-slate-400 block">Location</span>
+                            <span className="font-medium">{enc.location}</span>
+                          </div>
+                        )}
+                        {enc.reasonDisplay && (
+                          <div>
+                            <span className="text-slate-400 block">Reason</span>
+                            <span className="font-medium">{enc.reasonDisplay}</span>
+                          </div>
+                        )}
+                      </div>
+                      {enc.description && enc.description !== enc.reasonDisplay && (
+                        <p className="text-xs text-slate-500 mt-2">{enc.description}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : <EmptyState message="No encounters recorded - run a TC sync to pull visit history" />}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Billing Tab */}
         <TabsContent value="billing" className="mt-4 space-y-4">
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm flex items-center gap-2">
+                <CreditCard className="w-4 h-4 text-amber-600" /> Billing Information
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-3">
+                {enrollments?.length > 0 && (
+                  <div>
+                    <p className="text-xs text-slate-400 uppercase font-medium mb-2">Active Programs</p>
+                    <div className="space-y-1.5">
+                      {enrollments.filter((e: any) => e.status === "enrolled").map((e: any) => (
+                        <div key={e.id} className="bg-slate-50 rounded-lg border px-3 py-2 text-sm flex items-center justify-between">
+                          <span className="font-medium">{e.programType}</span>
+                          <span className="text-xs text-slate-400">Enrolled: {new Date(e.enrolledAt).toLocaleDateString()}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <EmptyState message="Detailed billing/claims data available in the Billing module" />
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Alerts Tab */}
+        <TabsContent value="alerts" className="mt-4 space-y-4">
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm flex items-center gap-2">
+                <Bell className="w-4 h-4 text-amber-600" /> Alerts & Notifications
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <EmptyState message="No alerts - alert data is managed within ThoroughCare" />
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Documents Tab */}
+        <TabsContent value="documents" className="mt-4 space-y-4">
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm flex items-center gap-2">
+                <FolderOpen className="w-4 h-4 text-amber-600" /> Documents
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <EmptyState message="Document management is handled within ThoroughCare" />
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Devices Tab */}
+        <TabsContent value="devices" className="mt-4 space-y-4">
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm flex items-center gap-2">
+                <Monitor className="w-4 h-4 text-amber-600" /> RPM Devices
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {enrollments?.some((e: any) => e.programType === "RPM" && e.status === "enrolled") ? (
+                <div className="bg-green-50 rounded-lg border border-green-200 p-3">
+                  <p className="text-sm font-medium text-green-700">RPM Enrolled</p>
+                  <p className="text-xs text-green-600 mt-1">Patient is enrolled in Remote Patient Monitoring. Device data is managed within ThoroughCare.</p>
+                </div>
+              ) : (
+                <EmptyState message="No RPM enrollment - device data not available" />
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* Insurance Tab */}
+        <TabsContent value="insurance" className="mt-4 space-y-4">
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-sm flex items-center gap-2">
@@ -397,10 +768,22 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
                             <p className="text-xs font-medium capitalize">{ins.coverageType}</p>
                           </div>
                         )}
-                        {ins.priority && (
+                        {ins.insuranceType && (
                           <div>
                             <p className="text-[10px] text-slate-400 uppercase">Priority</p>
-                            <p className="text-xs font-medium capitalize">{ins.priority}</p>
+                            <p className="text-xs font-medium capitalize">{ins.insuranceType}</p>
+                          </div>
+                        )}
+                        {ins.effectiveDate && (
+                          <div>
+                            <p className="text-[10px] text-slate-400 uppercase">Effective</p>
+                            <p className="text-xs font-medium">{ins.effectiveDate}</p>
+                          </div>
+                        )}
+                        {ins.status && (
+                          <div>
+                            <p className="text-[10px] text-slate-400 uppercase">Status</p>
+                            <p className="text-xs font-medium capitalize">{ins.status}</p>
                           </div>
                         )}
                       </div>
@@ -459,7 +842,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
                             <p className={`text-sm ${item.status === "completed" ? "line-through text-slate-400" : "text-slate-700"}`}>
                               {item.description}
                             </p>
-                            {(item.targetDate || item.completedAt || item.notes) && (
+                            {(item.targetDate || item.completedAt) && (
                               <div className="flex items-center gap-3 mt-1 flex-wrap">
                                 {item.targetDate && (
                                   <span className="text-xs text-slate-400 flex items-center gap-1">
@@ -490,7 +873,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
                   <span className="text-slate-400">|</span>
                   <span className="text-xs text-slate-500 flex items-center gap-1">
                     <Clock className="w-3 h-3" />
-                    Created {selectedCarePlan.createdAt ? new Date(selectedCarePlan.createdAt).toLocaleDateString() : "—"}
+                    Created {selectedCarePlan.createdAt ? new Date(selectedCarePlan.createdAt).toLocaleDateString() : "\u2014"}
                   </span>
                 </div>
 

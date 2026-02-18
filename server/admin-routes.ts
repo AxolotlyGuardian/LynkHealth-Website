@@ -846,14 +846,16 @@ export async function registerAdminRoutes(app: Express) {
       const patient = await storage.getPatient(patientId);
       if (!patient || patient.practiceId !== practiceId) return res.status(404).json({ success: false, message: "Patient not found" });
 
-      const [conditions, medications, allergies, vitals, insurance, enrollments, plans] = await Promise.all([
+      const [conditions, medications, allergies, vitals, insurance, enrollments, plans, procedures, encounters] = await Promise.all([
         storage.getPatientConditions(patientId),
         storage.getPatientMedications(patientId),
         storage.getPatientAllergies(patientId),
-        storage.getPatientVitals(patientId, 10),
+        storage.getPatientVitals(patientId, 20),
         storage.getPatientInsurance(patientId),
         storage.getEnrollments(patientId),
         storage.getCarePlans(patientId),
+        storage.getPatientProcedures(patientId),
+        storage.getPatientEncounters(patientId, 50),
       ]);
 
       const carePlansWithItems = await Promise.all(
@@ -873,6 +875,8 @@ export async function registerAdminRoutes(app: Express) {
         insurance,
         enrollments,
         carePlans: carePlansWithItems,
+        procedures,
+        encounters,
       });
     } catch (error: any) {
       console.error("Error fetching patient detail:", error);

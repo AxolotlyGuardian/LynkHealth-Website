@@ -16,9 +16,12 @@ import {
   fetchEnrollmentsForPatient,
   fetchMedicationsForPatient,
   fetchAllergiesForPatient,
+  fetchProceduresForPatient,
+  fetchEncountersForPatient,
+  fetchObservationsForPatient,
 } from "./thoroughcare-client";
 import { db } from "./db";
-import { practices, programSnapshots, revenueSnapshots, revenueByCode, tcSyncLog, tcStaffTimeLogs, staffRoleOverrides, prnPatientStatus, patients, programEnrollments, carePlans, carePlanItems, patientConditions, patientMedications, patientAllergies } from "@shared/schema";
+import { practices, programSnapshots, revenueSnapshots, revenueByCode, tcSyncLog, tcStaffTimeLogs, staffRoleOverrides, prnPatientStatus, patients, programEnrollments, carePlans, carePlanItems, patientConditions, patientMedications, patientAllergies, patientProcedures, patientEncounters, patientVitals } from "@shared/schema";
 import { eq, and, sql, desc } from "drizzle-orm";
 import { storage } from "./storage";
 
@@ -1091,6 +1094,9 @@ export interface PatientSyncResult {
   carePlans: { synced: number; total: number };
   medications: { synced: number; total: number };
   allergies: { synced: number; total: number };
+  procedures: { synced: number; total: number };
+  encounters: { synced: number; total: number };
+  vitals: { synced: number; total: number };
   rawData: {
     tcEnrollments: any[];
     tcConditions: any[];
@@ -1098,6 +1104,9 @@ export interface PatientSyncResult {
     tcGoals: any[];
     tcMedications: any[];
     tcAllergies: any[];
+    tcProcedures: any[];
+    tcEncounters: any[];
+    tcObservations: any[];
   };
   errors: string[];
 }
@@ -1124,30 +1133,39 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     carePlans: { synced: 0, total: 0 },
     medications: { synced: 0, total: 0 },
     allergies: { synced: 0, total: 0 },
-    rawData: { tcEnrollments: [], tcConditions: [], tcCarePlans: [], tcGoals: [], tcMedications: [], tcAllergies: [] },
+    procedures: { synced: 0, total: 0 },
+    encounters: { synced: 0, total: 0 },
+    vitals: { synced: 0, total: 0 },
+    rawData: { tcEnrollments: [], tcConditions: [], tcCarePlans: [], tcGoals: [], tcMedications: [], tcAllergies: [], tcProcedures: [], tcEncounters: [], tcObservations: [] },
     errors: [],
   };
 
   console.log(`[TC Patient Sync] Starting sync for patient ${dbPatientId} (TC ID: ${tcId})`);
 
-  const [tcEnrollments, tcConditions, tcCarePlans, tcGoals, tcMedications, tcAllergies] = await Promise.all([
+  const [tcEnrollments, tcConditions, tcCarePlans, tcGoals, tcMedications, tcAllergies, tcProcedures, tcEncounters, tcObservations] = await Promise.all([
     fetchEnrollmentsForPatient(tcId).catch(err => { result.errors.push(`Enrollments: ${err.message}`); return []; }),
     fetchConditionsForPatient(tcId).catch(err => { result.errors.push(`Conditions: ${err.message}`); return []; }),
     fetchCarePlanDetailsForPatient(tcId).catch(err => { result.errors.push(`CarePlans: ${err.message}`); return []; }),
     fetchGoalsForPatient(tcId).catch(err => { result.errors.push(`Goals: ${err.message}`); return []; }),
     fetchMedicationsForPatient(tcId).catch(err => { result.errors.push(`Medications: ${err.message}`); return []; }),
     fetchAllergiesForPatient(tcId).catch(err => { result.errors.push(`Allergies: ${err.message}`); return []; }),
+    fetchProceduresForPatient(tcId).catch(err => { result.errors.push(`Procedures: ${err.message}`); return []; }),
+    fetchEncountersForPatient(tcId).catch(err => { result.errors.push(`Encounters: ${err.message}`); return []; }),
+    fetchObservationsForPatient(tcId).catch(err => { result.errors.push(`Observations: ${err.message}`); return []; }),
   ]);
 
-  result.rawData = { tcEnrollments, tcConditions, tcCarePlans: tcCarePlans as any, tcGoals, tcMedications, tcAllergies };
+  result.rawData = { tcEnrollments, tcConditions, tcCarePlans: tcCarePlans as any, tcGoals, tcMedications, tcAllergies, tcProcedures, tcEncounters, tcObservations };
   result.enrollments.total = tcEnrollments.length;
   result.conditions.total = tcConditions.length;
   result.goals.total = tcGoals.length;
   result.medications.total = tcMedications.length;
   result.allergies.total = tcAllergies.length;
+  result.procedures.total = tcProcedures.length;
+  result.encounters.total = tcEncounters.length;
+  result.vitals.total = tcObservations.length;
   result.carePlanItems.total = tcCarePlans.reduce((sum, cp) => sum + cp.goals.length + cp.activities.length, 0);
 
-  console.log(`[TC Patient Sync] Fetched: ${tcEnrollments.length} enrollments, ${tcConditions.length} conditions, ${tcCarePlans.length} care plans (with ${result.carePlanItems.total} items), ${tcGoals.length} goals, ${tcMedications.length} medications, ${tcAllergies.length} allergies`);
+  console.log(`[TC Patient Sync] Fetched: ${tcEnrollments.length} enrollments, ${tcConditions.length} conditions, ${tcCarePlans.length} care plans (with ${result.carePlanItems.total} items), ${tcGoals.length} goals, ${tcMedications.length} medications, ${tcAllergies.length} allergies, ${tcProcedures.length} procedures, ${tcEncounters.length} encounters, ${tcObservations.length} observations`);
 
   if (tcCarePlans.length === 0) {
     console.warn(`[TC Patient Sync] Zero care plans returned from TC for patient ${tcId} - TC may use different query param`);
@@ -1443,7 +1461,101 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     }
   }
 
-  console.log(`[TC Patient Sync] Complete for patient ${dbPatientId}: ${result.enrollments.synced}/${result.enrollments.total} enrollments, ${result.conditions.synced}/${result.conditions.total} conditions, ${result.carePlanItems.synced} care plan items, ${result.goals.synced}/${result.goals.total} goals, ${result.medications.synced}/${result.medications.total} medications, ${result.allergies.synced}/${result.allergies.total} allergies, ${result.errors.length} errors`);
+  // Sync procedures (surgical history)
+  const existingProcSet = new Set<string>();
+  const existingProcs = await db.select({
+    description: patientProcedures.description,
+  }).from(patientProcedures).where(eq(patientProcedures.patientId, dbPatientId));
+  for (const p of existingProcs) {
+    existingProcSet.add(p.description.toLowerCase());
+  }
+
+  for (const proc of tcProcedures) {
+    if (existingProcSet.has(proc.description.toLowerCase())) continue;
+    try {
+      await db.insert(patientProcedures).values({
+        patientId: dbPatientId,
+        description: proc.description,
+        procedureCode: proc.code || null,
+        codeSystem: proc.codeSystem || null,
+        status: proc.status,
+        performedDate: proc.performedDate || null,
+        performer: proc.performer || null,
+        category: proc.category || null,
+      });
+      existingProcSet.add(proc.description.toLowerCase());
+      result.procedures.synced++;
+    } catch (err: any) {
+      result.errors.push(`Insert procedure "${proc.description}": ${err.message}`);
+    }
+  }
+
+  // Sync encounters
+  const existingEncSet = new Set<string>();
+  const existingEncs = await db.select({
+    encounterType: patientEncounters.encounterType,
+    startDate: patientEncounters.startDate,
+  }).from(patientEncounters).where(eq(patientEncounters.patientId, dbPatientId));
+  for (const e of existingEncs) {
+    existingEncSet.add(`${e.encounterType}:${e.startDate || ""}`);
+  }
+
+  for (const enc of tcEncounters) {
+    const key = `${enc.encounterType}:${enc.startDate || ""}`;
+    if (existingEncSet.has(key)) continue;
+    try {
+      await db.insert(patientEncounters).values({
+        patientId: dbPatientId,
+        encounterType: enc.encounterType,
+        status: enc.status,
+        description: enc.description || null,
+        startDate: enc.startDate || null,
+        endDate: enc.endDate || null,
+        provider: enc.provider || null,
+        location: enc.location || null,
+        reasonCode: enc.reasonCode || null,
+        reasonDisplay: enc.reasonDisplay || null,
+      });
+      existingEncSet.add(key);
+      result.encounters.synced++;
+    } catch (err: any) {
+      result.errors.push(`Insert encounter "${enc.encounterType}": ${err.message}`);
+    }
+  }
+
+  // Sync observations as vitals
+  const existingVitalSet = new Set<string>();
+  const existingVitals = await db.select({
+    vitalType: patientVitals.vitalType,
+    value: patientVitals.value,
+    recordedAt: patientVitals.recordedAt,
+  }).from(patientVitals).where(eq(patientVitals.patientId, dbPatientId));
+  for (const v of existingVitals) {
+    existingVitalSet.add(`${v.vitalType}:${v.value}:${v.recordedAt?.toISOString() || ""}`);
+  }
+
+  for (const obs of tcObservations) {
+    const recordedAt = obs.date ? new Date(obs.date) : new Date();
+    const key = `${obs.type}:${obs.value}:${recordedAt.toISOString()}`;
+    if (existingVitalSet.has(key)) continue;
+    try {
+      await db.insert(patientVitals).values({
+        patientId: dbPatientId,
+        vitalType: obs.type,
+        value: obs.value,
+        unit: obs.unit || null,
+        recordedAt,
+        source: "thoroughcare",
+        notes: obs.category || null,
+      });
+      existingVitalSet.add(key);
+      result.vitals.synced++;
+    } catch (err: any) {
+      result.errors.push(`Insert vital "${obs.type}": ${err.message}`);
+    }
+  }
+
+  console.log(`[TC Patient Sync] Complete for patient ${dbPatientId}: ${result.enrollments.synced}/${result.enrollments.total} enrollments, ${result.conditions.synced}/${result.conditions.total} conditions, ${result.carePlanItems.synced} care plan items, ${result.goals.synced}/${result.goals.total} goals, ${result.medications.synced}/${result.medications.total} medications, ${result.allergies.synced}/${result.allergies.total} allergies, ${result.procedures.synced}/${result.procedures.total} procedures, ${result.encounters.synced}/${result.encounters.total} encounters, ${result.vitals.synced}/${result.vitals.total} vitals, ${result.errors.length} errors`);
   return result;
 }
 

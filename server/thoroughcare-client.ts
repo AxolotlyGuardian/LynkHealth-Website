@@ -549,6 +549,113 @@ export async function fetchAllergiesForPatient(tcPatientId: string): Promise<Arr
   }
 }
 
+export async function fetchProceduresForPatient(tcPatientId: string): Promise<Array<{ description: string; code?: string; codeSystem?: string; status: string; performedDate?: string; performer?: string; category?: string }>> {
+  try {
+    let data = await tcFetch("/v1/Procedure", { patient_id: tcPatientId });
+    if (!data.entry || data.entry.length === 0) {
+      data = await tcFetch("/v1/Procedure", { patient: `Patient/${tcPatientId}` });
+    }
+    const results: Array<{ description: string; code?: string; codeSystem?: string; status: string; performedDate?: string; performer?: string; category?: string }> = [];
+    if (!data.entry) return results;
+    for (const entry of data.entry) {
+      const resource = entry.resource;
+      if (!resource || resource.resourceType !== "Procedure") continue;
+      const description = resource.code?.text
+        || resource.code?.coding?.[0]?.display
+        || "";
+      if (!description) continue;
+      const coding = resource.code?.coding?.[0];
+      const code = coding?.code;
+      const codeSystem = coding?.system;
+      const status = resource.status || "completed";
+      const performedDate = resource.performedDateTime || resource.performedPeriod?.start || undefined;
+      const performer = resource.performer?.[0]?.actor?.display || undefined;
+      const category = resource.category?.coding?.[0]?.display || resource.category?.text || undefined;
+      results.push({ description, code, codeSystem, status, performedDate, performer, category });
+    }
+    return results;
+  } catch (err: any) {
+    console.error(`[TC API] Error fetching procedures for patient ${tcPatientId}: ${err.message}`);
+    return [];
+  }
+}
+
+export async function fetchEncountersForPatient(tcPatientId: string): Promise<Array<{ encounterType: string; status: string; description?: string; startDate?: string; endDate?: string; provider?: string; location?: string; reasonCode?: string; reasonDisplay?: string }>> {
+  try {
+    let data = await tcFetch("/v1/Encounter", { patient_id: tcPatientId });
+    if (!data.entry || data.entry.length === 0) {
+      data = await tcFetch("/v1/Encounter", { patient: `Patient/${tcPatientId}` });
+    }
+    const results: Array<{ encounterType: string; status: string; description?: string; startDate?: string; endDate?: string; provider?: string; location?: string; reasonCode?: string; reasonDisplay?: string }> = [];
+    if (!data.entry) return results;
+    for (const entry of data.entry) {
+      const resource = entry.resource;
+      if (!resource || resource.resourceType !== "Encounter") continue;
+      const encounterType = resource.type?.[0]?.coding?.[0]?.display
+        || resource.type?.[0]?.text
+        || resource.class?.display
+        || resource.class?.code
+        || "office-visit";
+      const status = resource.status || "finished";
+      const description = resource.reasonCode?.[0]?.text || resource.type?.[0]?.text || undefined;
+      const startDate = resource.period?.start || undefined;
+      const endDate = resource.period?.end || undefined;
+      const provider = resource.participant?.[0]?.individual?.display || undefined;
+      const location = resource.location?.[0]?.location?.display || undefined;
+      const reasonCode = resource.reasonCode?.[0]?.coding?.[0]?.code || undefined;
+      const reasonDisplay = resource.reasonCode?.[0]?.coding?.[0]?.display || resource.reasonCode?.[0]?.text || undefined;
+      results.push({ encounterType, status, description, startDate, endDate, provider, location, reasonCode, reasonDisplay });
+    }
+    return results;
+  } catch (err: any) {
+    console.error(`[TC API] Error fetching encounters for patient ${tcPatientId}: ${err.message}`);
+    return [];
+  }
+}
+
+export async function fetchObservationsForPatient(tcPatientId: string): Promise<Array<{ type: string; value: string; unit?: string; date?: string; category?: string }>> {
+  try {
+    let data = await tcFetch("/v1/Observation", { patient_id: tcPatientId });
+    if (!data.entry || data.entry.length === 0) {
+      data = await tcFetch("/v1/Observation", { patient: `Patient/${tcPatientId}` });
+    }
+    const results: Array<{ type: string; value: string; unit?: string; date?: string; category?: string }> = [];
+    if (!data.entry) return results;
+    for (const entry of data.entry) {
+      const resource = entry.resource;
+      if (!resource || resource.resourceType !== "Observation") continue;
+      const type = resource.code?.text
+        || resource.code?.coding?.[0]?.display
+        || "";
+      if (!type) continue;
+      let value = "";
+      if (resource.valueQuantity) {
+        value = `${resource.valueQuantity.value}`;
+      } else if (resource.valueString) {
+        value = resource.valueString;
+      } else if (resource.valueCodeableConcept) {
+        value = resource.valueCodeableConcept.text || resource.valueCodeableConcept.coding?.[0]?.display || "";
+      } else if (resource.component) {
+        value = resource.component.map((c: any) => {
+          const cName = c.code?.text || c.code?.coding?.[0]?.display || "";
+          const cVal = c.valueQuantity?.value || c.valueString || "";
+          const cUnit = c.valueQuantity?.unit || "";
+          return `${cName}: ${cVal} ${cUnit}`.trim();
+        }).join("; ");
+      }
+      if (!value) continue;
+      const unit = resource.valueQuantity?.unit || undefined;
+      const date = resource.effectiveDateTime || resource.effectivePeriod?.start || resource.issued || undefined;
+      const category = resource.category?.[0]?.coding?.[0]?.display || resource.category?.[0]?.text || undefined;
+      results.push({ type, value, unit, date, category });
+    }
+    return results;
+  } catch (err: any) {
+    console.error(`[TC API] Error fetching observations for patient ${tcPatientId}: ${err.message}`);
+    return [];
+  }
+}
+
 export async function testConnection(): Promise<{ success: boolean; message: string }> {
   try {
     await getAccessToken();

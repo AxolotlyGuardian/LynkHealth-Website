@@ -632,6 +632,52 @@ export const insertPatientAllergySchema = createInsertSchema(patientAllergies).o
 export type InsertPatientAllergy = z.infer<typeof insertPatientAllergySchema>;
 export type PatientAllergy = typeof patientAllergies.$inferSelect;
 
+export const patientProcedures = pgTable("patient_procedures", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  description: text("description").notNull(),
+  procedureCode: text("procedure_code"),
+  codeSystem: text("code_system"),
+  status: text("status").notNull().default("completed"),
+  performedDate: text("performed_date"),
+  performer: text("performer"),
+  category: text("category"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertPatientProcedureSchema = createInsertSchema(patientProcedures).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertPatientProcedure = z.infer<typeof insertPatientProcedureSchema>;
+export type PatientProcedure = typeof patientProcedures.$inferSelect;
+
+export const patientEncounters = pgTable("patient_encounters", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  encounterType: text("encounter_type").notNull().default("office-visit"),
+  status: text("status").notNull().default("finished"),
+  description: text("description"),
+  startDate: text("start_date"),
+  endDate: text("end_date"),
+  provider: text("provider"),
+  location: text("location"),
+  reasonCode: text("reason_code"),
+  reasonDisplay: text("reason_display"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertPatientEncounterSchema = createInsertSchema(patientEncounters).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertPatientEncounter = z.infer<typeof insertPatientEncounterSchema>;
+export type PatientEncounter = typeof patientEncounters.$inferSelect;
+
 export const patientVitals = pgTable("patient_vitals", {
   id: serial("id").primaryKey(),
   patientId: integer("patient_id").notNull(),
