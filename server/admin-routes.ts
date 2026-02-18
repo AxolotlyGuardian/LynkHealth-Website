@@ -840,9 +840,10 @@ export async function registerAdminRoutes(app: Express) {
 
   app.get("/api/admin/practices/:practiceId/patients/:patientId", adminAuth, requirePermission(Permission.VIEW_PRACTICES), async (req, res) => {
     try {
+      const practiceId = parseInt(req.params.practiceId);
       const patientId = parseInt(req.params.patientId);
       const patient = await storage.getPatient(patientId);
-      if (!patient) return res.status(404).json({ success: false, message: "Patient not found" });
+      if (!patient || patient.practiceId !== practiceId) return res.status(404).json({ success: false, message: "Patient not found" });
 
       const [conditions, medications, allergies, vitals, insurance, enrollments, plans] = await Promise.all([
         storage.getPatientConditions(patientId),

@@ -46,10 +46,165 @@ const MONTH_NAMES: Record<string, string> = {
   SEP: "September", OCT: "October", NOV: "November", DEC: "December",
 };
 
+function PatientDetailPanel({ practiceId, patientId }: { practiceId: number; patientId: number }) {
+  const { data, isLoading } = useQuery({
+    queryKey: ["/api/admin/practices", practiceId, "patients", patientId, "detail"],
+    queryFn: async () => {
+      const res = await adminFetch(`/api/admin/practices/${practiceId}/patients/${patientId}`);
+      return res.json();
+    },
+  });
+
+  if (isLoading) return <div className="py-6 text-center"><Loader2 className="w-4 h-4 animate-spin mx-auto text-slate-400" /></div>;
+  if (!data?.success) return <p className="text-xs text-red-500 py-2">Failed to load patient details.</p>;
+
+  const { patient, conditions, medications, allergies, enrollments, carePlans, insurance } = data;
+
+  const sectionHeader = (icon: any, title: string, count: number) => {
+    const Icon = icon;
+    return (
+      <div className="flex items-center gap-1.5 mb-2">
+        <Icon className="w-3.5 h-3.5 text-amber-600" />
+        <span className="text-xs font-semibold text-slate-700">{title}</span>
+        <span className="text-[10px] text-slate-400">({count})</span>
+      </div>
+    );
+  };
+
+  return (
+    <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-4">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div>
+          <p className="text-[10px] text-slate-400 uppercase">Phone</p>
+          <p className="text-sm">{patient.phone || "—"}</p>
+        </div>
+        <div>
+          <p className="text-[10px] text-slate-400 uppercase">Email</p>
+          <p className="text-sm">{patient.email || "—"}</p>
+        </div>
+        <div>
+          <p className="text-[10px] text-slate-400 uppercase">Address</p>
+          <p className="text-sm">{[patient.address, patient.city, patient.state, patient.zipCode].filter(Boolean).join(", ") || "—"}</p>
+        </div>
+        <div>
+          <p className="text-[10px] text-slate-400 uppercase">Emergency Contact</p>
+          <p className="text-sm">{patient.emergencyContactName || "—"}{patient.emergencyContactPhone ? ` (${patient.emergencyContactPhone})` : ""}</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div>
+          {sectionHeader(Heart, "Program Enrollments", enrollments?.length || 0)}
+          {enrollments?.length > 0 ? (
+            <div className="space-y-1">
+              {enrollments.map((e: any) => (
+                <div key={e.id} className="flex items-center justify-between bg-white rounded px-2.5 py-1.5 border text-xs">
+                  <span className="font-medium">{e.programType}</span>
+                  <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${e.status === "enrolled" ? "bg-green-50 text-green-700" : "bg-slate-100 text-slate-500"}`}>
+                    {e.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : <p className="text-xs text-slate-400">No enrollments</p>}
+        </div>
+
+        <div>
+          {sectionHeader(ClipboardCheck, "Care Plans", carePlans?.length || 0)}
+          {carePlans?.length > 0 ? (
+            <div className="space-y-2">
+              {carePlans.map((cp: any) => (
+                <div key={cp.id} className="bg-white rounded border p-2.5">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-xs font-medium">{cp.title}</span>
+                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${cp.status === "active" ? "bg-green-50 text-green-700" : "bg-slate-100 text-slate-500"}`}>
+                      {cp.status}
+                    </span>
+                  </div>
+                  {cp.items?.length > 0 && (
+                    <ul className="space-y-0.5 mt-1">
+                      {cp.items.map((item: any) => (
+                        <li key={item.id} className="text-[11px] text-slate-600 flex items-start gap-1.5">
+                          {item.status === "completed" ? (
+                            <CheckCircle2 className="w-3 h-3 text-green-500 mt-0.5 shrink-0" />
+                          ) : (
+                            <div className="w-3 h-3 rounded-full border border-slate-300 mt-0.5 shrink-0" />
+                          )}
+                          <span className={item.status === "completed" ? "line-through text-slate-400" : ""}>{item.description}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : <p className="text-xs text-slate-400">No care plans</p>}
+        </div>
+
+        <div className="space-y-3">
+          <div>
+            {sectionHeader(Activity, "Conditions", conditions?.length || 0)}
+            {conditions?.length > 0 ? (
+              <div className="space-y-0.5">
+                {conditions.map((c: any) => (
+                  <p key={c.id} className="text-xs bg-white rounded border px-2.5 py-1.5">
+                    {c.name}{c.icdCode ? <span className="text-slate-400 ml-1">({c.icdCode})</span> : ""}
+                  </p>
+                ))}
+              </div>
+            ) : <p className="text-xs text-slate-400">No conditions</p>}
+          </div>
+
+          <div>
+            {sectionHeader(Shield, "Medications", medications?.length || 0)}
+            {medications?.length > 0 ? (
+              <div className="space-y-0.5">
+                {medications.map((m: any) => (
+                  <p key={m.id} className="text-xs bg-white rounded border px-2.5 py-1.5">
+                    {m.name}{m.dosage ? <span className="text-slate-400 ml-1">— {m.dosage}</span> : ""}
+                  </p>
+                ))}
+              </div>
+            ) : <p className="text-xs text-slate-400">No medications</p>}
+          </div>
+
+          <div>
+            {sectionHeader(AlertTriangle, "Allergies", allergies?.length || 0)}
+            {allergies?.length > 0 ? (
+              <div className="space-y-0.5">
+                {allergies.map((a: any) => (
+                  <p key={a.id} className="text-xs bg-white rounded border px-2.5 py-1.5">
+                    {a.allergen}{a.severity ? <span className={`ml-1.5 px-1 py-0.5 rounded text-[10px] ${a.severity === "severe" ? "bg-red-50 text-red-600" : "bg-yellow-50 text-yellow-700"}`}>{a.severity}</span> : ""}
+                  </p>
+                ))}
+              </div>
+            ) : <p className="text-xs text-slate-400">No allergies</p>}
+          </div>
+        </div>
+      </div>
+
+      {insurance?.length > 0 && (
+        <div>
+          {sectionHeader(FileText, "Insurance", insurance.length)}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {insurance.map((ins: any) => (
+              <div key={ins.id} className="bg-white rounded border px-2.5 py-1.5 text-xs">
+                <p className="font-medium">{ins.payerName || "Unknown Payer"}</p>
+                <p className="text-slate-500">{ins.planName || ""}{ins.memberId ? ` | ID: ${ins.memberId}` : ""}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function PracticePatientList({ practiceId }: { practiceId?: number }) {
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [expandedId, setExpandedId] = useState<number | null>(null);
   const limit = 20;
 
   useEffect(() => {
@@ -130,18 +285,33 @@ function PracticePatientList({ practiceId }: { practiceId?: number }) {
                 </thead>
                 <tbody>
                   {patients.map((p: any) => (
-                    <tr key={p.id} className="border-b hover:bg-slate-50/50">
-                      <td className="py-2 px-3 font-medium">{p.lastName}, {p.firstName}</td>
-                      <td className="py-2 px-3 text-slate-600">{p.dateOfBirth || "—"}</td>
-                      <td className="py-2 px-3 text-slate-600 capitalize">{p.gender || "—"}</td>
-                      <td className="py-2 px-3 text-slate-600">{p.mrn || "—"}</td>
-                      <td className="py-2 px-3">{ehrSourceBadge(p.ehrSource)}</td>
-                      <td className="py-2 px-3">
-                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${p.status === "active" ? "bg-green-50 text-green-700 border border-green-200" : "bg-slate-50 text-slate-500 border border-slate-200"}`}>
-                          {p.status || "active"}
-                        </span>
-                      </td>
-                    </tr>
+                    <Fragment key={p.id}>
+                      <tr
+                        className={`border-b cursor-pointer transition-colors ${expandedId === p.id ? "bg-amber-50/50" : "hover:bg-slate-50/50"}`}
+                        onClick={() => setExpandedId(expandedId === p.id ? null : p.id)}
+                      >
+                        <td className="py-2 px-3 font-medium text-amber-700 hover:underline flex items-center gap-1">
+                          {expandedId === p.id ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+                          {p.lastName}, {p.firstName}
+                        </td>
+                        <td className="py-2 px-3 text-slate-600">{p.dateOfBirth || "—"}</td>
+                        <td className="py-2 px-3 text-slate-600 capitalize">{p.gender || "—"}</td>
+                        <td className="py-2 px-3 text-slate-600">{p.mrn || "—"}</td>
+                        <td className="py-2 px-3">{ehrSourceBadge(p.ehrSource)}</td>
+                        <td className="py-2 px-3">
+                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${p.status === "active" ? "bg-green-50 text-green-700 border border-green-200" : "bg-slate-50 text-slate-500 border border-slate-200"}`}>
+                            {p.status || "active"}
+                          </span>
+                        </td>
+                      </tr>
+                      {expandedId === p.id && (
+                        <tr>
+                          <td colSpan={6} className="p-3">
+                            <PatientDetailPanel practiceId={practiceId} patientId={p.id} />
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
                   ))}
                 </tbody>
               </table>
