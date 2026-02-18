@@ -1,0 +1,380 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { adminFetch } from "@/lib/admin-auth";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import {
+  ArrowLeft,
+  User,
+  Phone,
+  Mail,
+  MapPin,
+  Heart,
+  ClipboardCheck,
+  Activity,
+  Shield,
+  AlertTriangle,
+  FileText,
+  Thermometer,
+  CheckCircle2,
+  Loader2,
+  Calendar,
+  UserCheck,
+} from "lucide-react";
+
+interface PatientChartProps {
+  practiceId: number;
+  patientId: number;
+  onBack: () => void;
+}
+
+export default function PatientChart({ practiceId, patientId, onBack }: PatientChartProps) {
+  const [activeTab, setActiveTab] = useState("overview");
+
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["/api/admin/practices", practiceId, "patients", patientId, "detail"],
+    queryFn: async () => {
+      const res = await adminFetch(`/api/admin/practices/${practiceId}/patients/${patientId}`);
+      return res.json();
+    },
+  });
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <Loader2 className="w-6 h-6 animate-spin text-amber-600" />
+      </div>
+    );
+  }
+
+  if (error || !data?.success) {
+    return (
+      <div className="text-center py-20">
+        <p className="text-sm text-red-500">Failed to load patient chart.</p>
+        <Button variant="outline" size="sm" className="mt-3" onClick={onBack}>
+          <ArrowLeft className="w-3 h-3 mr-1" /> Back to Roster
+        </Button>
+      </div>
+    );
+  }
+
+  const { patient, conditions, medications, allergies, vitals, enrollments, carePlans, insurance } = data;
+
+  const ehrSourceBadge = (source: string | null) => {
+    if (source === "athenaone") return <span className="px-2 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">AthenaOne</span>;
+    if (source === "thoroughcare") return <span className="px-2 py-0.5 rounded text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200">ThoroughCare</span>;
+    return <span className="px-2 py-0.5 rounded text-xs font-medium bg-slate-50 text-slate-500 border border-slate-200">Manual</span>;
+  };
+
+  const statusBadge = (status: string) => {
+    const isActive = status === "active" || status === "enrolled";
+    return (
+      <span className={`px-2 py-0.5 rounded text-xs font-medium ${isActive ? "bg-green-50 text-green-700 border border-green-200" : "bg-slate-100 text-slate-500 border border-slate-200"}`}>
+        {status}
+      </span>
+    );
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-3">
+        <Button variant="ghost" size="sm" onClick={onBack} className="text-slate-500 hover:text-slate-700">
+          <ArrowLeft className="w-4 h-4 mr-1" /> Back to Roster
+        </Button>
+      </div>
+
+      <Card className="border-amber-200 bg-gradient-to-r from-amber-50/50 to-white">
+        <CardContent className="pt-5 pb-4">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+            <div className="flex items-start gap-4">
+              <div className="w-14 h-14 rounded-full bg-amber-100 flex items-center justify-center shrink-0">
+                <User className="w-7 h-7 text-amber-700" />
+              </div>
+              <div>
+                <h2 className="text-xl font-bold text-slate-800">
+                  {patient.lastName}, {patient.firstName}
+                </h2>
+                <div className="flex flex-wrap items-center gap-2 mt-1">
+                  {statusBadge(patient.status || "active")}
+                  {ehrSourceBadge(patient.ehrSource)}
+                  {patient.mrn && <span className="text-xs text-slate-500">MRN: {patient.mrn}</span>}
+                  {patient.thoroughcareId && <span className="text-xs text-slate-400">TC ID: {patient.thoroughcareId}</span>}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-4 mt-5 pt-4 border-t border-amber-100">
+            <InfoField icon={Calendar} label="Date of Birth" value={patient.dateOfBirth || "—"} />
+            <InfoField icon={User} label="Gender" value={patient.gender ? patient.gender.charAt(0).toUpperCase() + patient.gender.slice(1) : "—"} />
+            <InfoField icon={Phone} label="Phone" value={patient.phone || "—"} />
+            <InfoField icon={Mail} label="Email" value={patient.email || "—"} />
+            <InfoField icon={MapPin} label="Address" value={[patient.address, patient.city, patient.state, patient.zipCode].filter(Boolean).join(", ") || "—"} />
+            <InfoField icon={UserCheck} label="Emergency Contact" value={patient.emergencyContactName ? `${patient.emergencyContactName}${patient.emergencyContactPhone ? ` (${patient.emergencyContactPhone})` : ""}` : "—"} />
+          </div>
+        </CardContent>
+      </Card>
+
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
+        <TabsList className="w-full justify-start bg-white border rounded-lg h-auto p-1 flex-wrap">
+          <TabsTrigger value="overview" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-sm px-4 py-2">
+            Overview
+          </TabsTrigger>
+          <TabsTrigger value="care-management" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-sm px-4 py-2">
+            Care Management
+          </TabsTrigger>
+          <TabsTrigger value="clinical-data" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-sm px-4 py-2">
+            Clinical Data
+          </TabsTrigger>
+          <TabsTrigger value="billing" className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-sm px-4 py-2">
+            Insurance
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="overview" className="mt-4 space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <Heart className="w-4 h-4 text-amber-600" /> Program Enrollments
+                  <span className="text-xs text-slate-400 font-normal">({enrollments?.length || 0})</span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {enrollments?.length > 0 ? (
+                  <div className="space-y-2">
+                    {enrollments.map((e: any) => (
+                      <div key={e.id} className="flex items-center justify-between bg-slate-50 rounded-lg px-3 py-2.5 border">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-sm">{e.programType}</span>
+                        </div>
+                        {statusBadge(e.status)}
+                      </div>
+                    ))}
+                  </div>
+                ) : <EmptyState message="No program enrollments" />}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <ClipboardCheck className="w-4 h-4 text-amber-600" /> Care Plans
+                  <span className="text-xs text-slate-400 font-normal">({carePlans?.length || 0})</span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {carePlans?.length > 0 ? (
+                  <div className="space-y-3">
+                    {carePlans.map((cp: any) => (
+                      <div key={cp.id} className="bg-slate-50 rounded-lg border p-3">
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-sm font-semibold">{cp.title}</span>
+                          {statusBadge(cp.status)}
+                        </div>
+                        {cp.items?.length > 0 && (
+                          <ul className="space-y-1">
+                            {cp.items.map((item: any) => (
+                              <li key={item.id} className="text-xs text-slate-600 flex items-start gap-2">
+                                {item.status === "completed" ? (
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-green-500 mt-0.5 shrink-0" />
+                                ) : (
+                                  <div className="w-3.5 h-3.5 rounded-full border-2 border-slate-300 mt-0.5 shrink-0" />
+                                )}
+                                <span className={item.status === "completed" ? "line-through text-slate-400" : ""}>{item.description}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : <EmptyState message="No care plans" />}
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="care-management" className="mt-4 space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <Activity className="w-4 h-4 text-amber-600" /> Conditions
+                  <span className="text-xs text-slate-400 font-normal">({conditions?.length || 0})</span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {conditions?.length > 0 ? (
+                  <div className="space-y-1.5">
+                    {conditions.map((c: any) => (
+                      <div key={c.id} className="bg-slate-50 rounded-lg border px-3 py-2 text-sm">
+                        <p className="font-medium">{c.description || c.name}</p>
+                        {c.icdCode && <p className="text-xs text-slate-400 mt-0.5">ICD-10: {c.icdCode}</p>}
+                        {c.onsetDate && <p className="text-xs text-slate-400">Onset: {c.onsetDate}</p>}
+                      </div>
+                    ))}
+                  </div>
+                ) : <EmptyState message="No conditions recorded" />}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <Shield className="w-4 h-4 text-amber-600" /> Medications
+                  <span className="text-xs text-slate-400 font-normal">({medications?.length || 0})</span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {medications?.length > 0 ? (
+                  <div className="space-y-1.5">
+                    {medications.map((m: any) => (
+                      <div key={m.id} className="bg-slate-50 rounded-lg border px-3 py-2 text-sm">
+                        <p className="font-medium">{m.name}</p>
+                        {m.dosage && <p className="text-xs text-slate-400 mt-0.5">{m.dosage}</p>}
+                        {m.frequency && <p className="text-xs text-slate-400">{m.frequency}</p>}
+                      </div>
+                    ))}
+                  </div>
+                ) : <EmptyState message="No medications recorded" />}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-amber-600" /> Allergies
+                  <span className="text-xs text-slate-400 font-normal">({allergies?.length || 0})</span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                {allergies?.length > 0 ? (
+                  <div className="space-y-1.5">
+                    {allergies.map((a: any) => (
+                      <div key={a.id} className="bg-slate-50 rounded-lg border px-3 py-2 text-sm flex items-center justify-between">
+                        <span className="font-medium">{a.allergen}</span>
+                        {a.severity && (
+                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${a.severity === "severe" ? "bg-red-50 text-red-600 border border-red-200" : a.severity === "moderate" ? "bg-yellow-50 text-yellow-700 border border-yellow-200" : "bg-slate-50 text-slate-500 border border-slate-200"}`}>
+                            {a.severity}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : <EmptyState message="No allergies recorded" />}
+              </CardContent>
+            </Card>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="clinical-data" className="mt-4 space-y-4">
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm flex items-center gap-2">
+                <Thermometer className="w-4 h-4 text-amber-600" /> Recent Vitals
+                <span className="text-xs text-slate-400 font-normal">({vitals?.length || 0})</span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {vitals?.length > 0 ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b bg-slate-50/50">
+                        <th className="text-left py-2 px-3 font-medium">Type</th>
+                        <th className="text-left py-2 px-3 font-medium">Value</th>
+                        <th className="text-left py-2 px-3 font-medium">Unit</th>
+                        <th className="text-left py-2 px-3 font-medium">Date</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {vitals.map((v: any) => (
+                        <tr key={v.id} className="border-b">
+                          <td className="py-2 px-3 font-medium">{v.vitalType}</td>
+                          <td className="py-2 px-3">{v.value}</td>
+                          <td className="py-2 px-3 text-slate-500">{v.unit || "—"}</td>
+                          <td className="py-2 px-3 text-slate-500">{v.recordedAt ? new Date(v.recordedAt).toLocaleDateString() : "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : <EmptyState message="No vitals recorded" />}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="billing" className="mt-4 space-y-4">
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm flex items-center gap-2">
+                <FileText className="w-4 h-4 text-amber-600" /> Insurance Coverage
+                <span className="text-xs text-slate-400 font-normal">({insurance?.length || 0})</span>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {insurance?.length > 0 ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {insurance.map((ins: any) => (
+                    <div key={ins.id} className="bg-slate-50 rounded-lg border p-3">
+                      <p className="font-semibold text-sm">{ins.payerName || "Unknown Payer"}</p>
+                      {ins.planName && <p className="text-xs text-slate-500 mt-1">{ins.planName}</p>}
+                      <div className="grid grid-cols-2 gap-2 mt-2">
+                        {ins.memberId && (
+                          <div>
+                            <p className="text-[10px] text-slate-400 uppercase">Member ID</p>
+                            <p className="text-xs font-medium">{ins.memberId}</p>
+                          </div>
+                        )}
+                        {ins.groupNumber && (
+                          <div>
+                            <p className="text-[10px] text-slate-400 uppercase">Group #</p>
+                            <p className="text-xs font-medium">{ins.groupNumber}</p>
+                          </div>
+                        )}
+                        {ins.coverageType && (
+                          <div>
+                            <p className="text-[10px] text-slate-400 uppercase">Type</p>
+                            <p className="text-xs font-medium capitalize">{ins.coverageType}</p>
+                          </div>
+                        )}
+                        {ins.priority && (
+                          <div>
+                            <p className="text-[10px] text-slate-400 uppercase">Priority</p>
+                            <p className="text-xs font-medium capitalize">{ins.priority}</p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : <EmptyState message="No insurance information" />}
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
+function InfoField({ icon: Icon, label, value }: { icon: any; label: string; value: string }) {
+  return (
+    <div className="flex items-start gap-2">
+      <Icon className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
+      <div className="min-w-0">
+        <p className="text-[10px] text-slate-400 uppercase tracking-wide">{label}</p>
+        <p className="text-sm text-slate-700 truncate">{value}</p>
+      </div>
+    </div>
+  );
+}
+
+function EmptyState({ message }: { message: string }) {
+  return (
+    <div className="text-center py-6">
+      <p className="text-sm text-slate-400">{message}</p>
+    </div>
+  );
+}

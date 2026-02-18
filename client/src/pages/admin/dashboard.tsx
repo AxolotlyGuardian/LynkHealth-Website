@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { adminFetch, getAdminUser, clearAdminAuth } from "@/lib/admin-auth";
+import PatientChart from "./patient-chart";
 import {
   LayoutDashboard,
   Heart,
@@ -46,165 +47,10 @@ const MONTH_NAMES: Record<string, string> = {
   SEP: "September", OCT: "October", NOV: "November", DEC: "December",
 };
 
-function PatientDetailPanel({ practiceId, patientId }: { practiceId: number; patientId: number }) {
-  const { data, isLoading } = useQuery({
-    queryKey: ["/api/admin/practices", practiceId, "patients", patientId, "detail"],
-    queryFn: async () => {
-      const res = await adminFetch(`/api/admin/practices/${practiceId}/patients/${patientId}`);
-      return res.json();
-    },
-  });
-
-  if (isLoading) return <div className="py-6 text-center"><Loader2 className="w-4 h-4 animate-spin mx-auto text-slate-400" /></div>;
-  if (!data?.success) return <p className="text-xs text-red-500 py-2">Failed to load patient details.</p>;
-
-  const { patient, conditions, medications, allergies, enrollments, carePlans, insurance } = data;
-
-  const sectionHeader = (icon: any, title: string, count: number) => {
-    const Icon = icon;
-    return (
-      <div className="flex items-center gap-1.5 mb-2">
-        <Icon className="w-3.5 h-3.5 text-amber-600" />
-        <span className="text-xs font-semibold text-slate-700">{title}</span>
-        <span className="text-[10px] text-slate-400">({count})</span>
-      </div>
-    );
-  };
-
-  return (
-    <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 space-y-4">
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div>
-          <p className="text-[10px] text-slate-400 uppercase">Phone</p>
-          <p className="text-sm">{patient.phone || "—"}</p>
-        </div>
-        <div>
-          <p className="text-[10px] text-slate-400 uppercase">Email</p>
-          <p className="text-sm">{patient.email || "—"}</p>
-        </div>
-        <div>
-          <p className="text-[10px] text-slate-400 uppercase">Address</p>
-          <p className="text-sm">{[patient.address, patient.city, patient.state, patient.zipCode].filter(Boolean).join(", ") || "—"}</p>
-        </div>
-        <div>
-          <p className="text-[10px] text-slate-400 uppercase">Emergency Contact</p>
-          <p className="text-sm">{patient.emergencyContactName || "—"}{patient.emergencyContactPhone ? ` (${patient.emergencyContactPhone})` : ""}</p>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        <div>
-          {sectionHeader(Heart, "Program Enrollments", enrollments?.length || 0)}
-          {enrollments?.length > 0 ? (
-            <div className="space-y-1">
-              {enrollments.map((e: any) => (
-                <div key={e.id} className="flex items-center justify-between bg-white rounded px-2.5 py-1.5 border text-xs">
-                  <span className="font-medium">{e.programType}</span>
-                  <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${e.status === "enrolled" ? "bg-green-50 text-green-700" : "bg-slate-100 text-slate-500"}`}>
-                    {e.status}
-                  </span>
-                </div>
-              ))}
-            </div>
-          ) : <p className="text-xs text-slate-400">No enrollments</p>}
-        </div>
-
-        <div>
-          {sectionHeader(ClipboardCheck, "Care Plans", carePlans?.length || 0)}
-          {carePlans?.length > 0 ? (
-            <div className="space-y-2">
-              {carePlans.map((cp: any) => (
-                <div key={cp.id} className="bg-white rounded border p-2.5">
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-xs font-medium">{cp.title}</span>
-                    <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${cp.status === "active" ? "bg-green-50 text-green-700" : "bg-slate-100 text-slate-500"}`}>
-                      {cp.status}
-                    </span>
-                  </div>
-                  {cp.items?.length > 0 && (
-                    <ul className="space-y-0.5 mt-1">
-                      {cp.items.map((item: any) => (
-                        <li key={item.id} className="text-[11px] text-slate-600 flex items-start gap-1.5">
-                          {item.status === "completed" ? (
-                            <CheckCircle2 className="w-3 h-3 text-green-500 mt-0.5 shrink-0" />
-                          ) : (
-                            <div className="w-3 h-3 rounded-full border border-slate-300 mt-0.5 shrink-0" />
-                          )}
-                          <span className={item.status === "completed" ? "line-through text-slate-400" : ""}>{item.description}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              ))}
-            </div>
-          ) : <p className="text-xs text-slate-400">No care plans</p>}
-        </div>
-
-        <div className="space-y-3">
-          <div>
-            {sectionHeader(Activity, "Conditions", conditions?.length || 0)}
-            {conditions?.length > 0 ? (
-              <div className="space-y-0.5">
-                {conditions.map((c: any) => (
-                  <p key={c.id} className="text-xs bg-white rounded border px-2.5 py-1.5">
-                    {c.name}{c.icdCode ? <span className="text-slate-400 ml-1">({c.icdCode})</span> : ""}
-                  </p>
-                ))}
-              </div>
-            ) : <p className="text-xs text-slate-400">No conditions</p>}
-          </div>
-
-          <div>
-            {sectionHeader(Shield, "Medications", medications?.length || 0)}
-            {medications?.length > 0 ? (
-              <div className="space-y-0.5">
-                {medications.map((m: any) => (
-                  <p key={m.id} className="text-xs bg-white rounded border px-2.5 py-1.5">
-                    {m.name}{m.dosage ? <span className="text-slate-400 ml-1">— {m.dosage}</span> : ""}
-                  </p>
-                ))}
-              </div>
-            ) : <p className="text-xs text-slate-400">No medications</p>}
-          </div>
-
-          <div>
-            {sectionHeader(AlertTriangle, "Allergies", allergies?.length || 0)}
-            {allergies?.length > 0 ? (
-              <div className="space-y-0.5">
-                {allergies.map((a: any) => (
-                  <p key={a.id} className="text-xs bg-white rounded border px-2.5 py-1.5">
-                    {a.allergen}{a.severity ? <span className={`ml-1.5 px-1 py-0.5 rounded text-[10px] ${a.severity === "severe" ? "bg-red-50 text-red-600" : "bg-yellow-50 text-yellow-700"}`}>{a.severity}</span> : ""}
-                  </p>
-                ))}
-              </div>
-            ) : <p className="text-xs text-slate-400">No allergies</p>}
-          </div>
-        </div>
-      </div>
-
-      {insurance?.length > 0 && (
-        <div>
-          {sectionHeader(FileText, "Insurance", insurance.length)}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {insurance.map((ins: any) => (
-              <div key={ins.id} className="bg-white rounded border px-2.5 py-1.5 text-xs">
-                <p className="font-medium">{ins.payerName || "Unknown Payer"}</p>
-                <p className="text-slate-500">{ins.planName || ""}{ins.memberId ? ` | ID: ${ins.memberId}` : ""}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function PracticePatientList({ practiceId }: { practiceId?: number }) {
+function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number; onOpenChart?: (patientId: number) => void }) {
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [expandedId, setExpandedId] = useState<number | null>(null);
   const [statusTab, setStatusTab] = useState<"active" | "inactive">("active");
   const limit = 20;
 
@@ -259,7 +105,6 @@ function PracticePatientList({ practiceId }: { practiceId?: number }) {
   const handleTabChange = (tab: "active" | "inactive") => {
     setStatusTab(tab);
     setPage(1);
-    setExpandedId(null);
   };
 
   const ehrSourceBadge = (source: string | null) => {
@@ -326,28 +171,20 @@ function PracticePatientList({ practiceId }: { practiceId?: number }) {
                 </thead>
                 <tbody>
                   {patients.map((p: any) => (
-                    <Fragment key={p.id}>
-                      <tr
-                        className={`border-b cursor-pointer transition-colors ${expandedId === p.id ? "bg-amber-50/50" : "hover:bg-slate-50/50"}`}
-                        onClick={() => setExpandedId(expandedId === p.id ? null : p.id)}
-                      >
-                        <td className="py-2 px-3 font-medium text-amber-700 hover:underline flex items-center gap-1">
-                          {expandedId === p.id ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+                    <tr key={p.id} className="border-b hover:bg-slate-50/50 transition-colors">
+                      <td className="py-2 px-3">
+                        <button
+                          className="font-medium text-amber-700 hover:underline text-left"
+                          onClick={() => onOpenChart?.(p.id)}
+                        >
                           {p.lastName}, {p.firstName}
-                        </td>
-                        <td className="py-2 px-3 text-slate-600">{p.dateOfBirth || "—"}</td>
-                        <td className="py-2 px-3 text-slate-600 capitalize">{p.gender || "—"}</td>
-                        <td className="py-2 px-3 text-slate-600">{p.mrn || "—"}</td>
-                        <td className="py-2 px-3">{ehrSourceBadge(p.ehrSource)}</td>
-                      </tr>
-                      {expandedId === p.id && (
-                        <tr>
-                          <td colSpan={5} className="p-3">
-                            <PatientDetailPanel practiceId={practiceId} patientId={p.id} />
-                          </td>
-                        </tr>
-                      )}
-                    </Fragment>
+                        </button>
+                      </td>
+                      <td className="py-2 px-3 text-slate-600">{p.dateOfBirth || "—"}</td>
+                      <td className="py-2 px-3 text-slate-600 capitalize">{p.gender || "—"}</td>
+                      <td className="py-2 px-3 text-slate-600">{p.mrn || "—"}</td>
+                      <td className="py-2 px-3">{ehrSourceBadge(p.ehrSource)}</td>
+                    </tr>
                   ))}
                 </tbody>
               </table>
@@ -618,6 +455,7 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
   const [athenaTestResult, setAthenaTestResult] = useState<{ success: boolean; message: string } | null>(null);
   const [syncingAthena, setSyncingAthena] = useState(false);
   const [athenaSyncResult, setAthenaSyncResult] = useState<any>(null);
+  const [patientChartId, setPatientChartId] = useState<number | null>(null);
 
   const loadEraRates = async () => {
     setEraRatesLoading(true);
@@ -1087,126 +925,132 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
         </TabsContent>
 
         <TabsContent value="patients" className="mt-4 space-y-4">
-          {enrollmentData && (enrollmentData.totalNewEnrollments > 0 || enrollmentData.deltas?.length > 0) && (
-            <Card className="border-amber-200">
-              <CardHeader className="pb-2">
-                <div className="flex items-center justify-between">
-                  <CardTitle className="text-base flex items-center gap-2">
-                    <Users className="h-4 w-4 text-amber-600" />
-                    New Enrollments — {MONTH_DISPLAY[staffMonth]} {staffYear}
-                  </CardTitle>
-                  {enrollmentData.enrollmentSpecialist && (
-                    <span className="text-sm font-medium text-amber-700 bg-amber-50 px-2.5 py-1 rounded">
-                      {enrollmentData.enrollmentSpecialist.staffName}
-                    </span>
-                  )}
-                </div>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
-                  <div className="bg-amber-50 rounded-lg p-3 text-center">
-                    <p className="text-xs text-amber-600">New Enrollments</p>
-                    <p className="text-2xl font-bold text-amber-700">+{enrollmentData.totalNewEnrollments}</p>
-                    <p className="text-[10px] text-amber-500">vs {MONTH_DISPLAY[enrollmentData.previousMonth]} {enrollmentData.previousYear}</p>
-                  </div>
-                  <div className="bg-slate-50 rounded-lg p-3 text-center">
-                    <p className="text-xs text-slate-500">Total Enrolled</p>
-                    <p className="text-2xl font-bold">{enrollmentData.deltas?.reduce((s: number, d: any) => s + d.currentEnrolled, 0).toLocaleString()}</p>
-                  </div>
-                  <div className="bg-slate-50 rounded-lg p-3 text-center">
-                    <p className="text-xs text-slate-500">Programs with Growth</p>
-                    <p className="text-2xl font-bold">{enrollmentData.deltas?.filter((d: any) => d.newEnrollments > 0).length}</p>
-                  </div>
-                </div>
-                {enrollmentData.deltas?.filter((d: any) => d.newEnrollments > 0).length > 0 && (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
-                      <thead>
-                        <tr className="border-b bg-amber-50/50">
-                          <th className="text-left py-2 px-3 font-medium">Program</th>
-                          <th className="text-right py-2 px-3 font-medium">New</th>
-                          <th className="text-right py-2 px-3 font-medium">Previous</th>
-                          <th className="text-right py-2 px-3 font-medium">Current</th>
-                          <th className="text-right py-2 px-3 font-medium">Growth</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {enrollmentData.deltas?.filter((d: any) => d.newEnrollments > 0).map((d: any, i: number) => (
-                          <tr key={i} className="border-b hover:bg-amber-50/30">
-                            <td className="py-1.5 px-3">
-                              <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${programColors[d.programType] || "bg-slate-50 text-slate-700"}`}>
-                                {d.programType}
-                              </span>
-                            </td>
-                            <td className="py-1.5 px-3 text-right font-bold text-amber-700">+{d.newEnrollments}</td>
-                            <td className="py-1.5 px-3 text-right tabular-nums text-slate-500">{d.previousEnrolled.toLocaleString()}</td>
-                            <td className="py-1.5 px-3 text-right tabular-nums">{d.currentEnrolled.toLocaleString()}</td>
-                            <td className="py-1.5 px-3 text-right text-xs text-green-600">
-                              {d.previousEnrolled > 0 ? `+${((d.newEnrollments / d.previousEnrolled) * 100).toFixed(1)}%` : "New"}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                      <tfoot>
-                        <tr className="bg-amber-50 font-bold">
-                          <td className="py-2 px-3">Total</td>
-                          <td className="py-2 px-3 text-right text-amber-700">+{enrollmentData.totalNewEnrollments}</td>
-                          <td className="py-2 px-3" colSpan={3}></td>
-                        </tr>
-                      </tfoot>
-                    </table>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          )}
-
-          {(!enrollmentData || (enrollmentData.totalNewEnrollments === 0 && (!enrollmentData.deltas || enrollmentData.deltas.length === 0))) && (
-            <Card>
-              <CardContent className="py-12 text-center">
-                <Heart className="w-10 h-10 text-slate-300 mx-auto mb-3" />
-                <p className="text-sm text-slate-500 font-medium">No patient enrollment data for {MONTH_DISPLAY[staffMonth]} {staffYear}</p>
-                <p className="text-xs text-slate-400 mt-1">Run a ThoroughCare sync to pull the latest patient data.</p>
-              </CardContent>
-            </Card>
-          )}
-
-          {athenaPracticeId && (
-            <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-base flex items-center gap-2">
-                  <FileSpreadsheet className="w-4 h-4" /> AthenaOne Patient Sync
-                </CardTitle>
-                <p className="text-xs text-slate-500">Sync patient demographics from AthenaOne EHR.</p>
-              </CardHeader>
-              <CardContent>
-                <div className="flex items-center gap-2">
-                  <Button
-                    size="sm"
-                    onClick={syncAthenaPatients}
-                    disabled={syncingAthena}
-                    className="bg-blue-600 hover:bg-blue-700"
-                  >
-                    {syncingAthena ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <Download className="w-3 h-3 mr-1" />}
-                    Sync Patients from AthenaOne
-                  </Button>
-                </div>
-                {athenaSyncResult && (
-                  <div className={`mt-3 p-3 rounded-lg border text-sm ${athenaSyncResult.success ? "bg-green-50 border-green-200 text-green-800" : "bg-red-50 border-red-200 text-red-800"}`}>
-                    <p className="font-medium">{athenaSyncResult.message}</p>
-                    {athenaSyncResult.success && (
-                      <p className="text-xs mt-1">
-                        Fetched: {athenaSyncResult.totalFetched} | New: {athenaSyncResult.created} | Updated: {athenaSyncResult.updated}
-                        {athenaSyncResult.errors > 0 && ` | Errors: ${athenaSyncResult.errors}`}
-                      </p>
+          {patientChartId !== null ? (
+            <PatientChart practiceId={practice.id} patientId={patientChartId} onBack={() => setPatientChartId(null)} />
+          ) : (
+            <>
+              {enrollmentData && (enrollmentData.totalNewEnrollments > 0 || enrollmentData.deltas?.length > 0) && (
+                <Card className="border-amber-200">
+                  <CardHeader className="pb-2">
+                    <div className="flex items-center justify-between">
+                      <CardTitle className="text-base flex items-center gap-2">
+                        <Users className="h-4 w-4 text-amber-600" />
+                        New Enrollments — {MONTH_DISPLAY[staffMonth]} {staffYear}
+                      </CardTitle>
+                      {enrollmentData.enrollmentSpecialist && (
+                        <span className="text-sm font-medium text-amber-700 bg-amber-50 px-2.5 py-1 rounded">
+                          {enrollmentData.enrollmentSpecialist.staffName}
+                        </span>
+                      )}
+                    </div>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
+                      <div className="bg-amber-50 rounded-lg p-3 text-center">
+                        <p className="text-xs text-amber-600">New Enrollments</p>
+                        <p className="text-2xl font-bold text-amber-700">+{enrollmentData.totalNewEnrollments}</p>
+                        <p className="text-[10px] text-amber-500">vs {MONTH_DISPLAY[enrollmentData.previousMonth]} {enrollmentData.previousYear}</p>
+                      </div>
+                      <div className="bg-slate-50 rounded-lg p-3 text-center">
+                        <p className="text-xs text-slate-500">Total Enrolled</p>
+                        <p className="text-2xl font-bold">{enrollmentData.deltas?.reduce((s: number, d: any) => s + d.currentEnrolled, 0).toLocaleString()}</p>
+                      </div>
+                      <div className="bg-slate-50 rounded-lg p-3 text-center">
+                        <p className="text-xs text-slate-500">Programs with Growth</p>
+                        <p className="text-2xl font-bold">{enrollmentData.deltas?.filter((d: any) => d.newEnrollments > 0).length}</p>
+                      </div>
+                    </div>
+                    {enrollmentData.deltas?.filter((d: any) => d.newEnrollments > 0).length > 0 && (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-sm">
+                          <thead>
+                            <tr className="border-b bg-amber-50/50">
+                              <th className="text-left py-2 px-3 font-medium">Program</th>
+                              <th className="text-right py-2 px-3 font-medium">New</th>
+                              <th className="text-right py-2 px-3 font-medium">Previous</th>
+                              <th className="text-right py-2 px-3 font-medium">Current</th>
+                              <th className="text-right py-2 px-3 font-medium">Growth</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {enrollmentData.deltas?.filter((d: any) => d.newEnrollments > 0).map((d: any, i: number) => (
+                              <tr key={i} className="border-b hover:bg-amber-50/30">
+                                <td className="py-1.5 px-3">
+                                  <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${programColors[d.programType] || "bg-slate-50 text-slate-700"}`}>
+                                    {d.programType}
+                                  </span>
+                                </td>
+                                <td className="py-1.5 px-3 text-right font-bold text-amber-700">+{d.newEnrollments}</td>
+                                <td className="py-1.5 px-3 text-right tabular-nums text-slate-500">{d.previousEnrolled.toLocaleString()}</td>
+                                <td className="py-1.5 px-3 text-right tabular-nums">{d.currentEnrolled.toLocaleString()}</td>
+                                <td className="py-1.5 px-3 text-right text-xs text-green-600">
+                                  {d.previousEnrolled > 0 ? `+${((d.newEnrollments / d.previousEnrolled) * 100).toFixed(1)}%` : "New"}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                          <tfoot>
+                            <tr className="bg-amber-50 font-bold">
+                              <td className="py-2 px-3">Total</td>
+                              <td className="py-2 px-3 text-right text-amber-700">+{enrollmentData.totalNewEnrollments}</td>
+                              <td className="py-2 px-3" colSpan={3}></td>
+                            </tr>
+                          </tfoot>
+                        </table>
+                      </div>
                     )}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          )}
+                  </CardContent>
+                </Card>
+              )}
 
-          <PracticePatientList practiceId={practice.id} />
+              {(!enrollmentData || (enrollmentData.totalNewEnrollments === 0 && (!enrollmentData.deltas || enrollmentData.deltas.length === 0))) && (
+                <Card>
+                  <CardContent className="py-12 text-center">
+                    <Heart className="w-10 h-10 text-slate-300 mx-auto mb-3" />
+                    <p className="text-sm text-slate-500 font-medium">No patient enrollment data for {MONTH_DISPLAY[staffMonth]} {staffYear}</p>
+                    <p className="text-xs text-slate-400 mt-1">Run a ThoroughCare sync to pull the latest patient data.</p>
+                  </CardContent>
+                </Card>
+              )}
+
+              {athenaPracticeId && (
+                <Card>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-base flex items-center gap-2">
+                      <FileSpreadsheet className="w-4 h-4" /> AthenaOne Patient Sync
+                    </CardTitle>
+                    <p className="text-xs text-slate-500">Sync patient demographics from AthenaOne EHR.</p>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        onClick={syncAthenaPatients}
+                        disabled={syncingAthena}
+                        className="bg-blue-600 hover:bg-blue-700"
+                      >
+                        {syncingAthena ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <Download className="w-3 h-3 mr-1" />}
+                        Sync Patients from AthenaOne
+                      </Button>
+                    </div>
+                    {athenaSyncResult && (
+                      <div className={`mt-3 p-3 rounded-lg border text-sm ${athenaSyncResult.success ? "bg-green-50 border-green-200 text-green-800" : "bg-red-50 border-red-200 text-red-800"}`}>
+                        <p className="font-medium">{athenaSyncResult.message}</p>
+                        {athenaSyncResult.success && (
+                          <p className="text-xs mt-1">
+                            Fetched: {athenaSyncResult.totalFetched} | New: {athenaSyncResult.created} | Updated: {athenaSyncResult.updated}
+                            {athenaSyncResult.errors > 0 && ` | Errors: ${athenaSyncResult.errors}`}
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              )}
+
+              <PracticePatientList practiceId={practice.id} onOpenChart={(id) => setPatientChartId(id)} />
+            </>
+          )}
         </TabsContent>
 
         <TabsContent value="billing" className="mt-4 space-y-4">
