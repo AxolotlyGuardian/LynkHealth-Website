@@ -831,7 +831,10 @@ async function storeCarePlansForDbPatients(): Promise<void> {
 
 async function syncConditionsAndCarePlanDetails(): Promise<void> {
   const tcToDb = await buildTcToDbPatientMap();
-  if (tcToDb.size === 0) return;
+  if (tcToDb.size === 0) {
+    console.log(`[TC Sync] No TC patients mapped in DB, skipping care plan details sync`);
+    return;
+  }
 
   updateProgress("CarePlanDetails", 56, "Fetching conditions and care plan details from ThoroughCare...");
 
@@ -839,28 +842,45 @@ async function syncConditionsAndCarePlanDetails(): Promise<void> {
   let allGoals: Awaited<ReturnType<typeof fetchAllGoals>> = [];
   let allCarePlanDetails: Awaited<ReturnType<typeof fetchFullCarePlans>> = [];
 
+  const fetchErrors: string[] = [];
+
   try {
-    const [conditions, goals, cpDetails] = await Promise.all([
-      fetchAllConditions((page, total) => {
-        updateProgress("CarePlanDetails", 56, `Fetching conditions page ${page}/${total || "?"}...`);
-      }),
-      fetchAllGoals((page, total) => {
-        updateProgress("CarePlanDetails", 56, `Fetching goals page ${page}/${total || "?"}...`);
-      }),
-      fetchFullCarePlans((page, total) => {
-        updateProgress("CarePlanDetails", 57, `Fetching care plan details page ${page}/${total || "?"}...`);
-      }),
-    ]);
-    allConditions = conditions;
-    allGoals = goals;
-    allCarePlanDetails = cpDetails;
+    allConditions = await fetchAllConditions((page, total) => {
+      updateProgress("CarePlanDetails", 56, `Fetching conditions page ${page}/${total || "?"}...`);
+    });
   } catch (err: any) {
-    console.log(`[TC Sync] Error fetching care plan details: ${err.message}`);
+    fetchErrors.push(`Conditions: ${err.message}`);
+    console.error(`[TC Sync] Error fetching conditions: ${err.message}`);
   }
 
-  console.log(`[TC Sync] Fetched: ${allConditions.length} conditions, ${allGoals.length} goals, ${allCarePlanDetails.length} care plan details`);
+  try {
+    allGoals = await fetchAllGoals((page, total) => {
+      updateProgress("CarePlanDetails", 56, `Fetching goals page ${page}/${total || "?"}...`);
+    });
+  } catch (err: any) {
+    fetchErrors.push(`Goals: ${err.message}`);
+    console.error(`[TC Sync] Error fetching goals: ${err.message}`);
+  }
+
+  try {
+    allCarePlanDetails = await fetchFullCarePlans((page, total) => {
+      updateProgress("CarePlanDetails", 57, `Fetching care plan details page ${page}/${total || "?"}...`);
+    });
+  } catch (err: any) {
+    fetchErrors.push(`CarePlanDetails: ${err.message}`);
+    console.error(`[TC Sync] Error fetching care plan details: ${err.message}`);
+  }
+
+  if (fetchErrors.length > 0) {
+    console.warn(`[TC Sync] ${fetchErrors.length} fetch error(s) during care plan details sync (continuing with available data): ${fetchErrors.join("; ")}`);
+  }
+
+  console.log(`[TC Sync] Fetched: ${allConditions.length} conditions, ${allGoals.length} goals, ${allCarePlanDetails.length} care plan details (from ${tcToDb.size} mapped patients)`);
 
   let storedConditions = 0;
+  let skippedCondNoPatient = 0;
+  let skippedCondDup = 0;
+
   if (allConditions.length > 0) {
     const existingConditions = await db.select({
       patientId: patientConditions.patientId,
@@ -871,9 +891,9 @@ async function syncConditionsAndCarePlanDetails(): Promise<void> {
     const condBatch: Array<{ patientId: number; icdCode: string; description: string; status: string; onsetDate?: string | null }> = [];
     for (const cond of allConditions) {
       const dbPatient = tcToDb.get(cond.tcPatientId);
-      if (!dbPatient) continue;
+      if (!dbPatient) { skippedCondNoPatient++; continue; }
       const key = `${dbPatient.dbId}:${cond.description}`;
-      if (existingCondSet.has(key)) continue;
+      if (existingCondSet.has(key)) { skippedCondDup++; continue; }
       existingCondSet.add(key);
       condBatch.push({
         patientId: dbPatient.dbId,
@@ -891,14 +911,18 @@ async function syncConditionsAndCarePlanDetails(): Promise<void> {
         await db.insert(patientConditions).values(batch);
         storedConditions += batch.length;
       } catch (err: any) {
+        console.warn(`[TC Sync] Batch insert failed for ${batch.length} conditions, falling back to individual inserts: ${err.message}`);
         for (const c of batch) {
           try {
             await db.insert(patientConditions).values(c);
             storedConditions++;
-          } catch (innerErr: any) { /* skip duplicates */ }
+          } catch (innerErr: any) {
+            console.warn(`[TC Sync] Skipped condition for patient ${c.patientId}: ${innerErr.message}`);
+          }
         }
       }
     }
+    console.log(`[TC Sync] Conditions: ${allConditions.length} fetched, ${storedConditions} stored, ${skippedCondNoPatient} skipped (no patient match), ${skippedCondDup} skipped (duplicates)`);
   }
 
   const allDbCarePlans = await db.select({
@@ -930,21 +954,34 @@ async function syncConditionsAndCarePlanDetails(): Promise<void> {
   const existingItemSet = new Set(existingItems.map(i => `${i.carePlanId}:${i.itemType}:${i.description}`));
 
   let storedItems = 0;
+  let skippedItemNoPatient = 0;
+  let skippedItemNoEnrollment = 0;
+  let skippedItemNoCarePlan = 0;
+  let skippedItemNoProgramCode = 0;
+  let skippedItemDup = 0;
   const itemBatch: Array<{ carePlanId: number; itemType: string; description: string; status: string; targetDate?: string | null; notes?: string | null }> = [];
+
+  const unmatchedPrograms = new Map<string, number>();
 
   for (const cpDetail of allCarePlanDetails) {
     const dbPatient = tcToDb.get(cpDetail.tcPatientId);
-    if (!dbPatient || !cpDetail.programCode) continue;
+    if (!dbPatient) { skippedItemNoPatient++; continue; }
+    if (!cpDetail.programCode) { skippedItemNoProgramCode++; continue; }
 
     const enrollmentId = enrollmentLookup.get(`${dbPatient.dbId}:${cpDetail.programCode}`);
-    if (!enrollmentId) continue;
+    if (!enrollmentId) {
+      skippedItemNoEnrollment++;
+      const progKey = cpDetail.programCode;
+      unmatchedPrograms.set(progKey, (unmatchedPrograms.get(progKey) || 0) + 1);
+      continue;
+    }
 
     const carePlanId = carePlanLookup.get(`${dbPatient.dbId}:${enrollmentId}`);
-    if (!carePlanId) continue;
+    if (!carePlanId) { skippedItemNoCarePlan++; continue; }
 
     for (const goal of cpDetail.goals) {
       const key = `${carePlanId}:goal:${goal.description}`;
-      if (existingItemSet.has(key)) continue;
+      if (existingItemSet.has(key)) { skippedItemDup++; continue; }
       existingItemSet.add(key);
       itemBatch.push({
         carePlanId,
@@ -957,7 +994,7 @@ async function syncConditionsAndCarePlanDetails(): Promise<void> {
     for (const act of cpDetail.activities) {
       const itemType = act.type === "barrier" ? "barrier" : "intervention";
       const key = `${carePlanId}:${itemType}:${act.description}`;
-      if (existingItemSet.has(key)) continue;
+      if (existingItemSet.has(key)) { skippedItemDup++; continue; }
       existingItemSet.add(key);
       itemBatch.push({
         carePlanId,
@@ -975,16 +1012,22 @@ async function syncConditionsAndCarePlanDetails(): Promise<void> {
     patientCarePlanMap.set(cp.patientId, list);
   }
 
+  let skippedGoalNoPatient = 0;
+  let skippedGoalNoCarePlan = 0;
+  let skippedGoalDup = 0;
+  let storedGoalsFromEndpoint = 0;
+
   for (const goal of allGoals) {
     const dbPatient = tcToDb.get(goal.tcPatientId);
-    if (!dbPatient) continue;
+    if (!dbPatient) { skippedGoalNoPatient++; continue; }
 
     const cpIds = patientCarePlanMap.get(dbPatient.dbId);
-    if (!cpIds || cpIds.length === 0) continue;
+    if (!cpIds || cpIds.length === 0) { skippedGoalNoCarePlan++; continue; }
 
+    let placed = false;
     for (const cpId of cpIds) {
       const key = `${cpId}:goal:${goal.description}`;
-      if (existingItemSet.has(key)) continue;
+      if (existingItemSet.has(key)) { skippedGoalDup++; placed = true; break; }
       existingItemSet.add(key);
       itemBatch.push({
         carePlanId: cpId,
@@ -993,8 +1036,11 @@ async function syncConditionsAndCarePlanDetails(): Promise<void> {
         status: goal.status === "achieved" || goal.status === "completed" ? "completed" : "active",
         targetDate: goal.targetDate || null,
       });
+      storedGoalsFromEndpoint++;
+      placed = true;
       break;
     }
+    if (!placed) { skippedGoalNoCarePlan++; }
   }
 
   if (itemBatch.length > 0) {
@@ -1005,18 +1051,28 @@ async function syncConditionsAndCarePlanDetails(): Promise<void> {
         await db.insert(carePlanItems).values(batch);
         storedItems += batch.length;
       } catch (err: any) {
+        console.warn(`[TC Sync] Batch insert failed for ${batch.length} care plan items, falling back to individual inserts: ${err.message}`);
         for (const item of batch) {
           try {
             await db.insert(carePlanItems).values(item);
             storedItems++;
-          } catch (innerErr: any) { /* skip duplicates */ }
+          } catch (innerErr: any) {
+            console.warn(`[TC Sync] Skipped care plan item (cp=${item.carePlanId}, type=${item.itemType}): ${innerErr.message}`);
+          }
         }
       }
     }
   }
 
-  console.log(`[TC Sync] Details: ${storedConditions} conditions, ${storedItems} care plan items stored`);
-  updateProgress("CarePlanDetails", 58, `Stored ${storedConditions} conditions, ${storedItems} care plan items`);
+  if (unmatchedPrograms.size > 0) {
+    const unmatchedSummary = Array.from(unmatchedPrograms.entries()).map(([prog, count]) => `${prog}:${count}`).join(", ");
+    console.warn(`[TC Sync] Care plan details skipped by program (no enrollment match): ${unmatchedSummary}`);
+  }
+
+  console.log(`[TC Sync] Care plan items from CarePlan endpoint: ${allCarePlanDetails.length} care plans processed, skipped: ${skippedItemNoPatient} (no patient), ${skippedItemNoProgramCode} (no program code), ${skippedItemNoEnrollment} (no enrollment), ${skippedItemNoCarePlan} (no care plan), ${skippedItemDup} (duplicates)`);
+  console.log(`[TC Sync] Goals from Goal endpoint: ${allGoals.length} goals processed, ${storedGoalsFromEndpoint} placed, skipped: ${skippedGoalNoPatient} (no patient), ${skippedGoalNoCarePlan} (no care plan), ${skippedGoalDup} (duplicates)`);
+  console.log(`[TC Sync] Totals: ${storedConditions} conditions + ${storedItems} care plan items stored`);
+  updateProgress("CarePlanDetails", 58, `Stored ${storedConditions} conditions, ${storedItems} care plan items (${fetchErrors.length} fetch errors)`);
 }
 
 interface TimeData {

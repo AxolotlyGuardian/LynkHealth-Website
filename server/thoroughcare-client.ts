@@ -248,7 +248,7 @@ export async function fetchFullCarePlans(
     "/v1/CarePlan",
     {},
     onProgress,
-    50
+    200
   );
 
   const results: TCCarePlanDetail[] = [];
@@ -302,7 +302,7 @@ export async function fetchAllGoals(
   onProgress?: (page: number, total: number) => void
 ): Promise<Array<{ tcPatientId: string; description: string; status: string; targetDate?: string; category?: string }>> {
   try {
-    const resources = await fetchAllPages("/v1/Goal", {}, onProgress, 50);
+    const resources = await fetchAllPages("/v1/Goal", {}, onProgress, 200);
     const results: Array<{ tcPatientId: string; description: string; status: string; targetDate?: string; category?: string }> = [];
     for (const resource of resources) {
       if (resource.resourceType !== "Goal") continue;
@@ -327,7 +327,7 @@ export async function fetchAllConditions(
   onProgress?: (page: number, total: number) => void
 ): Promise<Array<{ tcPatientId: string; description: string; icdCode?: string; status: string; onsetDate?: string; category?: string }>> {
   try {
-    const resources = await fetchAllPages("/v1/Condition", {}, onProgress, 50);
+    const resources = await fetchAllPages("/v1/Condition", {}, onProgress, 200);
     const results: Array<{ tcPatientId: string; description: string; icdCode?: string; status: string; onsetDate?: string; category?: string }> = [];
     for (const resource of resources) {
       if (resource.resourceType !== "Condition") continue;
