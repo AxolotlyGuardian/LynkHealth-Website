@@ -1305,7 +1305,7 @@ function EraTab({ practices, currentMonth, currentYear, lynkPracticeId, departme
             <Upload className="w-5 h-5" />
             Upload ERA/EOB File
           </CardTitle>
-          <p className="text-xs text-slate-500">Upload an X12 835 Electronic Remittance Advice file for parsing and reconciliation.</p>
+          <p className="text-xs text-slate-500">Upload an X12 835 Electronic Remittance Advice or PDF EOB file for parsing and reconciliation.</p>
         </CardHeader>
         <CardContent>
           <div className="flex flex-wrap items-end gap-3 mb-4">
@@ -1346,7 +1346,7 @@ function EraTab({ practices, currentMonth, currentYear, lynkPracticeId, departme
             onClick={() => {
               const input = document.createElement("input");
               input.type = "file";
-              input.accept = ".835,.edi,.txt,.x12";
+              input.accept = ".835,.edi,.txt,.x12,.pdf";
               input.onchange = (e: any) => {
                 const file = e.target.files?.[0];
                 if (file) setUploadFile(file);
@@ -1376,7 +1376,7 @@ function EraTab({ practices, currentMonth, currentYear, lynkPracticeId, departme
                 <Upload className="w-10 h-10 text-slate-400 mx-auto mb-2" />
                 <p className="text-sm font-medium text-slate-600">Drag & drop your 835 file here</p>
                 <p className="text-xs text-slate-400 mt-1">or click to browse files</p>
-                <p className="text-[10px] text-slate-400 mt-2">Accepted formats: .835, .edi, .txt, .x12</p>
+                <p className="text-[10px] text-slate-400 mt-2">Accepted formats: .835, .edi, .txt, .x12, .pdf</p>
               </>
             )}
           </div>

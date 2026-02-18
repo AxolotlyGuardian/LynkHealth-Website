@@ -1294,7 +1294,7 @@ export async function registerAdminRoutes(app: Express) {
     }
   });
 
-  const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
+  const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
 
   app.post("/api/admin/era/upload", adminAuth, upload.single("file"), async (req: Request, res: Response) => {
     try {
@@ -1307,7 +1307,15 @@ export async function registerAdminRoutes(app: Express) {
         return res.status(400).json({ success: false, message: "practiceId, month, and year are required" });
       }
 
-      const content = file.buffer.toString("utf-8");
+      const isPdf = file.originalname.toLowerCase().endsWith(".pdf") || file.mimetype === "application/pdf";
+      let content: string;
+      if (isPdf) {
+        const pdfParse = (await import("pdf-parse")).default;
+        const pdfData = await pdfParse(file.buffer);
+        content = pdfData.text;
+      } else {
+        content = file.buffer.toString("utf-8");
+      }
       const result = parse835(content);
 
       const [uploadRecord] = await db.insert(eraUploads).values({
