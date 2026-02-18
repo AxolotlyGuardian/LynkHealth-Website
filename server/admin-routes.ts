@@ -1310,8 +1310,9 @@ export async function registerAdminRoutes(app: Express) {
       const isPdf = file.originalname.toLowerCase().endsWith(".pdf") || file.mimetype === "application/pdf";
       let content: string;
       if (isPdf) {
-        const pdfParse = (await import("pdf-parse")).default;
-        const pdfData = await pdfParse(file.buffer);
+        const pdfModule = await import("pdf-parse");
+        const pdfParseFn = pdfModule.default || pdfModule;
+        const pdfData = await pdfParseFn(file.buffer);
         content = pdfData.text;
       } else {
         content = file.buffer.toString("utf-8");
