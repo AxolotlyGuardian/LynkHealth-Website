@@ -42,6 +42,7 @@ export interface IStorage {
   recalculateAllInvoicesForBillingMode(): Promise<{ updated: number; skipped: number; details: string[] }>;
   updatePracticeAthenaId(practiceId: number, athenaPracticeId: string | null): Promise<Practice | undefined>;
   upsertAthenaPatient(patientData: any): Promise<{ patient: any; isNew: boolean }>;
+  upsertThoroughcarePatient(patientData: any): Promise<{ patient: any; isNew: boolean }>;
   getProgramSnapshots(practiceId?: number, programType?: string, month?: string, year?: number): Promise<ProgramSnapshot[]>;
   createProgramSnapshot(snapshot: InsertProgramSnapshot): Promise<ProgramSnapshot>;
   getAggregatedSnapshots(month: string, year: number): Promise<ProgramSnapshot[]>;
@@ -616,6 +617,54 @@ export class DatabaseStorage implements IStorage {
 
     const encrypted = this.encryptPatientFields({
       ...patientData,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const [created] = await db.insert(patients)
+      .values(encrypted)
+      .returning();
+    return { patient: this.decryptPatient(created), isNew: true };
+  }
+
+  async upsertThoroughcarePatient(patientData: any): Promise<{ patient: any; isNew: boolean }> {
+    const existing = await db.select().from(patients)
+      .where(and(
+        eq(patients.practiceId, patientData.practiceId),
+        eq(patients.thoroughcareId, patientData.thoroughcareId)
+      ));
+
+    if (existing.length > 0) {
+      const encryptedUpdate: any = {
+        firstName: encryptField(patientData.firstName),
+        lastName: encryptField(patientData.lastName),
+        dateOfBirth: patientData.dateOfBirth ? encryptField(patientData.dateOfBirth) : null,
+        gender: patientData.gender,
+        status: patientData.status || "active",
+        ehrSource: "thoroughcare",
+        firstNameHash: hashForSearch(patientData.firstName),
+        lastNameHash: hashForSearch(patientData.lastName),
+        encryptionKeyId: isEncryptionConfigured() ? getCurrentKeyId() : null,
+        updatedAt: new Date(),
+      };
+      if (patientData.phone) encryptedUpdate.phone = encryptField(patientData.phone);
+      if (patientData.email) {
+        encryptedUpdate.email = encryptField(patientData.email);
+        encryptedUpdate.emailHash = hashForSearch(patientData.email);
+      }
+      if (patientData.address) encryptedUpdate.address = encryptField(patientData.address);
+      if (patientData.city) encryptedUpdate.city = patientData.city;
+      if (patientData.state) encryptedUpdate.state = patientData.state;
+      if (patientData.zipCode) encryptedUpdate.zipCode = patientData.zipCode;
+      const [updated] = await db.update(patients)
+        .set(encryptedUpdate)
+        .where(eq(patients.id, existing[0].id))
+        .returning();
+      return { patient: this.decryptPatient(updated), isNew: false };
+    }
+
+    const encrypted = this.encryptPatientFields({
+      ...patientData,
+      ehrSource: "thoroughcare",
       createdAt: new Date(),
       updatedAt: new Date(),
     });
