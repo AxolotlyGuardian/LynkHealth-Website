@@ -105,7 +105,11 @@ async function fetchAllPages(
     onProgress?.(page, totalPages || page);
 
     const hasNext = data.link?.some((l) => l.relation === "next");
-    if (!hasNext || (maxPages && page >= maxPages)) break;
+    if (!hasNext) break;
+    if (maxPages && page >= maxPages) {
+      console.log(`[TC API] Reached maxPages limit (${maxPages}) for ${path} with ${allEntries.length} records. More data may exist.`);
+      break;
+    }
 
     page++;
     await sleep(RATE_LIMIT_DELAY);
@@ -225,6 +229,124 @@ export async function fetchCarePlansForPatientsBatch(
   }
 
   return results;
+}
+
+export interface TCCarePlanDetail {
+  tcPatientId: string;
+  programCode: string;
+  status: string;
+  title: string;
+  conditions: Array<{ description: string; code?: string }>;
+  goals: Array<{ description: string; status: string }>;
+  activities: Array<{ description: string; status: string; type: string }>;
+}
+
+export async function fetchFullCarePlans(
+  onProgress?: (page: number, total: number) => void
+): Promise<TCCarePlanDetail[]> {
+  const resources = await fetchAllPages(
+    "/v1/CarePlan",
+    {},
+    onProgress,
+    50
+  );
+
+  const results: TCCarePlanDetail[] = [];
+  for (const resource of resources) {
+    if (resource.resourceType !== "CarePlan") continue;
+
+    const patientRef = resource.subject?.reference || "";
+    const tcPatientId = patientRef.replace("Patient/", "");
+    if (!tcPatientId) continue;
+
+    const programCode = resource.category?.[0]?.coding?.[0]?.code?.toUpperCase() || "";
+    const status = resource.status || "active";
+    const title = resource.title || `${programCode} Care Plan`;
+
+    const conditions: TCCarePlanDetail["conditions"] = [];
+    if (resource.addresses) {
+      for (const addr of resource.addresses) {
+        if (addr.display) {
+          conditions.push({ description: addr.display, code: addr.reference?.split("/")?.[1] });
+        }
+      }
+    }
+
+    const goals: TCCarePlanDetail["goals"] = [];
+    if (resource.goal) {
+      for (const g of resource.goal) {
+        if (g.display) {
+          goals.push({ description: g.display, status: "active" });
+        }
+      }
+    }
+
+    const activities: TCCarePlanDetail["activities"] = [];
+    if (resource.activity) {
+      for (const act of resource.activity) {
+        const desc = act.detail?.description || act.detail?.code?.text || act.plannedActivityReference?.display || "";
+        if (!desc) continue;
+        const actStatus = act.detail?.status || act.outcomeCodeableConcept?.[0]?.coding?.[0]?.code || "in-progress";
+        const actType = act.detail?.kind || act.detail?.category?.coding?.[0]?.code || "intervention";
+        activities.push({ description: desc, status: actStatus, type: actType });
+      }
+    }
+
+    results.push({ tcPatientId, programCode, status, title, conditions, goals, activities });
+  }
+
+  return results;
+}
+
+export async function fetchAllGoals(
+  onProgress?: (page: number, total: number) => void
+): Promise<Array<{ tcPatientId: string; description: string; status: string; targetDate?: string; category?: string }>> {
+  try {
+    const resources = await fetchAllPages("/v1/Goal", {}, onProgress, 50);
+    const results: Array<{ tcPatientId: string; description: string; status: string; targetDate?: string; category?: string }> = [];
+    for (const resource of resources) {
+      if (resource.resourceType !== "Goal") continue;
+      const patientRef = resource.subject?.reference || "";
+      const tcPatientId = patientRef.replace("Patient/", "");
+      if (!tcPatientId) continue;
+      const desc = resource.description?.text || resource.description?.coding?.[0]?.display || "";
+      if (!desc) continue;
+      const status = resource.lifecycleStatus || resource.achievementStatus?.coding?.[0]?.code || "active";
+      const targetDate = resource.target?.[0]?.dueDate;
+      const category = resource.category?.[0]?.coding?.[0]?.display || resource.category?.[0]?.text;
+      results.push({ tcPatientId, description: desc, status, targetDate, category });
+    }
+    return results;
+  } catch (err: any) {
+    console.log(`[TC Goals] Error fetching goals: ${err.message}`);
+    return [];
+  }
+}
+
+export async function fetchAllConditions(
+  onProgress?: (page: number, total: number) => void
+): Promise<Array<{ tcPatientId: string; description: string; icdCode?: string; status: string; onsetDate?: string; category?: string }>> {
+  try {
+    const resources = await fetchAllPages("/v1/Condition", {}, onProgress, 50);
+    const results: Array<{ tcPatientId: string; description: string; icdCode?: string; status: string; onsetDate?: string; category?: string }> = [];
+    for (const resource of resources) {
+      if (resource.resourceType !== "Condition") continue;
+      const patientRef = resource.subject?.reference || "";
+      const tcPatientId = patientRef.replace("Patient/", "");
+      if (!tcPatientId) continue;
+      const desc = resource.code?.text || resource.code?.coding?.[0]?.display || "";
+      if (!desc) continue;
+      const icdCode = resource.code?.coding?.find((c: any) => c.system?.includes("icd"))?.code;
+      const status = resource.clinicalStatus?.coding?.[0]?.code || "active";
+      const onsetDate = resource.onsetDateTime || resource.onsetPeriod?.start;
+      const category = resource.category?.[0]?.coding?.[0]?.display;
+      results.push({ tcPatientId, description: desc, icdCode, status, onsetDate, category });
+    }
+    return results;
+  } catch (err: any) {
+    console.log(`[TC Conditions] Error fetching conditions: ${err.message}`);
+    return [];
+  }
 }
 
 export async function testConnection(): Promise<{ success: boolean; message: string }> {

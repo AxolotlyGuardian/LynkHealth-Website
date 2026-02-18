@@ -188,11 +188,18 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
                             <ChevronRight className="w-4 h-4 text-slate-400 group-hover:text-amber-600 transition-colors" />
                           </div>
                         </div>
-                        {cp.items?.length > 0 && (
-                          <div className="mt-2 flex items-center gap-3 text-xs text-slate-500">
-                            <span>{cp.items.filter((i: any) => i.status === "completed").length}/{cp.items.length} items completed</span>
-                          </div>
-                        )}
+                        {cp.items?.length > 0 && (() => {
+                          const goals = cp.items.filter((i: any) => i.itemType === "goal");
+                          const interventions = cp.items.filter((i: any) => i.itemType === "intervention");
+                          const barriers = cp.items.filter((i: any) => i.itemType === "barrier");
+                          return (
+                            <div className="mt-2 flex items-center gap-3 text-xs text-slate-500 flex-wrap">
+                              {goals.length > 0 && <span className="bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded">{goals.length} Goals</span>}
+                              {interventions.length > 0 && <span className="bg-purple-50 text-purple-600 px-1.5 py-0.5 rounded">{interventions.length} Interventions</span>}
+                              {barriers.length > 0 && <span className="bg-orange-50 text-orange-600 px-1.5 py-0.5 rounded">{barriers.length} Barriers</span>}
+                            </div>
+                          );
+                        })()}
                       </button>
                     ))}
                   </div>
@@ -370,74 +377,96 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
               {selectedCarePlan?.title}
             </DialogTitle>
           </DialogHeader>
-          {selectedCarePlan && (
-            <div className="space-y-4">
-              <div className="flex items-center gap-3 text-sm">
-                {statusBadge(selectedCarePlan.status)}
-                <span className="text-slate-400">|</span>
-                <span className="text-xs text-slate-500 flex items-center gap-1">
-                  <Clock className="w-3 h-3" />
-                  Created {selectedCarePlan.createdAt ? new Date(selectedCarePlan.createdAt).toLocaleDateString() : "—"}
-                </span>
-              </div>
+          {selectedCarePlan && (() => {
+            const goals = selectedCarePlan.items?.filter((i: any) => i.itemType === "goal") || [];
+            const interventions = selectedCarePlan.items?.filter((i: any) => i.itemType === "intervention") || [];
+            const barriers = selectedCarePlan.items?.filter((i: any) => i.itemType === "barrier") || [];
+            const other = selectedCarePlan.items?.filter((i: any) => !["goal", "intervention", "barrier"].includes(i.itemType)) || [];
+            const hasItems = selectedCarePlan.items?.length > 0;
 
-              <div>
-                <h4 className="text-sm font-semibold text-slate-700 flex items-center gap-2 mb-3">
-                  <Target className="w-4 h-4 text-amber-600" />
-                  Goals & Items
-                  {selectedCarePlan.items?.length > 0 && (
-                    <span className="text-xs text-slate-400 font-normal">
-                      ({selectedCarePlan.items.filter((i: any) => i.status === "completed").length}/{selectedCarePlan.items.length} completed)
-                    </span>
-                  )}
-                </h4>
-                {selectedCarePlan.items?.length > 0 ? (
-                  <div className="space-y-2">
-                    {selectedCarePlan.items.map((item: any) => (
-                      <div key={item.id} className={`rounded-lg border p-3 ${item.status === "completed" ? "bg-green-50/50 border-green-200" : "bg-slate-50"}`}>
+            const renderItemList = (items: any[], label: string, headingClass: string, iconClass: string, icon: any) => {
+              if (items.length === 0) return null;
+              const IconComp = icon;
+              const completed = items.filter((i: any) => i.status === "completed").length;
+              const inProgress = items.filter((i: any) => i.status === "active" || i.status === "in-progress").length;
+              return (
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <h4 className={`text-sm font-semibold flex items-center gap-2 ${headingClass}`}>
+                      <IconComp className={`w-4 h-4 ${iconClass}`} />
+                      {label}
+                    </h4>
+                    <div className="flex items-center gap-2 text-xs">
+                      {completed > 0 && <span className="text-green-600">{completed} Achieved</span>}
+                      {inProgress > 0 && <span className="text-blue-600">{inProgress} In Progress</span>}
+                      {items.length - completed - inProgress > 0 && <span className="text-slate-400">{items.length - completed - inProgress} Pending</span>}
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    {items.map((item: any) => (
+                      <div key={item.id} className={`rounded-lg border px-3 py-2 ${item.status === "completed" ? "bg-green-50/50 border-green-200" : "bg-slate-50"}`}>
                         <div className="flex items-start gap-2">
                           {item.status === "completed" ? (
-                            <CheckCircle2 className="w-4 h-4 text-green-500 mt-0.5 shrink-0" />
+                            <CheckCircle2 className="w-3.5 h-3.5 text-green-500 mt-0.5 shrink-0" />
                           ) : (
-                            <div className="w-4 h-4 rounded-full border-2 border-slate-300 mt-0.5 shrink-0" />
+                            <div className="w-3.5 h-3.5 rounded-full border-2 border-slate-300 mt-0.5 shrink-0" />
                           )}
                           <div className="flex-1 min-w-0">
                             <p className={`text-sm ${item.status === "completed" ? "line-through text-slate-400" : "text-slate-700"}`}>
                               {item.description}
                             </p>
-                            <div className="flex items-center gap-3 mt-1">
-                              {item.itemType && (
-                                <span className="text-[10px] uppercase text-slate-400 font-medium">{item.itemType}</span>
-                              )}
-                              {item.targetDate && (
-                                <span className="text-xs text-slate-400 flex items-center gap-1">
-                                  <Calendar className="w-3 h-3" /> Target: {item.targetDate}
-                                </span>
-                              )}
-                              {item.completedAt && (
-                                <span className="text-xs text-green-600">
-                                  Completed: {new Date(item.completedAt).toLocaleDateString()}
-                                </span>
-                              )}
-                            </div>
-                            {item.notes && (
-                              <p className="text-xs text-slate-500 mt-1 italic">{item.notes}</p>
+                            {(item.targetDate || item.completedAt || item.notes) && (
+                              <div className="flex items-center gap-3 mt-1 flex-wrap">
+                                {item.targetDate && (
+                                  <span className="text-xs text-slate-400 flex items-center gap-1">
+                                    <Calendar className="w-3 h-3" /> Target: {item.targetDate}
+                                  </span>
+                                )}
+                                {item.completedAt && (
+                                  <span className="text-xs text-green-600">
+                                    Completed: {new Date(item.completedAt).toLocaleDateString()}
+                                  </span>
+                                )}
+                              </div>
                             )}
+                            {item.notes && <p className="text-xs text-slate-500 mt-1 italic">{item.notes}</p>}
                           </div>
                         </div>
                       </div>
                     ))}
                   </div>
+                </div>
+              );
+            };
+
+            return (
+              <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-1">
+                <div className="flex items-center gap-3 text-sm">
+                  {statusBadge(selectedCarePlan.status)}
+                  <span className="text-slate-400">|</span>
+                  <span className="text-xs text-slate-500 flex items-center gap-1">
+                    <Clock className="w-3 h-3" />
+                    Created {selectedCarePlan.createdAt ? new Date(selectedCarePlan.createdAt).toLocaleDateString() : "—"}
+                  </span>
+                </div>
+
+                {hasItems ? (
+                  <div className="space-y-4">
+                    {renderItemList(goals, "Goals", "text-blue-700", "text-blue-500", Target)}
+                    {renderItemList(interventions, "Interventions", "text-purple-700", "text-purple-500", Activity)}
+                    {renderItemList(barriers, "Barriers", "text-orange-700", "text-orange-500", AlertTriangle)}
+                    {renderItemList(other, "Other Items", "text-slate-700", "text-slate-500", FileText)}
+                  </div>
                 ) : (
                   <div className="text-center py-8 bg-slate-50 rounded-lg border border-dashed">
                     <Target className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                    <p className="text-sm text-slate-400">No goals or items added yet</p>
-                    <p className="text-xs text-slate-400 mt-1">Goals and tasks will appear here as they are created</p>
+                    <p className="text-sm text-slate-400">No goals or items synced yet</p>
+                    <p className="text-xs text-slate-400 mt-1">Run a ThoroughCare sync to pull in goals, interventions, and barriers</p>
                   </div>
                 )}
               </div>
-            </div>
-          )}
+            );
+          })()}
         </DialogContent>
       </Dialog>
     </div>

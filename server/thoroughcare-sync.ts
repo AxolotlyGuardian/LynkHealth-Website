@@ -7,9 +7,12 @@ import {
   fetchClaimsForPeriod,
   fetchAllClaims,
   fetchPractitioners,
+  fetchFullCarePlans,
+  fetchAllGoals,
+  fetchAllConditions,
 } from "./thoroughcare-client";
 import { db } from "./db";
-import { practices, programSnapshots, revenueSnapshots, revenueByCode, tcSyncLog, tcStaffTimeLogs, staffRoleOverrides, prnPatientStatus, patients, programEnrollments, carePlans } from "@shared/schema";
+import { practices, programSnapshots, revenueSnapshots, revenueByCode, tcSyncLog, tcStaffTimeLogs, staffRoleOverrides, prnPatientStatus, patients, programEnrollments, carePlans, carePlanItems, patientConditions } from "@shared/schema";
 import { eq, and, sql, desc } from "drizzle-orm";
 import { storage } from "./storage";
 
@@ -94,7 +97,9 @@ export async function runFullSync(month?: string, year?: number): Promise<SyncPr
     updateProgress("CarePlans", 40, "Resolving program assignments for dual-enrolled patients...");
     await resolveOverlapWithCarePlans(enrollmentData);
 
-    updateProgress("Time Logs", 55, `Fetching time logs for ${targetMonth} ${targetYear}...`);
+    await syncConditionsAndCarePlanDetails();
+
+    updateProgress("Time Logs", 59, `Fetching time logs for ${targetMonth} ${targetYear}...`);
     const timeData = await syncTimeLogs(targetMonth, targetYear, patientData);
 
     updateProgress("Snapshots", 80, "Building program snapshots...");
@@ -175,6 +180,8 @@ export async function runHistoricalSync(totalMonths: number = 24): Promise<SyncP
 
     updateProgress("CarePlans", 18, "Resolving program assignments for dual-enrolled patients...");
     await resolveOverlapWithCarePlans(enrollmentData);
+
+    await syncConditionsAndCarePlanDetails();
 
     let totalTimeLogs = 0;
     const monthProgressBase = 25;
@@ -819,7 +826,197 @@ async function storeCarePlansForDbPatients(): Promise<void> {
   }
 
   console.log(`[TC Sync] Care plans: ${carePlanBatch.length} new, ${stored} stored`);
-  updateProgress("CarePlans", 58, `Stored ${stored} care plan records`);
+  updateProgress("CarePlans", 55, `Stored ${stored} care plan records`);
+}
+
+async function syncConditionsAndCarePlanDetails(): Promise<void> {
+  const tcToDb = await buildTcToDbPatientMap();
+  if (tcToDb.size === 0) return;
+
+  updateProgress("CarePlanDetails", 56, "Fetching conditions and care plan details from ThoroughCare...");
+
+  let allConditions: Awaited<ReturnType<typeof fetchAllConditions>> = [];
+  let allGoals: Awaited<ReturnType<typeof fetchAllGoals>> = [];
+  let allCarePlanDetails: Awaited<ReturnType<typeof fetchFullCarePlans>> = [];
+
+  try {
+    const [conditions, goals, cpDetails] = await Promise.all([
+      fetchAllConditions((page, total) => {
+        updateProgress("CarePlanDetails", 56, `Fetching conditions page ${page}/${total || "?"}...`);
+      }),
+      fetchAllGoals((page, total) => {
+        updateProgress("CarePlanDetails", 56, `Fetching goals page ${page}/${total || "?"}...`);
+      }),
+      fetchFullCarePlans((page, total) => {
+        updateProgress("CarePlanDetails", 57, `Fetching care plan details page ${page}/${total || "?"}...`);
+      }),
+    ]);
+    allConditions = conditions;
+    allGoals = goals;
+    allCarePlanDetails = cpDetails;
+  } catch (err: any) {
+    console.log(`[TC Sync] Error fetching care plan details: ${err.message}`);
+  }
+
+  console.log(`[TC Sync] Fetched: ${allConditions.length} conditions, ${allGoals.length} goals, ${allCarePlanDetails.length} care plan details`);
+
+  let storedConditions = 0;
+  if (allConditions.length > 0) {
+    const existingConditions = await db.select({
+      patientId: patientConditions.patientId,
+      description: patientConditions.description,
+    }).from(patientConditions);
+    const existingCondSet = new Set(existingConditions.map(c => `${c.patientId}:${c.description}`));
+
+    const condBatch: Array<{ patientId: number; icdCode: string; description: string; status: string; onsetDate?: string | null }> = [];
+    for (const cond of allConditions) {
+      const dbPatient = tcToDb.get(cond.tcPatientId);
+      if (!dbPatient) continue;
+      const key = `${dbPatient.dbId}:${cond.description}`;
+      if (existingCondSet.has(key)) continue;
+      existingCondSet.add(key);
+      condBatch.push({
+        patientId: dbPatient.dbId,
+        icdCode: cond.icdCode || "unknown",
+        description: cond.description,
+        status: cond.status,
+        onsetDate: cond.onsetDate || null,
+      });
+    }
+
+    const BATCH_SIZE = 200;
+    for (let i = 0; i < condBatch.length; i += BATCH_SIZE) {
+      const batch = condBatch.slice(i, i + BATCH_SIZE);
+      try {
+        await db.insert(patientConditions).values(batch);
+        storedConditions += batch.length;
+      } catch (err: any) {
+        for (const c of batch) {
+          try {
+            await db.insert(patientConditions).values(c);
+            storedConditions++;
+          } catch (innerErr: any) { /* skip duplicates */ }
+        }
+      }
+    }
+  }
+
+  const allDbCarePlans = await db.select({
+    id: carePlans.id,
+    patientId: carePlans.patientId,
+    enrollmentId: carePlans.enrollmentId,
+  }).from(carePlans);
+
+  const allDbEnrollments = await db.select({
+    id: programEnrollments.id,
+    patientId: programEnrollments.patientId,
+    programType: programEnrollments.programType,
+  }).from(programEnrollments);
+  const enrollmentLookup = new Map<string, number>();
+  for (const e of allDbEnrollments) {
+    enrollmentLookup.set(`${e.patientId}:${e.programType}`, e.id);
+  }
+
+  const carePlanLookup = new Map<string, number>();
+  for (const cp of allDbCarePlans) {
+    carePlanLookup.set(`${cp.patientId}:${cp.enrollmentId}`, cp.id);
+  }
+
+  const existingItems = await db.select({
+    carePlanId: carePlanItems.carePlanId,
+    itemType: carePlanItems.itemType,
+    description: carePlanItems.description,
+  }).from(carePlanItems);
+  const existingItemSet = new Set(existingItems.map(i => `${i.carePlanId}:${i.itemType}:${i.description}`));
+
+  let storedItems = 0;
+  const itemBatch: Array<{ carePlanId: number; itemType: string; description: string; status: string; targetDate?: string | null; notes?: string | null }> = [];
+
+  for (const cpDetail of allCarePlanDetails) {
+    const dbPatient = tcToDb.get(cpDetail.tcPatientId);
+    if (!dbPatient || !cpDetail.programCode) continue;
+
+    const enrollmentId = enrollmentLookup.get(`${dbPatient.dbId}:${cpDetail.programCode}`);
+    if (!enrollmentId) continue;
+
+    const carePlanId = carePlanLookup.get(`${dbPatient.dbId}:${enrollmentId}`);
+    if (!carePlanId) continue;
+
+    for (const goal of cpDetail.goals) {
+      const key = `${carePlanId}:goal:${goal.description}`;
+      if (existingItemSet.has(key)) continue;
+      existingItemSet.add(key);
+      itemBatch.push({
+        carePlanId,
+        itemType: "goal",
+        description: goal.description,
+        status: goal.status === "achieved" ? "completed" : "active",
+      });
+    }
+
+    for (const act of cpDetail.activities) {
+      const itemType = act.type === "barrier" ? "barrier" : "intervention";
+      const key = `${carePlanId}:${itemType}:${act.description}`;
+      if (existingItemSet.has(key)) continue;
+      existingItemSet.add(key);
+      itemBatch.push({
+        carePlanId,
+        itemType,
+        description: act.description,
+        status: act.status === "completed" || act.status === "resolved" ? "completed" : "active",
+      });
+    }
+  }
+
+  const patientCarePlanMap = new Map<number, number[]>();
+  for (const cp of allDbCarePlans) {
+    const list = patientCarePlanMap.get(cp.patientId) || [];
+    list.push(cp.id);
+    patientCarePlanMap.set(cp.patientId, list);
+  }
+
+  for (const goal of allGoals) {
+    const dbPatient = tcToDb.get(goal.tcPatientId);
+    if (!dbPatient) continue;
+
+    const cpIds = patientCarePlanMap.get(dbPatient.dbId);
+    if (!cpIds || cpIds.length === 0) continue;
+
+    for (const cpId of cpIds) {
+      const key = `${cpId}:goal:${goal.description}`;
+      if (existingItemSet.has(key)) continue;
+      existingItemSet.add(key);
+      itemBatch.push({
+        carePlanId: cpId,
+        itemType: "goal",
+        description: goal.description,
+        status: goal.status === "achieved" || goal.status === "completed" ? "completed" : "active",
+        targetDate: goal.targetDate || null,
+      });
+      break;
+    }
+  }
+
+  if (itemBatch.length > 0) {
+    const BATCH_SIZE = 200;
+    for (let i = 0; i < itemBatch.length; i += BATCH_SIZE) {
+      const batch = itemBatch.slice(i, i + BATCH_SIZE);
+      try {
+        await db.insert(carePlanItems).values(batch);
+        storedItems += batch.length;
+      } catch (err: any) {
+        for (const item of batch) {
+          try {
+            await db.insert(carePlanItems).values(item);
+            storedItems++;
+          } catch (innerErr: any) { /* skip duplicates */ }
+        }
+      }
+    }
+  }
+
+  console.log(`[TC Sync] Details: ${storedConditions} conditions, ${storedItems} care plan items stored`);
+  updateProgress("CarePlanDetails", 58, `Stored ${storedConditions} conditions, ${storedItems} care plan items`);
 }
 
 interface TimeData {
