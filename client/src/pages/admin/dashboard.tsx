@@ -565,7 +565,7 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                 <p className="text-sm text-slate-500 text-center py-6">No data for {MONTH_DISPLAY[staffMonth]} {staffYear}.</p>
               ) : (
                 <>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-4">
                     <div className="bg-green-50 rounded-lg p-3 text-center">
                       <p className="text-xs text-slate-500">Revenue</p>
                       <p className="text-xl font-bold text-green-700">${(practiceTotalRevenue / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</p>
@@ -581,10 +581,6 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                     <div className="bg-blue-50 rounded-lg p-3 text-center">
                       <p className="text-xs text-slate-500">Total Hours</p>
                       <p className="text-xl font-bold text-blue-700">{practiceTotalHours.toLocaleString()}</p>
-                    </div>
-                    <div className="bg-emerald-50 rounded-lg p-3 text-center">
-                      <p className="text-xs text-slate-500">FTE</p>
-                      <p className="text-xl font-bold text-emerald-700">{practiceTotalFTE.toFixed(2)}</p>
                     </div>
                     <div className="bg-amber-50 rounded-lg p-3 text-center">
                       <p className="text-xs text-slate-500">Encounters</p>
@@ -663,7 +659,7 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                 <p className="text-sm text-slate-500 text-center py-6">No staffing data for {MONTH_DISPLAY[staffMonth]} {staffYear}.</p>
               ) : (
                 <>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-4">
                     <div className="bg-green-50 rounded-lg p-3 text-center">
                       <p className="text-xs text-slate-500">Revenue</p>
                       <p className="text-xl font-bold text-green-700">${(practiceTotalRevenue / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</p>
@@ -679,10 +675,6 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                     <div className="bg-blue-50 rounded-lg p-3 text-center">
                       <p className="text-xs text-slate-500">Total Hours</p>
                       <p className="text-xl font-bold text-blue-700">{practiceTotalHours.toLocaleString()}</p>
-                    </div>
-                    <div className="bg-emerald-50 rounded-lg p-3 text-center">
-                      <p className="text-xs text-slate-500">FTE</p>
-                      <p className="text-xl font-bold text-emerald-700">{practiceTotalFTE.toFixed(2)}</p>
                     </div>
                     <div className="bg-amber-50 rounded-lg p-3 text-center">
                       <p className="text-xs text-slate-500">Encounters</p>
@@ -706,7 +698,6 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                           <th className="text-right py-2 px-3 font-medium">Revenue</th>
                           <th className="text-right py-2 px-3 font-medium">Claims</th>
                           <th className="text-right py-2 px-3 font-medium">Hours</th>
-                          <th className="text-center py-2 px-3 font-medium">FTE</th>
                           <th className="text-right py-2 px-3 font-medium">Encounters</th>
                           <th className="text-left py-2 px-3 font-medium">Programs</th>
                         </tr>
@@ -714,7 +705,6 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                       <tbody>
                         {practiceStaffList.map((s) => {
                           const hrs = Math.round(s.totalMinutes / 60 * 10) / 10;
-                          const fte = Math.round(hrs / FTE_HOURS * 100) / 100;
                           const rev = s.revenueCents / 100;
                           const deptBreakdowns = Array.from(s.deptBreakdown.values()).sort((a, b) => b.revenueCents - a.revenueCents);
                           const hasDepts = isLynkPractice && deptBreakdowns.length > 1;
@@ -734,11 +724,6 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                                 <td className="py-2 px-3 text-right tabular-nums font-medium text-green-700">${rev.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</td>
                                 <td className="py-2 px-3 text-right tabular-nums">{s.estimatedClaims.toLocaleString()}</td>
                                 <td className="py-2 px-3 text-right tabular-nums">{hrs.toLocaleString()}</td>
-                                <td className="py-2 px-3 text-center">
-                                  <span className={`px-2 py-0.5 rounded text-xs font-medium ${
-                                    fte >= 1 ? "bg-green-100 text-green-700" : fte >= 0.5 ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-600"
-                                  }`}>{fte.toFixed(2)}</span>
-                                </td>
                                 <td className="py-2 px-3 text-right tabular-nums">{s.logCount.toLocaleString()}</td>
                                 <td className="py-2 px-3">
                                   <div className="flex flex-wrap gap-1">
@@ -761,7 +746,6 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                                     <td className="py-1.5 px-3 text-right tabular-nums text-xs text-green-600">${dbRev.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</td>
                                     <td className="py-1.5 px-3 text-right tabular-nums text-xs text-slate-600">{db.claims.toLocaleString()}</td>
                                     <td className="py-1.5 px-3 text-right tabular-nums text-xs text-slate-600">{dbHrs.toLocaleString()}</td>
-                                    <td className="py-1.5 px-3 text-center text-xs text-slate-400">—</td>
                                     <td className="py-1.5 px-3 text-right tabular-nums text-xs text-slate-600">{db.encounters.toLocaleString()}</td>
                                     <td className="py-1.5 px-3">
                                       <div className="flex flex-wrap gap-1">
@@ -785,7 +769,6 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                           <td className="py-2 px-3 text-right text-green-700">${(practiceTotalRevenue / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</td>
                           <td className="py-2 px-3 text-right">{practiceTotalClaims.toLocaleString()}</td>
                           <td className="py-2 px-3 text-right">{practiceTotalHours.toLocaleString()}</td>
-                          <td className="py-2 px-3 text-center">{practiceTotalFTE.toFixed(2)}</td>
                           <td className="py-2 px-3 text-right">{practiceTotalLogs.toLocaleString()}</td>
                           <td className="py-2 px-3"></td>
                         </tr>
