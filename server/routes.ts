@@ -5,6 +5,7 @@ import { insertContactInquirySchema, insertNightCoverageInquirySchema, insertWou
 import { z } from "zod";
 // @ts-ignore - No type definitions available for this package
 import mailchimp from "@mailchimp/mailchimp_marketing";
+import sgMail from "@sendgrid/mail";
 import { registerAdminRoutes, seedAdminUsers, seedBillingCodes } from "./admin-routes";
 import { registerClinicalRoutes } from "./clinical-routes";
 import { writeAuditLog, AuditAction, getClientIp } from "./audit";
@@ -14,6 +15,41 @@ mailchimp.setConfig({
   apiKey: process.env.MAILCHIMP_API_KEY,
   server: process.env.MAILCHIMP_SERVER_PREFIX,
 });
+
+// Initialize SendGrid
+if (process.env.SENDGRID_API_KEY) {
+  sgMail.setApiKey(process.env.SENDGRID_API_KEY);
+  console.log("SendGrid initialized for email notifications");
+} else {
+  console.warn("SENDGRID_API_KEY not set - email notifications will be disabled");
+}
+
+const NOTIFICATION_EMAIL = "info@lynkhealthcare.com";
+const FROM_EMAIL = "noreply@lynkhealthcare.com";
+
+async function sendContactNotificationEmail(data: {
+  type: string;
+  subject: string;
+  htmlContent: string;
+  replyTo?: string;
+}) {
+  if (!process.env.SENDGRID_API_KEY) {
+    console.warn("SendGrid not configured - skipping email notification");
+    return;
+  }
+  try {
+    await sgMail.send({
+      to: NOTIFICATION_EMAIL,
+      from: { email: FROM_EMAIL, name: "Lynk Health Website" },
+      replyTo: data.replyTo || undefined,
+      subject: data.subject,
+      html: data.htmlContent,
+    });
+    console.log(`[SendGrid] ${data.type} notification email sent to ${NOTIFICATION_EMAIL}`);
+  } catch (error: any) {
+    console.error(`[SendGrid] Failed to send ${data.type} notification:`, error?.response?.body || error.message);
+  }
+}
 
 async function addToMailchimp(email: string, firstName: string, lastName: string, organizationType: string) {
   try {
@@ -87,6 +123,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
       } catch (mailchimpError) {
         console.error("Mailchimp integration failed, but contact form succeeded:", mailchimpError);
       }
+
+      // Send email notification via SendGrid
+      sendContactNotificationEmail({
+        type: "Contact Inquiry",
+        subject: `New Contact Inquiry from ${validatedData.firstName} ${validatedData.lastName}`,
+        replyTo: validatedData.email,
+        htmlContent: `
+          <h2>New Contact Form Submission</h2>
+          <table style="border-collapse: collapse; width: 100%; max-width: 600px;">
+            <tr><td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Name</td><td style="padding: 8px; border: 1px solid #ddd;">${validatedData.firstName} ${validatedData.lastName}</td></tr>
+            <tr><td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Email</td><td style="padding: 8px; border: 1px solid #ddd;"><a href="mailto:${validatedData.email}">${validatedData.email}</a></td></tr>
+            <tr><td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Phone</td><td style="padding: 8px; border: 1px solid #ddd;">${validatedData.phone || "Not provided"}</td></tr>
+            <tr><td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Organization Type</td><td style="padding: 8px; border: 1px solid #ddd;">${validatedData.organizationType}</td></tr>
+            <tr><td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Message</td><td style="padding: 8px; border: 1px solid #ddd;">${validatedData.message || "No message provided"}</td></tr>
+          </table>
+          <p style="color: #666; font-size: 12px; margin-top: 20px;">This message was sent from the Lynk Health website contact form.</p>
+        `,
+      }).catch(() => {});
       
       res.json({ 
         success: true, 
@@ -128,6 +182,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
         phiAccessed: false,
       }).catch(() => {});
       
+      // Send email notification via SendGrid
+      sendContactNotificationEmail({
+        type: "Night Coverage Inquiry",
+        subject: `New Overnight On-Call Inquiry from ${validatedData.organizationName}`,
+        replyTo: validatedData.email,
+        htmlContent: `
+          <h2>New Overnight On-Call Coverage Inquiry</h2>
+          <table style="border-collapse: collapse; width: 100%; max-width: 600px;">
+            <tr><td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Organization</td><td style="padding: 8px; border: 1px solid #ddd;">${validatedData.organizationName}</td></tr>
+            <tr><td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Contact Name</td><td style="padding: 8px; border: 1px solid #ddd;">${validatedData.contactName}</td></tr>
+            <tr><td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Role</td><td style="padding: 8px; border: 1px solid #ddd;">${validatedData.role}</td></tr>
+            <tr><td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Email</td><td style="padding: 8px; border: 1px solid #ddd;"><a href="mailto:${validatedData.email}">${validatedData.email}</a></td></tr>
+            <tr><td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Phone</td><td style="padding: 8px; border: 1px solid #ddd;">${validatedData.phone || "Not provided"}</td></tr>
+            <tr><td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Care Setting</td><td style="padding: 8px; border: 1px solid #ddd;">${validatedData.careSetting}</td></tr>
+            <tr><td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Expected Volume</td><td style="padding: 8px; border: 1px solid #ddd;">${validatedData.expectedVolume}</td></tr>
+            <tr><td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Message</td><td style="padding: 8px; border: 1px solid #ddd;">${validatedData.message || "No message provided"}</td></tr>
+          </table>
+          <p style="color: #666; font-size: 12px; margin-top: 20px;">This message was sent from the Lynk Health website overnight on-call form.</p>
+        `,
+      }).catch(() => {});
+
       res.json({ 
         success: true, 
         message: "Thank you for your night coverage inquiry! We will contact you within 1 business day.",
@@ -168,6 +243,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
         phiAccessed: true,
       }).catch(() => {});
       
+      // Send email notification via SendGrid (no PHI in email - just alert)
+      sendContactNotificationEmail({
+        type: "Wound Care Referral",
+        subject: `New Wound Care Referral from ${validatedData.providerName}`,
+        replyTo: validatedData.email,
+        htmlContent: `
+          <h2>New Wound Care Referral Received</h2>
+          <table style="border-collapse: collapse; width: 100%; max-width: 600px;">
+            <tr><td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Provider Name</td><td style="padding: 8px; border: 1px solid #ddd;">${validatedData.providerName}</td></tr>
+            <tr><td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Organization</td><td style="padding: 8px; border: 1px solid #ddd;">${validatedData.organization}</td></tr>
+            <tr><td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Role</td><td style="padding: 8px; border: 1px solid #ddd;">${validatedData.role || "Not specified"}</td></tr>
+            <tr><td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Email</td><td style="padding: 8px; border: 1px solid #ddd;"><a href="mailto:${validatedData.email}">${validatedData.email}</a></td></tr>
+            <tr><td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Phone</td><td style="padding: 8px; border: 1px solid #ddd;">${validatedData.phone || "Not provided"}</td></tr>
+            <tr><td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Care Setting</td><td style="padding: 8px; border: 1px solid #ddd;">${validatedData.careSetting}</td></tr>
+            <tr><td style="padding: 8px; border: 1px solid #ddd; font-weight: bold;">Urgency</td><td style="padding: 8px; border: 1px solid #ddd;">${validatedData.urgency}</td></tr>
+          </table>
+          <p style="color: #999; font-size: 11px; margin-top: 20px;">Patient details are available in the Lynk Health admin dashboard for HIPAA compliance. Please log in to view the full referral.</p>
+        `,
+      }).catch(() => {});
+
       res.json({ 
         success: true, 
         message: "Thank you for your referral! We will contact you within 1 business day to coordinate the patient's wound care pathway.",
