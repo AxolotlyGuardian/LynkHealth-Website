@@ -9,7 +9,7 @@ import {
   fetchPractitioners,
 } from "./thoroughcare-client";
 import { db } from "./db";
-import { practices, programSnapshots, revenueSnapshots, revenueByCode, tcSyncLog, tcStaffTimeLogs, staffRoleOverrides, prnPatientStatus } from "@shared/schema";
+import { practices, programSnapshots, revenueSnapshots, revenueByCode, tcSyncLog, tcStaffTimeLogs, staffRoleOverrides, prnPatientStatus, patients, programEnrollments, carePlans } from "@shared/schema";
 import { eq, and, sql, desc } from "drizzle-orm";
 import { storage } from "./storage";
 
@@ -477,6 +477,17 @@ function getOrCreateStats(map: Map<string, ProgramStats>, key: string): ProgramS
   return map.get(key)!;
 }
 
+async function buildTcToDbPatientMap(): Promise<Map<string, { dbId: number; practiceId: number }>> {
+  const rows = await db.select({ id: patients.id, thoroughcareId: patients.thoroughcareId, practiceId: patients.practiceId })
+    .from(patients)
+    .where(sql`${patients.thoroughcareId} IS NOT NULL`);
+  const map = new Map<string, { dbId: number; practiceId: number }>();
+  for (const row of rows) {
+    if (row.thoroughcareId) map.set(row.thoroughcareId, { dbId: row.id, practiceId: row.practiceId });
+  }
+  return map;
+}
+
 async function syncEnrollments(patientData: PatientData): Promise<EnrollmentData> {
   const { orgMap, deptMap, inactivePatients } = patientData;
 
@@ -485,8 +496,11 @@ async function syncEnrollments(patientData: PatientData): Promise<EnrollmentData
     updateProgress("Enrollments", pct, `Fetching enrollments page ${page}/${total}...`);
   });
 
+  const tcToDb = await buildTcToDbPatientMap();
+
   const byOrg = new Map<number, Map<string, ProgramStats>>();
   const byOrgDept = new Map<number, Map<string, Map<string, ProgramStats>>>();
+  let storedEnrollments = 0;
 
   for (const enrollment of enrollments) {
     const patientRef = enrollment.patient?.reference;
@@ -527,6 +541,34 @@ async function syncEnrollments(patientData: PatientData): Promise<EnrollmentData
       orgStats.inactive++;
       if (deptStats) deptStats.inactive++;
     }
+
+    const dbPatient = tcToDb.get(patientId);
+    if (dbPatient) {
+      try {
+        const enrollStatus = (isActive && !isPatientInactive) ? "enrolled" : "inactive";
+        const existing = await db.select().from(programEnrollments)
+          .where(and(
+            eq(programEnrollments.patientId, dbPatient.dbId),
+            eq(programEnrollments.programType, programCode)
+          ));
+        if (existing.length > 0) {
+          await db.update(programEnrollments)
+            .set({ status: enrollStatus, updatedAt: new Date() })
+            .where(eq(programEnrollments.id, existing[0].id));
+        } else {
+          await db.insert(programEnrollments).values({
+            patientId: dbPatient.dbId,
+            practiceId: dbPatient.practiceId,
+            programType: programCode,
+            status: enrollStatus,
+            enrolledAt: new Date(),
+          });
+        }
+        storedEnrollments++;
+      } catch (err: any) {
+        console.error(`[TC Sync] Error storing enrollment for patient ${patientId}:`, err.message);
+      }
+    }
   }
 
   let orgSummary = "";
@@ -536,7 +578,7 @@ async function syncEnrollments(patientData: PatientData): Promise<EnrollmentData
     if (total > 0) orgSummary += `org${orgId}:${total} `;
   });
 
-  updateProgress("Enrollments", 38, `Processed ${enrollments.length} enrollments (${orgSummary.trim()})`);
+  updateProgress("Enrollments", 38, `Processed ${enrollments.length} enrollments, ${storedEnrollments} stored (${orgSummary.trim()})`);
   return { totalEnrollments: enrollments.length, byOrg, byOrgDept };
 }
 
