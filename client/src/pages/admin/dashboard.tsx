@@ -3049,6 +3049,7 @@ export default function AdminDashboard() {
     { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, roles: ["super_admin", "admin"] },
     { id: "calls", label: "Call Recordings", icon: Mic, roles: ["super_admin", "admin"] },
     { id: "time-tracking", label: "Time Tracking", icon: Clock, roles: ["super_admin", "admin"] },
+    { id: "finance", label: "Finance", icon: DollarSign, roles: ["super_admin"] },
     { id: "analytics", label: "Analytics", icon: BarChart3, roles: ["super_admin", "admin"] },
     { id: "inquiries", label: "Inquiries", icon: Mail, roles: ["super_admin", "admin"] },
     { id: "practices", label: "Practices", icon: Building2, roles: ["super_admin", "admin"] },
@@ -3134,6 +3135,7 @@ export default function AdminDashboard() {
               {activeTab === "dashboard" && "Clinic Dashboard"}
               {activeTab === "calls" && "Ambient AI"}
               {activeTab === "time-tracking" && "Time Tracking"}
+              {activeTab === "finance" && "Finance"}
               {activeTab === "analytics" && "Analytics & Trends"}
               {activeTab === "inquiries" && "Contact Inquiries"}
               {activeTab === "practices" && "Partner Practices"}
@@ -3486,6 +3488,10 @@ export default function AdminDashboard() {
 
               {activeTab === "time-tracking" && (
                 <TimeTrackingPage practices={practices.map((p) => ({ id: p.id, name: p.name }))} />
+              )}
+
+              {activeTab === "finance" && (
+                <FinancePage practices={practices} currentMonth={currentMonth} currentYear={currentYear} lynkPracticeId={lynkPracticeId} departmentsByPractice={departmentsByPractice} selectedPractice={selectedPracticeId === "all" ? "all" : String(selectedPracticeId)} selectedDepartment={selectedDepartment} />
               )}
 
               {activeTab === "analytics" && <AnalyticsTab selectedMonth={currentMonth} currentYear={currentYear} selectedPractice={selectedPracticeId === "all" ? "all" : String(selectedPracticeId)} selectedDepartment={selectedDepartment} />}
