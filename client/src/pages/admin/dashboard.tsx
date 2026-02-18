@@ -1000,7 +1000,7 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
             </Card>
           )}
 
-          <PracticePatientList practiceId={selectedPractice?.id} />
+          <PracticePatientList practiceId={practice.id} />
         </TabsContent>
 
         <TabsContent value="billing" className="mt-4 space-y-4">
