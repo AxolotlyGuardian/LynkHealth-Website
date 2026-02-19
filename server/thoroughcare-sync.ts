@@ -1176,26 +1176,44 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
 
   console.log(`[TC Patient Sync] Starting sync for patient ${dbPatientId} (TC ID: ${tcId})`);
 
-  const [tcEnrollments, tcConditions, tcCarePlans, tcGoals, tcMedications, tcAllergies, tcProcedures, tcEncounters, tcObservations, tcTasks, tcCoverage, tcDemographics, tcCareTeamData, tcAppointmentData, tcClinicalImpressionData, tcDocumentData, tcFlagData, tcRiskData, tcClaimData] = await Promise.all([
-    fetchEnrollmentsForPatient(tcId).catch(err => { result.errors.push(`Enrollments: ${err.message}`); return []; }),
-    fetchConditionsForPatient(tcId).catch(err => { result.errors.push(`Conditions: ${err.message}`); return []; }),
-    fetchCarePlanDetailsForPatient(tcId).catch(err => { result.errors.push(`CarePlans: ${err.message}`); return []; }),
-    fetchGoalsForPatient(tcId).catch(err => { result.errors.push(`Goals: ${err.message}`); return []; }),
-    fetchMedicationsForPatient(tcId).catch(err => { result.errors.push(`Medications: ${err.message}`); return []; }),
-    fetchAllergiesForPatient(tcId).catch(err => { result.errors.push(`Allergies: ${err.message}`); return []; }),
-    fetchProceduresForPatient(tcId).catch(err => { result.errors.push(`Procedures: ${err.message}`); return []; }),
-    fetchEncountersForPatient(tcId).catch(err => { result.errors.push(`Encounters: ${err.message}`); return []; }),
-    fetchObservationsForPatient(tcId).catch(err => { result.errors.push(`Observations: ${err.message}`); return []; }),
-    fetchTasksForPatient(tcId).catch(err => { result.errors.push(`TimeLogs: ${err.message}`); return []; }),
-    fetchCoverageForPatient(tcId).catch(err => { result.errors.push(`Coverage: ${err.message}`); return []; }),
-    fetchPatientDemographics(tcId).catch(err => { result.errors.push(`Demographics: ${err.message}`); return null; }),
-    fetchCareTeamsForPatient(tcId).catch(err => { result.errors.push(`CareTeams: ${err.message}`); return []; }),
-    fetchAppointmentsForPatient(tcId).catch(err => { result.errors.push(`Appointments: ${err.message}`); return []; }),
-    fetchClinicalImpressionsForPatient(tcId).catch(err => { result.errors.push(`ClinicalImpressions: ${err.message}`); return []; }),
-    fetchDocumentReferencesForPatient(tcId).catch(err => { result.errors.push(`Documents: ${err.message}`); return []; }),
-    fetchFlagsForPatient(tcId).catch(err => { result.errors.push(`Flags: ${err.message}`); return []; }),
-    fetchRiskAssessmentsForPatient(tcId).catch(err => { result.errors.push(`RiskAssessments: ${err.message}`); return []; }),
-    fetchClaimsForPatient(tcId).catch(err => { result.errors.push(`Claims: ${err.message}`); return []; }),
+  const safeFetch = <T>(name: string, fn: () => Promise<T>, fallback: T): Promise<T> =>
+    fn().catch(err => { console.error(`[TC API] Error fetching ${name} for patient ${tcId}: ${err.message}`); result.errors.push(`${name}: ${err.message}`); return fallback; });
+
+  const [tcEnrollments, tcConditions, tcCarePlans] = await Promise.all([
+    safeFetch("enrollments", () => fetchEnrollmentsForPatient(tcId), []),
+    safeFetch("conditions", () => fetchConditionsForPatient(tcId), []),
+    safeFetch("care plans", () => fetchCarePlanDetailsForPatient(tcId), []),
+  ]);
+
+  const [tcGoals, tcMedications, tcAllergies] = await Promise.all([
+    safeFetch("goals", () => fetchGoalsForPatient(tcId), []),
+    safeFetch("medications", () => fetchMedicationsForPatient(tcId), []),
+    safeFetch("allergies", () => fetchAllergiesForPatient(tcId), []),
+  ]);
+
+  const [tcProcedures, tcEncounters, tcObservations] = await Promise.all([
+    safeFetch("procedures", () => fetchProceduresForPatient(tcId), []),
+    safeFetch("encounters", () => fetchEncountersForPatient(tcId), []),
+    safeFetch("observations", () => fetchObservationsForPatient(tcId), []),
+  ]);
+
+  const [tcTasks, tcCoverage, tcDemographics] = await Promise.all([
+    safeFetch("tasks", () => fetchTasksForPatient(tcId), []),
+    safeFetch("coverage", () => fetchCoverageForPatient(tcId), []),
+    safeFetch("demographics", () => fetchPatientDemographics(tcId), null),
+  ]);
+
+  const [tcCareTeamData, tcAppointmentData, tcClinicalImpressionData] = await Promise.all([
+    safeFetch("care teams", () => fetchCareTeamsForPatient(tcId), []),
+    safeFetch("appointments", () => fetchAppointmentsForPatient(tcId), []),
+    safeFetch("clinical impressions", () => fetchClinicalImpressionsForPatient(tcId), []),
+  ]);
+
+  const [tcDocumentData, tcFlagData, tcRiskData, tcClaimData] = await Promise.all([
+    safeFetch("documents", () => fetchDocumentReferencesForPatient(tcId), []),
+    safeFetch("flags", () => fetchFlagsForPatient(tcId), []),
+    safeFetch("risk assessments", () => fetchRiskAssessmentsForPatient(tcId), []),
+    safeFetch("claims", () => fetchClaimsForPatient(tcId), []),
   ]);
 
   result.rawData = { tcEnrollments, tcConditions, tcCarePlans: tcCarePlans as any, tcGoals, tcMedications, tcAllergies, tcProcedures, tcEncounters, tcObservations };

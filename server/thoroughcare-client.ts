@@ -1,6 +1,29 @@
 const TC_BASE = "https://api.secure.thoroughcare.com";
 const MAX_PER_PAGE = 1000;
-const RATE_LIMIT_DELAY = 120;
+const RATE_LIMIT_DELAY = 200;
+const MAX_CONCURRENT_REQUESTS = 3;
+
+let activeRequests = 0;
+const requestQueue: Array<{ resolve: () => void }> = [];
+
+async function acquireSlot(): Promise<void> {
+  if (activeRequests < MAX_CONCURRENT_REQUESTS) {
+    activeRequests++;
+    return;
+  }
+  return new Promise<void>((resolve) => {
+    requestQueue.push({ resolve });
+  });
+}
+
+function releaseSlot(): void {
+  activeRequests--;
+  if (requestQueue.length > 0 && activeRequests < MAX_CONCURRENT_REQUESTS) {
+    activeRequests++;
+    const next = requestQueue.shift()!;
+    next.resolve();
+  }
+}
 
 let cachedToken: { token: string; expiresAt: number } | null = null;
 
@@ -34,35 +57,49 @@ async function getAccessToken(): Promise<string> {
   return cachedToken.token;
 }
 
-const MAX_RETRIES = 5;
+const MAX_RETRIES = 8;
 
 async function tcFetch(path: string, params?: Record<string, string>, retryCount: number = 0): Promise<any> {
-  const token = await getAccessToken();
-  const url = new URL(`${TC_BASE}${path}`);
-  if (params) {
-    Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
-  }
-
-  const res = await fetch(url.toString(), {
-    headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-  });
-
-  if (res.status === 429) {
-    if (retryCount >= MAX_RETRIES) {
-      throw new Error(`ThoroughCare API rate limit exceeded after ${MAX_RETRIES} retries for ${path}`);
+  await acquireSlot();
+  try {
+    const token = await getAccessToken();
+    const url = new URL(`${TC_BASE}${path}`);
+    if (params) {
+      Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
     }
-    const resetHeader = res.headers.get("X-RateLimit-Reset");
-    const waitMs = resetHeader ? Math.max(0, new Date(resetHeader).getTime() - Date.now()) : 2000;
-    await sleep(waitMs);
-    return tcFetch(path, params, retryCount + 1);
-  }
 
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`ThoroughCare API error ${res.status}: ${body}`);
-  }
+    const res = await fetch(url.toString(), {
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+    });
 
-  return res.json();
+    if (res.status === 429) {
+      releaseSlot();
+      if (retryCount >= MAX_RETRIES) {
+        throw new Error(`ThoroughCare API rate limit exceeded after ${MAX_RETRIES} retries for ${path}`);
+      }
+      const resetHeader = res.headers.get("X-RateLimit-Reset");
+      const baseWait = resetHeader ? Math.max(0, new Date(resetHeader).getTime() - Date.now()) : 3000;
+      const backoffMs = Math.min(baseWait + (retryCount * 2000), 30000);
+      console.log(`[TC API] Rate limited on ${path}, retry ${retryCount + 1}/${MAX_RETRIES} in ${backoffMs}ms`);
+      await sleep(backoffMs);
+      return tcFetch(path, params, retryCount + 1);
+    }
+
+    if (!res.ok) {
+      const body = await res.text();
+      releaseSlot();
+      throw new Error(`ThoroughCare API error ${res.status}: ${body}`);
+    }
+
+    const data = await res.json();
+    releaseSlot();
+    return data;
+  } catch (err: any) {
+    if (!err.message?.includes("rate limit") && !err.message?.includes("ThoroughCare API error")) {
+      releaseSlot();
+    }
+    throw err;
+  }
 }
 
 function sleep(ms: number) {
