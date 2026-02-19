@@ -1719,6 +1719,11 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
       if (tcDemographics.city?.trim()) updates.city = tcDemographics.city.trim();
       if (tcDemographics.state?.trim()) updates.state = tcDemographics.state.trim();
       if (tcDemographics.zipCode?.trim()) updates.zipCode = tcDemographics.zipCode.trim();
+      if (tcDemographics.careManagerName?.trim()) updates.careManagerName = tcDemographics.careManagerName.trim();
+      if (tcDemographics.primaryProviderName?.trim()) updates.primaryProviderName = tcDemographics.primaryProviderName.trim();
+      if (tcDemographics.department?.trim()) updates.location = tcDemographics.department.trim();
+      if (tcDemographics.riskLevel?.trim()) updates.riskLevel = tcDemographics.riskLevel.trim();
+      if (tcDemographics.ehrId?.trim()) updates.mrn = tcDemographics.ehrId.trim();
       if (Object.keys(updates).length > 0) {
         updates.updatedAt = new Date();
         updates.ehrSource = "thoroughcare";

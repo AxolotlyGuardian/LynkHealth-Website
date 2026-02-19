@@ -739,9 +739,19 @@ export async function fetchCoverageForPatient(tcPatientId: string): Promise<Arra
   payerId?: string;
 }>> {
   try {
-    let data = await tcFetch("/v1/Coverage", { beneficiary: `Patient/${tcPatientId}` });
+    let data: any = {};
+    try {
+      data = await tcFetch("/v1/Coverage", { beneficiary: `Patient/${tcPatientId}` });
+    } catch { data = {}; }
     if (!data.entry || data.entry.length === 0) {
-      data = await tcFetch("/v1/Coverage", { patient_id: tcPatientId });
+      try {
+        data = await tcFetch("/v1/Coverage", { patient: `Patient/${tcPatientId}` });
+      } catch { data = {}; }
+    }
+    if (!data.entry || data.entry.length === 0) {
+      try {
+        data = await tcFetch("/v1/Coverage", { patient_id: String(tcPatientId) });
+      } catch { data = {}; }
     }
     if (!data.entry) return [];
     const results: Array<{
@@ -795,6 +805,13 @@ export async function fetchPatientDemographics(tcPatientId: string): Promise<{
   city?: string;
   state?: string;
   zipCode?: string;
+  careManagerName?: string;
+  primaryProviderName?: string;
+  department?: string;
+  ehrId?: string;
+  riskLevel?: string;
+  insuranceName?: string;
+  insurancePolicyId?: string;
 } | null> {
   try {
     const data = await tcFetch(`/v1/Patient/${tcPatientId}`);
@@ -814,7 +831,43 @@ export async function fetchPatientDemographics(tcPatientId: string): Promise<{
     const city = addr?.city || undefined;
     const state = addr?.state || undefined;
     const zipCode = addr?.postalCode || undefined;
-    return { firstName, lastName, middleName, dateOfBirth, gender, phone, email, address, city, state, zipCode };
+
+    const gpRef = data.generalPractitioner?.[0];
+    const primaryProviderName = gpRef?.display || undefined;
+
+    const cmExt = data.extension?.find((e: any) =>
+      e.url?.includes("care-manager") || e.url?.includes("careManager")
+    );
+    const careManagerName = cmExt?.valueReference?.display || cmExt?.valueString || undefined;
+
+    const managingOrg = data.managingOrganization?.display || undefined;
+
+    const ehrIdEntry = data.identifier?.find((id: any) => {
+      const typeCode = id.type?.coding?.[0]?.code || "";
+      return typeCode === "MR" || typeCode === "PI" || id.system?.includes("ehr");
+    });
+    const ehrId = ehrIdEntry?.value || data.identifier?.[0]?.value || undefined;
+
+    const riskExt = data.extension?.find((e: any) =>
+      e.url?.includes("risk") || e.url?.includes("Risk")
+    );
+    const riskLevel = riskExt?.valueString || riskExt?.valueCodeableConcept?.text || undefined;
+
+    const insExt = data.extension?.find((e: any) =>
+      e.url?.includes("insurance") || e.url?.includes("coverage") || e.url?.includes("payer")
+    );
+    const insuranceName = insExt?.valueString || insExt?.valueReference?.display || undefined;
+    const policyExt = data.extension?.find((e: any) =>
+      e.url?.includes("policy") || e.url?.includes("member-id")
+    );
+    const insurancePolicyId = policyExt?.valueString || undefined;
+
+    return {
+      firstName, lastName, middleName, dateOfBirth, gender, phone, email,
+      address, city, state, zipCode,
+      careManagerName, primaryProviderName, department: managingOrg, ehrId,
+      riskLevel, insuranceName, insurancePolicyId,
+    };
   } catch (err: any) {
     console.error(`[TC API] Error fetching demographics for patient ${tcPatientId}: ${err.message}`);
     return null;

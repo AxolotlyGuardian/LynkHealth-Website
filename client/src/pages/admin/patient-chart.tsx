@@ -133,6 +133,15 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
                 <div className="flex flex-wrap items-center gap-2 mt-1">
                   {statusBadge(patient.status || "active")}
                   {ehrSourceBadge(patient.ehrSource)}
+                  {patient.riskLevel && patient.riskLevel !== "low" && (
+                    <span className={`px-2 py-0.5 rounded text-xs font-medium ${
+                      patient.riskLevel === "high" ? "bg-red-50 text-red-700 border border-red-200" :
+                      patient.riskLevel === "medium" ? "bg-orange-50 text-orange-700 border border-orange-200" :
+                      "bg-blue-50 text-blue-700 border border-blue-200"
+                    }`}>
+                      {patient.riskLevel.charAt(0).toUpperCase() + patient.riskLevel.slice(1)} Risk
+                    </span>
+                  )}
                   {patient.mrn && <span className="text-xs text-slate-500">MRN: {patient.mrn}</span>}
                   {patient.thoroughcareId && <span className="text-xs text-slate-400">TC ID: {patient.thoroughcareId}</span>}
                 </div>
