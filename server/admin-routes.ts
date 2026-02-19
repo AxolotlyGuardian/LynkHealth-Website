@@ -13,6 +13,7 @@ import { eq, and, desc, sql } from "drizzle-orm";
 import multer from "multer";
 import { parse835, mapCptToProgram } from "./era-parser";
 import { parsePdfEob, is835Content } from "./pdf-eob-parser";
+import { parseEobWithOcr } from "./pdf-ocr-eob-parser";
 import { writeAuditLog, auditFromRequest, getAuditLogs, AuditAction, getClientIp } from "./audit";
 import { requirePermission, requireAnyPermission, Permission, hasPermission, getEffectivePermissions, clearPermissionCache, getRoleDefaultPermissions, getAllPermissions, getAssignablePermissions } from "./rbac";
 import { sendEmail, buildPasswordResetEmail } from "./email";
@@ -1440,7 +1441,14 @@ export async function registerAdminRoutes(app: Express) {
       }
 
       console.log(`[ERA Upload] Detected format: ${fileFormat} for file: ${file.originalname}`);
-      const result = fileFormat === "835" ? parse835(content) : parsePdfEob(content);
+      let result = fileFormat === "835" ? parse835(content) : parsePdfEob(content);
+
+      const textExtractionFailed = isPdf && result.claims.length === 0 && fileFormat === "pdf_eob";
+      if (textExtractionFailed) {
+        console.log(`[ERA Upload] Text-based parsing found 0 claims. Falling back to AI-powered OCR...`);
+        result = await parseEobWithOcr(file.buffer);
+        fileFormat = "pdf_eob";
+      }
 
       const [uploadRecord] = await db.insert(eraUploads).values({
         practiceId: parseInt(practiceId),
