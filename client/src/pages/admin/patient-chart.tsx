@@ -1542,8 +1542,8 @@ function TCClaimsTable({ claims, patient }: { claims: any[]; patient: any }) {
     return dateB.localeCompare(dateA);
   });
 
-  const ehrId = patient?.ehrId || patient?.thoroughcareId || "—";
-  const department = patient?.department || patient?.location || "—";
+  const ehrId = patient?.mrn || "—";
+  const practice = patient?.location || "—";
   const insuranceName = patient?.insuranceName || "—";
   const careManagerName = patient?.careManagerName || "—";
 
@@ -1554,7 +1554,7 @@ function TCClaimsTable({ claims, patient }: { claims: any[]; patient: any }) {
           <tr className="border-b-2 border-blue-200 bg-blue-50/60">
             <th className="text-left py-2.5 px-2 font-semibold text-blue-900 text-xs">EHR ID</th>
             <th className="text-left py-2.5 px-2 font-semibold text-blue-900 text-xs">Insurance</th>
-            <th className="text-left py-2.5 px-2 font-semibold text-blue-900 text-xs">Department</th>
+            <th className="text-left py-2.5 px-2 font-semibold text-blue-900 text-xs">Practice</th>
             <th className="text-left py-2.5 px-2 font-semibold text-blue-900 text-xs">Date of Service</th>
             <th className="text-left py-2.5 px-2 font-semibold text-blue-900 text-xs min-w-[220px]">CPT Code</th>
             <th className="text-left py-2.5 px-2 font-semibold text-blue-900 text-xs min-w-[140px]">Note</th>
@@ -1590,21 +1590,21 @@ function TCClaimsTable({ claims, patient }: { claims: any[]; patient: any }) {
               ? `${programMatch?.[1]?.toUpperCase() || ""} ${monthMatch[1]} ${monthMatch[2]}`
               : infoText;
 
-            const dateOfService = claim.billablePeriodStart
+            const dateOfService = claim.createdDate
+              ? new Date(claim.createdDate).toLocaleDateString()
+              : "—";
+
+            const billableDate = claim.billablePeriodStart
               ? new Date(claim.billablePeriodStart).toLocaleDateString()
               : claim.createdDate
                 ? new Date(claim.createdDate).toLocaleDateString()
                 : "—";
 
-            const billableDate = claim.billablePeriodStart
-              ? new Date(claim.billablePeriodStart).toLocaleDateString()
-              : "—";
-
             return (
               <tr key={claim.id} className="border-b border-slate-100 hover:bg-blue-50/30 align-top">
                 <td className="py-3 px-2 text-xs text-slate-700">{ehrId}</td>
                 <td className="py-3 px-2 text-xs text-slate-600">{insuranceName}</td>
-                <td className="py-3 px-2 text-xs text-slate-600">{department}</td>
+                <td className="py-3 px-2 text-xs text-slate-600">{practice}</td>
                 <td className="py-3 px-2 text-xs text-slate-600">{dateOfService}</td>
                 <td className="py-3 px-2">
                   <div className="space-y-0.5">
