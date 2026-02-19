@@ -31,7 +31,7 @@ import {
   fetchClaimsForPatient,
 } from "./thoroughcare-client";
 import { db } from "./db";
-import { practices, programSnapshots, revenueSnapshots, revenueByCode, tcSyncLog, tcStaffTimeLogs, staffRoleOverrides, prnPatientStatus, patients, programEnrollments, carePlans, carePlanItems, patientConditions, patientMedications, patientAllergies, patientProcedures, patientEncounters, patientVitals, patientInsurance, tcCareTeams, tcAppointments, tcClinicalImpressions, tcDocumentReferences, tcPatientFlags, tcRiskAssessments, tcClaims } from "@shared/schema";
+import { practices, programSnapshots, revenueSnapshots, revenueByCode, tcSyncLog, tcStaffTimeLogs, staffRoleOverrides, prnPatientStatus, patients, programEnrollments, carePlans, carePlanItems, patientConditions, patientMedications, patientAllergies, patientProcedures, patientEncounters, patientVitals, patientInsurance, tcCareTeams, tcAppointments, tcClinicalImpressions, tcDocumentReferences, tcPatientFlags, tcRiskAssessments, tcClaims, tcCarePlanNotes } from "@shared/schema";
 import { eq, and, sql, desc } from "drizzle-orm";
 import { storage } from "./storage";
 
@@ -1522,6 +1522,39 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     } catch (err: any) {
       result.errors.push(`Update care plan title for ${programCode}: ${err.message}`);
     }
+  }
+
+  // Sync care plan notes from TC CarePlan API
+  try {
+    await db.delete(tcCarePlanNotes).where(eq(tcCarePlanNotes.patientId, dbPatientId));
+    let notesStored = 0;
+    for (const cpDetail of tcCarePlans) {
+      const programCode = cpDetail.programCode;
+      const enrollmentId = enrollmentByProgram.get(programCode);
+      const cpId = enrollmentId ? cpByEnrollment.get(enrollmentId) : undefined;
+      for (const note of cpDetail.notes || []) {
+        if (!note.text) continue;
+        try {
+          await db.insert(tcCarePlanNotes).values({
+            patientId: dbPatientId,
+            practiceId: patient.practiceId,
+            tcNoteId: note.noteId || null,
+            carePlanId: cpId || null,
+            program: programCode || null,
+            authorRef: note.authorRef || null,
+            authorName: null,
+            noteDate: note.noteDate || null,
+            noteText: note.text,
+          });
+          notesStored++;
+        } catch (noteErr: any) {
+          result.errors.push(`Insert care plan note: ${noteErr.message}`);
+        }
+      }
+    }
+    console.log(`[TC Patient Sync] Synced ${notesStored} care plan notes`);
+  } catch (err: any) {
+    result.errors.push(`Care plan notes sync: ${err.message}`);
   }
 
   // Sync procedures (surgical history)

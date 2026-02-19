@@ -13,7 +13,7 @@ import {
 import {
   ArrowLeft, User, Phone, Mail, MapPin, Heart, ClipboardCheck, Activity,
   AlertTriangle, FileText, Thermometer, CheckCircle2, Loader2, Calendar,
-  UserCheck, ChevronRight, Target, Clock, RefreshCw, Stethoscope, Pill,
+  UserCheck, ChevronRight, ChevronDown, Target, Clock, RefreshCw, Stethoscope, Pill,
   Eye, Monitor, CreditCard, FolderOpen, MessageSquare, CircleDot, Shield,
 } from "lucide-react";
 
@@ -97,7 +97,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
     );
   }
 
-  const { patient, conditions, medications, allergies, vitals, enrollments, carePlans, insurance, procedures, encounters, timeLogs, careTeams, appointments, clinicalImpressions, documents, flags, riskAssessments, tcClaims } = data;
+  const { patient, conditions, medications, allergies, vitals, enrollments, carePlans, insurance, procedures, encounters, timeLogs, careTeams, appointments, clinicalImpressions, documents, flags, riskAssessments, tcClaims, carePlanNotes } = data;
 
   const ehrSourceBadge = (source: string | null) => {
     if (source === "athenaone") return <span className="px-2 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">AthenaOne</span>;
@@ -259,7 +259,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
 
         <PatientInfoTab enrollments={enrollments} procedures={procedures} insurance={insurance} patient={patient} statusBadge={statusBadge} careTeams={careTeams} flags={flags} riskAssessments={riskAssessments} />
         <SummaryOfCareTab conditions={conditions} medications={medications} allergies={allergies} vitals={vitals} enrollments={enrollments} />
-        <CareManagementTab carePlans={carePlans} statusBadge={statusBadge} setSelectedCarePlan={setSelectedCarePlan} conditions={conditions} vitals={vitals} timeLogs={timeLogs} encounters={encounters} enrollments={enrollments} />
+        <CareManagementTab carePlans={carePlans} statusBadge={statusBadge} setSelectedCarePlan={setSelectedCarePlan} conditions={conditions} vitals={vitals} timeLogs={timeLogs} encounters={encounters} enrollments={enrollments} carePlanNotes={carePlanNotes} clinicalImpressions={clinicalImpressions} />
         <ClinicalDataTab conditions={conditions} medications={medications} allergies={allergies} vitals={vitals} clinicalImpressions={clinicalImpressions} />
         <EncountersTab encounters={encounters} appointments={appointments} />
         <BillingTab enrollments={enrollments} tcClaims={tcClaims} patient={patient} />
@@ -574,8 +574,9 @@ function SummaryOfCareTab({ conditions, medications, allergies, vitals, enrollme
   );
 }
 
-function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan, conditions, vitals, timeLogs, encounters, enrollments }: any) {
+function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan, conditions, vitals, timeLogs, encounters, enrollments, carePlanNotes, clinicalImpressions }: any) {
   const [cmSubTab, setCmSubTab] = useState("problems");
+  const [expandedConditions, setExpandedConditions] = useState<Record<string, boolean>>({});
 
   const allItems = useMemo(() => {
     if (!carePlans?.length) return [];
@@ -887,53 +888,197 @@ function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan, condit
         </div>
       )}
 
-      {cmSubTab === "clinical-review" && (
-        <Card className="bg-slate-50/50">
-          <CardContent className="pt-6">
-            <div className="text-center space-y-2">
-              <Stethoscope className="w-8 h-8 text-slate-300 mx-auto" />
-              <p className="text-sm text-slate-500">Clinical review notes will appear here when synced from ThoroughCare.</p>
-              {encounters?.filter((e: any) => e.encounterType?.toLowerCase().includes("clinical")).length > 0 ? (
-                <div className="mt-4 space-y-2">
-                  {encounters.filter((e: any) => e.encounterType?.toLowerCase().includes("clinical")).map((enc: any) => (
-                    <div key={enc.id} className="border rounded-lg p-3 text-left bg-white">
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-medium">{enc.encounterType}</span>
-                        <span className="text-xs text-slate-400">{enc.encounterDate ? new Date(enc.encounterDate).toLocaleDateString() : "—"}</span>
-                      </div>
-                      {enc.notes && <p className="text-xs text-slate-500 mt-1">{enc.notes}</p>}
-                    </div>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          </CardContent>
-        </Card>
-      )}
+      {cmSubTab === "clinical-review" && (() => {
+        const ccmImpressions = clinicalImpressions?.filter((ci: any) => ci.program === "CCM") || [];
+        const ccmNotes = carePlanNotes?.filter((n: any) => n.program?.toUpperCase() === "CCM") || [];
+        const groupedByCondition: Record<string, any[]> = {};
+        ccmImpressions.forEach((ci: any) => {
+          const condName = ci.description || ci.problemRef || "General";
+          if (!groupedByCondition[condName]) groupedByCondition[condName] = [];
+          groupedByCondition[condName].push(ci);
+        });
+        const conditionGoals: Record<string, any[]> = {};
+        allItems.forEach((item: any) => {
+          if (item.itemType !== "goal") return;
+          const key = item.conditionName || "General";
+          if (!conditionGoals[key]) conditionGoals[key] = [];
+          conditionGoals[key].push(item);
+        });
+        const allConditionNames = Array.from(new Set([...Object.keys(groupedByCondition), ...Object.keys(conditionGoals)])).sort((a, b) => {
+          if (a === "General") return 1;
+          if (b === "General") return -1;
+          return a.localeCompare(b);
+        });
+        const isExpanded = (name: string) => expandedConditions[name] !== false;
+        const toggleCondition = (name: string) => setExpandedConditions(prev => ({ ...prev, [name]: prev[name] === false ? true : false }));
+        const expandAll = () => { const next: Record<string, boolean> = { "__goals__": true }; allConditionNames.forEach(c => { next[c] = true; }); setExpandedConditions(next); };
+        const collapseAll = () => { const next: Record<string, boolean> = { "__goals__": false }; allConditionNames.forEach(c => { next[c] = false; }); setExpandedConditions(next); };
 
-      {cmSubTab === "provider-review" && (
-        <Card className="bg-slate-50/50">
-          <CardContent className="pt-6">
-            <div className="text-center space-y-2">
-              <UserCheck className="w-8 h-8 text-slate-300 mx-auto" />
-              <p className="text-sm text-slate-500">Provider review notes will appear here when synced from ThoroughCare.</p>
-              {encounters?.filter((e: any) => e.encounterType?.toLowerCase().includes("provider")).length > 0 ? (
-                <div className="mt-4 space-y-2">
-                  {encounters.filter((e: any) => e.encounterType?.toLowerCase().includes("provider")).map((enc: any) => (
-                    <div key={enc.id} className="border rounded-lg p-3 text-left bg-white">
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-medium">{enc.encounterType}</span>
-                        <span className="text-xs text-slate-400">{enc.encounterDate ? new Date(enc.encounterDate).toLocaleDateString() : "—"}</span>
+        return (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div className="lg:col-span-2 space-y-3">
+              <Card>
+                <CardContent className="pt-4 pb-4">
+                  <h3 className="text-sm font-semibold text-slate-800 mb-1">Patient Centered Care Plan</h3>
+                  <p className="text-[11px] text-slate-400 mb-3">Any changes to the information can be applied through an update to the Assessments and the Care Plan.</p>
+                  {ccmImpressions.length > 0 && (() => {
+                    const sorted = [...ccmImpressions].sort((a: any, b: any) => new Date(a.date || 0).getTime() - new Date(b.date || 0).getTime());
+                    const first = sorted[0];
+                    const last = sorted[sorted.length - 1];
+                    return (
+                      <div className="text-xs space-y-0.5 mb-3">
+                        <p className="text-rose-600 font-medium">Assessment Started: {first?.date ? new Date(first.date).toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "numeric" }) : "—"}</p>
+                        <p className="text-rose-600 font-medium">Assessment Completed: {last?.date ? `${new Date(last.date).toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "numeric" })} ${new Date(last.date).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true })}` : "—"}</p>
                       </div>
-                      {enc.notes && <p className="text-xs text-slate-500 mt-1">{enc.notes}</p>}
+                    );
+                  })()}
+                  <div className="flex items-center gap-2 mb-3">
+                    <button onClick={expandAll} className="text-xs text-blue-600 hover:underline">Expand All</button>
+                    <span className="text-slate-300">|</span>
+                    <button onClick={collapseAll} className="text-xs text-blue-600 hover:underline">Collapse All</button>
+                  </div>
+
+                  {allConditionNames.length > 0 ? (
+                    <div className="space-y-3">
+                      <div className="border rounded-lg overflow-hidden">
+                        <div className="bg-slate-50 border-b px-3 py-2 flex items-center justify-between cursor-pointer" onClick={() => toggleCondition("__goals__")}>
+                          <h4 className="text-sm font-semibold text-slate-700">Goals</h4>
+                          <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${isExpanded("__goals__") ? "rotate-0" : "-rotate-90"}`} />
+                        </div>
+                        {isExpanded("__goals__") && (
+                          <div className="p-3 space-y-3">
+                            {allConditionNames.map(condName => {
+                              const goals = conditionGoals[condName] || [];
+                              const impressionsForCond = groupedByCondition[condName] || [];
+                              const hasContent = goals.length > 0 || impressionsForCond.length > 0;
+                              if (!hasContent && !groupedByCondition[condName]) return null;
+                              return (
+                                <div key={condName}>
+                                  <div className="flex items-center gap-2 cursor-pointer mb-1" onClick={() => toggleCondition(condName)}>
+                                    <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform ${isExpanded(condName) ? "rotate-0" : "-rotate-90"}`} />
+                                    <span className="inline-block px-2 py-0.5 bg-slate-800 text-white text-[11px] font-medium rounded">{condName}</span>
+                                  </div>
+                                  {isExpanded(condName) && (
+                                    <div className="pl-6">
+                                      {goals.length > 0 ? (
+                                        <ul className="list-disc list-inside space-y-0.5">
+                                          {goals.map((g: any) => (
+                                            <li key={g.id} className="text-xs text-slate-600">{g.description}</li>
+                                          ))}
+                                        </ul>
+                                      ) : (
+                                        <p className="text-xs text-slate-400 italic">No goals recorded for this condition</p>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
                     </div>
-                  ))}
-                </div>
-              ) : null}
+                  ) : (
+                    <div className="text-center py-4">
+                      <p className="text-xs text-slate-400">No clinical review data available. Run a TC sync to pull care plan data.</p>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
             </div>
-          </CardContent>
-        </Card>
-      )}
+
+            <div className="space-y-3">
+              <Card>
+                <CardContent className="pt-4 pb-4">
+                  <h3 className="text-sm font-semibold text-slate-800 mb-3">Patient Centered Care Plan Updates</h3>
+                  {ccmNotes.length > 0 ? (
+                    <div className="space-y-3 max-h-[500px] overflow-y-auto">
+                      {ccmNotes.map((note: any, idx: number) => (
+                        <div key={note.id || idx} className="border rounded-lg p-3 bg-white">
+                          <div className="flex items-center justify-between mb-1.5">
+                            <span className="text-[11px] text-slate-400">
+                              {note.noteDate ? new Date(note.noteDate).toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "numeric" }) + " " + new Date(note.noteDate).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }) : "—"}
+                            </span>
+                            {note.authorName && <span className="text-[11px] text-slate-500">{note.authorName}</span>}
+                          </div>
+                          <p className="text-xs text-slate-600 whitespace-pre-wrap leading-relaxed">{note.noteText}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-center py-4">
+                      <p className="text-xs text-slate-400">No care plan updates available.</p>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          </div>
+        );
+      })()}
+
+      {cmSubTab === "provider-review" && (() => {
+        const providerImpressions = clinicalImpressions?.filter((ci: any) => !ci.program || ci.program !== "CCM") || [];
+        const rpmNotes = carePlanNotes?.filter((n: any) => n.program?.toUpperCase() === "RPM") || [];
+        const allProviderNotes = [...(carePlanNotes || [])];
+
+        return (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div className="lg:col-span-2">
+              <Card>
+                <CardContent className="pt-4 pb-4">
+                  <h3 className="text-sm font-semibold text-slate-800 mb-3">Provider Review</h3>
+                  {providerImpressions.length > 0 ? (
+                    <div className="space-y-2">
+                      {providerImpressions.map((ci: any) => (
+                        <div key={ci.id} className="border rounded-lg p-3 bg-white">
+                          <div className="flex items-center justify-between mb-1">
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-medium text-slate-700">{ci.description || ci.problemRef || "Review"}</span>
+                              {ci.program && <Badge variant="outline" className="text-[10px]">{ci.program}</Badge>}
+                              {ci.status && <Badge variant="outline" className={`text-[10px] ${ci.status === "in-progress" ? "bg-amber-50 text-amber-700 border-amber-200" : ci.status === "completed" ? "bg-green-50 text-green-700 border-green-200" : "bg-slate-50 text-slate-600 border-slate-200"}`}>{ci.status}</Badge>}
+                            </div>
+                            <span className="text-[11px] text-slate-400">{ci.date ? new Date(ci.date).toLocaleDateString() : "—"}</span>
+                          </div>
+                          {ci.notes && <p className="text-xs text-slate-500 mt-1">{ci.notes}</p>}
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="text-center py-6">
+                      <UserCheck className="w-6 h-6 text-slate-300 mx-auto mb-2" />
+                      <p className="text-xs text-slate-400">No provider review data available yet.</p>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+            <div>
+              <Card>
+                <CardContent className="pt-4 pb-4">
+                  <h3 className="text-sm font-semibold text-slate-800 mb-3">RPM Notes</h3>
+                  {rpmNotes.length > 0 ? (
+                    <div className="space-y-2 max-h-[400px] overflow-y-auto">
+                      {rpmNotes.map((note: any, idx: number) => (
+                        <div key={note.id || idx} className="border rounded-lg p-3 bg-white">
+                          <div className="flex items-center justify-between mb-1">
+                            <span className="text-[11px] text-slate-400">
+                              {note.noteDate ? new Date(note.noteDate).toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "numeric" }) : "—"}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-600 whitespace-pre-wrap">{note.noteText}</p>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-400 text-center py-4">No RPM notes available.</p>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          </div>
+        );
+      })()}
 
       {cmSubTab === "patient-vitals" && (
         <div className="space-y-4">
@@ -1118,16 +1263,43 @@ function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan, condit
         </div>
       )}
 
-      {cmSubTab === "notes" && (
-        <Card className="bg-slate-50/50">
-          <CardContent className="pt-6">
-            <div className="text-center space-y-2">
-              <MessageSquare className="w-8 h-8 text-slate-300 mx-auto" />
-              <p className="text-sm text-slate-500">Patient notes will appear here when available from ThoroughCare.</p>
-            </div>
-          </CardContent>
-        </Card>
-      )}
+      {cmSubTab === "notes" && (() => {
+        const allNotes = (carePlanNotes || []).sort((a: any, b: any) => {
+          const da = a.noteDate ? new Date(a.noteDate).getTime() : 0;
+          const db2 = b.noteDate ? new Date(b.noteDate).getTime() : 0;
+          return db2 - da;
+        });
+        return allNotes.length > 0 ? (
+          <div className="space-y-3">
+            {allNotes.map((note: any, idx: number) => (
+              <Card key={note.id || idx}>
+                <CardContent className="pt-4 pb-4">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      {note.program && <Badge variant="outline" className="text-[10px] bg-amber-50 text-amber-700 border-amber-200">{note.program}</Badge>}
+                      <span className="text-[11px] text-slate-400">
+                        {note.noteDate ? new Date(note.noteDate).toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "numeric" }) + " " + new Date(note.noteDate).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }) : "—"}
+                      </span>
+                    </div>
+                    {note.authorName && <span className="text-[11px] text-slate-500 font-medium">{note.authorName}</span>}
+                    {!note.authorName && note.authorRef && <span className="text-[11px] text-slate-400">{note.authorRef}</span>}
+                  </div>
+                  <p className="text-xs text-slate-600 whitespace-pre-wrap leading-relaxed">{note.noteText}</p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        ) : (
+          <Card className="bg-slate-50/50">
+            <CardContent className="pt-6">
+              <div className="text-center space-y-2">
+                <MessageSquare className="w-8 h-8 text-slate-300 mx-auto" />
+                <p className="text-sm text-slate-500">No care plan notes available. Run a TC sync to pull notes.</p>
+              </div>
+            </CardContent>
+          </Card>
+        );
+      })()}
     </TabsContent>
   );
 }

@@ -274,6 +274,13 @@ export async function fetchCarePlansForPatientsBatch(
   return results;
 }
 
+export interface TCCarePlanNote {
+  noteId: string;
+  authorRef: string;
+  noteDate: string;
+  text: string;
+}
+
 export interface TCCarePlanDetail {
   tcPatientId: string;
   programCode: string;
@@ -282,6 +289,7 @@ export interface TCCarePlanDetail {
   conditions: Array<{ description: string; code?: string }>;
   goals: Array<{ description: string; status: string }>;
   activities: Array<{ description: string; status: string; type: string }>;
+  notes: TCCarePlanNote[];
 }
 
 export async function fetchFullCarePlans(
@@ -335,7 +343,19 @@ export async function fetchFullCarePlans(
       }
     }
 
-    results.push({ tcPatientId, programCode, status, title, conditions, goals, activities });
+    const notes: TCCarePlanNote[] = [];
+    if (resource.note) {
+      for (const n of resource.note) {
+        notes.push({
+          noteId: String(n.id || ""),
+          authorRef: n.author?.reference || "",
+          noteDate: n.time || "",
+          text: n.text || "",
+        });
+      }
+    }
+
+    results.push({ tcPatientId, programCode, status, title, conditions, goals, activities, notes });
   }
 
   return results;
@@ -437,7 +457,19 @@ export async function fetchCarePlanDetailsForPatient(tcPatientId: string): Promi
       }
     }
 
-    results.push({ tcPatientId, programCode, status, title, conditions, goals, activities });
+    const notes: TCCarePlanNote[] = [];
+    if (resource.note) {
+      for (const n of resource.note) {
+        notes.push({
+          noteId: String(n.id || ""),
+          authorRef: n.author?.reference || "",
+          noteDate: n.time || "",
+          text: n.text || "",
+        });
+      }
+    }
+
+    results.push({ tcPatientId, programCode, status, title, conditions, goals, activities, notes });
   }
   return results;
 }

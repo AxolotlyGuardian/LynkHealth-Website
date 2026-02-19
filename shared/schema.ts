@@ -980,6 +980,28 @@ export type InsertTcAppointment = z.infer<typeof insertTcAppointmentSchema>;
 export type TcAppointment = typeof tcAppointments.$inferSelect;
 
 // ============================================================
+// TC Care Plan Notes (from TC CarePlan API note field)
+// ============================================================
+
+export const tcCarePlanNotes = pgTable("tc_care_plan_notes", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  practiceId: integer("practice_id").notNull(),
+  tcNoteId: text("tc_note_id"),
+  carePlanId: integer("care_plan_id"),
+  program: text("program"),
+  authorRef: text("author_ref"),
+  authorName: text("author_name"),
+  noteDate: text("note_date"),
+  noteText: text("note_text"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertTcCarePlanNoteSchema = createInsertSchema(tcCarePlanNotes).omit({ id: true, createdAt: true });
+export type InsertTcCarePlanNote = z.infer<typeof insertTcCarePlanNoteSchema>;
+export type TcCarePlanNote = typeof tcCarePlanNotes.$inferSelect;
+
+// ============================================================
 // TC Clinical Impressions (Clinical Review Notes)
 // ============================================================
 
