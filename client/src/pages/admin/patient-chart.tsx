@@ -849,34 +849,112 @@ function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan, condit
 
       {cmSubTab === "patient-vitals" && (
         <div className="space-y-4">
-          {vitals?.length > 0 ? (
-            <Card className="bg-slate-50/50">
-              <CardContent className="pt-4">
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b bg-slate-100/50">
-                        <th className="text-left py-2 px-3 font-medium">Type</th>
-                        <th className="text-left py-2 px-3 font-medium">Value</th>
-                        <th className="text-left py-2 px-3 font-medium">Unit</th>
-                        <th className="text-left py-2 px-3 font-medium">Recorded</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {vitals.map((v: any) => (
-                        <tr key={v.id} className="border-b hover:bg-white">
-                          <td className="py-2 px-3 font-medium">{v.vitalType || "—"}</td>
-                          <td className="py-2 px-3">{v.value ?? "—"}</td>
-                          <td className="py-2 px-3 text-slate-500">{v.unit || "—"}</td>
-                          <td className="py-2 px-3 text-slate-500">{v.recordedAt ? new Date(v.recordedAt).toLocaleDateString() : "—"}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </CardContent>
-            </Card>
-          ) : (
+          {vitals?.length > 0 ? (() => {
+            const vitalGroups: Record<string, any[]> = {};
+            vitals.forEach((v: any) => {
+              const t = v.vitalType || "Other";
+              if (!vitalGroups[t]) vitalGroups[t] = [];
+              vitalGroups[t].push(v);
+            });
+            Object.keys(vitalGroups).forEach((k) => {
+              vitalGroups[k].sort((a: any, b: any) => new Date(b.recordedAt || 0).getTime() - new Date(a.recordedAt || 0).getTime());
+            });
+            const displayOrder = ["Body Weight", "BMI", "Blood Pressure", "Blood Glucose"];
+            const sortedTypes = [
+              ...displayOrder.filter((t) => vitalGroups[t]),
+              ...Object.keys(vitalGroups).filter((t) => !displayOrder.includes(t)).sort(),
+            ];
+            const unitMap: Record<string, string> = {
+              "Body Weight": "lb", "BMI": "kg/m2", "Blood Pressure": "mmHg", "Blood Glucose": "mg/dL",
+            };
+            return (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {sortedTypes.map((vitalType) => {
+                  const entries = vitalGroups[vitalType];
+                  const recent5 = entries.slice(0, 5);
+                  const unit = entries[0]?.unit || unitMap[vitalType] || "";
+                  const isBP = vitalType === "Blood Pressure";
+                  const numericValues = recent5.map((v: any) => {
+                    if (isBP) {
+                      const parts = String(v.value).split("/");
+                      return parseFloat(parts[0]) || 0;
+                    }
+                    return parseFloat(v.value) || 0;
+                  }).filter((n: number) => n > 0);
+                  const avg = numericValues.length > 0 ? (numericValues.reduce((a: number, b: number) => a + b, 0) / numericValues.length) : 0;
+                  const chartData = [...recent5].reverse().map((v: any) => {
+                    const d = new Date(v.recordedAt);
+                    const label = `${d.toLocaleDateString("en-US", { day: "2-digit", month: "short" })}`;
+                    if (isBP) {
+                      const parts = String(v.value).split("/");
+                      return { date: label, systolic: parseFloat(parts[0]) || 0, diastolic: parseFloat(parts[1]) || 0 };
+                    }
+                    return { date: label, value: parseFloat(v.value) || 0 };
+                  });
+
+                  return (
+                    <Card key={vitalType} className="border-slate-200">
+                      <CardHeader className="pb-2 pt-4 px-4">
+                        <div className="flex items-center justify-between">
+                          <CardTitle className="text-sm font-bold text-slate-800">{vitalType}</CardTitle>
+                          <Badge variant="outline" className="text-[10px] bg-teal-50 text-teal-700 border-teal-300 cursor-pointer">Details</Badge>
+                        </div>
+                      </CardHeader>
+                      <CardContent className="px-4 pb-4">
+                        <div className="flex gap-4">
+                          <div className="flex-1 min-w-0">
+                            <table className="w-full text-xs">
+                              <thead>
+                                <tr className="border-b">
+                                  <th className="text-left py-1.5 pr-2 font-semibold text-slate-600">Date Recorded</th>
+                                  <th className="text-left py-1.5 font-semibold text-slate-600">Value ({unit})</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {recent5.map((v: any, idx: number) => (
+                                  <tr key={v.id || idx} className="border-b border-slate-100">
+                                    <td className="py-1.5 pr-2 text-slate-500">
+                                      {v.recordedAt ? new Date(v.recordedAt).toLocaleString("en-US", { month: "2-digit", day: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true }) : "—"}
+                                    </td>
+                                    <td className="py-1.5 text-teal-600 font-medium">{v.value ?? "—"}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                            {avg > 0 && (
+                              <p className="text-xs text-slate-500 mt-2">
+                                Average for last {numericValues.length}: <span className="font-bold text-slate-700">{avg.toFixed(1)}</span>
+                              </p>
+                            )}
+                          </div>
+                          {chartData.length >= 2 && (
+                            <div className="w-[180px] h-[120px] shrink-0">
+                              <ResponsiveContainer width="100%" height="100%">
+                                <LineChart data={chartData} margin={{ top: 5, right: 5, bottom: 5, left: 5 }}>
+                                  <CartesianGrid strokeDasharray="3 3" stroke="#f0f0f0" />
+                                  <XAxis dataKey="date" tick={{ fontSize: 9 }} interval={0} />
+                                  <YAxis tick={{ fontSize: 9 }} width={35} domain={["auto", "auto"]} />
+                                  <Tooltip contentStyle={{ fontSize: 11 }} />
+                                  {isBP ? (
+                                    <>
+                                      <Line type="monotone" dataKey="systolic" stroke="#ef4444" strokeWidth={2} dot={{ r: 3 }} name="Systolic" />
+                                      <Line type="monotone" dataKey="diastolic" stroke="#3b82f6" strokeWidth={2} dot={{ r: 3 }} name="Diastolic" />
+                                    </>
+                                  ) : (
+                                    <Line type="monotone" dataKey="value" stroke="#14b8a6" strokeWidth={2} dot={{ r: 3 }} />
+                                  )}
+                                </LineChart>
+                              </ResponsiveContainer>
+                            </div>
+                          )}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            );
+          })() : (
             <Card className="bg-slate-50/50"><CardContent className="pt-6"><EmptyState message="No vitals recorded" /></CardContent></Card>
           )}
         </div>
