@@ -508,15 +508,17 @@ function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan }: any)
 
   const getStatusLabel = (status: string) => {
     const map: Record<string, { label: string; cls: string }> = {
-      "completed": { label: "Achieved", cls: "bg-green-50 text-green-700 border-green-200" },
-      "achieved": { label: "Achieved", cls: "bg-green-50 text-green-700 border-green-200" },
-      "closed:met": { label: "Closed: Met", cls: "bg-green-50 text-green-700 border-green-200" },
-      "active": { label: "In Progress", cls: "bg-blue-50 text-blue-700 border-blue-200" },
-      "in-progress": { label: "In Progress", cls: "bg-blue-50 text-blue-700 border-blue-200" },
-      "in_progress": { label: "In Progress", cls: "bg-blue-50 text-blue-700 border-blue-200" },
-      "pending": { label: "Pending", cls: "bg-slate-50 text-slate-500 border-slate-200" },
+      "completed": { label: "Met", cls: "bg-green-50 text-green-700 border-green-200" },
+      "achieved": { label: "Met", cls: "bg-green-50 text-green-700 border-green-200" },
+      "met": { label: "Met", cls: "bg-green-50 text-green-700 border-green-200" },
+      "closed:met": { label: "Met", cls: "bg-green-50 text-green-700 border-green-200" },
+      "active": { label: "Active", cls: "bg-blue-50 text-blue-700 border-blue-200" },
+      "in-progress": { label: "In Progress", cls: "bg-amber-50 text-amber-700 border-amber-200" },
+      "in_progress": { label: "In Progress", cls: "bg-amber-50 text-amber-700 border-amber-200" },
+      "ongoing": { label: "Ongoing", cls: "bg-purple-50 text-purple-700 border-purple-200" },
+      "pending": { label: "Active", cls: "bg-blue-50 text-blue-700 border-blue-200" },
     };
-    const found = map[status?.toLowerCase()] || { label: status || "Pending", cls: "bg-slate-50 text-slate-500 border-slate-200" };
+    const found = map[status?.toLowerCase()] || { label: status || "Active", cls: "bg-blue-50 text-blue-700 border-blue-200" };
     return found;
   };
 
@@ -1215,15 +1217,17 @@ function CarePlanDialog({ selectedCarePlan, onClose, statusBadge }: any) {
 
   const getStatusLabel = (status: string) => {
     const map: Record<string, { label: string; cls: string }> = {
-      "completed": { label: "Achieved", cls: "bg-green-50 text-green-700 border-green-200" },
-      "achieved": { label: "Achieved", cls: "bg-green-50 text-green-700 border-green-200" },
-      "closed:met": { label: "Closed: Met", cls: "bg-green-50 text-green-700 border-green-200" },
-      "active": { label: "In Progress", cls: "bg-blue-50 text-blue-700 border-blue-200" },
-      "in-progress": { label: "In Progress", cls: "bg-blue-50 text-blue-700 border-blue-200" },
-      "in_progress": { label: "In Progress", cls: "bg-blue-50 text-blue-700 border-blue-200" },
-      "pending": { label: "Pending", cls: "bg-slate-50 text-slate-500 border-slate-200" },
+      "completed": { label: "Met", cls: "bg-green-50 text-green-700 border-green-200" },
+      "achieved": { label: "Met", cls: "bg-green-50 text-green-700 border-green-200" },
+      "met": { label: "Met", cls: "bg-green-50 text-green-700 border-green-200" },
+      "closed:met": { label: "Met", cls: "bg-green-50 text-green-700 border-green-200" },
+      "active": { label: "Active", cls: "bg-blue-50 text-blue-700 border-blue-200" },
+      "in-progress": { label: "In Progress", cls: "bg-amber-50 text-amber-700 border-amber-200" },
+      "in_progress": { label: "In Progress", cls: "bg-amber-50 text-amber-700 border-amber-200" },
+      "ongoing": { label: "Ongoing", cls: "bg-purple-50 text-purple-700 border-purple-200" },
+      "pending": { label: "Active", cls: "bg-blue-50 text-blue-700 border-blue-200" },
     };
-    return map[status?.toLowerCase()] || { label: status || "Pending", cls: "bg-slate-50 text-slate-500 border-slate-200" };
+    return map[status?.toLowerCase()] || { label: status || "Active", cls: "bg-blue-50 text-blue-700 border-blue-200" };
   };
 
   return (

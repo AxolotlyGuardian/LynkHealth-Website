@@ -329,6 +329,7 @@ export function registerClinicalRoutes(app: Express) {
       const programType = req.query.programType as string | undefined;
       const status = (req.query.status as string) || "active";
       const search = req.query.search as string | undefined;
+      const completionFilter = req.query.completion as string | undefined;
 
       const allEnrollments = await storage.getEnrollments();
       let filtered = allEnrollments.filter((e: any) => e.status === status);
@@ -355,11 +356,20 @@ export function registerClinicalRoutes(app: Express) {
         );
       }
 
+      const completeCount = items.filter((item: any) => (item.enrollment.minutesThisMonth || 0) >= 20).length;
+      const incompleteCount = items.length - completeCount;
+
+      if (completionFilter === "complete") {
+        items = items.filter((item: any) => (item.enrollment.minutesThisMonth || 0) >= 20);
+      } else if (completionFilter === "incomplete") {
+        items = items.filter((item: any) => (item.enrollment.minutesThisMonth || 0) < 20);
+      }
+
       const total = items.length;
       const offset = (page - 1) * limit;
       const paged = items.slice(offset, offset + limit);
 
-      res.json({ worklist: paged, total });
+      res.json({ worklist: paged, total, completeCount, incompleteCount });
     } catch (error) {
       console.error("Worklist error:", error);
       res.status(500).json({ error: "Failed to get worklist" });

@@ -3566,6 +3566,147 @@ export default function AdminDashboard() {
     }
   };
 
+  function AuditTrailViewer() {
+    const [actionFilter, setActionFilter] = useState("all");
+    const [auditPage, setAuditPage] = useState(0);
+    const pageSize = 50;
+
+    const { data: auditData, isLoading: auditLoading } = useQuery<{ success: boolean; logs: any[] }>({
+      queryKey: ["/api/admin/audit-logs", actionFilter, auditPage],
+      queryFn: async () => {
+        const params = new URLSearchParams({ limit: String(pageSize), offset: String(auditPage * pageSize) });
+        if (actionFilter !== "all") params.set("action", actionFilter);
+        const res = await adminFetch(`/api/admin/audit-logs?${params}`);
+        return res.json();
+      },
+    });
+
+    const logs = auditData?.logs || [];
+
+    const actionCategories = [
+      { value: "all", label: "All Events" },
+      { value: "LOGIN_SUCCESS", label: "Login Success" },
+      { value: "LOGIN_FAILURE", label: "Login Failure" },
+      { value: "LOGOUT", label: "Logout" },
+      { value: "PHI_CREATE", label: "PHI Create" },
+      { value: "PHI_READ", label: "PHI Read" },
+      { value: "PHI_UPDATE", label: "PHI Update" },
+      { value: "PHI_DELETE", label: "PHI Delete" },
+      { value: "ADMIN_USER_CREATED", label: "User Created" },
+      { value: "ADMIN_ROLE_CHANGED", label: "Role Changed" },
+      { value: "PASSWORD_CHANGED", label: "Password Changed" },
+      { value: "PERMISSION_DENIED", label: "Permission Denied" },
+      { value: "TC_SYNC_STARTED", label: "TC Sync Started" },
+      { value: "TC_SYNC_COMPLETED", label: "TC Sync Completed" },
+    ];
+
+    const getActionBadge = (action: string) => {
+      if (action.includes("FAILURE") || action.includes("DENIED") || action.includes("LOCKED") || action.includes("ERROR")) {
+        return <Badge className="bg-red-100 text-red-700 text-[10px]">{action}</Badge>;
+      }
+      if (action.includes("PHI")) {
+        return <Badge className="bg-amber-100 text-amber-700 text-[10px]">{action}</Badge>;
+      }
+      if (action.includes("LOGIN") || action.includes("SESSION") || action.includes("LOGOUT")) {
+        return <Badge className="bg-blue-100 text-blue-700 text-[10px]">{action}</Badge>;
+      }
+      if (action.includes("SYNC") || action.includes("ADMIN")) {
+        return <Badge className="bg-purple-100 text-purple-700 text-[10px]">{action}</Badge>;
+      }
+      return <Badge variant="outline" className="text-[10px]">{action}</Badge>;
+    };
+
+    return (
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="text-base flex items-center gap-2">
+                <Shield className="w-5 h-5 text-blue-600" /> HIPAA Audit Trail
+              </CardTitle>
+              <p className="text-xs text-slate-500 mt-1">Immutable log of all system events, PHI access, and user actions</p>
+            </div>
+            <Badge variant="outline" className="text-xs">Read-Only</Badge>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <div className="flex gap-3 mb-4">
+            <select
+              className="text-sm border rounded-md px-3 py-1.5 bg-white"
+              value={actionFilter}
+              onChange={(e) => { setActionFilter(e.target.value); setAuditPage(0); }}
+            >
+              {actionCategories.map(c => (
+                <option key={c.value} value={c.value}>{c.label}</option>
+              ))}
+            </select>
+          </div>
+
+          {auditLoading ? (
+            <div className="text-center py-8 text-slate-500">Loading audit logs...</div>
+          ) : logs.length === 0 ? (
+            <div className="text-center py-8 text-slate-400">No audit entries found.</div>
+          ) : (
+            <div className="border rounded-md overflow-hidden">
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 border-b">
+                  <tr>
+                    <th className="text-left px-3 py-2 font-medium text-slate-600">Timestamp</th>
+                    <th className="text-left px-3 py-2 font-medium text-slate-600">Signed By</th>
+                    <th className="text-left px-3 py-2 font-medium text-slate-600">Action</th>
+                    <th className="text-left px-3 py-2 font-medium text-slate-600">Resource</th>
+                    <th className="text-left px-3 py-2 font-medium text-slate-600">Outcome</th>
+                    <th className="text-left px-3 py-2 font-medium text-slate-600">IP</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {logs.map((log: any, idx: number) => (
+                    <tr key={log.id || idx} className="border-b last:border-0 hover:bg-slate-50">
+                      <td className="px-3 py-2 text-xs text-slate-600 whitespace-nowrap">
+                        {log.timestamp ? new Date(log.timestamp).toLocaleString() : "—"}
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="text-xs font-medium text-slate-700">{log.userEmail || "System"}</div>
+                        {log.userRole && <div className="text-[10px] text-slate-400">{log.userRole}</div>}
+                      </td>
+                      <td className="px-3 py-2">{getActionBadge(log.action)}</td>
+                      <td className="px-3 py-2">
+                        <span className="text-xs text-slate-600">{log.resourceType}</span>
+                        {log.resourceId && <span className="text-[10px] text-slate-400 ml-1">#{log.resourceId}</span>}
+                      </td>
+                      <td className="px-3 py-2">
+                        <Badge className={`text-[10px] ${
+                          log.outcome === "success" ? "bg-green-100 text-green-700" :
+                          log.outcome === "failure" ? "bg-red-100 text-red-700" :
+                          "bg-slate-100 text-slate-600"
+                        }`}>{log.outcome || "—"}</Badge>
+                      </td>
+                      <td className="px-3 py-2 text-[10px] text-slate-400 font-mono">{log.ipAddress || "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between mt-3">
+            <span className="text-xs text-slate-500">
+              Showing {logs.length} entries (page {auditPage + 1})
+            </span>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" disabled={auditPage === 0} onClick={() => setAuditPage(p => p - 1)}>
+                <ChevronLeft className="w-3 h-3 mr-1" /> Prev
+              </Button>
+              <Button variant="outline" size="sm" disabled={logs.length < pageSize} onClick={() => setAuditPage(p => p + 1)}>
+                Next <ChevronRight className="w-3 h-3 ml-1" />
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
   const handleLogout = async () => {
     try {
       await adminFetch("/api/admin/logout", { method: "POST" });
@@ -3594,6 +3735,7 @@ export default function AdminDashboard() {
     { id: "practices", label: "Practices", icon: Building2, roles: ["super_admin", "admin"] },
     { id: "staffing", label: "Staffing", icon: Users, roles: ["super_admin", "admin"] },
     { id: "users", label: "User Mgmt", icon: UserCog, roles: ["super_admin"] },
+    { id: "audit", label: "Audit Trail", icon: Shield, roles: ["super_admin"] },
   ];
 
   const sidebarItems = allSidebarItems.filter(item =>
@@ -3680,6 +3822,7 @@ export default function AdminDashboard() {
               {activeTab === "practices" && (practiceDetailId !== null ? (practices.find(p => p.id === practiceDetailId)?.name || "Practice") : "Partner Practices")}
               {activeTab === "staffing" && "Staffing & FTE Report"}
               {activeTab === "users" && "User Management"}
+              {activeTab === "audit" && "Audit Trail"}
             </h1>
           </div>
           {activeTab === "dashboard" && (
@@ -4039,6 +4182,8 @@ export default function AdminDashboard() {
 
 
               {activeTab === "users" && <UserManagement />}
+
+              {activeTab === "audit" && <AuditTrailViewer />}
 
               {activeTab === "practices" && (() => {
                 const otherPractices = practices.filter(p => p.id !== lynkPracticeId);
