@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { adminFetch } from "@/lib/admin-auth";
 import { Button } from "@/components/ui/button";
@@ -321,25 +321,27 @@ function PatientInfoTab({ enrollments, procedures, insurance, patient, statusBad
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Card className="bg-slate-50/50">
-          <CardHeader className="pb-2">
+        <Card className="border shadow-sm">
+          <CardHeader className="pb-3 border-b bg-slate-50/80">
             <CardTitle className="text-sm flex items-center gap-2">
-              <Heart className="w-4 h-4 text-amber-600" /> Program Enrollments
+              <Heart className="w-4 h-4 text-rose-500" /> Program Enrollments
               <span className="text-xs text-slate-400 font-normal">({enrollments?.length || 0})</span>
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="p-4">
             {enrollments?.length > 0 ? (
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {enrollments.map((e: any) => (
-                  <div key={e.id} className="flex items-center justify-between bg-white rounded-lg px-3 py-2.5 border">
+                  <div key={e.id} className="flex items-center justify-between bg-white rounded-lg px-4 py-3 border border-slate-200 hover:border-slate-300 transition-colors">
                     <div>
-                      <span className="font-semibold text-sm">{e.programType}</span>
+                      <span className="font-bold text-sm text-slate-800">{e.programType}</span>
                       {e.enrolledAt && (
-                        <p className="text-xs text-slate-400">Enrolled: {new Date(e.enrolledAt).toLocaleDateString()}</p>
+                        <p className="text-xs text-slate-400 mt-0.5">Enrolled: {new Date(e.enrolledAt).toLocaleDateString()}</p>
                       )}
                     </div>
-                    {statusBadge(e.status)}
+                    <span className={`px-2.5 py-1 rounded text-xs font-medium border ${e.status === "enrolled" ? "bg-green-50 text-green-700 border-green-200" : "bg-slate-50 text-slate-600 border-slate-200"}`}>
+                      {e.status || "—"}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -347,22 +349,22 @@ function PatientInfoTab({ enrollments, procedures, insurance, patient, statusBad
           </CardContent>
         </Card>
 
-        <Card className="bg-slate-50/50">
-          <CardHeader className="pb-2">
+        <Card className="border shadow-sm">
+          <CardHeader className="pb-3 border-b bg-slate-50/80">
             <CardTitle className="text-sm flex items-center gap-2">
               <UserCheck className="w-4 h-4 text-amber-600" /> Care Team
               {careTeams?.length > 0 && <span className="text-xs text-slate-400 font-normal">({careTeams.length} teams)</span>}
             </CardTitle>
           </CardHeader>
-          <CardContent>
-            <div className="space-y-2">
-              <div className="bg-white rounded-lg border px-3 py-2.5">
-                <p className="text-[10px] text-slate-400 uppercase">Care Manager</p>
-                <p className="text-sm font-medium">{patient.careManagerName || "Not assigned"}</p>
+          <CardContent className="p-4">
+            <div className="space-y-2.5">
+              <div className="bg-white rounded-lg border border-slate-200 px-4 py-3">
+                <p className="text-[10px] text-slate-400 uppercase tracking-wider font-medium">Care Manager</p>
+                <p className="text-sm font-semibold text-slate-800 mt-0.5">{patient.careManagerName || "Not assigned"}</p>
               </div>
-              <div className="bg-white rounded-lg border px-3 py-2.5">
-                <p className="text-[10px] text-slate-400 uppercase">Primary Provider</p>
-                <p className="text-sm font-medium">{patient.primaryProviderName || "Not assigned"}</p>
+              <div className="bg-white rounded-lg border border-slate-200 px-4 py-3">
+                <p className="text-[10px] text-slate-400 uppercase tracking-wider font-medium">Primary Provider</p>
+                <p className="text-sm font-semibold text-slate-800 mt-0.5">{patient.primaryProviderName || "Not assigned"}</p>
               </div>
               {careTeams?.map((team: any) => {
                 let parsedParticipants: any[] = [];
@@ -370,19 +372,19 @@ function PatientInfoTab({ enrollments, procedures, insurance, patient, statusBad
                   parsedParticipants = typeof team.participants === "string" ? JSON.parse(team.participants) : (team.participants || []);
                 } catch { parsedParticipants = []; }
                 return (
-                  <div key={team.id} className="bg-white rounded-lg border px-3 py-2">
-                    <div className="flex items-center justify-between">
-                      <p className="text-[10px] text-slate-400 uppercase">{team.name || "Care Team"}</p>
-                      <Badge variant="outline" className="text-[10px]">{team.status}</Badge>
-                    </div>
-                    {parsedParticipants.length > 0 && (
+                  <div key={team.id} className="bg-white rounded-lg border border-slate-200 px-4 py-3">
+                    <p className="text-[10px] text-blue-500 uppercase tracking-wider font-medium">Care Team</p>
+                    {parsedParticipants.length > 0 ? (
                       <div className="mt-1 space-y-0.5">
                         {parsedParticipants.map((p: any, i: number) => (
-                          <p key={i} className="text-xs text-slate-600">
-                            <span className="capitalize text-slate-400">{p.role?.replace(/_/g, " ")}:</span> {p.display || p.name || "—"}
+                          <p key={i} className="text-sm text-slate-700">
+                            <span className="capitalize text-slate-400 text-xs">{p.role?.replace(/_/g, " ")}:</span>{" "}
+                            <span className="font-medium">{p.display || p.name || "—"}</span>
                           </p>
                         ))}
                       </div>
+                    ) : (
+                      <p className="text-sm font-medium text-slate-700 mt-0.5">{team.name || "—"}</p>
                     )}
                   </div>
                 );
@@ -392,20 +394,20 @@ function PatientInfoTab({ enrollments, procedures, insurance, patient, statusBad
         </Card>
       </div>
 
-      <Card className="bg-slate-50/50">
-        <CardHeader className="pb-2">
+      <Card className="border shadow-sm">
+        <CardHeader className="pb-3 border-b bg-slate-50/80">
           <CardTitle className="text-sm flex items-center gap-2">
-            <Stethoscope className="w-4 h-4 text-amber-600" /> Surgical History
+            <Stethoscope className="w-4 h-4 text-blue-500" /> Surgical History
             <span className="text-xs text-slate-400 font-normal">({procedures?.length || 0})</span>
           </CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="p-4">
           {procedures?.length > 0 ? (
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               {procedures.map((p: any) => (
-                <div key={p.id} className="bg-white rounded-lg border px-3 py-2 text-sm">
-                  <p className="font-medium">{p.description}</p>
-                  <div className="flex items-center gap-3 mt-0.5 text-xs text-slate-400">
+                <div key={p.id} className="bg-white rounded-lg border border-slate-200 px-4 py-3 hover:border-slate-300 transition-colors">
+                  <p className="font-semibold text-sm text-slate-800">{p.description}</p>
+                  <div className="flex items-center gap-4 mt-1 text-xs text-slate-400">
                     {p.performedDate && <span>Date: {new Date(p.performedDate).toLocaleDateString()}</span>}
                     {p.performer && <span>By: {p.performer}</span>}
                     {p.procedureCode && <span>Code: {p.procedureCode}</span>}
@@ -413,29 +415,36 @@ function PatientInfoTab({ enrollments, procedures, insurance, patient, statusBad
                 </div>
               ))}
             </div>
-          ) : <EmptyState message="No surgical history recorded" />}
+          ) : (
+            <p className="text-center text-sm text-blue-400 py-6">No surgical history recorded</p>
+          )}
         </CardContent>
       </Card>
 
-      <Card className="bg-slate-50/50">
-        <CardHeader className="pb-2">
+      <Card className="border shadow-sm">
+        <CardHeader className="pb-3 border-b bg-slate-50/80">
           <CardTitle className="text-sm flex items-center gap-2">
-            <FileText className="w-4 h-4 text-amber-600" /> Insurance Overview
+            <FileText className="w-4 h-4 text-amber-500" /> Insurance Overview
           </CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="p-4">
           {insurance?.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {insurance.map((ins: any) => (
-                <div key={ins.id} className="bg-white rounded-lg border p-3">
+                <div key={ins.id} className="bg-white rounded-lg border border-slate-200 p-4 hover:border-slate-300 transition-colors">
                   <div className="flex items-center justify-between">
-                    <p className="font-semibold text-sm">{ins.payerName || "Unknown Payer"}</p>
-                    <Badge variant="outline" className="text-[10px]">{ins.insuranceType || "Primary"}</Badge>
+                    <div>
+                      <p className="font-bold text-sm text-slate-800">{ins.payerName || "Unknown Payer"}</p>
+                      <p className="text-xs text-slate-400 mt-0.5">insurance</p>
+                    </div>
+                    <span className={`px-2.5 py-1 rounded text-[10px] font-medium border ${ins.insuranceType?.toLowerCase() === "primary" ? "bg-blue-50 text-blue-700 border-blue-200" : "bg-slate-100 text-slate-600 border-slate-200"}`}>
+                      {ins.insuranceType || "primary"}
+                    </span>
                   </div>
-                  {ins.planName && <p className="text-xs text-slate-500 mt-1">{ins.planName}</p>}
-                  <div className="flex items-center gap-3 mt-1 text-xs text-slate-400">
+                  <div className="flex items-center gap-3 mt-2 text-xs text-slate-400">
                     {ins.memberId && <span>ID: {ins.memberId}</span>}
                     {ins.groupNumber && <span>Group: {ins.groupNumber}</span>}
+                    {ins.planName && <span>{ins.planName}</span>}
                   </div>
                 </div>
               ))}
@@ -1419,101 +1428,171 @@ function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalI
 }
 
 function EncountersTab({ encounters, appointments }: any) {
+  const [encPage, setEncPage] = useState(1);
+  const [apptPage, setApptPage] = useState(1);
+  const perPage = 10;
+
+  useEffect(() => { setEncPage(1); }, [encounters]);
+  useEffect(() => { setApptPage(1); }, [appointments]);
+
+  const sortedEncounters = useMemo(() => {
+    if (!encounters?.length) return [];
+    return [...encounters].sort((a: any, b: any) => {
+      const da = new Date(a.startDate || 0).getTime();
+      const db = new Date(b.startDate || 0).getTime();
+      return db - da;
+    });
+  }, [encounters]);
+
+  const sortedAppointments = useMemo(() => {
+    if (!appointments?.length) return [];
+    return [...appointments].sort((a: any, b: any) => {
+      const da = new Date(a.startDate || 0).getTime();
+      const db = new Date(b.startDate || 0).getTime();
+      return db - da;
+    });
+  }, [appointments]);
+
+  const encTotal = sortedEncounters.length;
+  const encTotalPages = Math.ceil(encTotal / perPage);
+  const encSlice = sortedEncounters.slice((encPage - 1) * perPage, encPage * perPage);
+
+  const apptTotal = sortedAppointments.length;
+  const apptTotalPages = Math.ceil(apptTotal / perPage);
+  const apptSlice = sortedAppointments.slice((apptPage - 1) * perPage, apptPage * perPage);
+
+  const renderPagination = (page: number, totalPages: number, total: number, setPage: (p: number) => void) => {
+    if (totalPages <= 1) return null;
+    const pages: (number | string)[] = [];
+    for (let i = 1; i <= totalPages; i++) {
+      if (i <= 3 || i >= totalPages - 1 || Math.abs(i - page) <= 1) {
+        pages.push(i);
+      } else if (pages[pages.length - 1] !== "...") {
+        pages.push("...");
+      }
+    }
+    return (
+      <div className="flex items-center justify-between pt-3 border-t mt-2">
+        <span className="text-xs text-slate-500">
+          Showing {(page - 1) * perPage + 1} to {Math.min(page * perPage, total)} of {total} entries
+        </span>
+        <div className="flex items-center gap-1">
+          <button onClick={() => setPage(Math.max(1, page - 1))} disabled={page === 1} className="px-2.5 py-1 text-xs border rounded hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed">Previous</button>
+          {pages.map((p, i) => typeof p === "string" ? (
+            <span key={i} className="px-1 text-xs text-slate-400">...</span>
+          ) : (
+            <button key={i} onClick={() => setPage(p)} className={`px-2.5 py-1 text-xs rounded border ${p === page ? "bg-blue-500 text-white border-blue-500" : "hover:bg-slate-50 border-slate-200"}`}>{p}</button>
+          ))}
+          <button onClick={() => setPage(Math.min(totalPages, page + 1))} disabled={page === totalPages} className="px-2.5 py-1 text-xs border rounded hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed">Next</button>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <TabsContent value="encounters" className="mt-4 space-y-4">
-      {appointments?.length > 0 && (
-        <Card className="bg-slate-50/50">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-amber-600" /> Appointments
-              <span className="text-xs text-slate-400 font-normal">({appointments.length})</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b bg-slate-100/50">
-                    <th className="text-left py-2 px-3 font-medium">Type</th>
-                    <th className="text-left py-2 px-3 font-medium">Description</th>
-                    <th className="text-left py-2 px-3 font-medium">Date</th>
-                    <th className="text-left py-2 px-3 font-medium">Duration</th>
-                    <th className="text-left py-2 px-3 font-medium">Participant</th>
-                    <th className="text-left py-2 px-3 font-medium">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {appointments.map((appt: any) => (
-                    <tr key={appt.id} className="border-b hover:bg-white">
-                      <td className="py-2 px-3 capitalize">{appt.appointmentType?.replace(/-/g, " ") || "—"}</td>
-                      <td className="py-2 px-3">{appt.description || "—"}</td>
-                      <td className="py-2 px-3">{appt.startDate ? new Date(appt.startDate).toLocaleDateString() : "—"}</td>
-                      <td className="py-2 px-3 text-slate-500">{appt.minutesDuration ? `${appt.minutesDuration} min` : "—"}</td>
-                      <td className="py-2 px-3">{appt.participantName || "—"}</td>
-                      <td className="py-2 px-3">
-                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${appt.status === "fulfilled" || appt.status === "completed" ? "bg-green-50 text-green-700 border border-green-200" : appt.status === "cancelled" || appt.status === "noshow" ? "bg-red-50 text-red-700 border border-red-200" : "bg-blue-50 text-blue-700 border border-blue-200"}`}>
-                          {appt.status || "—"}
-                        </span>
-                      </td>
+      <Card className="border shadow-sm">
+        <CardHeader className="pb-3 border-b bg-slate-50/80">
+          <CardTitle className="text-sm font-semibold">Encounters</CardTitle>
+        </CardHeader>
+        <CardContent className="p-0">
+          {encTotal > 0 ? (
+            <div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b bg-slate-50">
+                      <th className="text-left py-2.5 px-3 font-semibold text-xs text-slate-600">Classification</th>
+                      <th className="text-left py-2.5 px-3 font-semibold text-xs text-slate-600">Encounter</th>
+                      <th className="text-left py-2.5 px-3 font-semibold text-xs text-slate-600">Procedure Name</th>
+                      <th className="text-left py-2.5 px-3 font-semibold text-xs text-slate-600">Procedure Code</th>
+                      <th className="text-left py-2.5 px-3 font-semibold text-xs text-slate-600">ICD10</th>
+                      <th className="text-left py-2.5 px-3 font-semibold text-xs text-slate-600">Date of Service</th>
+                      <th className="text-left py-2.5 px-3 font-semibold text-xs text-slate-600">Status</th>
+                      <th className="text-left py-2.5 px-3 font-semibold text-xs text-slate-600">Provider</th>
+                      <th className="text-left py-2.5 px-3 font-semibold text-xs text-slate-600">Source</th>
+                      <th className="text-left py-2.5 px-3 font-semibold text-xs text-slate-600">Claim Amount</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {encSlice.map((enc: any) => (
+                      <tr key={enc.id} className="border-b border-slate-100 hover:bg-blue-50/30">
+                        <td className="py-2.5 px-3 text-xs capitalize">{enc.encounterType?.replace(/-/g, " ") || "—"}</td>
+                        <td className="py-2.5 px-3 text-xs text-slate-600">{enc.reasonCode || ""}</td>
+                        <td className="py-2.5 px-3 text-xs">{enc.description || enc.reasonDisplay || ""}</td>
+                        <td className="py-2.5 px-3 text-xs text-slate-500">{enc.reasonCode || ""}</td>
+                        <td className="py-2.5 px-3 text-xs text-slate-500">{enc.reasonDisplay || ""}</td>
+                        <td className="py-2.5 px-3 text-xs">{enc.startDate ? new Date(enc.startDate).toLocaleDateString() : "N/A"}</td>
+                        <td className="py-2.5 px-3 text-xs capitalize">{enc.status || "Unknown"}</td>
+                        <td className="py-2.5 px-3 text-xs">{enc.provider || ""}</td>
+                        <td className="py-2.5 px-3 text-xs">Clinical Network</td>
+                        <td className="py-2.5 px-3 text-xs text-slate-500"></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="px-3 pb-3">
+                {renderPagination(encPage, encTotalPages, encTotal, setEncPage)}
+              </div>
             </div>
-          </CardContent>
-        </Card>
-      )}
+          ) : <div className="p-6"><EmptyState message="No encounters recorded — run a TC sync to pull visit history" /></div>}
+        </CardContent>
+      </Card>
 
-      <Card className="bg-slate-50/50">
-        <CardHeader className="pb-2">
+      <Card className="border shadow-sm">
+        <CardHeader className="pb-3 border-b bg-slate-50/80">
           <CardTitle className="text-sm flex items-center gap-2">
-            <Eye className="w-4 h-4 text-amber-600" /> Encounter History
-            <span className="text-xs text-slate-400 font-normal">({encounters?.length || 0})</span>
+            <Calendar className="w-4 h-4 text-amber-600" /> Appointments
+            <span className="text-xs text-blue-500 font-normal">({apptTotal})</span>
           </CardTitle>
         </CardHeader>
-        <CardContent>
-          {encounters?.length > 0 ? (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b bg-slate-100/50">
-                    <th className="text-left py-2 px-3 font-medium">Classification</th>
-                    <th className="text-left py-2 px-3 font-medium">Encounter Code</th>
-                    <th className="text-left py-2 px-3 font-medium">Procedure Name</th>
-                    <th className="text-left py-2 px-3 font-medium">ICD-10</th>
-                    <th className="text-left py-2 px-3 font-medium">Date of Service</th>
-                    <th className="text-left py-2 px-3 font-medium">Status</th>
-                    <th className="text-left py-2 px-3 font-medium">Provider</th>
-                    <th className="text-left py-2 px-3 font-medium">Source</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {encounters.map((enc: any) => (
-                    <tr key={enc.id} className="border-b hover:bg-white">
-                      <td className="py-2 px-3 capitalize">{enc.encounterType?.replace(/-/g, " ") || "—"}</td>
-                      <td className="py-2 px-3 text-slate-500">{enc.encounterCode || "—"}</td>
-                      <td className="py-2 px-3">{enc.description || enc.reasonDisplay || "—"}</td>
-                      <td className="py-2 px-3 text-slate-500">{enc.diagnosisCode || "—"}</td>
-                      <td className="py-2 px-3">{enc.startDate ? new Date(enc.startDate).toLocaleDateString() : "—"}</td>
-                      <td className="py-2 px-3">
-                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${enc.status === "completed" || enc.status === "finished" ? "bg-green-50 text-green-700 border border-green-200" : "bg-slate-50 text-slate-500 border border-slate-200"}`}>
-                          {enc.status || "—"}
-                        </span>
-                      </td>
-                      <td className="py-2 px-3">{enc.provider || "—"}</td>
-                      <td className="py-2 px-3">
-                        {enc.source === "thoroughcare" ? (
-                          <span className="text-xs bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded border border-amber-200">TC</span>
-                        ) : (
-                          <span className="text-xs bg-slate-50 text-slate-500 px-1.5 py-0.5 rounded border border-slate-200">{enc.source || "Manual"}</span>
-                        )}
-                      </td>
+        <CardContent className="p-0">
+          {apptTotal > 0 ? (
+            <div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b bg-slate-50">
+                      <th className="text-left py-2.5 px-3 font-semibold text-xs text-slate-600">Type</th>
+                      <th className="text-left py-2.5 px-3 font-semibold text-xs text-slate-600">Description</th>
+                      <th className="text-left py-2.5 px-3 font-semibold text-xs text-slate-600">Date</th>
+                      <th className="text-left py-2.5 px-3 font-semibold text-xs text-slate-600">Duration</th>
+                      <th className="text-left py-2.5 px-3 font-semibold text-xs text-slate-600">Participant</th>
+                      <th className="text-left py-2.5 px-3 font-semibold text-xs text-slate-600">Status</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {apptSlice.map((appt: any) => (
+                      <tr key={appt.id} className="border-b border-slate-100 hover:bg-blue-50/30">
+                        <td className="py-2.5 px-3 text-xs capitalize">{appt.appointmentType?.replace(/-/g, " ") || "—"}</td>
+                        <td className="py-2.5 px-3 text-xs">{appt.description || "—"}</td>
+                        <td className="py-2.5 px-3 text-xs">{appt.startDate ? new Date(appt.startDate).toLocaleDateString() : "—"}</td>
+                        <td className="py-2.5 px-3 text-xs text-slate-500">{appt.minutesDuration ? `${appt.minutesDuration} min` : "—"}</td>
+                        <td className="py-2.5 px-3 text-xs">{appt.participantName || "—"}</td>
+                        <td className="py-2.5 px-3">
+                          <span className={`px-2 py-0.5 rounded text-[11px] font-medium ${
+                            appt.status === "fulfilled" || appt.status === "completed"
+                              ? "bg-green-50 text-green-700 border border-green-200"
+                              : appt.status === "cancelled" || appt.status === "noshow"
+                                ? "bg-red-50 text-red-700 border border-red-200"
+                                : appt.status === "pending"
+                                  ? "bg-blue-50 text-blue-600 border border-blue-200"
+                                  : "bg-slate-50 text-slate-500 border border-slate-200"
+                          }`}>
+                            {appt.status || "—"}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="px-3 pb-3">
+                {renderPagination(apptPage, apptTotalPages, apptTotal, setApptPage)}
+              </div>
             </div>
-          ) : <EmptyState message="No encounters recorded — run a TC sync to pull visit history" />}
+          ) : <div className="p-6"><EmptyState message="No appointments" /></div>}
         </CardContent>
       </Card>
     </TabsContent>
