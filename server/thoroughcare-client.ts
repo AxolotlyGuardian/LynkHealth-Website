@@ -739,21 +739,8 @@ export async function fetchCoverageForPatient(tcPatientId: string): Promise<Arra
   payerId?: string;
 }>> {
   try {
-    let data: any = {};
-    try {
-      data = await tcFetch("/v1/Coverage", { beneficiary: `Patient/${tcPatientId}` });
-    } catch { data = {}; }
-    if (!data.entry || data.entry.length === 0) {
-      try {
-        data = await tcFetch("/v1/Coverage", { patient: `Patient/${tcPatientId}` });
-      } catch { data = {}; }
-    }
-    if (!data.entry || data.entry.length === 0) {
-      try {
-        data = await tcFetch("/v1/Coverage", { patient_id: String(tcPatientId) });
-      } catch { data = {}; }
-    }
-    if (!data.entry) return [];
+    const data = await tcFetch("/v1/Coverage", { patient_id: String(tcPatientId) });
+    if (!data.entry || data.entry.length === 0) return [];
     const results: Array<{
       insuranceType: string;
       payerName: string;
@@ -765,20 +752,32 @@ export async function fetchCoverageForPatient(tcPatientId: string): Promise<Arra
       status: string;
       payerId?: string;
     }> = [];
+    let idx = 0;
     for (const entry of data.entry) {
       const resource = entry.resource;
       if (!resource || resource.resourceType !== "Coverage") continue;
-      const order = resource.order || 1;
-      const insuranceType = order === 1 ? "primary" : order === 2 ? "secondary" : "tertiary";
-      const payerName = resource.payor?.[0]?.display
-        || resource.payor?.[0]?.reference
+      idx++;
+      const insuranceType = idx === 1 ? "primary" : idx === 2 ? "secondary" : "tertiary";
+
+      const insuranceNameId = resource.identifier?.find((id: any) => id.system === "insurance-name");
+      const payerName = insuranceNameId?.value
+        || resource.payor?.[0]?.display
         || resource.class?.[0]?.name
         || "Unknown Payer";
-      const memberId = resource.subscriberId || resource.identifier?.[0]?.value || undefined;
+
+      const subscriberIdEntry = Array.isArray(resource.subscriberId)
+        ? resource.subscriberId.find((s: any) => s.system === "policy-id") || resource.subscriberId[0]
+        : null;
+      const memberId = subscriberIdEntry?.value
+        || (typeof resource.subscriberId === "string" ? resource.subscriberId : undefined)
+        || resource.identifier?.find((id: any) => id.system !== "insurance-name")?.value
+        || undefined;
+
       const groupNumber = resource.class?.find((c: any) => c.type?.coding?.[0]?.code === "group")?.value || undefined;
       const planName = resource.class?.find((c: any) => c.type?.coding?.[0]?.code === "plan")?.name
         || resource.type?.text
         || resource.type?.coding?.[0]?.display
+        || resource.kind
         || undefined;
       const effectiveDate = resource.period?.start || undefined;
       const terminationDate = resource.period?.end || undefined;
@@ -840,7 +839,8 @@ export async function fetchPatientDemographics(tcPatientId: string): Promise<{
     );
     const careManagerName = cmExt?.valueReference?.display || cmExt?.valueString || undefined;
 
-    const managingOrg = data.managingOrganization?.display || undefined;
+    const deptExt = data.extension?.find((e: any) => e.url === "department");
+    const managingOrg = deptExt?.value || data.managingOrganization?.display || undefined;
 
     const ehrIdEntry = data.identifier?.find((id: any) => {
       const typeCode = id.type?.coding?.[0]?.code || "";
