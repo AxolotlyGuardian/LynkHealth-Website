@@ -14,6 +14,11 @@ import {
   insertCarePlanTemplateSchema, insertCarePlanTemplateItemSchema,
   insertPoorEngagementFormSchema,
   insertBillingEvaluationFormSchema,
+  insertCallLogSchema,
+  insertThresholdAlertSchema,
+  callLogs,
+  thresholdAlerts,
+  patients,
 } from "@shared/schema";
 import { z } from "zod";
 
@@ -43,8 +48,9 @@ export function registerClinicalRoutes(app: Express) {
       const page = parseInt(req.query.page as string) || 1;
       const limit = parseInt(req.query.limit as string) || 25;
       const search = req.query.search as string | undefined;
+      const status = req.query.status as string | undefined;
       const practiceId = getRequestPracticeId(req);
-      const result = await storage.listPatients(practiceId, search, page, limit);
+      const result = await storage.listPatients(practiceId, search, page, limit, status);
       res.json(result);
     } catch (error) {
       console.error("Error listing patients:", error);
@@ -1199,6 +1205,107 @@ export function registerClinicalRoutes(app: Express) {
     } catch (error) {
       console.error("Error updating billing evaluation form:", error);
       res.status(500).json({ error: "Failed to update form" });
+    }
+  });
+
+  app.patch("/api/clinical/patients/:id/status", ...clinicalAuth, async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const { status, inactiveReason, inactiveReasonDetail } = req.body;
+      const validStatuses = ["active", "outreach", "onboarding", "inactive"];
+      if (!status || !validStatuses.includes(status)) {
+        return res.status(400).json({ error: "Invalid status" });
+      }
+      const updateData: any = { status };
+      if (status === "inactive") {
+        updateData.inactiveReason = inactiveReason || null;
+        updateData.inactiveReasonDetail = inactiveReasonDetail || null;
+        updateData.inactiveAt = new Date();
+      } else {
+        updateData.inactiveReason = null;
+        updateData.inactiveReasonDetail = null;
+        updateData.inactiveAt = null;
+      }
+      const updated = await storage.updatePatient(patientId, updateData);
+      if (!updated) return res.status(404).json({ error: "Patient not found" });
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating patient status:", error);
+      res.status(500).json({ error: "Failed to update patient status" });
+    }
+  });
+
+  app.get("/api/clinical/patients/:id/call-logs", ...clinicalAuth, async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const logs = await storage.getCallLogs(patientId);
+      res.json(logs);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to get call logs" });
+    }
+  });
+
+  app.post("/api/clinical/patients/:id/call-logs", ...clinicalAuth, async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const userId = (req as any).adminUser?.id;
+      const practiceId = (req as any).practiceId;
+      const data = insertCallLogSchema.parse({
+        ...req.body,
+        patientId,
+        userId: userId || 0,
+        practiceId: practiceId || req.body.practiceId || 0,
+      });
+      const log = await storage.createCallLog(data);
+      res.json(log);
+    } catch (error) {
+      console.error("Error creating call log:", error);
+      res.status(500).json({ error: "Failed to create call log" });
+    }
+  });
+
+  app.get("/api/clinical/threshold-alerts", ...clinicalAuth, async (req, res) => {
+    try {
+      const practiceId = getRequestPracticeId(req);
+      const monthYear = req.query.monthYear as string || new Date().toISOString().slice(0, 7);
+      const alerts = await storage.getThresholdAlerts(practiceId, monthYear);
+      res.json(alerts);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to get threshold alerts" });
+    }
+  });
+
+  app.patch("/api/clinical/threshold-alerts/:id/dismiss", ...clinicalAuth, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const alert = await storage.dismissThresholdAlert(id);
+      res.json(alert);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to dismiss alert" });
+    }
+  });
+
+  app.get("/api/clinical/patient-status-counts", ...clinicalAuth, async (req, res) => {
+    try {
+      const practiceId = getRequestPracticeId(req);
+      const counts = await storage.getPatientStatusCounts(practiceId);
+      res.json(counts);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to get status counts" });
+    }
+  });
+
+  app.get("/api/clinical/staffing-scorecard", ...clinicalAuth, async (req, res) => {
+    try {
+      const practiceId = getRequestPracticeId(req);
+      const monthYear = req.query.monthYear as string || new Date().toISOString().slice(0, 7);
+      const scorecard = await storage.getStaffingScorecard(practiceId, monthYear);
+      res.json(scorecard);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to get staffing scorecard" });
     }
   });
 

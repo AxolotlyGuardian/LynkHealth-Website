@@ -8,6 +8,29 @@ export type ProgramType = typeof PROGRAM_TYPES[number];
 export const ENROLLMENT_STATUSES = ["enrolled", "not_enrolled", "inactive", "deceased", "discharged", "declined", "pending_consent"] as const;
 export type EnrollmentStatus = typeof ENROLLMENT_STATUSES[number];
 
+export const PATIENT_STATUSES = ["active", "outreach", "onboarding", "inactive"] as const;
+export type PatientStatus = typeof PATIENT_STATUSES[number];
+
+export const INACTIVE_REASONS = [
+  "changed_insurance",
+  "revoked",
+  "declined",
+  "not_qualified",
+  "deceased",
+  "moved_away",
+  "hospitalized",
+  "lost_contact",
+  "provider_request",
+  "other",
+] as const;
+export type InactiveReason = typeof INACTIVE_REASONS[number];
+
+export const CALL_OUTCOMES = ["successful_patient", "successful_advocate", "successful_pharmacy", "successful_provider", "successful_other", "voicemail", "no_answer", "busy", "wrong_number", "other"] as const;
+export type CallOutcome = typeof CALL_OUTCOMES[number];
+
+export const CALL_CONTACT_TYPES = ["patient", "advocate", "pharmacy", "provider", "other"] as const;
+export type CallContactType = typeof CALL_CONTACT_TYPES[number];
+
 export const USER_ROLES = [
   "super_admin",
   "admin",
@@ -551,6 +574,9 @@ export const patients = pgTable("patients", {
   location: text("location"),
   riskLevel: text("risk_level").default("low"),
   status: text("status").notNull().default("active"),
+  inactiveReason: text("inactive_reason"),
+  inactiveReasonDetail: text("inactive_reason_detail"),
+  inactiveAt: timestamp("inactive_at"),
   consentDate: text("consent_date"),
   consentStatus: text("consent_status").default("pending"),
   notes: text("notes"),
@@ -1365,3 +1391,53 @@ export const insertEraLineItemSchema = createInsertSchema(eraLineItems).omit({
 
 export type InsertEraLineItem = z.infer<typeof insertEraLineItemSchema>;
 export type EraLineItem = typeof eraLineItems.$inferSelect;
+
+export const callLogs = pgTable("call_logs", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  practiceId: integer("practice_id").notNull(),
+  userId: integer("user_id").notNull(),
+  programType: text("program_type"),
+  contactType: text("contact_type").notNull().default("patient"),
+  outcome: text("outcome"),
+  phoneNumber: text("phone_number"),
+  callDurationSeconds: integer("call_duration_seconds").default(0),
+  totalSessionSeconds: integer("total_session_seconds").default(0),
+  notes: text("notes"),
+  callStartedAt: timestamp("call_started_at"),
+  callEndedAt: timestamp("call_ended_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertCallLogSchema = createInsertSchema(callLogs).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertCallLog = z.infer<typeof insertCallLogSchema>;
+export type CallLog = typeof callLogs.$inferSelect;
+
+export const thresholdAlerts = pgTable("threshold_alerts", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  practiceId: integer("practice_id").notNull(),
+  enrollmentId: integer("enrollment_id"),
+  programType: text("program_type").notNull(),
+  userId: integer("user_id"),
+  alertType: text("alert_type").notNull().default("time_below_threshold"),
+  currentMinutes: integer("current_minutes").default(0),
+  thresholdMinutes: integer("threshold_minutes").default(20),
+  monthYear: text("month_year").notNull(),
+  severity: text("severity").notNull().default("yellow"),
+  isRead: boolean("is_read").notNull().default(false),
+  isDismissed: boolean("is_dismissed").notNull().default(false),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertThresholdAlertSchema = createInsertSchema(thresholdAlerts).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertThresholdAlert = z.infer<typeof insertThresholdAlertSchema>;
+export type ThresholdAlert = typeof thresholdAlerts.$inferSelect;

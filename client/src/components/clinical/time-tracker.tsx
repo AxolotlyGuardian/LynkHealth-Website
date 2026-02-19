@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -14,7 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Play, Pause, Square, Clock, Timer, User, PenLine, CheckCircle2 } from "lucide-react";
+import { Play, Pause, Square, Clock, Timer, User, PenLine, CheckCircle2, Phone, PhoneOff, PhoneCall } from "lucide-react";
 
 const STORAGE_KEY = "lynk_timer_state";
 
@@ -27,6 +28,27 @@ const ACTIVITY_TYPES = [
   { value: "education", label: "Education" },
 ];
 
+const CONTACT_TYPES = [
+  { value: "patient", label: "Patient" },
+  { value: "advocate", label: "Advocate/Caregiver" },
+  { value: "provider", label: "Provider" },
+  { value: "pharmacy", label: "Pharmacy" },
+  { value: "other", label: "Other" },
+];
+
+const CALL_OUTCOMES = [
+  { value: "successful_patient", label: "Successful - Patient" },
+  { value: "successful_advocate", label: "Successful - Advocate" },
+  { value: "successful_pharmacy", label: "Successful - Pharmacy" },
+  { value: "successful_provider", label: "Successful - Provider" },
+  { value: "successful_other", label: "Successful - Other" },
+  { value: "voicemail", label: "Left Voicemail" },
+  { value: "no_answer", label: "No Answer" },
+  { value: "busy", label: "Busy" },
+  { value: "wrong_number", label: "Wrong Number" },
+  { value: "other", label: "Other" },
+];
+
 const MONTHLY_THRESHOLD_MINUTES = 20;
 
 interface TimerState {
@@ -36,6 +58,12 @@ interface TimerState {
   patientId: string;
   programType: string;
   activityType: string;
+  callActive: boolean;
+  callStartTime: number | null;
+  callElapsed: number;
+  contactType: string;
+  callOutcome: string;
+  callNotes: string;
 }
 
 const DEFAULT_STATE: TimerState = {
@@ -45,6 +73,12 @@ const DEFAULT_STATE: TimerState = {
   patientId: "",
   programType: "CCM",
   activityType: "care_coordination",
+  callActive: false,
+  callStartTime: null,
+  callElapsed: 0,
+  contactType: "patient",
+  callOutcome: "",
+  callNotes: "",
 };
 
 function loadState(): TimerState {
@@ -69,6 +103,7 @@ export default function TimeTracker() {
   const [state, setState] = useState<TimerState>(loadState);
   const [expanded, setExpanded] = useState(false);
   const [displayElapsed, setDisplayElapsed] = useState(0);
+  const [callDisplayElapsed, setCallDisplayElapsed] = useState(0);
   const [successMsg, setSuccessMsg] = useState("");
   const [mode, setMode] = useState<"timer" | "manual">("timer");
   const [manualMinutes, setManualMinutes] = useState("");
@@ -105,21 +140,36 @@ export default function TimeTracker() {
     return state.elapsed;
   }, [state.isRunning, state.startTime, state.elapsed]);
 
+  const computeCallElapsed = useCallback(() => {
+    if (state.callActive && state.callStartTime) {
+      return Math.floor((Date.now() - state.callStartTime) / 1000) + state.callElapsed;
+    }
+    return state.callElapsed;
+  }, [state.callActive, state.callStartTime, state.callElapsed]);
+
   useEffect(() => {
     setDisplayElapsed(computeElapsed());
+    setCallDisplayElapsed(computeCallElapsed());
 
-    if (state.isRunning) {
+    if (state.isRunning || state.callActive) {
       intervalRef.current = setInterval(() => {
-        setDisplayElapsed(
-          Math.floor((Date.now() - (state.startTime || Date.now())) / 1000) + state.elapsed
-        );
+        if (state.isRunning && state.startTime) {
+          setDisplayElapsed(
+            Math.floor((Date.now() - state.startTime) / 1000) + state.elapsed
+          );
+        }
+        if (state.callActive && state.callStartTime) {
+          setCallDisplayElapsed(
+            Math.floor((Date.now() - state.callStartTime) / 1000) + state.callElapsed
+          );
+        }
       }, 1000);
     }
 
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
-  }, [state.isRunning, state.startTime, state.elapsed, computeElapsed]);
+  }, [state.isRunning, state.startTime, state.elapsed, state.callActive, state.callStartTime, state.callElapsed, computeElapsed, computeCallElapsed]);
 
   useEffect(() => {
     saveState(state);
@@ -134,13 +184,48 @@ export default function TimeTracker() {
   }, []);
 
   const handlePause = useCallback(() => {
+    setState((prev) => {
+      const updates: Partial<TimerState> = {
+        isRunning: false,
+        startTime: null,
+        elapsed: prev.startTime
+          ? Math.floor((Date.now() - prev.startTime) / 1000) + prev.elapsed
+          : prev.elapsed,
+      };
+      if (prev.callActive) {
+        updates.callActive = false;
+        updates.callStartTime = null;
+        updates.callElapsed = prev.callStartTime
+          ? Math.floor((Date.now() - prev.callStartTime) / 1000) + prev.callElapsed
+          : prev.callElapsed;
+      }
+      return { ...prev, ...updates };
+    });
+  }, []);
+
+  const handleStartCall = useCallback(() => {
+    setState((prev) => {
+      const updates: Partial<TimerState> = {
+        callActive: true,
+        callStartTime: Date.now(),
+        activityType: "phone_call",
+      };
+      if (!prev.isRunning) {
+        updates.isRunning = true;
+        updates.startTime = Date.now();
+      }
+      return { ...prev, ...updates };
+    });
+  }, []);
+
+  const handleEndCall = useCallback(() => {
     setState((prev) => ({
       ...prev,
-      isRunning: false,
-      startTime: null,
-      elapsed: prev.startTime
-        ? Math.floor((Date.now() - prev.startTime) / 1000) + prev.elapsed
-        : prev.elapsed,
+      callActive: false,
+      callStartTime: null,
+      callElapsed: prev.callStartTime
+        ? Math.floor((Date.now() - prev.callStartTime) / 1000) + prev.callElapsed
+        : prev.callElapsed,
     }));
   }, []);
 
@@ -176,19 +261,58 @@ export default function TimeTracker() {
     }
   };
 
+  const submitCallLog = async (callDurationSeconds: number, totalSessionSeconds: number, callStartMs?: number) => {
+    const user = getAdminUser();
+    if (!patientIdNum || isNaN(patientIdNum)) return;
+
+    const callEnd = new Date();
+    const callStart = callStartMs ? new Date(callStartMs) : new Date(callEnd.getTime() - callDurationSeconds * 1000);
+
+    try {
+      await adminFetch(`/api/clinical/patients/${patientIdNum}/call-logs`, {
+        method: "POST",
+        body: JSON.stringify({
+          programType: state.programType,
+          contactType: state.contactType,
+          outcome: state.callOutcome || "successful_patient",
+          callDurationSeconds,
+          totalSessionSeconds,
+          notes: state.callNotes || null,
+          callStartedAt: callStart.toISOString(),
+          callEndedAt: callEnd.toISOString(),
+        }),
+      });
+    } catch (err) {
+      console.error("Failed to save call log:", err);
+    }
+  };
+
   const handleStop = useCallback(async () => {
     const finalElapsed = state.isRunning && state.startTime
       ? Math.floor((Date.now() - state.startTime) / 1000) + state.elapsed
       : state.elapsed;
 
+    const finalCallElapsed = state.callActive && state.callStartTime
+      ? Math.floor((Date.now() - state.callStartTime) / 1000) + state.callElapsed
+      : state.callElapsed;
+
     if (finalElapsed === 0) return;
 
-    const success = await submitTimeLog(finalElapsed, "Timed session");
+    const description = finalCallElapsed > 0
+      ? `Timed session (${formatTime(finalCallElapsed)} call with ${state.contactType})`
+      : "Timed session";
+
+    const success = await submitTimeLog(finalElapsed, description);
     if (success) {
+      if (finalCallElapsed > 0) {
+        const callStartMs = state.callStartTime || (Date.now() - finalCallElapsed * 1000);
+        await submitCallLog(finalCallElapsed, finalElapsed, callStartMs);
+      }
       setSuccessMsg(`Saved ${formatTime(finalElapsed)} for patient #${patientIdNum}`);
       setTimeout(() => setSuccessMsg(""), 3000);
       setState({ ...DEFAULT_STATE });
       setDisplayElapsed(0);
+      setCallDisplayElapsed(0);
       setExpanded(false);
     }
   }, [state, patientIdNum]);
@@ -218,6 +342,12 @@ export default function TimeTracker() {
 
   const monthlyProgressPct = Math.min(100, (monthlyMinutes / MONTHLY_THRESHOLD_MINUTES) * 100);
 
+  const thresholdColor = monthlyMinutes >= 20
+    ? "text-green-600"
+    : monthlyMinutes >= 10
+      ? "text-amber-600"
+      : "text-red-500";
+
   if (!expanded) {
     return (
       <>
@@ -229,28 +359,41 @@ export default function TimeTracker() {
         <button
           onClick={() => setExpanded(true)}
           className={`fixed bottom-4 right-4 z-50 flex items-center gap-2 px-4 py-2.5 rounded-full shadow-lg transition-all hover:scale-105 ${
-            status === "running"
-              ? "bg-green-600 text-white hover:bg-green-700"
-              : status === "paused"
-                ? "bg-amber-500 text-white hover:bg-amber-600"
-                : "bg-slate-700 text-slate-200 hover:bg-slate-600"
+            state.callActive
+              ? "bg-blue-600 text-white hover:bg-blue-700"
+              : status === "running"
+                ? "bg-green-600 text-white hover:bg-green-700"
+                : status === "paused"
+                  ? "bg-amber-500 text-white hover:bg-amber-600"
+                  : "bg-slate-700 text-slate-200 hover:bg-slate-600"
           }`}
         >
-          {status === "running" && (
+          {state.callActive && (
+            <span className="relative flex h-2.5 w-2.5">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-300 opacity-75" />
+              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-blue-200" />
+            </span>
+          )}
+          {!state.callActive && status === "running" && (
             <span className="relative flex h-2.5 w-2.5">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-300 opacity-75" />
               <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-green-200" />
             </span>
           )}
-          {status === "paused" && (
+          {status === "paused" && !state.callActive && (
             <span className="relative flex h-2.5 w-2.5">
               <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-200" />
             </span>
           )}
-          <Timer className="w-4 h-4" />
+          {state.callActive ? <PhoneCall className="w-4 h-4" /> : <Timer className="w-4 h-4" />}
           <span className="text-sm font-medium">
             {status === "idle" ? "Time Tracker" : formatTime(displayElapsed)}
           </span>
+          {state.callActive && (
+            <span className="text-xs opacity-80">
+              ({formatTime(callDisplayElapsed)} call)
+            </span>
+          )}
         </button>
       </>
     );
@@ -259,29 +402,37 @@ export default function TimeTracker() {
   return (
     <>
       {successMsg && (
-        <div className="fixed bottom-[420px] right-4 z-[60] bg-green-600 text-white px-4 py-2 rounded-lg shadow-lg text-sm font-medium animate-in fade-in slide-in-from-bottom-2">
+        <div className="fixed bottom-[520px] right-4 z-[60] bg-green-600 text-white px-4 py-2 rounded-lg shadow-lg text-sm font-medium animate-in fade-in slide-in-from-bottom-2">
           {successMsg}
         </div>
       )}
-      <Card className="fixed bottom-4 right-4 z-50 w-80 shadow-2xl border-slate-200 overflow-hidden">
+      <Card className="fixed bottom-4 right-4 z-50 w-80 shadow-2xl border-slate-200 overflow-hidden max-h-[calc(100vh-2rem)] overflow-y-auto">
         <div
           className={`px-4 py-3 flex items-center justify-between cursor-pointer ${
-            status === "running"
-              ? "bg-green-600 text-white"
-              : status === "paused"
-                ? "bg-amber-500 text-white"
-                : "bg-slate-700 text-slate-200"
+            state.callActive
+              ? "bg-blue-600 text-white"
+              : status === "running"
+                ? "bg-green-600 text-white"
+                : status === "paused"
+                  ? "bg-amber-500 text-white"
+                  : "bg-slate-700 text-slate-200"
           }`}
           onClick={() => setExpanded(false)}
         >
           <div className="flex items-center gap-2">
-            {status === "running" && (
+            {state.callActive && (
+              <span className="relative flex h-2.5 w-2.5">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-300 opacity-75" />
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-blue-200" />
+              </span>
+            )}
+            {!state.callActive && status === "running" && (
               <span className="relative flex h-2.5 w-2.5">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-300 opacity-75" />
                 <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-green-200" />
               </span>
             )}
-            {status === "paused" && (
+            {status === "paused" && !state.callActive && (
               <span className="relative flex h-2.5 w-2.5">
                 <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-200" />
               </span>
@@ -292,11 +443,13 @@ export default function TimeTracker() {
           <Badge
             variant="secondary"
             className={`font-mono text-base ${
-              status === "running"
-                ? "bg-green-700 text-green-100"
-                : status === "paused"
-                  ? "bg-amber-600 text-amber-100"
-                  : "bg-slate-600 text-slate-200"
+              state.callActive
+                ? "bg-blue-700 text-blue-100"
+                : status === "running"
+                  ? "bg-green-700 text-green-100"
+                  : status === "paused"
+                    ? "bg-amber-600 text-amber-100"
+                    : "bg-slate-600 text-slate-200"
             }`}
           >
             {formatTime(displayElapsed)}
@@ -399,38 +552,119 @@ export default function TimeTracker() {
               </Button>
             </>
           ) : (
-            <div className="flex items-center gap-2 pt-1">
-              {status === "idle" || status === "paused" ? (
+            <>
+              <div className="flex items-center gap-2 pt-1">
+                {status === "idle" || status === "paused" ? (
+                  <Button
+                    size="sm"
+                    className="flex-1 bg-green-600 hover:bg-green-700 text-white"
+                    onClick={handleStart}
+                  >
+                    <Play className="w-3.5 h-3.5 mr-1" />
+                    {status === "paused" ? "Resume" : "Start"}
+                  </Button>
+                ) : (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="flex-1 border-amber-400 text-amber-600 hover:bg-amber-50"
+                    onClick={handlePause}
+                  >
+                    <Pause className="w-3.5 h-3.5 mr-1" />
+                    Pause
+                  </Button>
+                )}
                 <Button
                   size="sm"
-                  className="flex-1 bg-green-600 hover:bg-green-700 text-white"
-                  onClick={handleStart}
+                  variant="destructive"
+                  className="flex-1"
+                  onClick={handleStop}
+                  disabled={displayElapsed === 0}
                 >
-                  <Play className="w-3.5 h-3.5 mr-1" />
-                  {status === "paused" ? "Resume" : "Start"}
+                  <Square className="w-3.5 h-3.5 mr-1" />
+                  Stop & Save
                 </Button>
-              ) : (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="flex-1 border-amber-400 text-amber-600 hover:bg-amber-50"
-                  onClick={handlePause}
-                >
-                  <Pause className="w-3.5 h-3.5 mr-1" />
-                  Pause
-                </Button>
+              </div>
+
+              {state.isRunning && (
+                <div className={`border rounded-lg p-3 space-y-2 ${
+                  state.callActive ? "border-blue-300 bg-blue-50" : "border-slate-200 bg-slate-50"
+                }`}>
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <Phone className={`w-4 h-4 ${state.callActive ? "text-blue-600" : "text-slate-500"}`} />
+                      <span className="text-xs font-medium text-slate-700">Phone Call</span>
+                    </div>
+                    {state.callActive ? (
+                      <div className="flex items-center gap-2">
+                        <Badge className="bg-blue-100 text-blue-700 font-mono text-xs">
+                          {formatTime(callDisplayElapsed)}
+                        </Badge>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-6 px-2 text-xs border-red-300 text-red-600 hover:bg-red-50"
+                          onClick={handleEndCall}
+                        >
+                          <PhoneOff className="w-3 h-3 mr-1" />
+                          End Call
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button
+                        size="sm"
+                        className="h-6 px-2 text-xs bg-blue-600 hover:bg-blue-700 text-white"
+                        onClick={handleStartCall}
+                      >
+                        <Phone className="w-3 h-3 mr-1" />
+                        Start Call
+                      </Button>
+                    )}
+                  </div>
+
+                  {(state.callActive || state.callElapsed > 0) && (
+                    <div className="space-y-2 pt-1">
+                      <Select value={state.contactType} onValueChange={(v) => updateField("contactType", v)}>
+                        <SelectTrigger className="h-7 text-xs">
+                          <SelectValue placeholder="Who did you call?" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {CONTACT_TYPES.map(ct => (
+                            <SelectItem key={ct.value} value={ct.value}>{ct.label}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      {!state.callActive && state.callElapsed > 0 && (
+                        <Select value={state.callOutcome} onValueChange={(v) => updateField("callOutcome", v)}>
+                          <SelectTrigger className="h-7 text-xs">
+                            <SelectValue placeholder="Call outcome" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {CALL_OUTCOMES.map(co => (
+                              <SelectItem key={co.value} value={co.value}>{co.label}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      )}
+                      <Textarea
+                        placeholder="Call notes..."
+                        value={state.callNotes}
+                        onChange={(e) => updateField("callNotes", e.target.value)}
+                        className="text-xs min-h-[40px] resize-none"
+                        rows={2}
+                      />
+                    </div>
+                  )}
+
+                  {state.callElapsed > 0 && !state.callActive && (
+                    <div className="text-[10px] text-slate-500 flex items-center gap-1">
+                      <CheckCircle2 className="w-3 h-3 text-green-500" />
+                      Call recorded: {formatTime(state.callElapsed)} with {CONTACT_TYPES.find(ct => ct.value === state.contactType)?.label || state.contactType}
+                    </div>
+                  )}
+                </div>
               )}
-              <Button
-                size="sm"
-                variant="destructive"
-                className="flex-1"
-                onClick={handleStop}
-                disabled={displayElapsed === 0}
-              >
-                <Square className="w-3.5 h-3.5 mr-1" />
-                Stop & Save
-              </Button>
-            </div>
+            </>
           )}
 
           {patientIdNum > 0 && !isNaN(patientIdNum) && (
@@ -441,7 +675,7 @@ export default function TimeTracker() {
                 </span>
                 <div className="flex items-center gap-1">
                   {isMonthlyComplete && <CheckCircle2 className="w-3.5 h-3.5 text-green-600" />}
-                  <span className={`text-xs font-semibold ${isMonthlyComplete ? "text-green-600" : "text-slate-700"}`}>
+                  <span className={`text-xs font-semibold ${thresholdColor}`}>
                     {monthlyMinutes} / {MONTHLY_THRESHOLD_MINUTES} min
                   </span>
                 </div>
@@ -449,7 +683,7 @@ export default function TimeTracker() {
               <div className="w-full bg-slate-100 rounded-full h-2">
                 <div
                   className={`h-2 rounded-full transition-all ${
-                    isMonthlyComplete ? "bg-green-500" : monthlyProgressPct >= 50 ? "bg-amber-500" : "bg-red-400"
+                    monthlyMinutes >= 20 ? "bg-green-500" : monthlyMinutes >= 10 ? "bg-amber-500" : "bg-red-400"
                   }`}
                   style={{ width: `${monthlyProgressPct}%` }}
                 />

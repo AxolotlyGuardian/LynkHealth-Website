@@ -1,4 +1,4 @@
-import { users, contactInquiries, nightCoverageInquiries, woundCareReferrals, adminUsers, adminSessions, practices, programSnapshots, revenueSnapshots, revenueByCode, cptBillingCodes, patients, patientConditions, patientMedications, patientAllergies, patientVitals, patientInsurance, patientProcedures, patientEncounters, programEnrollments, carePlans, carePlanItems, timeLogs, clinicalTasks, patientAssessments, calendarEvents, claims, carePlanTemplates, carePlanTemplateItems, poorEngagementForms, billingEvaluationForms, invoices, invoiceLineItems, auditLogs, loginAttempts, passwordHistory, callSessions, transcripts, soapNotes, timeEntries, type User, type InsertUser, type ContactInquiry, type InsertContactInquiry, type NightCoverageInquiry, type InsertNightCoverageInquiry, type WoundCareReferral, type InsertWoundCareReferral, type AdminUser, type InsertAdminUser, type AdminSession, type Practice, type InsertPractice, type ProgramSnapshot, type InsertProgramSnapshot, type RevenueSnapshot, type InsertRevenueSnapshot, type RevenueByCode, type CptBillingCode, type InsertCptBillingCode, type Patient, type InsertPatient, type PatientCondition, type InsertPatientCondition, type PatientMedication, type InsertPatientMedication, type PatientAllergy, type InsertPatientAllergy, type PatientVital, type InsertPatientVital, type PatientInsurance, type InsertPatientInsurance, type PatientProcedure, type InsertPatientProcedure, type PatientEncounter, type InsertPatientEncounter, type ProgramEnrollment, type InsertProgramEnrollment, type CarePlan, type InsertCarePlan, type CarePlanItem, type InsertCarePlanItem, type TimeLog, type InsertTimeLog, type ClinicalTask, type InsertClinicalTask, type PatientAssessment, type InsertPatientAssessment, type CalendarEvent, type InsertCalendarEvent, type Claim, type InsertClaim, type CarePlanTemplate, type InsertCarePlanTemplate, type CarePlanTemplateItem, type InsertCarePlanTemplateItem, type PoorEngagementForm, type InsertPoorEngagementForm, type BillingEvaluationForm, type InsertBillingEvaluationForm, type Invoice, type InsertInvoice, type InvoiceLineItem, type InsertInvoiceLineItem, invoiceRates, type InvoiceRate, type InsertInvoiceRate, tcStaffTimeLogs, type TcStaffTimeLog, type InsertTcStaffTimeLog, type AuditLog, type LoginAttempt, type PasswordHistory, passwordResetTokens, type CallSession, type InsertCallSession, type Transcript, type InsertTranscript, type SoapNote, type InsertSoapNote, type TimeEntry, type InsertTimeEntry, eraUploads, eraLineItems } from "@shared/schema";
+import { users, contactInquiries, nightCoverageInquiries, woundCareReferrals, adminUsers, adminSessions, practices, programSnapshots, revenueSnapshots, revenueByCode, cptBillingCodes, patients, patientConditions, patientMedications, patientAllergies, patientVitals, patientInsurance, patientProcedures, patientEncounters, programEnrollments, carePlans, carePlanItems, timeLogs, clinicalTasks, patientAssessments, calendarEvents, claims, carePlanTemplates, carePlanTemplateItems, poorEngagementForms, billingEvaluationForms, invoices, invoiceLineItems, auditLogs, loginAttempts, passwordHistory, callSessions, transcripts, soapNotes, timeEntries, type User, type InsertUser, type ContactInquiry, type InsertContactInquiry, type NightCoverageInquiry, type InsertNightCoverageInquiry, type WoundCareReferral, type InsertWoundCareReferral, type AdminUser, type InsertAdminUser, type AdminSession, type Practice, type InsertPractice, type ProgramSnapshot, type InsertProgramSnapshot, type RevenueSnapshot, type InsertRevenueSnapshot, type RevenueByCode, type CptBillingCode, type InsertCptBillingCode, type Patient, type InsertPatient, type PatientCondition, type InsertPatientCondition, type PatientMedication, type InsertPatientMedication, type PatientAllergy, type InsertPatientAllergy, type PatientVital, type InsertPatientVital, type PatientInsurance, type InsertPatientInsurance, type PatientProcedure, type InsertPatientProcedure, type PatientEncounter, type InsertPatientEncounter, type ProgramEnrollment, type InsertProgramEnrollment, type CarePlan, type InsertCarePlan, type CarePlanItem, type InsertCarePlanItem, type TimeLog, type InsertTimeLog, type ClinicalTask, type InsertClinicalTask, type PatientAssessment, type InsertPatientAssessment, type CalendarEvent, type InsertCalendarEvent, type Claim, type InsertClaim, type CarePlanTemplate, type InsertCarePlanTemplate, type CarePlanTemplateItem, type InsertCarePlanTemplateItem, type PoorEngagementForm, type InsertPoorEngagementForm, type BillingEvaluationForm, type InsertBillingEvaluationForm, type Invoice, type InsertInvoice, type InvoiceLineItem, type InsertInvoiceLineItem, invoiceRates, type InvoiceRate, type InsertInvoiceRate, tcStaffTimeLogs, type TcStaffTimeLog, type InsertTcStaffTimeLog, type AuditLog, type LoginAttempt, type PasswordHistory, passwordResetTokens, type CallSession, type InsertCallSession, type Transcript, type InsertTranscript, type SoapNote, type InsertSoapNote, type TimeEntry, type InsertTimeEntry, eraUploads, eraLineItems, callLogs, thresholdAlerts, type CallLog, type InsertCallLog, type ThresholdAlert, type InsertThresholdAlert } from "@shared/schema";
 import { db } from "./db";
 import { eq, ne, and, desc, or, ilike, sql, gte, lte, isNull, lt } from "drizzle-orm";
 import {
@@ -212,6 +212,20 @@ export interface IStorage {
   createTimeEntry(entry: InsertTimeEntry): Promise<TimeEntry>;
   getTimeEntries(filters?: { clinicianId?: number; practiceId?: number; programType?: string; date?: string; month?: string; year?: number }): Promise<TimeEntry[]>;
   deleteTimeEntry(id: number): Promise<void>;
+
+  // Call Logs
+  getCallLogs(patientId: number): Promise<CallLog[]>;
+  createCallLog(log: InsertCallLog): Promise<CallLog>;
+
+  // Threshold Alerts
+  getThresholdAlerts(practiceId?: number, monthYear?: string): Promise<ThresholdAlert[]>;
+  dismissThresholdAlert(id: number): Promise<ThresholdAlert | undefined>;
+
+  // Patient Status Counts
+  getPatientStatusCounts(practiceId?: number): Promise<Record<string, number>>;
+
+  // Staffing Scorecard
+  getStaffingScorecard(practiceId?: number, monthYear?: string): Promise<any>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2030,6 +2044,74 @@ export class DatabaseStorage implements IStorage {
       ...row,
       notes: row.notes ? decryptField(row.notes) : row.notes,
     };
+  }
+
+  async getCallLogs(patientId: number): Promise<CallLog[]> {
+    return db.select().from(callLogs).where(eq(callLogs.patientId, patientId)).orderBy(desc(callLogs.createdAt));
+  }
+
+  async createCallLog(log: InsertCallLog): Promise<CallLog> {
+    const [created] = await db.insert(callLogs).values(log).returning();
+    return created;
+  }
+
+  async getThresholdAlerts(practiceId?: number, monthYear?: string): Promise<ThresholdAlert[]> {
+    const conditions = [];
+    if (practiceId) conditions.push(eq(thresholdAlerts.practiceId, practiceId));
+    if (monthYear) conditions.push(eq(thresholdAlerts.monthYear, monthYear));
+    conditions.push(eq(thresholdAlerts.isDismissed, false));
+    return db.select().from(thresholdAlerts).where(and(...conditions)).orderBy(desc(thresholdAlerts.createdAt));
+  }
+
+  async dismissThresholdAlert(id: number): Promise<ThresholdAlert | undefined> {
+    const [updated] = await db.update(thresholdAlerts).set({ isDismissed: true }).where(eq(thresholdAlerts.id, id)).returning();
+    return updated;
+  }
+
+  async getPatientStatusCounts(practiceId?: number): Promise<Record<string, number>> {
+    const conditions = practiceId ? [eq(patients.practiceId, practiceId)] : [];
+    const rows = await db
+      .select({ status: patients.status, count: sql<number>`count(*)` })
+      .from(patients)
+      .where(conditions.length ? and(...conditions) : undefined)
+      .groupBy(patients.status);
+    const counts: Record<string, number> = { active: 0, outreach: 0, onboarding: 0, inactive: 0 };
+    for (const row of rows) {
+      counts[row.status || "active"] = Number(row.count);
+    }
+    return counts;
+  }
+
+  async getStaffingScorecard(practiceId?: number, monthYear?: string): Promise<any> {
+    const now = new Date();
+    const month = monthYear ? monthYear.split("-")[1] : String(now.getMonth() + 1).padStart(2, "0");
+    const year = monthYear ? monthYear.split("-")[0] : String(now.getFullYear());
+
+    const conditions = [];
+    if (practiceId) conditions.push(eq(tcStaffTimeLogs.practiceId, practiceId));
+    conditions.push(sql`to_char(${tcStaffTimeLogs.logDate}, 'MM') = ${month}`);
+    conditions.push(sql`to_char(${tcStaffTimeLogs.logDate}, 'YYYY') = ${year}`);
+
+    const rows = await db
+      .select({
+        staffName: tcStaffTimeLogs.staffName,
+        totalMinutes: sql<number>`sum(${tcStaffTimeLogs.durationMinutes})`,
+        billableMinutes: sql<number>`sum(case when ${tcStaffTimeLogs.isBillable} = true then ${tcStaffTimeLogs.durationMinutes} else 0 end)`,
+        nonBillableMinutes: sql<number>`sum(case when ${tcStaffTimeLogs.isBillable} = false then ${tcStaffTimeLogs.durationMinutes} else 0 end)`,
+        sessionCount: sql<number>`count(*)`,
+      })
+      .from(tcStaffTimeLogs)
+      .where(and(...conditions))
+      .groupBy(tcStaffTimeLogs.staffName);
+
+    return rows.map(r => ({
+      staffName: r.staffName,
+      totalMinutes: Number(r.totalMinutes),
+      billableMinutes: Number(r.billableMinutes),
+      nonBillableMinutes: Number(r.nonBillableMinutes),
+      sessionCount: Number(r.sessionCount),
+      billablePercent: r.totalMinutes ? Math.round((Number(r.billableMinutes) / Number(r.totalMinutes)) * 100) : 0,
+    }));
   }
 }
 

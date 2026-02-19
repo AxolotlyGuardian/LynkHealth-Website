@@ -19,6 +19,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ThresholdAlertsBanner } from "@/components/clinical/threshold-alerts";
+import StaffingScorecard from "@/components/clinical/staffing-scorecard";
 
 interface DashboardStats {
   totalPatients: number;
@@ -251,6 +253,8 @@ export default function ClinicalDashboard() {
         <p className="text-sm text-slate-500 mt-1">{today}</p>
       </div>
 
+      <ThresholdAlertsBanner />
+
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {statsLoading
           ? [1, 2, 3, 4].map((i) => <StatsCardSkeleton key={i} />)
@@ -463,6 +467,8 @@ export default function ClinicalDashboard() {
           </CardContent>
         </Card>
       </div>
+
+      <StaffingScorecard />
     </div>
   );
 }
