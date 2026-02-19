@@ -602,59 +602,76 @@ function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan, condit
               )}
             </div>
           </div>
-          {conditionNames.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {conditionNames.map((condName) => {
-                const items = groupedByCondition[condName];
-                const goals = items.filter((i: any) => i.itemType === "goal");
-                const interventions = items.filter((i: any) => i.itemType === "intervention");
-                const goalStats = countByStatus(goals);
-                const intStats = countByStatus(interventions);
-                const condition = conditions?.find((c: any) => (c.description || c.name) === condName);
-                const condPrograms = enrollments?.filter((e: any) => e.status === "enrolled").map((e: any) => e.programType?.toUpperCase()).filter(Boolean) || [];
+          {(conditions?.length > 0 || conditionNames.length > 0) ? (() => {
+            const problemList: { name: string; onsetDate?: string; icdCode?: string; status?: string }[] = [];
+            const seen = new Set<string>();
+            conditions?.forEach((c: any) => {
+              const name = c.description || c.name || "Unknown";
+              if (!seen.has(name)) {
+                seen.add(name);
+                problemList.push({ name, onsetDate: c.onsetDate, icdCode: c.icdCode, status: c.status });
+              }
+            });
+            conditionNames.forEach((cn) => {
+              if (!seen.has(cn)) {
+                seen.add(cn);
+                problemList.push({ name: cn });
+              }
+            });
+            const activePrograms = enrollments?.filter((e: any) => e.status === "enrolled").map((e: any) => e.programType?.toUpperCase()).filter(Boolean) || [];
+            return (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {problemList.map((prob) => {
+                  const items = groupedByCondition[prob.name] || [];
+                  const goals = items.filter((i: any) => i.itemType === "goal");
+                  const interventions = items.filter((i: any) => i.itemType === "intervention");
+                  const goalStats = countByStatus(goals);
+                  const intStats = countByStatus(interventions);
+                  const isManaging = prob.status === "active";
 
-                return (
-                  <Card key={condName} className="border-slate-200">
-                    <CardContent className="pt-4 pb-4 space-y-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <Badge className="bg-green-100 text-green-800 border-green-300 text-[10px]">Managing</Badge>
-                          {condPrograms.map((p: string) => (
-                            <Badge key={p} className="bg-rose-100 text-rose-800 border-rose-300 text-[10px]">{p}</Badge>
-                          ))}
-                          <Badge variant="outline" className="bg-rose-50 text-rose-700 border-rose-200 text-[10px]">Condition</Badge>
+                  return (
+                    <Card key={prob.name} className="border-slate-200">
+                      <CardContent className="pt-4 pb-4 space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            {isManaging && <Badge className="bg-green-100 text-green-800 border-green-300 text-[10px]">Managing</Badge>}
+                            {!isManaging && <Badge variant="outline" className="bg-slate-50 text-slate-600 border-slate-200 text-[10px]">{prob.status || "Active"}</Badge>}
+                            {activePrograms.map((p: string) => (
+                              <Badge key={p} className="bg-rose-100 text-rose-800 border-rose-300 text-[10px]">{p}</Badge>
+                            ))}
+                            <Badge variant="outline" className="bg-rose-50 text-rose-700 border-rose-200 text-[10px]">Condition</Badge>
+                          </div>
                         </div>
-                      </div>
-                      <h4 className="text-sm font-semibold text-slate-800">{condName}</h4>
-                      {condition && (
+                        <h4 className="text-sm font-semibold text-slate-800">{prob.name}</h4>
                         <div className="text-[11px] text-slate-400 space-y-0.5">
-                          {condition.onsetDate && <p>Created from Condition - {condition.onsetDate}</p>}
+                          {prob.onsetDate && <p>Created from Condition - {prob.onsetDate}</p>}
+                          {prob.icdCode && <p>ICD-10: {prob.icdCode}</p>}
                         </div>
-                      )}
-                      <div className="space-y-2 pt-1">
-                        <div>
-                          <p className="text-xs font-semibold text-slate-600 mb-1">Goals</p>
-                          <div className="flex items-center gap-6 text-xs">
-                            <span><span className="font-bold text-slate-500">{goalStats.pending}</span> <span className="text-slate-400">Pending</span></span>
-                            <span><span className="font-bold text-amber-600">{goalStats.inProgress}</span> <span className="text-amber-500">In Progress</span></span>
-                            <span><span className="font-bold text-green-600">{goalStats.achieved}</span> <span className="text-green-500">Achieved</span></span>
+                        <div className="space-y-2 pt-1">
+                          <div>
+                            <p className="text-xs font-semibold text-slate-600 mb-1">Goals</p>
+                            <div className="flex items-center gap-6 text-xs">
+                              <span><span className="font-bold text-slate-500">{goalStats.pending}</span> <span className="text-slate-400">Pending</span></span>
+                              <span><span className="font-bold text-amber-600">{goalStats.inProgress}</span> <span className="text-amber-500">In Progress</span></span>
+                              <span><span className="font-bold text-green-600">{goalStats.achieved}</span> <span className="text-green-500">Achieved</span></span>
+                            </div>
+                          </div>
+                          <div>
+                            <p className="text-xs font-semibold text-slate-600 mb-1">Interventions</p>
+                            <div className="flex items-center gap-6 text-xs">
+                              <span><span className="font-bold text-slate-500">{intStats.pending}</span> <span className="text-slate-400">Pending</span></span>
+                              <span><span className="font-bold text-amber-600">{intStats.inProgress}</span> <span className="text-amber-500">In Progress</span></span>
+                              <span><span className="font-bold text-green-600">{intStats.achieved}</span> <span className="text-green-500">Resolved</span></span>
+                            </div>
                           </div>
                         </div>
-                        <div>
-                          <p className="text-xs font-semibold text-slate-600 mb-1">Interventions</p>
-                          <div className="flex items-center gap-6 text-xs">
-                            <span><span className="font-bold text-slate-500">{intStats.pending}</span> <span className="text-slate-400">Pending</span></span>
-                            <span><span className="font-bold text-amber-600">{intStats.inProgress}</span> <span className="text-amber-500">In Progress</span></span>
-                            <span><span className="font-bold text-green-600">{intStats.achieved}</span> <span className="text-green-500">Resolved</span></span>
-                          </div>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
+                      </CardContent>
+                    </Card>
                 );
               })}
             </div>
-          ) : (
+            );
+          })() : (
             <Card className="bg-slate-50/50">
               <CardContent className="pt-6"><EmptyState message="No problems — run a TC sync to pull care plan data" /></CardContent>
             </Card>
