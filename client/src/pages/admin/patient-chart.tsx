@@ -568,16 +568,16 @@ function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan, condit
 
   return (
     <TabsContent value="care-management" className="mt-4 space-y-4">
-      <div className="border-b border-slate-200">
-        <div className="flex gap-0 overflow-x-auto">
+      <div className="border rounded-lg bg-white p-1">
+        <div className="grid grid-cols-9 gap-0">
           {subtabs.map((tab) => (
             <button
               key={tab.value}
               onClick={() => setCmSubTab(tab.value)}
-              className={`px-4 py-2.5 text-xs font-medium whitespace-nowrap border-b-2 transition-colors ${
+              className={`py-1.5 text-xs font-medium whitespace-nowrap rounded transition-colors text-center ${
                 cmSubTab === tab.value
-                  ? "border-amber-500 text-amber-700 bg-amber-50/50"
-                  : "border-transparent text-slate-500 hover:text-slate-700 hover:bg-slate-50"
+                  ? "bg-amber-50 text-amber-700 border border-amber-300"
+                  : "text-slate-500 hover:text-slate-700 hover:bg-slate-50"
               }`}
             >
               {tab.label}
