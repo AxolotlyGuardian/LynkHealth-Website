@@ -1520,6 +1520,142 @@ function EncountersTab({ encounters, appointments }: any) {
   );
 }
 
+const CPT_LABELS: Record<string, string> = {
+  "99490": "CCM",
+  "99439": "CCM Additional",
+  "99487": "CCM Complex",
+  "99489": "CCM Complex Additional",
+  "99457": "RPM Monthly Monitoring",
+  "99458": "RPM Additional",
+  "99484": "BHI",
+  "99491": "CCM (Physician)",
+  "99453": "RPM Setup",
+  "99454": "RPM Device Supply",
+  "99426": "PCM",
+  "99427": "PCM Additional",
+};
+
+function TCClaimsTable({ claims }: { claims: any[] }) {
+  const sortedClaims = [...claims].sort((a, b) => {
+    const dateA = a.createdDate || a.billablePeriodStart || "";
+    const dateB = b.createdDate || b.billablePeriodStart || "";
+    return dateB.localeCompare(dateA);
+  });
+
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm border-collapse">
+        <thead>
+          <tr className="border-b-2 border-blue-200 bg-blue-50/50">
+            <th className="text-left py-2.5 px-3 font-semibold text-blue-900 w-[22%]">CPT Code</th>
+            <th className="text-left py-2.5 px-3 font-semibold text-blue-900 w-[30%]">Note</th>
+            <th className="text-left py-2.5 px-3 font-semibold text-blue-900 w-[16%]">Provider</th>
+            <th className="text-left py-2.5 px-3 font-semibold text-blue-900 w-[10%]">Status</th>
+            <th className="text-left py-2.5 px-3 font-semibold text-blue-900 w-[12%]">TC Claim</th>
+            <th className="text-left py-2.5 px-3 font-semibold text-blue-900 w-[10%]">Billable Date</th>
+          </tr>
+        </thead>
+        <tbody>
+          {sortedClaims.map((claim: any) => {
+            const procedures = typeof claim.procedures === "string" ? JSON.parse(claim.procedures) : claim.procedures;
+            const diagnoses = typeof claim.diagnoses === "string" ? JSON.parse(claim.diagnoses) : claim.diagnoses;
+
+            const uniqueDiagnoses = diagnoses?.reduce((acc: any[], d: any) => {
+              if (d.code && !acc.find((a: any) => a.code === d.code)) acc.push(d);
+              return acc;
+            }, []) || [];
+
+            const cptParts = procedures?.map((p: any) => {
+              const label = CPT_LABELS[p.code] || p.display || p.code;
+              const mult = p.multiplier && p.multiplier > 1 ? `${p.multiplier} × ` : "";
+              return { code: p.code, label, mult, multiplier: p.multiplier || 1 };
+            }) || [];
+
+            const cptTitle = cptParts.map((p: any) =>
+              `${p.mult}${p.code} - ${p.label}`
+            ).join(";\n");
+
+            const infoText = claim.submittedInfo || "";
+            const minutesMatch = infoText.match(/(\d+)\s*minutes/i);
+            const minutes = minutesMatch ? parseInt(minutesMatch[1]) : null;
+            const programMatch = infoText.match(/^(CCM|RPM|BHI|PCM)\s/i);
+            const monthMatch = infoText.match(/(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})/i);
+
+            const noteTitle = monthMatch
+              ? `${programMatch?.[1]?.toUpperCase() || ""} ${monthMatch[1]} ${monthMatch[2]}`
+              : infoText;
+
+            const providerDisplay = claim.providerRef
+              ? claim.providerRef.replace("Practitioner/", "Pract. #")
+              : "—";
+
+            const billableDate = claim.billablePeriodStart
+              ? new Date(claim.billablePeriodStart).toLocaleDateString()
+              : claim.createdDate
+                ? new Date(claim.createdDate).toLocaleDateString()
+                : "—";
+
+            return (
+              <tr key={claim.id} className="border-b border-slate-100 hover:bg-blue-50/30 align-top">
+                <td className="py-3 px-3">
+                  <div className="space-y-1">
+                    {cptParts.map((p: any, i: number) => (
+                      <div key={i}>
+                        <span className="font-semibold text-slate-800">
+                          {p.mult}{p.code} - {p.label};
+                        </span>
+                      </div>
+                    ))}
+                    {uniqueDiagnoses.length > 0 && (
+                      <div className="mt-1.5 space-y-0.5">
+                        {uniqueDiagnoses.map((d: any, i: number) => (
+                          <div key={i} className="text-xs text-green-700">
+                            {d.text || ""}
+                            <br />
+                            <span className="text-green-600 font-medium">{d.code}</span>{" "}
+                            <span className="text-green-600">{d.text?.replace(/\s*\(.*\)/, "") || ""}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </td>
+                <td className="py-3 px-3">
+                  <div className="text-slate-700 font-medium text-xs">{noteTitle}</div>
+                  {minutes !== null && (
+                    <div className="mt-0.5">
+                      <span className={`font-bold text-sm ${minutes >= 20 ? "text-green-600" : "text-amber-600"}`}>
+                        {minutes} minutes
+                      </span>
+                      <div className="text-xs text-slate-400">Goal: 20 Minutes</div>
+                    </div>
+                  )}
+                </td>
+                <td className="py-3 px-3 text-xs text-blue-600">{providerDisplay}</td>
+                <td className="py-3 px-3">
+                  <span className={`px-2 py-0.5 rounded text-[10px] font-medium ${
+                    claim.status === "submitted"
+                      ? "bg-green-50 text-green-700 border border-green-200"
+                      : claim.status === "pending"
+                        ? "bg-amber-50 text-amber-700 border border-amber-200"
+                        : "bg-slate-50 text-slate-500 border border-slate-200"
+                  }`}>
+                    {claim.status || "—"}
+                  </span>
+                </td>
+                <td className="py-3 px-3 text-xs text-slate-500">
+                  TC ID: {claim.tcClaimId || "—"}
+                </td>
+                <td className="py-3 px-3 text-xs text-slate-500">{billableDate}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function BillingTab({ enrollments, tcClaims }: any) {
   const activeEnrollments = enrollments?.filter((e: any) => e.status === "enrolled") || [];
 
@@ -1556,45 +1692,7 @@ function BillingTab({ enrollments, tcClaims }: any) {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b bg-slate-100/50">
-                    <th className="text-left py-2 px-3 font-medium">CPT Code</th>
-                    <th className="text-left py-2 px-3 font-medium">Diagnosis</th>
-                    <th className="text-left py-2 px-3 font-medium">Billable Period</th>
-                    <th className="text-left py-2 px-3 font-medium">Provider</th>
-                    <th className="text-left py-2 px-3 font-medium">Status</th>
-                    <th className="text-left py-2 px-3 font-medium">Info</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {tcClaims.map((claim: any) => {
-                    const procedures = typeof claim.procedures === "string" ? JSON.parse(claim.procedures) : claim.procedures;
-                    const diagnoses = typeof claim.diagnoses === "string" ? JSON.parse(claim.diagnoses) : claim.diagnoses;
-                    const cptCodes = procedures?.map((p: any) => p.code).filter(Boolean).join(", ") || "—";
-                    const diagCodes = diagnoses?.map((d: any) => `${d.code} ${d.text || ""}`).filter(Boolean).join("; ") || "—";
-                    return (
-                      <tr key={claim.id} className="border-b hover:bg-white">
-                        <td className="py-2 px-3 font-mono text-xs">{cptCodes}</td>
-                        <td className="py-2 px-3 text-xs max-w-[200px] truncate" title={diagCodes}>{diagCodes}</td>
-                        <td className="py-2 px-3 text-xs text-slate-500">
-                          {claim.billablePeriodStart ? new Date(claim.billablePeriodStart).toLocaleDateString() : "—"}
-                          {claim.billablePeriodEnd ? ` - ${new Date(claim.billablePeriodEnd).toLocaleDateString()}` : ""}
-                        </td>
-                        <td className="py-2 px-3 text-xs">{claim.providerRef || "—"}</td>
-                        <td className="py-2 px-3">
-                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${claim.status === "submitted" ? "bg-blue-50 text-blue-700 border border-blue-200" : claim.status === "active" ? "bg-green-50 text-green-700 border border-green-200" : "bg-slate-50 text-slate-500 border border-slate-200"}`}>
-                            {claim.status || "—"}
-                          </span>
-                        </td>
-                        <td className="py-2 px-3 text-xs text-slate-500">{claim.submittedInfo || "—"}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+            <TCClaimsTable claims={tcClaims} />
           </CardContent>
         </Card>
       )}
