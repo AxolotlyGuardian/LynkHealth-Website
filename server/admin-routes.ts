@@ -1426,10 +1426,13 @@ export async function registerAdminRoutes(app: Express) {
 
       if (isPdf) {
         const { PDFParse } = await import("pdf-parse");
-        const parser = new PDFParse({ data: new Uint8Array(file.buffer), verbosity: 0 });
-        await (parser as any).load({ data: new Uint8Array(file.buffer) });
+        const parser = new PDFParse({ data: new Uint8Array(file.buffer) });
         const pdfData = await parser.getText();
-        content = pdfData.text;
+        content = pdfData.text || "";
+        console.log(`[ERA Upload] PDF text extracted: ${content.length} chars, first 500: ${content.substring(0, 500)}`);
+        if (!content || content.trim().length < 10) {
+          console.log("[ERA Upload] WARNING: Very little text extracted from PDF - may be scanned/image-based");
+        }
         fileFormat = is835Content(content) ? "835" : "pdf_eob";
       } else {
         content = file.buffer.toString("utf-8");
