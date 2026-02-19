@@ -2,7 +2,7 @@ import type { Express, Request, Response, NextFunction } from "express";
 // @ts-ignore - No type definitions available
 import rateLimit from "express-rate-limit";
 import { storage } from "./storage";
-import { adminLoginSchema, changePasswordSchema, adminPasswordSchema, cptBillingCodes, staffRoleOverrides, tcStaffTimeLogs, programSnapshots, practices, patients, eraUploads, eraLineItems, adminUsers, transcripts, soapNotes } from "@shared/schema";
+import { adminLoginSchema, changePasswordSchema, adminPasswordSchema, cptBillingCodes, staffRoleOverrides, tcStaffTimeLogs, programSnapshots, practices, patients, eraUploads, eraLineItems, adminUsers, transcripts, soapNotes, tcCareTeams, tcAppointments, tcClinicalImpressions, tcDocumentReferences, tcPatientFlags, tcRiskAssessments, tcClaims } from "@shared/schema";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { z } from "zod";
@@ -847,7 +847,7 @@ export async function registerAdminRoutes(app: Express) {
       const patient = await storage.getPatient(patientId);
       if (!patient || patient.practiceId !== practiceId) return res.status(404).json({ success: false, message: "Patient not found" });
 
-      const [conditions, medications, allergies, vitals, insurance, enrollments, plans, procedures, encounters] = await Promise.all([
+      const [conditions, medications, allergies, vitals, insurance, enrollments, plans, procedures, encounters, careTeamsData, appointmentsData, clinicalImpressionsData, documentsData, flagsData, riskAssessmentsData, tcClaimsData] = await Promise.all([
         storage.getPatientConditions(patientId),
         storage.getPatientMedications(patientId),
         storage.getPatientAllergies(patientId),
@@ -857,6 +857,13 @@ export async function registerAdminRoutes(app: Express) {
         storage.getCarePlans(patientId),
         storage.getPatientProcedures(patientId),
         storage.getPatientEncounters(patientId, 50),
+        db.select().from(tcCareTeams).where(eq(tcCareTeams.patientId, patientId)),
+        db.select().from(tcAppointments).where(eq(tcAppointments.patientId, patientId)).orderBy(desc(tcAppointments.startDate)),
+        db.select().from(tcClinicalImpressions).where(eq(tcClinicalImpressions.patientId, patientId)).orderBy(desc(tcClinicalImpressions.date)),
+        db.select().from(tcDocumentReferences).where(eq(tcDocumentReferences.patientId, patientId)).orderBy(desc(tcDocumentReferences.date)),
+        db.select().from(tcPatientFlags).where(eq(tcPatientFlags.patientId, patientId)),
+        db.select().from(tcRiskAssessments).where(eq(tcRiskAssessments.patientId, patientId)).orderBy(desc(tcRiskAssessments.date)),
+        db.select().from(tcClaims).where(eq(tcClaims.patientId, patientId)).orderBy(desc(tcClaims.createdDate)),
       ]);
 
       const carePlansWithItems = await Promise.all(
@@ -888,6 +895,13 @@ export async function registerAdminRoutes(app: Express) {
         procedures,
         encounters,
         timeLogs,
+        careTeams: careTeamsData,
+        appointments: appointmentsData,
+        clinicalImpressions: clinicalImpressionsData,
+        documents: documentsData,
+        flags: flagsData,
+        riskAssessments: riskAssessmentsData,
+        tcClaims: tcClaimsData,
       });
     } catch (error: any) {
       console.error("Error fetching patient detail:", error);

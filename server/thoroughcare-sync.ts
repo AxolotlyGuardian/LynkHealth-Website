@@ -22,9 +22,16 @@ import {
   fetchTasksForPatient,
   fetchCoverageForPatient,
   fetchPatientDemographics,
+  fetchCareTeamsForPatient,
+  fetchAppointmentsForPatient,
+  fetchClinicalImpressionsForPatient,
+  fetchDocumentReferencesForPatient,
+  fetchFlagsForPatient,
+  fetchRiskAssessmentsForPatient,
+  fetchClaimsForPatient,
 } from "./thoroughcare-client";
 import { db } from "./db";
-import { practices, programSnapshots, revenueSnapshots, revenueByCode, tcSyncLog, tcStaffTimeLogs, staffRoleOverrides, prnPatientStatus, patients, programEnrollments, carePlans, carePlanItems, patientConditions, patientMedications, patientAllergies, patientProcedures, patientEncounters, patientVitals, patientInsurance } from "@shared/schema";
+import { practices, programSnapshots, revenueSnapshots, revenueByCode, tcSyncLog, tcStaffTimeLogs, staffRoleOverrides, prnPatientStatus, patients, programEnrollments, carePlans, carePlanItems, patientConditions, patientMedications, patientAllergies, patientProcedures, patientEncounters, patientVitals, patientInsurance, tcCareTeams, tcAppointments, tcClinicalImpressions, tcDocumentReferences, tcPatientFlags, tcRiskAssessments, tcClaims } from "@shared/schema";
 import { eq, and, sql, desc } from "drizzle-orm";
 import { storage } from "./storage";
 
@@ -1107,6 +1114,13 @@ export interface PatientSyncResult {
   timeLogs: { synced: number; total: number };
   insurance: { synced: number; total: number };
   demographics: { updated: boolean };
+  careTeams: { synced: number; total: number };
+  appointments: { synced: number; total: number };
+  clinicalImpressions: { synced: number; total: number };
+  documents: { synced: number; total: number };
+  flags: { synced: number; total: number };
+  riskAssessments: { synced: number; total: number };
+  tcClaims: { synced: number; total: number };
   rawData: {
     tcEnrollments: any[];
     tcConditions: any[];
@@ -1149,13 +1163,20 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     timeLogs: { synced: 0, total: 0 },
     insurance: { synced: 0, total: 0 },
     demographics: { updated: false },
+    careTeams: { synced: 0, total: 0 },
+    appointments: { synced: 0, total: 0 },
+    clinicalImpressions: { synced: 0, total: 0 },
+    documents: { synced: 0, total: 0 },
+    flags: { synced: 0, total: 0 },
+    riskAssessments: { synced: 0, total: 0 },
+    tcClaims: { synced: 0, total: 0 },
     rawData: { tcEnrollments: [], tcConditions: [], tcCarePlans: [], tcGoals: [], tcMedications: [], tcAllergies: [], tcProcedures: [], tcEncounters: [], tcObservations: [] },
     errors: [],
   };
 
   console.log(`[TC Patient Sync] Starting sync for patient ${dbPatientId} (TC ID: ${tcId})`);
 
-  const [tcEnrollments, tcConditions, tcCarePlans, tcGoals, tcMedications, tcAllergies, tcProcedures, tcEncounters, tcObservations, tcTasks, tcCoverage, tcDemographics] = await Promise.all([
+  const [tcEnrollments, tcConditions, tcCarePlans, tcGoals, tcMedications, tcAllergies, tcProcedures, tcEncounters, tcObservations, tcTasks, tcCoverage, tcDemographics, tcCareTeamData, tcAppointmentData, tcClinicalImpressionData, tcDocumentData, tcFlagData, tcRiskData, tcClaimData] = await Promise.all([
     fetchEnrollmentsForPatient(tcId).catch(err => { result.errors.push(`Enrollments: ${err.message}`); return []; }),
     fetchConditionsForPatient(tcId).catch(err => { result.errors.push(`Conditions: ${err.message}`); return []; }),
     fetchCarePlanDetailsForPatient(tcId).catch(err => { result.errors.push(`CarePlans: ${err.message}`); return []; }),
@@ -1168,6 +1189,13 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     fetchTasksForPatient(tcId).catch(err => { result.errors.push(`TimeLogs: ${err.message}`); return []; }),
     fetchCoverageForPatient(tcId).catch(err => { result.errors.push(`Coverage: ${err.message}`); return []; }),
     fetchPatientDemographics(tcId).catch(err => { result.errors.push(`Demographics: ${err.message}`); return null; }),
+    fetchCareTeamsForPatient(tcId).catch(err => { result.errors.push(`CareTeams: ${err.message}`); return []; }),
+    fetchAppointmentsForPatient(tcId).catch(err => { result.errors.push(`Appointments: ${err.message}`); return []; }),
+    fetchClinicalImpressionsForPatient(tcId).catch(err => { result.errors.push(`ClinicalImpressions: ${err.message}`); return []; }),
+    fetchDocumentReferencesForPatient(tcId).catch(err => { result.errors.push(`Documents: ${err.message}`); return []; }),
+    fetchFlagsForPatient(tcId).catch(err => { result.errors.push(`Flags: ${err.message}`); return []; }),
+    fetchRiskAssessmentsForPatient(tcId).catch(err => { result.errors.push(`RiskAssessments: ${err.message}`); return []; }),
+    fetchClaimsForPatient(tcId).catch(err => { result.errors.push(`Claims: ${err.message}`); return []; }),
   ]);
 
   result.rawData = { tcEnrollments, tcConditions, tcCarePlans: tcCarePlans as any, tcGoals, tcMedications, tcAllergies, tcProcedures, tcEncounters, tcObservations };
@@ -1735,7 +1763,189 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     }
   }
 
-  console.log(`[TC Patient Sync] Complete for patient ${dbPatientId}: ${result.enrollments.synced}/${result.enrollments.total} enrollments, ${result.conditions.synced}/${result.conditions.total} conditions, ${result.carePlanItems.synced} care plan items, ${result.goals.synced}/${result.goals.total} goals, ${result.medications.synced}/${result.medications.total} medications, ${result.allergies.synced}/${result.allergies.total} allergies, ${result.procedures.synced}/${result.procedures.total} procedures, ${result.encounters.synced}/${result.encounters.total} encounters, ${result.vitals.synced}/${result.vitals.total} vitals, ${result.timeLogs.synced}/${result.timeLogs.total} time logs, ${result.insurance.synced}/${result.insurance.total} insurance, demographics=${result.demographics.updated}, ${result.errors.length} errors`);
+  // Sync Care Teams
+  if (tcCareTeamData.length > 0) {
+    result.careTeams.total = tcCareTeamData.length;
+    try {
+      await db.delete(tcCareTeams).where(eq(tcCareTeams.patientId, dbPatientId));
+      for (const ct of tcCareTeamData) {
+        await db.insert(tcCareTeams).values({
+          patientId: dbPatientId,
+          practiceId: patient.practiceId,
+          tcCareTeamId: ct.id,
+          teamName: ct.name,
+          category: ct.category,
+          participants: JSON.stringify(ct.participants),
+          lastUpdated: ct.lastUpdated,
+        });
+        result.careTeams.synced++;
+      }
+      const primaryTeam = tcCareTeamData.find((t: any) => t.category === "primary") || tcCareTeamData[0];
+      if (primaryTeam) {
+        const careManagerP = primaryTeam.participants?.find((p: any) => p.role === "care_manager");
+        const physicianP = primaryTeam.participants?.find((p: any) => p.role === "physician");
+        const headerUpdates: Record<string, any> = {};
+        if (careManagerP?.name && careManagerP.name !== "Unknown") headerUpdates.careManagerName = careManagerP.name;
+        if (physicianP?.name && physicianP.name !== "Unknown") headerUpdates.primaryProviderName = physicianP.name;
+        if (Object.keys(headerUpdates).length > 0) {
+          headerUpdates.updatedAt = new Date();
+          await db.update(patients).set(headerUpdates).where(eq(patients.id, dbPatientId));
+        }
+      }
+    } catch (err: any) {
+      result.errors.push(`CareTeams: ${err.message}`);
+    }
+  }
+
+  // Sync Appointments
+  if (tcAppointmentData.length > 0) {
+    result.appointments.total = tcAppointmentData.length;
+    try {
+      await db.delete(tcAppointments).where(eq(tcAppointments.patientId, dbPatientId));
+      for (const apt of tcAppointmentData) {
+        await db.insert(tcAppointments).values({
+          patientId: dbPatientId,
+          practiceId: patient.practiceId,
+          tcAppointmentId: apt.id,
+          status: apt.status,
+          serviceType: apt.serviceType,
+          startDate: apt.startDate,
+          description: apt.description,
+          comment: apt.comment,
+          participantName: apt.participantName,
+          participantRole: apt.participantRole,
+          lastUpdated: apt.lastUpdated,
+        });
+        result.appointments.synced++;
+      }
+    } catch (err: any) {
+      result.errors.push(`Appointments: ${err.message}`);
+    }
+  }
+
+  // Sync Clinical Impressions
+  if (tcClinicalImpressionData.length > 0) {
+    result.clinicalImpressions.total = tcClinicalImpressionData.length;
+    try {
+      await db.delete(tcClinicalImpressions).where(eq(tcClinicalImpressions.patientId, dbPatientId));
+      for (const ci of tcClinicalImpressionData) {
+        await db.insert(tcClinicalImpressions).values({
+          patientId: dbPatientId,
+          practiceId: patient.practiceId,
+          tcImpressionId: ci.id,
+          status: ci.status,
+          description: ci.description,
+          date: ci.date,
+          practitionerRef: ci.practitionerRef,
+          program: ci.program,
+          problemRef: ci.problemRef,
+          notes: ci.notes,
+          lastUpdated: ci.lastUpdated,
+        });
+        result.clinicalImpressions.synced++;
+      }
+    } catch (err: any) {
+      result.errors.push(`ClinicalImpressions: ${err.message}`);
+    }
+  }
+
+  // Sync Document References
+  if (tcDocumentData.length > 0) {
+    result.documents.total = tcDocumentData.length;
+    try {
+      await db.delete(tcDocumentReferences).where(eq(tcDocumentReferences.patientId, dbPatientId));
+      for (const doc of tcDocumentData) {
+        await db.insert(tcDocumentReferences).values({
+          patientId: dbPatientId,
+          practiceId: patient.practiceId,
+          tcDocumentId: doc.id,
+          documentType: doc.documentType,
+          status: doc.status,
+          description: doc.description,
+          date: doc.date,
+          authorRef: doc.authorRef,
+          contentUrl: doc.contentUrl,
+          lastUpdated: doc.lastUpdated,
+        });
+        result.documents.synced++;
+      }
+    } catch (err: any) {
+      result.errors.push(`Documents: ${err.message}`);
+    }
+  }
+
+  // Sync Flags
+  if (tcFlagData.length > 0) {
+    result.flags.total = tcFlagData.length;
+    try {
+      await db.delete(tcPatientFlags).where(eq(tcPatientFlags.patientId, dbPatientId));
+      for (const flag of tcFlagData) {
+        await db.insert(tcPatientFlags).values({
+          patientId: dbPatientId,
+          practiceId: patient.practiceId,
+          tcFlagId: flag.id,
+          code: flag.code,
+          lastUpdated: flag.lastUpdated,
+        });
+        result.flags.synced++;
+      }
+    } catch (err: any) {
+      result.errors.push(`Flags: ${err.message}`);
+    }
+  }
+
+  // Sync Risk Assessments
+  if (tcRiskData.length > 0) {
+    result.riskAssessments.total = tcRiskData.length;
+    try {
+      await db.delete(tcRiskAssessments).where(eq(tcRiskAssessments.patientId, dbPatientId));
+      for (const risk of tcRiskData) {
+        await db.insert(tcRiskAssessments).values({
+          patientId: dbPatientId,
+          practiceId: patient.practiceId,
+          tcRiskId: risk.id,
+          status: risk.status,
+          date: risk.date,
+          reason: risk.reason,
+          basisValue: risk.basisValue,
+          severityCode: risk.severityCode,
+          lastUpdated: risk.lastUpdated,
+        });
+        result.riskAssessments.synced++;
+      }
+    } catch (err: any) {
+      result.errors.push(`RiskAssessments: ${err.message}`);
+    }
+  }
+
+  // Sync TC Claims
+  if (tcClaimData.length > 0) {
+    result.tcClaims.total = tcClaimData.length;
+    try {
+      await db.delete(tcClaims).where(eq(tcClaims.patientId, dbPatientId));
+      for (const claim of tcClaimData) {
+        await db.insert(tcClaims).values({
+          patientId: dbPatientId,
+          practiceId: patient.practiceId,
+          tcClaimId: claim.id,
+          status: claim.status,
+          createdDate: claim.createdDate,
+          billablePeriodStart: claim.billablePeriodStart,
+          billablePeriodEnd: claim.billablePeriodEnd,
+          providerRef: claim.providerRef,
+          diagnoses: claim.diagnoses,
+          procedures: claim.procedures,
+          submittedInfo: claim.submittedInfo,
+          lastUpdated: claim.lastUpdated,
+        });
+        result.tcClaims.synced++;
+      }
+    } catch (err: any) {
+      result.errors.push(`Claims: ${err.message}`);
+    }
+  }
+
+  console.log(`[TC Patient Sync] Complete for patient ${dbPatientId}: ${result.enrollments.synced}/${result.enrollments.total} enrollments, ${result.conditions.synced}/${result.conditions.total} conditions, ${result.carePlanItems.synced} care plan items, ${result.goals.synced}/${result.goals.total} goals, ${result.medications.synced}/${result.medications.total} medications, ${result.allergies.synced}/${result.allergies.total} allergies, ${result.procedures.synced}/${result.procedures.total} procedures, ${result.encounters.synced}/${result.encounters.total} encounters, ${result.vitals.synced}/${result.vitals.total} vitals, ${result.timeLogs.synced}/${result.timeLogs.total} time logs, ${result.insurance.synced}/${result.insurance.total} insurance, ${result.careTeams.synced} care teams, ${result.appointments.synced} appointments, ${result.clinicalImpressions.synced} impressions, ${result.documents.synced} documents, ${result.flags.synced} flags, ${result.riskAssessments.synced} risks, ${result.tcClaims.synced} claims, demographics=${result.demographics.updated}, ${result.errors.length} errors`);
   return result;
 }
 

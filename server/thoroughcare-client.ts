@@ -727,6 +727,266 @@ export async function fetchTasksForPatient(tcPatientId: string): Promise<any[]> 
   }
 }
 
+export async function fetchCareTeamsForPatient(tcPatientId: string): Promise<any[]> {
+  try {
+    const data = await tcFetch("/v1/CareTeam", { patient_id: tcPatientId });
+    if (!data.entry || data.entry.length === 0) return [];
+    return data.entry.map((e: any) => {
+      const r = e.resource;
+      if (!r || r.resourceType !== "CareTeam") return null;
+      const participants = (r.participant || []).map((p: any) => ({
+        role: p.role?.text || "unknown",
+        name: p.member?.display || p.member?.reference || "Unknown",
+        reference: p.member?.reference || null,
+      }));
+      return {
+        id: String(r.id),
+        name: r.name || "Care Team",
+        category: r.category?.coding?.[0]?.code || "primary",
+        participants,
+        lastUpdated: r.meta?.lastUpdated || null,
+      };
+    }).filter(Boolean);
+  } catch (err: any) {
+    console.error(`[TC API] Error fetching care teams for patient ${tcPatientId}: ${err.message}`);
+    return [];
+  }
+}
+
+export async function fetchAppointmentsForPatient(tcPatientId: string): Promise<any[]> {
+  try {
+    let allEntries: any[] = [];
+    let page = 1;
+    let hasMore = true;
+    while (hasMore) {
+      const data = await tcFetch("/v1/Appointment", { patient_id: tcPatientId, _count: "100", page: String(page) });
+      if (data.entry && data.entry.length > 0) {
+        allEntries = allEntries.concat(data.entry);
+        const lastLink = data.link?.find((l: any) => l.relation === "last");
+        const lastPage = lastLink?.url ? parseInt(new URL(lastLink.url).searchParams.get("page") || "1") : page;
+        hasMore = page < lastPage;
+        page++;
+      } else {
+        hasMore = false;
+      }
+    }
+    return allEntries.map((e: any) => {
+      const r = e.resource;
+      if (!r || r.resourceType !== "Appointment") return null;
+      const participant = r.participant?.[0];
+      return {
+        id: String(r.id),
+        status: r.status || "unknown",
+        serviceType: r.serviceType?.coding?.[0]?.code || r.serviceType?.coding?.[0]?.display || null,
+        startDate: r.start || null,
+        description: r.description || null,
+        comment: r.comment || null,
+        participantName: participant?.actor?.display || participant?.actor?.text || null,
+        participantRole: participant?.type?.[0]?.coding?.[0]?.code || null,
+        lastUpdated: r.meta?.lastUpdated || null,
+      };
+    }).filter(Boolean);
+  } catch (err: any) {
+    console.error(`[TC API] Error fetching appointments for patient ${tcPatientId}: ${err.message}`);
+    return [];
+  }
+}
+
+export async function fetchClinicalImpressionsForPatient(tcPatientId: string): Promise<any[]> {
+  try {
+    let allEntries: any[] = [];
+    let page = 1;
+    let hasMore = true;
+    while (hasMore) {
+      const data = await tcFetch("/v1/ClinicalImpression", { patient_id: tcPatientId, _count: "100", page: String(page) });
+      if (data.entry && data.entry.length > 0) {
+        allEntries = allEntries.concat(data.entry);
+        const lastLink = data.link?.find((l: any) => l.relation === "last");
+        const lastPage = lastLink?.url ? parseInt(new URL(lastLink.url).searchParams.get("page") || "1") : page;
+        hasMore = page < lastPage;
+        page++;
+      } else {
+        hasMore = false;
+      }
+    }
+    return allEntries.map((e: any) => {
+      const r = e.resource;
+      if (!r || r.resourceType !== "ClinicalImpression") return null;
+      const program = r.supportingInfo?.find((s: any) => s.system === "program")?.value || null;
+      const problemInfo = r.supportingInfo?.find((s: any) => s.type === "problem");
+      const notes = (r.note || []).map((n: any) => n.text || "").filter(Boolean).join("\n");
+      return {
+        id: String(r.id),
+        status: r.status || "unknown",
+        description: r.description || null,
+        date: r.date || null,
+        practitionerRef: r.practitioner?.reference || null,
+        program,
+        problemRef: problemInfo?.display || problemInfo?.reference || null,
+        notes: notes || null,
+        lastUpdated: r.meta?.lastUpdated || null,
+      };
+    }).filter(Boolean);
+  } catch (err: any) {
+    console.error(`[TC API] Error fetching clinical impressions for patient ${tcPatientId}: ${err.message}`);
+    return [];
+  }
+}
+
+export async function fetchDocumentReferencesForPatient(tcPatientId: string): Promise<any[]> {
+  try {
+    let allEntries: any[] = [];
+    let page = 1;
+    let hasMore = true;
+    while (hasMore) {
+      const data = await tcFetch("/v1/DocumentReference", { patient_id: tcPatientId, _count: "100", page: String(page) });
+      if (data.entry && data.entry.length > 0) {
+        allEntries = allEntries.concat(data.entry);
+        const lastLink = data.link?.find((l: any) => l.relation === "last");
+        const lastPage = lastLink?.url ? parseInt(new URL(lastLink.url).searchParams.get("page") || "1") : page;
+        hasMore = page < lastPage;
+        page++;
+      } else {
+        hasMore = false;
+      }
+    }
+    return allEntries.map((e: any) => {
+      const r = e.resource;
+      if (!r || r.resourceType !== "DocumentReference") return null;
+      return {
+        id: String(r.id),
+        documentType: r.type?.coding?.[0]?.code || r.type?.coding?.[0]?.display || "Unknown",
+        status: r.status || "current",
+        description: r.description || null,
+        date: r.date || null,
+        authorRef: r.author?.reference || null,
+        contentUrl: r.content?.attachment?.url || null,
+        lastUpdated: r.meta?.lastUpdated || null,
+      };
+    }).filter(Boolean);
+  } catch (err: any) {
+    console.error(`[TC API] Error fetching document references for patient ${tcPatientId}: ${err.message}`);
+    return [];
+  }
+}
+
+export async function fetchFlagsForPatient(tcPatientId: string): Promise<any[]> {
+  try {
+    let allEntries: any[] = [];
+    let page = 1;
+    let hasMore = true;
+    while (hasMore) {
+      const data = await tcFetch("/v1/Flag", { patient_id: tcPatientId, _count: "100", page: String(page) });
+      if (data.entry && data.entry.length > 0) {
+        allEntries = allEntries.concat(data.entry);
+        const lastLink = data.link?.find((l: any) => l.relation === "last");
+        const lastPage = lastLink?.url ? parseInt(new URL(lastLink.url).searchParams.get("page") || "1") : page;
+        hasMore = page < lastPage;
+        page++;
+      } else {
+        hasMore = false;
+      }
+    }
+    return allEntries.map((e: any) => {
+      const r = e.resource;
+      if (!r || r.resourceType !== "Flag") return null;
+      return {
+        id: String(r.id),
+        code: r.code || null,
+        lastUpdated: r.meta?.lastUpdated || null,
+      };
+    }).filter(Boolean);
+  } catch (err: any) {
+    console.error(`[TC API] Error fetching flags for patient ${tcPatientId}: ${err.message}`);
+    return [];
+  }
+}
+
+export async function fetchRiskAssessmentsForPatient(tcPatientId: string): Promise<any[]> {
+  try {
+    let allEntries: any[] = [];
+    let page = 1;
+    let hasMore = true;
+    while (hasMore) {
+      const data = await tcFetch("/v1/RiskAssessment", { patient_id: tcPatientId, _count: "100", page: String(page) });
+      if (data.entry && data.entry.length > 0) {
+        allEntries = allEntries.concat(data.entry);
+        const lastLink = data.link?.find((l: any) => l.relation === "last");
+        const lastPage = lastLink?.url ? parseInt(new URL(lastLink.url).searchParams.get("page") || "1") : page;
+        hasMore = page < lastPage;
+        page++;
+      } else {
+        hasMore = false;
+      }
+    }
+    return allEntries.map((e: any) => {
+      const r = e.resource;
+      if (!r || r.resourceType !== "RiskAssessment") return null;
+      return {
+        id: String(r.id),
+        status: r.status || "unknown",
+        date: r.occuranceDateTime || r.occurrenceDateTime || null,
+        reason: r.reason?.[0]?.code || null,
+        basisValue: r.basis?.[0]?.value || null,
+        severityCode: r.code?.coding?.[0]?.code || null,
+        lastUpdated: r.meta?.lastUpdated || null,
+      };
+    }).filter(Boolean);
+  } catch (err: any) {
+    console.error(`[TC API] Error fetching risk assessments for patient ${tcPatientId}: ${err.message}`);
+    return [];
+  }
+}
+
+export async function fetchClaimsForPatient(tcPatientId: string): Promise<any[]> {
+  try {
+    let allEntries: any[] = [];
+    let page = 1;
+    let hasMore = true;
+    while (hasMore) {
+      const data = await tcFetch("/v1/Claim", { patient_id: tcPatientId, _count: "100", page: String(page) });
+      if (data.entry && data.entry.length > 0) {
+        allEntries = allEntries.concat(data.entry);
+        const lastLink = data.link?.find((l: any) => l.relation === "last");
+        const lastPage = lastLink?.url ? parseInt(new URL(lastLink.url).searchParams.get("page") || "1") : page;
+        hasMore = page < lastPage;
+        page++;
+      } else {
+        hasMore = false;
+      }
+    }
+    return allEntries.map((e: any) => {
+      const r = e.resource;
+      if (!r || r.resourceType !== "Claim") return null;
+      const diagnoses = (r.diagnosis || []).map((d: any) => ({
+        text: d.text || d.coding?.[0]?.display || "",
+        code: d.coding?.[0]?.code || "",
+      }));
+      const procedures = (r.procedure || []).map((p: any) => ({
+        code: p.concept?.coding?.[0]?.code || "",
+        display: p.concept?.coding?.[0]?.display || "",
+        multiplier: p.concept?.coding?.[0]?.multiplier || 1,
+      }));
+      const submittedInfo = r.supportingInfo?.[0]?.valueString || null;
+      return {
+        id: String(r.id),
+        status: r.status || "unknown",
+        createdDate: r.created || null,
+        billablePeriodStart: r.billablePeriod?.start || null,
+        billablePeriodEnd: r.billablePeriod?.end || null,
+        providerRef: r.provider?.reference || null,
+        diagnoses: JSON.stringify(diagnoses),
+        procedures: JSON.stringify(procedures),
+        submittedInfo,
+        lastUpdated: r.meta?.lastUpdated || null,
+      };
+    }).filter(Boolean);
+  } catch (err: any) {
+    console.error(`[TC API] Error fetching claims for patient ${tcPatientId}: ${err.message}`);
+    return [];
+  }
+}
+
 export async function fetchCoverageForPatient(tcPatientId: string): Promise<Array<{
   insuranceType: string;
   payerName: string;

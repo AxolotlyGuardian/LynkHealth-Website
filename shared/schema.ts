@@ -910,6 +910,162 @@ export type InsertClaim = z.infer<typeof insertClaimSchema>;
 export type Claim = typeof claims.$inferSelect;
 
 // ============================================================
+// TC Care Teams
+// ============================================================
+
+export const tcCareTeams = pgTable("tc_care_teams", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  practiceId: integer("practice_id").notNull(),
+  tcCareTeamId: text("tc_care_team_id"),
+  teamName: text("team_name"),
+  category: text("category"),
+  participants: text("participants"),
+  lastUpdated: text("last_updated"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertTcCareTeamSchema = createInsertSchema(tcCareTeams).omit({ id: true, createdAt: true });
+export type InsertTcCareTeam = z.infer<typeof insertTcCareTeamSchema>;
+export type TcCareTeam = typeof tcCareTeams.$inferSelect;
+
+// ============================================================
+// TC Appointments
+// ============================================================
+
+export const tcAppointments = pgTable("tc_appointments", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  practiceId: integer("practice_id").notNull(),
+  tcAppointmentId: text("tc_appointment_id"),
+  status: text("status"),
+  serviceType: text("service_type"),
+  startDate: text("start_date"),
+  description: text("description"),
+  comment: text("comment"),
+  participantName: text("participant_name"),
+  participantRole: text("participant_role"),
+  lastUpdated: text("last_updated"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertTcAppointmentSchema = createInsertSchema(tcAppointments).omit({ id: true, createdAt: true });
+export type InsertTcAppointment = z.infer<typeof insertTcAppointmentSchema>;
+export type TcAppointment = typeof tcAppointments.$inferSelect;
+
+// ============================================================
+// TC Clinical Impressions (Clinical Review Notes)
+// ============================================================
+
+export const tcClinicalImpressions = pgTable("tc_clinical_impressions", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  practiceId: integer("practice_id").notNull(),
+  tcImpressionId: text("tc_impression_id"),
+  status: text("status"),
+  description: text("description"),
+  date: text("date"),
+  practitionerRef: text("practitioner_ref"),
+  program: text("program"),
+  problemRef: text("problem_ref"),
+  notes: text("notes"),
+  lastUpdated: text("last_updated"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertTcClinicalImpressionSchema = createInsertSchema(tcClinicalImpressions).omit({ id: true, createdAt: true });
+export type InsertTcClinicalImpression = z.infer<typeof insertTcClinicalImpressionSchema>;
+export type TcClinicalImpression = typeof tcClinicalImpressions.$inferSelect;
+
+// ============================================================
+// TC Document References
+// ============================================================
+
+export const tcDocumentReferences = pgTable("tc_document_references", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  practiceId: integer("practice_id").notNull(),
+  tcDocumentId: text("tc_document_id"),
+  documentType: text("document_type"),
+  status: text("status"),
+  description: text("description"),
+  date: text("date"),
+  authorRef: text("author_ref"),
+  contentUrl: text("content_url"),
+  lastUpdated: text("last_updated"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertTcDocumentReferenceSchema = createInsertSchema(tcDocumentReferences).omit({ id: true, createdAt: true });
+export type InsertTcDocumentReference = z.infer<typeof insertTcDocumentReferenceSchema>;
+export type TcDocumentReference = typeof tcDocumentReferences.$inferSelect;
+
+// ============================================================
+// TC Patient Flags
+// ============================================================
+
+export const tcPatientFlags = pgTable("tc_patient_flags", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  practiceId: integer("practice_id").notNull(),
+  tcFlagId: text("tc_flag_id"),
+  code: text("code"),
+  lastUpdated: text("last_updated"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertTcPatientFlagSchema = createInsertSchema(tcPatientFlags).omit({ id: true, createdAt: true });
+export type InsertTcPatientFlag = z.infer<typeof insertTcPatientFlagSchema>;
+export type TcPatientFlag = typeof tcPatientFlags.$inferSelect;
+
+// ============================================================
+// TC Risk Assessments
+// ============================================================
+
+export const tcRiskAssessments = pgTable("tc_risk_assessments", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  practiceId: integer("practice_id").notNull(),
+  tcRiskId: text("tc_risk_id"),
+  status: text("status"),
+  date: text("date"),
+  reason: text("reason"),
+  basisValue: text("basis_value"),
+  severityCode: text("severity_code"),
+  lastUpdated: text("last_updated"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertTcRiskAssessmentSchema = createInsertSchema(tcRiskAssessments).omit({ id: true, createdAt: true });
+export type InsertTcRiskAssessment = z.infer<typeof insertTcRiskAssessmentSchema>;
+export type TcRiskAssessment = typeof tcRiskAssessments.$inferSelect;
+
+// ============================================================
+// TC Claims (from ThoroughCare billing)
+// ============================================================
+
+export const tcClaims = pgTable("tc_claims", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  practiceId: integer("practice_id").notNull(),
+  tcClaimId: text("tc_claim_id"),
+  status: text("status"),
+  createdDate: text("created_date"),
+  billablePeriodStart: text("billable_period_start"),
+  billablePeriodEnd: text("billable_period_end"),
+  providerRef: text("provider_ref"),
+  diagnoses: text("diagnoses"),
+  procedures: text("procedures"),
+  submittedInfo: text("submitted_info"),
+  lastUpdated: text("last_updated"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertTcClaimSchema = createInsertSchema(tcClaims).omit({ id: true, createdAt: true });
+export type InsertTcClaim = z.infer<typeof insertTcClaimSchema>;
+export type TcClaim = typeof tcClaims.$inferSelect;
+
+// ============================================================
 // Care Plan Templates
 // ============================================================
 

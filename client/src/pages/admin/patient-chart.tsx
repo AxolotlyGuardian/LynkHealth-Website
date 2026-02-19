@@ -49,6 +49,13 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
       if (data.vitals?.synced > 0) parts.push(`${data.vitals.synced} vitals`);
       if (data.timeLogs?.synced > 0) parts.push(`${data.timeLogs.synced} time logs`);
       if (data.insurance?.synced > 0) parts.push(`${data.insurance.synced} insurance`);
+      if (data.careTeams?.synced > 0) parts.push(`${data.careTeams.synced} care teams`);
+      if (data.appointments?.synced > 0) parts.push(`${data.appointments.synced} appointments`);
+      if (data.clinicalImpressions?.synced > 0) parts.push(`${data.clinicalImpressions.synced} clinical notes`);
+      if (data.documents?.synced > 0) parts.push(`${data.documents.synced} documents`);
+      if (data.flags?.synced > 0) parts.push(`${data.flags.synced} flags`);
+      if (data.riskAssessments?.synced > 0) parts.push(`${data.riskAssessments.synced} risk assessments`);
+      if (data.tcClaims?.synced > 0) parts.push(`${data.tcClaims.synced} claims`);
       if (data.demographics?.updated) parts.push("demographics updated");
       toast({
         title: "Patient Sync Complete",
@@ -90,7 +97,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
     );
   }
 
-  const { patient, conditions, medications, allergies, vitals, enrollments, carePlans, insurance, procedures, encounters, timeLogs } = data;
+  const { patient, conditions, medications, allergies, vitals, enrollments, carePlans, insurance, procedures, encounters, timeLogs, careTeams, appointments, clinicalImpressions, documents, flags, riskAssessments, tcClaims } = data;
 
   const ehrSourceBadge = (source: string | null) => {
     if (source === "athenaone") return <span className="px-2 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">AthenaOne</span>;
@@ -250,14 +257,14 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
           ))}
         </TabsList>
 
-        <PatientInfoTab enrollments={enrollments} procedures={procedures} insurance={insurance} patient={patient} statusBadge={statusBadge} />
+        <PatientInfoTab enrollments={enrollments} procedures={procedures} insurance={insurance} patient={patient} statusBadge={statusBadge} careTeams={careTeams} flags={flags} riskAssessments={riskAssessments} />
         <SummaryOfCareTab conditions={conditions} medications={medications} allergies={allergies} vitals={vitals} enrollments={enrollments} />
         <CareManagementTab carePlans={carePlans} statusBadge={statusBadge} setSelectedCarePlan={setSelectedCarePlan} conditions={conditions} vitals={vitals} timeLogs={timeLogs} encounters={encounters} enrollments={enrollments} />
-        <ClinicalDataTab conditions={conditions} medications={medications} allergies={allergies} vitals={vitals} />
-        <EncountersTab encounters={encounters} />
-        <BillingTab enrollments={enrollments} />
+        <ClinicalDataTab conditions={conditions} medications={medications} allergies={allergies} vitals={vitals} clinicalImpressions={clinicalImpressions} />
+        <EncountersTab encounters={encounters} appointments={appointments} />
+        <BillingTab enrollments={enrollments} tcClaims={tcClaims} />
         <TimeLogsTab timeLogs={timeLogs} />
-        <DocumentsTab />
+        <DocumentsTab documents={documents} />
         <DevicesTab enrollments={enrollments} />
         <InsuranceTab insurance={insurance} />
       </Tabs>
@@ -271,9 +278,48 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
   );
 }
 
-function PatientInfoTab({ enrollments, procedures, insurance, patient, statusBadge }: any) {
+function PatientInfoTab({ enrollments, procedures, insurance, patient, statusBadge, careTeams, flags, riskAssessments }: any) {
+  const activeFlags = flags?.filter((f: any) => f.status === "active") || [];
+  const warningAlerts = riskAssessments?.filter((r: any) => r.severity === "warning" || r.severity === "caution") || [];
+
   return (
     <TabsContent value="patient-info" className="mt-4 space-y-4">
+      {(activeFlags.length > 0 || warningAlerts.length > 0) && (
+        <Card className="bg-red-50/50 border-red-200">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2 text-red-700">
+              <AlertTriangle className="w-4 h-4" /> Active Alerts & Flags
+              <span className="text-xs text-red-400 font-normal">({activeFlags.length + warningAlerts.length})</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-1.5">
+              {activeFlags.map((f: any) => (
+                <div key={f.id} className="bg-white rounded-lg border border-red-200 px-3 py-2 text-sm flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle className="w-3.5 h-3.5 text-red-500" />
+                    <span className="font-medium">{f.code || f.category || "Flag"}</span>
+                  </div>
+                  <span className="text-xs text-red-500">{f.period || "Active"}</span>
+                </div>
+              ))}
+              {warningAlerts.map((r: any) => (
+                <div key={r.id} className={`bg-white rounded-lg border px-3 py-2 text-sm flex items-center justify-between ${r.severity === "warning" ? "border-red-200" : "border-amber-200"}`}>
+                  <div className="flex items-center gap-2">
+                    <Activity className={`w-3.5 h-3.5 ${r.severity === "warning" ? "text-red-500" : "text-amber-500"}`} />
+                    <span className="font-medium">{r.code || "Risk Alert"}</span>
+                    {r.value && <span className="text-xs text-slate-500">({r.value})</span>}
+                  </div>
+                  <Badge variant="outline" className={`text-[10px] ${r.severity === "warning" ? "bg-red-50 text-red-700 border-red-200" : "bg-amber-50 text-amber-700 border-amber-200"}`}>
+                    {r.severity}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <Card className="bg-slate-50/50">
           <CardHeader className="pb-2">
@@ -305,6 +351,7 @@ function PatientInfoTab({ enrollments, procedures, insurance, patient, statusBad
           <CardHeader className="pb-2">
             <CardTitle className="text-sm flex items-center gap-2">
               <UserCheck className="w-4 h-4 text-amber-600" /> Care Team
+              {careTeams?.length > 0 && <span className="text-xs text-slate-400 font-normal">({careTeams.length} teams)</span>}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -317,6 +364,29 @@ function PatientInfoTab({ enrollments, procedures, insurance, patient, statusBad
                 <p className="text-[10px] text-slate-400 uppercase">Primary Provider</p>
                 <p className="text-sm font-medium">{patient.primaryProviderName || "Not assigned"}</p>
               </div>
+              {careTeams?.map((team: any) => {
+                let parsedParticipants: any[] = [];
+                try {
+                  parsedParticipants = typeof team.participants === "string" ? JSON.parse(team.participants) : (team.participants || []);
+                } catch { parsedParticipants = []; }
+                return (
+                  <div key={team.id} className="bg-white rounded-lg border px-3 py-2">
+                    <div className="flex items-center justify-between">
+                      <p className="text-[10px] text-slate-400 uppercase">{team.name || "Care Team"}</p>
+                      <Badge variant="outline" className="text-[10px]">{team.status}</Badge>
+                    </div>
+                    {parsedParticipants.length > 0 && (
+                      <div className="mt-1 space-y-0.5">
+                        {parsedParticipants.map((p: any, i: number) => (
+                          <p key={i} className="text-xs text-slate-600">
+                            <span className="capitalize text-slate-400">{p.role?.replace(/_/g, " ")}:</span> {p.display || p.name || "—"}
+                          </p>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </CardContent>
         </Card>
@@ -1094,7 +1164,7 @@ function CarePlanItemRow({ item, getStatusLabel }: { item: any; getStatusLabel: 
   );
 }
 
-function ClinicalDataTab({ conditions, medications, allergies, vitals }: any) {
+function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalImpressions }: any) {
   const vitalsByType = useMemo(() => {
     if (!vitals?.length) return {};
     const groups: Record<string, any[]> = {};
@@ -1314,13 +1384,86 @@ function ClinicalDataTab({ conditions, medications, allergies, vitals }: any) {
           ) : <EmptyState message="No vitals recorded" />}
         </CardContent>
       </Card>
+
+      {clinicalImpressions?.length > 0 && (
+        <Card className="bg-slate-50/50">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <MessageSquare className="w-4 h-4 text-amber-600" /> Clinical Impressions
+              <span className="text-xs text-slate-400 font-normal">({clinicalImpressions.length})</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              {clinicalImpressions.map((ci: any) => (
+                <div key={ci.id} className="bg-white rounded-lg border px-3 py-2.5">
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-sm font-medium">{ci.description || ci.code || "Clinical Note"}</span>
+                    <div className="flex items-center gap-2">
+                      <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${ci.status === "completed" ? "bg-green-50 text-green-700 border border-green-200" : "bg-blue-50 text-blue-700 border border-blue-200"}`}>
+                        {ci.status || "—"}
+                      </span>
+                      {ci.date && <span className="text-xs text-slate-400">{new Date(ci.date).toLocaleDateString()}</span>}
+                    </div>
+                  </div>
+                  {ci.summary && <p className="text-xs text-slate-600 mt-1">{ci.summary}</p>}
+                  {ci.assessorName && <p className="text-[10px] text-slate-400 mt-1">Assessor: {ci.assessorName}</p>}
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </TabsContent>
   );
 }
 
-function EncountersTab({ encounters }: any) {
+function EncountersTab({ encounters, appointments }: any) {
   return (
     <TabsContent value="encounters" className="mt-4 space-y-4">
+      {appointments?.length > 0 && (
+        <Card className="bg-slate-50/50">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <Calendar className="w-4 h-4 text-amber-600" /> Appointments
+              <span className="text-xs text-slate-400 font-normal">({appointments.length})</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b bg-slate-100/50">
+                    <th className="text-left py-2 px-3 font-medium">Type</th>
+                    <th className="text-left py-2 px-3 font-medium">Description</th>
+                    <th className="text-left py-2 px-3 font-medium">Date</th>
+                    <th className="text-left py-2 px-3 font-medium">Duration</th>
+                    <th className="text-left py-2 px-3 font-medium">Participant</th>
+                    <th className="text-left py-2 px-3 font-medium">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {appointments.map((appt: any) => (
+                    <tr key={appt.id} className="border-b hover:bg-white">
+                      <td className="py-2 px-3 capitalize">{appt.appointmentType?.replace(/-/g, " ") || "—"}</td>
+                      <td className="py-2 px-3">{appt.description || "—"}</td>
+                      <td className="py-2 px-3">{appt.startDate ? new Date(appt.startDate).toLocaleDateString() : "—"}</td>
+                      <td className="py-2 px-3 text-slate-500">{appt.minutesDuration ? `${appt.minutesDuration} min` : "—"}</td>
+                      <td className="py-2 px-3">{appt.participantName || "—"}</td>
+                      <td className="py-2 px-3">
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${appt.status === "fulfilled" || appt.status === "completed" ? "bg-green-50 text-green-700 border border-green-200" : appt.status === "cancelled" || appt.status === "noshow" ? "bg-red-50 text-red-700 border border-red-200" : "bg-blue-50 text-blue-700 border border-blue-200"}`}>
+                          {appt.status || "—"}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       <Card className="bg-slate-50/50">
         <CardHeader className="pb-2">
           <CardTitle className="text-sm flex items-center gap-2">
@@ -1377,7 +1520,7 @@ function EncountersTab({ encounters }: any) {
   );
 }
 
-function BillingTab({ enrollments }: any) {
+function BillingTab({ enrollments, tcClaims }: any) {
   const activeEnrollments = enrollments?.filter((e: any) => e.status === "enrolled") || [];
 
   return (
@@ -1401,11 +1544,58 @@ function BillingTab({ enrollments }: any) {
               ))}
             </div>
           ) : <EmptyState message="No active enrollments" />}
-          <div className="mt-4 bg-amber-50 rounded-lg border border-amber-200 p-3">
-            <p className="text-xs text-amber-700">Detailed billing and claims data is available in the Billing module.</p>
-          </div>
         </CardContent>
       </Card>
+
+      {tcClaims?.length > 0 && (
+        <Card className="bg-slate-50/50">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <FileText className="w-4 h-4 text-amber-600" /> TC Claims
+              <span className="text-xs text-slate-400 font-normal">({tcClaims.length})</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b bg-slate-100/50">
+                    <th className="text-left py-2 px-3 font-medium">CPT Code</th>
+                    <th className="text-left py-2 px-3 font-medium">Diagnosis</th>
+                    <th className="text-left py-2 px-3 font-medium">Billable Period</th>
+                    <th className="text-left py-2 px-3 font-medium">Provider</th>
+                    <th className="text-left py-2 px-3 font-medium">Status</th>
+                    <th className="text-left py-2 px-3 font-medium">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {tcClaims.map((claim: any) => (
+                    <tr key={claim.id} className="border-b hover:bg-white">
+                      <td className="py-2 px-3 font-mono text-xs">{claim.procedureCode || "—"}</td>
+                      <td className="py-2 px-3 text-xs">{claim.diagnosisCode || "—"}</td>
+                      <td className="py-2 px-3 text-xs text-slate-500">
+                        {claim.billableStart ? new Date(claim.billableStart).toLocaleDateString() : "—"}
+                        {claim.billableEnd ? ` - ${new Date(claim.billableEnd).toLocaleDateString()}` : ""}
+                      </td>
+                      <td className="py-2 px-3">{claim.providerName || "—"}</td>
+                      <td className="py-2 px-3">
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${claim.status === "active" ? "bg-green-50 text-green-700 border border-green-200" : "bg-slate-50 text-slate-500 border border-slate-200"}`}>
+                          {claim.status || "—"}
+                        </span>
+                      </td>
+                      <td className="py-2 px-3 font-medium">{claim.totalAmount ? `$${Number(claim.totalAmount).toFixed(2)}` : "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      <div className="bg-amber-50 rounded-lg border border-amber-200 p-3">
+        <p className="text-xs text-amber-700">Detailed billing management is available in the Billing module.</p>
+      </div>
     </TabsContent>
   );
 }
@@ -1494,21 +1684,58 @@ function TimeLogsTab({ timeLogs }: any) {
   );
 }
 
-function DocumentsTab() {
+function DocumentsTab({ documents }: any) {
   return (
     <TabsContent value="documents" className="mt-4 space-y-4">
       <Card className="bg-slate-50/50">
         <CardHeader className="pb-2">
           <CardTitle className="text-sm flex items-center gap-2">
             <FolderOpen className="w-4 h-4 text-amber-600" /> Documents
+            <span className="text-xs text-slate-400 font-normal">({documents?.length || 0})</span>
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="bg-amber-50 rounded-lg border border-amber-200 p-4 text-center">
-            <FolderOpen className="w-8 h-8 text-amber-400 mx-auto mb-2" />
-            <p className="text-sm text-amber-700 font-medium">Document Management</p>
-            <p className="text-xs text-amber-600 mt-1">Documents are managed within ThoroughCare. Access the TC portal to view and upload patient documents.</p>
-          </div>
+          {documents?.length > 0 ? (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b bg-slate-100/50">
+                    <th className="text-left py-2 px-3 font-medium">Description</th>
+                    <th className="text-left py-2 px-3 font-medium">Type</th>
+                    <th className="text-left py-2 px-3 font-medium">Date</th>
+                    <th className="text-left py-2 px-3 font-medium">Author</th>
+                    <th className="text-left py-2 px-3 font-medium">Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {documents.map((doc: any) => (
+                    <tr key={doc.id} className="border-b hover:bg-white">
+                      <td className="py-2 px-3">
+                        <div className="flex items-center gap-2">
+                          <FileText className="w-3.5 h-3.5 text-slate-400" />
+                          <span className="font-medium">{doc.description || doc.contentType || "Document"}</span>
+                        </div>
+                      </td>
+                      <td className="py-2 px-3 text-xs text-slate-500">{doc.category || doc.contentType || "—"}</td>
+                      <td className="py-2 px-3 text-xs">{doc.date ? new Date(doc.date).toLocaleDateString() : "—"}</td>
+                      <td className="py-2 px-3">{doc.authorName || "—"}</td>
+                      <td className="py-2 px-3">
+                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${doc.status === "current" ? "bg-green-50 text-green-700 border border-green-200" : "bg-slate-50 text-slate-500 border border-slate-200"}`}>
+                          {doc.status || "—"}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <div className="bg-amber-50 rounded-lg border border-amber-200 p-4 text-center">
+              <FolderOpen className="w-8 h-8 text-amber-400 mx-auto mb-2" />
+              <p className="text-sm text-amber-700 font-medium">No Documents Found</p>
+              <p className="text-xs text-amber-600 mt-1">Run a TC sync to pull patient documents from ThoroughCare.</p>
+            </div>
+          )}
         </CardContent>
       </Card>
     </TabsContent>
