@@ -78,7 +78,13 @@ async function tcFetch(path: string, params?: Record<string, string>, retryCount
         throw new Error(`ThoroughCare API rate limit exceeded after ${MAX_RETRIES} retries for ${path}`);
       }
       const resetHeader = res.headers.get("X-RateLimit-Reset");
-      const baseWait = resetHeader ? Math.max(0, new Date(resetHeader).getTime() - Date.now()) : 3000;
+      let baseWait = 3000;
+      if (resetHeader) {
+        const resetTime = new Date(resetHeader).getTime();
+        if (!isNaN(resetTime)) {
+          baseWait = Math.max(1000, resetTime - Date.now());
+        }
+      }
       const backoffMs = Math.min(baseWait + (retryCount * 2000), 30000);
       console.log(`[TC API] Rate limited on ${path}, retry ${retryCount + 1}/${MAX_RETRIES} in ${backoffMs}ms`);
       await sleep(backoffMs);
@@ -437,13 +443,29 @@ export async function fetchCarePlanDetailsForPatient(tcPatientId: string): Promi
 }
 
 export async function fetchGoalsForPatient(tcPatientId: string): Promise<Array<{ description: string; status: string; targetDate?: string; category?: string }>> {
+  const tryFetch = async (params: Record<string, string>): Promise<any> => {
+    try {
+      const data = await tcFetch("/v1/Goal", params);
+      if (data?.entry?.length > 0) return data;
+      return null;
+    } catch { return null; }
+  };
+
   try {
-    let data = await tcFetch("/v1/Goal", { patient_id: tcPatientId });
-    if (!data.entry || data.entry.length === 0) {
-      data = await tcFetch("/v1/Goal", { patient: `Patient/${tcPatientId}` });
+    const categories = ["nursing", "behavioral", "clinical", ""];
+    let data: any = null;
+    for (const category of categories) {
+      const params: Record<string, string> = { patient: tcPatientId };
+      if (category) params.category = category;
+      data = await tryFetch(params);
+      if (data) break;
+      const params2: Record<string, string> = { patient_id: tcPatientId };
+      if (category) params2.category = category;
+      data = await tryFetch(params2);
+      if (data) break;
     }
     const results: Array<{ description: string; status: string; targetDate?: string; category?: string }> = [];
-    if (!data.entry) return results;
+    if (!data?.entry) return results;
     for (const entry of data.entry) {
       const resource = entry.resource;
       if (!resource || resource.resourceType !== "Goal") continue;
@@ -462,13 +484,20 @@ export async function fetchGoalsForPatient(tcPatientId: string): Promise<Array<{
 }
 
 export async function fetchConditionsForPatient(tcPatientId: string): Promise<Array<{ description: string; icdCode?: string; status: string; onsetDate?: string }>> {
+  const tryFetch = async (params: Record<string, string>): Promise<any> => {
+    try {
+      const data = await tcFetch("/v1/Condition", params);
+      if (data?.entry?.length > 0) return data;
+      return null;
+    } catch { return null; }
+  };
+
   try {
-    let data = await tcFetch("/v1/Condition", { patient_id: tcPatientId });
-    if (!data.entry || data.entry.length === 0) {
-      data = await tcFetch("/v1/Condition", { patient: `Patient/${tcPatientId}` });
-    }
+    const data = await tryFetch({ patient: tcPatientId })
+      || await tryFetch({ patient_id: tcPatientId })
+      || await tryFetch({ patient: `Patient/${tcPatientId}` });
     const results: Array<{ description: string; icdCode?: string; status: string; onsetDate?: string }> = [];
-    if (!data.entry) return results;
+    if (!data?.entry) return results;
     for (const entry of data.entry) {
       const resource = entry.resource;
       if (!resource || resource.resourceType !== "Condition") continue;
@@ -487,13 +516,20 @@ export async function fetchConditionsForPatient(tcPatientId: string): Promise<Ar
 }
 
 export async function fetchEnrollmentsForPatient(tcPatientId: string): Promise<Array<{ programCode: string; status: string; tcEpisodeId: string; periodStart?: string; periodEnd?: string }>> {
+  const tryFetch = async (params: Record<string, string>): Promise<any> => {
+    try {
+      const data = await tcFetch("/v1/EpisodeOfCare", params);
+      if (data?.entry?.length > 0) return data;
+      return null;
+    } catch { return null; }
+  };
+
   try {
-    let data = await tcFetch("/v1/EpisodeOfCare", { patient_id: tcPatientId });
-    if (!data.entry || data.entry.length === 0) {
-      data = await tcFetch("/v1/EpisodeOfCare", { patient: `Patient/${tcPatientId}` });
-    }
+    const data = await tryFetch({ patient: tcPatientId })
+      || await tryFetch({ patient_id: tcPatientId })
+      || await tryFetch({ patient: `Patient/${tcPatientId}` });
     const results: Array<{ programCode: string; status: string; tcEpisodeId: string; periodStart?: string; periodEnd?: string }> = [];
-    if (!data.entry) return results;
+    if (!data?.entry) return results;
     for (const entry of data.entry) {
       const resource = entry.resource;
       if (!resource) continue;
@@ -515,33 +551,57 @@ export async function fetchEnrollmentsForPatient(tcPatientId: string): Promise<A
   }
 }
 
-export async function fetchMedicationsForPatient(tcPatientId: string): Promise<Array<{ name: string; dosage?: string; frequency?: string; status: string; prescribedBy?: string; startDate?: string }>> {
+export async function fetchMedicationsForPatient(tcPatientId: string): Promise<Array<{ name: string; dosage?: string; frequency?: string; status: string; prescribedBy?: string; startDate?: string; route?: string; source?: string; reasonTaken?: string }>> {
+  const tryFetch = async (path: string, params: Record<string, string>): Promise<any> => {
+    try {
+      const data = await tcFetch(path, params);
+      if (data?.entry?.length > 0) return data;
+      return null;
+    } catch (err: any) {
+      console.log(`[TC API] Medications attempt ${path} with ${JSON.stringify(params)} failed: ${err.message}`);
+      return null;
+    }
+  };
+
   try {
-    let data = await tcFetch("/v1/MedicationRequest", { patient_id: tcPatientId });
-    if (!data.entry || data.entry.length === 0) {
-      data = await tcFetch("/v1/MedicationRequest", { patient: `Patient/${tcPatientId}` });
+    const attempts = [
+      () => tryFetch("/v1/MedicationRequest", { patient: tcPatientId }),
+      () => tryFetch("/v1/MedicationRequest", { patient_id: tcPatientId }),
+      () => tryFetch("/v1/MedicationRequest", { patient: `Patient/${tcPatientId}` }),
+      () => tryFetch("/v1/MedicationRequest", { subject: `Patient/${tcPatientId}` }),
+      () => tryFetch("/v1/MedicationStatement", { patient: tcPatientId }),
+      () => tryFetch("/v1/MedicationStatement", { patient_id: tcPatientId }),
+      () => tryFetch("/v1/MedicationStatement", { subject: `Patient/${tcPatientId}` }),
+    ];
+
+    let data: any = null;
+    for (const attempt of attempts) {
+      data = await attempt();
+      if (data) {
+        console.log(`[TC API] Medications found with ${data.entry.length} entries`);
+        break;
+      }
     }
-    if (!data.entry || data.entry.length === 0) {
-      data = await tcFetch("/v1/MedicationStatement", { patient_id: tcPatientId });
-    }
-    if (!data.entry || data.entry.length === 0) {
-      data = await tcFetch("/v1/MedicationStatement", { patient: `Patient/${tcPatientId}` });
-    }
-    const results: Array<{ name: string; dosage?: string; frequency?: string; status: string; prescribedBy?: string; startDate?: string }> = [];
-    if (!data.entry) return results;
+
+    const results: Array<{ name: string; dosage?: string; frequency?: string; status: string; prescribedBy?: string; startDate?: string; route?: string; source?: string; reasonTaken?: string }> = [];
+    if (!data?.entry) return results;
     for (const entry of data.entry) {
       const resource = entry.resource;
       if (!resource) continue;
       const name = resource.medicationCodeableConcept?.text
         || resource.medicationCodeableConcept?.coding?.[0]?.display
         || resource.medicationReference?.display
+        || resource.medication?.text
+        || resource.medication?.coding?.[0]?.display
         || "";
       if (!name) continue;
       const status = resource.status || "active";
       const dosageInst = resource.dosageInstruction?.[0] || resource.dosage?.[0];
       const dosage = dosageInst?.doseAndRate?.[0]?.doseQuantity
         ? `${dosageInst.doseAndRate[0].doseQuantity.value} ${dosageInst.doseAndRate[0].doseQuantity.unit || ""}`.trim()
-        : dosageInst?.text || undefined;
+        : dosageInst?.doseQuantity
+          ? `${dosageInst.doseQuantity.value} ${dosageInst.doseQuantity.unit || ""}`.trim()
+          : dosageInst?.text || undefined;
       let frequency: string | undefined;
       if (dosageInst?.timing?.code?.text) {
         frequency = dosageInst.timing.code.text;
@@ -550,9 +610,12 @@ export async function fetchMedicationsForPatient(tcPatientId: string): Promise<A
       } else if (dosageInst?.text && !dosage) {
         frequency = dosageInst.text;
       }
-      const prescribedBy = resource.requester?.display || resource.informationSource?.display || undefined;
+      const route = dosageInst?.route?.text || dosageInst?.route?.coding?.[0]?.display || undefined;
+      const prescribedBy = resource.requester?.display || resource.informationSource?.display || resource.recorder?.display || undefined;
       const startDate = resource.authoredOn || resource.effectivePeriod?.start || resource.dateAsserted || undefined;
-      results.push({ name, dosage, frequency, status, prescribedBy, startDate });
+      const source = resource.meta?.source || resource.reportedBoolean ? "clinical_network" : "manual";
+      const reasonTaken = resource.reasonCode?.[0]?.text || resource.reasonCode?.[0]?.coding?.[0]?.display || undefined;
+      results.push({ name, dosage, frequency, status, prescribedBy, startDate, route, source, reasonTaken });
     }
     return results;
   } catch (err: any) {
@@ -561,17 +624,40 @@ export async function fetchMedicationsForPatient(tcPatientId: string): Promise<A
   }
 }
 
-export async function fetchAllergiesForPatient(tcPatientId: string): Promise<Array<{ allergen: string; reaction?: string; severity?: string; status: string }>> {
-  try {
-    let data = await tcFetch("/v1/AllergyIntolerance", { patient_id: tcPatientId });
-    if (!data.entry || data.entry.length === 0) {
-      data = await tcFetch("/v1/AllergyIntolerance", { patient: `Patient/${tcPatientId}` });
+export async function fetchAllergiesForPatient(tcPatientId: string): Promise<Array<{ allergen: string; reaction?: string; severity?: string; status: string; category?: string; dateIdentified?: string; source?: string }>> {
+  const tryFetch = async (path: string, params: Record<string, string>): Promise<any> => {
+    try {
+      const data = await tcFetch(path, params);
+      if (data?.entry?.length > 0) return data;
+      return null;
+    } catch (err: any) {
+      console.log(`[TC API] Allergies attempt ${path} with ${JSON.stringify(params)} failed: ${err.message}`);
+      return null;
     }
-    const results: Array<{ allergen: string; reaction?: string; severity?: string; status: string }> = [];
-    if (!data.entry) return results;
+  };
+
+  try {
+    const attempts = [
+      () => tryFetch("/v1/AllergyIntolerance", { patient: tcPatientId }),
+      () => tryFetch("/v1/AllergyIntolerance", { patient_id: tcPatientId }),
+      () => tryFetch("/v1/AllergyIntolerance", { patient: `Patient/${tcPatientId}` }),
+      () => tryFetch("/v1/AllergyIntolerance", { subject: `Patient/${tcPatientId}` }),
+    ];
+
+    let data: any = null;
+    for (const attempt of attempts) {
+      data = await attempt();
+      if (data) {
+        console.log(`[TC API] Allergies found with ${data.entry.length} entries`);
+        break;
+      }
+    }
+
+    const results: Array<{ allergen: string; reaction?: string; severity?: string; status: string; category?: string; dateIdentified?: string; source?: string }> = [];
+    if (!data?.entry) return results;
     for (const entry of data.entry) {
       const resource = entry.resource;
-      if (!resource || resource.resourceType !== "AllergyIntolerance") continue;
+      if (!resource) continue;
       const allergen = resource.code?.text
         || resource.code?.coding?.[0]?.display
         || "";
@@ -583,7 +669,10 @@ export async function fetchAllergiesForPatient(tcPatientId: string): Promise<Arr
         || undefined;
       const severity = reactionEntry?.severity || resource.criticality || undefined;
       const status = resource.clinicalStatus?.coding?.[0]?.code || "active";
-      results.push({ allergen, reaction, severity, status });
+      const category = resource.category?.[0] || undefined;
+      const dateIdentified = resource.onsetDateTime || resource.recordedDate || undefined;
+      const source = resource.meta?.source || "manual";
+      results.push({ allergen, reaction, severity, status, category, dateIdentified, source });
     }
     return results;
   } catch (err: any) {
@@ -593,13 +682,33 @@ export async function fetchAllergiesForPatient(tcPatientId: string): Promise<Arr
 }
 
 export async function fetchProceduresForPatient(tcPatientId: string): Promise<Array<{ description: string; code?: string; codeSystem?: string; status: string; performedDate?: string; performer?: string; category?: string }>> {
-  try {
-    let data = await tcFetch("/v1/Procedure", { patient_id: tcPatientId });
-    if (!data.entry || data.entry.length === 0) {
-      data = await tcFetch("/v1/Procedure", { patient: `Patient/${tcPatientId}` });
+  const tryFetch = async (path: string, params: Record<string, string>): Promise<any> => {
+    try {
+      const data = await tcFetch(path, params);
+      if (data?.entry?.length > 0) return data;
+      return null;
+    } catch (err: any) {
+      console.log(`[TC API] Procedures attempt ${path} with ${JSON.stringify(params)} failed: ${err.message}`);
+      return null;
     }
+  };
+
+  try {
+    const attempts = [
+      () => tryFetch("/v1/Procedure", { patient: tcPatientId }),
+      () => tryFetch("/v1/Procedure", { patient_id: tcPatientId }),
+      () => tryFetch("/v1/Procedure", { patient: `Patient/${tcPatientId}` }),
+      () => tryFetch("/v1/Procedure", { subject: `Patient/${tcPatientId}` }),
+    ];
+
+    let data: any = null;
+    for (const attempt of attempts) {
+      data = await attempt();
+      if (data) break;
+    }
+
     const results: Array<{ description: string; code?: string; codeSystem?: string; status: string; performedDate?: string; performer?: string; category?: string }> = [];
-    if (!data.entry) return results;
+    if (!data?.entry) return results;
     for (const entry of data.entry) {
       const resource = entry.resource;
       if (!resource || resource.resourceType !== "Procedure") continue;
@@ -624,13 +733,20 @@ export async function fetchProceduresForPatient(tcPatientId: string): Promise<Ar
 }
 
 export async function fetchEncountersForPatient(tcPatientId: string): Promise<Array<{ encounterType: string; status: string; description?: string; startDate?: string; endDate?: string; provider?: string; location?: string; reasonCode?: string; reasonDisplay?: string }>> {
+  const tryFetch = async (path: string, params: Record<string, string>): Promise<any> => {
+    try {
+      const data = await tcFetch(path, params);
+      if (data?.entry?.length > 0) return data;
+      return null;
+    } catch { return null; }
+  };
+
   try {
-    let data = await tcFetch("/v1/Encounter", { patient_id: tcPatientId });
-    if (!data.entry || data.entry.length === 0) {
-      data = await tcFetch("/v1/Encounter", { patient: `Patient/${tcPatientId}` });
-    }
+    let data = await tryFetch("/v1/Encounter", { patient: tcPatientId })
+      || await tryFetch("/v1/Encounter", { patient_id: tcPatientId })
+      || await tryFetch("/v1/Encounter", { patient: `Patient/${tcPatientId}` });
     const results: Array<{ encounterType: string; status: string; description?: string; startDate?: string; endDate?: string; provider?: string; location?: string; reasonCode?: string; reasonDisplay?: string }> = [];
-    if (!data.entry) return results;
+    if (!data?.entry) return results;
     for (const entry of data.entry) {
       const resource = entry.resource;
       if (!resource || resource.resourceType !== "Encounter") continue;
