@@ -1600,6 +1600,7 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
         const end = new Date(task.executionPeriod.end).getTime();
         minutes = Math.round((end - start) / 60000);
       }
+      if (minutes <= 0) continue;
 
       let staffTcId: string | null = null;
       let staffName: string | null = null;
@@ -1680,17 +1681,17 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     try {
       const { encryptField } = await import("./encryption");
       const updates: Record<string, any> = {};
-      if (tcDemographics.firstName) updates.firstName = encryptField(tcDemographics.firstName);
-      if (tcDemographics.lastName) updates.lastName = encryptField(tcDemographics.lastName);
-      if (tcDemographics.middleName) updates.middleName = encryptField(tcDemographics.middleName);
-      if (tcDemographics.dateOfBirth) updates.dateOfBirth = encryptField(tcDemographics.dateOfBirth);
-      if (tcDemographics.gender) updates.gender = tcDemographics.gender;
-      if (tcDemographics.phone) updates.phone = encryptField(tcDemographics.phone);
-      if (tcDemographics.email) updates.email = encryptField(tcDemographics.email);
-      if (tcDemographics.address) updates.address = encryptField(tcDemographics.address);
-      if (tcDemographics.city) updates.city = tcDemographics.city;
-      if (tcDemographics.state) updates.state = tcDemographics.state;
-      if (tcDemographics.zipCode) updates.zipCode = tcDemographics.zipCode;
+      if (tcDemographics.firstName?.trim()) updates.firstName = encryptField(tcDemographics.firstName.trim());
+      if (tcDemographics.lastName?.trim()) updates.lastName = encryptField(tcDemographics.lastName.trim());
+      if (tcDemographics.middleName?.trim()) updates.middleName = encryptField(tcDemographics.middleName.trim());
+      if (tcDemographics.dateOfBirth?.trim()) updates.dateOfBirth = encryptField(tcDemographics.dateOfBirth.trim());
+      if (tcDemographics.gender?.trim()) updates.gender = tcDemographics.gender.trim();
+      if (tcDemographics.phone?.trim()) updates.phone = encryptField(tcDemographics.phone.trim());
+      if (tcDemographics.email?.trim()) updates.email = encryptField(tcDemographics.email.trim());
+      if (tcDemographics.address?.trim()) updates.address = encryptField(tcDemographics.address.trim());
+      if (tcDemographics.city?.trim()) updates.city = tcDemographics.city.trim();
+      if (tcDemographics.state?.trim()) updates.state = tcDemographics.state.trim();
+      if (tcDemographics.zipCode?.trim()) updates.zipCode = tcDemographics.zipCode.trim();
       if (Object.keys(updates).length > 0) {
         updates.updatedAt = new Date();
         updates.ehrSource = "thoroughcare";
