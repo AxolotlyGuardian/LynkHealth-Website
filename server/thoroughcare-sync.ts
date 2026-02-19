@@ -1540,35 +1540,27 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     }
   }
 
-  // Sync observations as vitals
-  const existingVitalSet = new Set<string>();
-  const existingVitals = await db.select({
-    vitalType: patientVitals.vitalType,
-    value: patientVitals.value,
-    recordedAt: patientVitals.recordedAt,
-  }).from(patientVitals).where(eq(patientVitals.patientId, dbPatientId));
-  for (const v of existingVitals) {
-    existingVitalSet.add(`${v.vitalType}:${v.value}:${v.recordedAt?.toISOString() || ""}`);
-  }
-
-  for (const obs of tcObservations) {
-    const recordedAt = obs.date ? new Date(obs.date) : new Date();
-    const key = `${obs.type}:${obs.value}:${recordedAt.toISOString()}`;
-    if (existingVitalSet.has(key)) continue;
-    try {
-      await db.insert(patientVitals).values({
-        patientId: dbPatientId,
-        vitalType: obs.type,
-        value: obs.value,
-        unit: obs.unit || null,
-        recordedAt,
-        source: "thoroughcare",
-        notes: obs.category || null,
-      });
-      existingVitalSet.add(key);
-      result.vitals.synced++;
-    } catch (err: any) {
-      result.errors.push(`Insert vital "${obs.type}": ${err.message}`);
+  // Sync observations as vitals (delete TC-sourced vitals and re-insert with corrected mappings)
+  if (tcObservations.length > 0) {
+    await db.delete(patientVitals).where(
+      and(eq(patientVitals.patientId, dbPatientId), eq(patientVitals.source, "thoroughcare"))
+    );
+    for (const obs of tcObservations) {
+      const recordedAt = obs.date ? new Date(obs.date) : new Date();
+      try {
+        await db.insert(patientVitals).values({
+          patientId: dbPatientId,
+          vitalType: obs.type,
+          value: obs.value,
+          unit: obs.unit || null,
+          recordedAt,
+          source: "thoroughcare",
+          notes: obs.category || null,
+        });
+        result.vitals.synced++;
+      } catch (err: any) {
+        result.errors.push(`Insert vital "${obs.type}": ${err.message}`);
+      }
     }
   }
 

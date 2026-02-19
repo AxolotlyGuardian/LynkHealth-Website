@@ -619,6 +619,31 @@ export async function fetchEncountersForPatient(tcPatientId: string): Promise<Ar
   }
 }
 
+function normalizeVitalType(rawType: string, unit?: string, loincCode?: string): string {
+  const lower = rawType.toLowerCase();
+  const bpCodes = ["85354-9", "55284-4"];
+  if (loincCode && bpCodes.includes(loincCode)) return "Blood Pressure";
+  if (lower.includes("blood pressure") || lower.includes("bp ")) return "Blood Pressure";
+  if (lower.includes("systolic") || lower.includes("diastolic")) return "Blood Pressure";
+  if (lower === "mmhg" && !lower.includes("glucose")) return "Blood Pressure";
+  if (lower.includes("body weight") || lower.includes("weight")) return "Body Weight";
+  if (lower === "bmi" || lower.includes("body mass index")) return "BMI";
+  if (lower.includes("heart rate") || lower.includes("pulse") || lower === "bpm") return "Pulse";
+  if (lower.includes("blood glucose") || lower.includes("glucose")) return "Blood Glucose";
+  if (lower.includes("body height") || lower.includes("height")) return "Body Height";
+  if (lower.includes("body temperature") || lower.includes("temperature")) return "Body Temperature";
+  if (lower.includes("respiratory rate")) return "Respiratory Rate";
+  if (lower.includes("oxygen saturation") || lower.includes("spo2")) return "Oxygen Saturation";
+  if (lower.includes("hemoglobin a1c") || lower.includes("hba1c")) return "Hemoglobin A1c";
+  if (lower.includes("cholesterol")) {
+    if (lower.includes("hdl")) return "Cholesterol HDL";
+    if (lower.includes("ldl")) return "Cholesterol LDL";
+    return "Cholesterol";
+  }
+  if (lower.includes("triglyceride")) return "Triglycerides";
+  return rawType;
+}
+
 export async function fetchObservationsForPatient(tcPatientId: string): Promise<Array<{ type: string; value: string; unit?: string; date?: string; category?: string }>> {
   try {
     let data = await tcFetch("/v1/Observation", { patient_id: tcPatientId });
@@ -630,29 +655,55 @@ export async function fetchObservationsForPatient(tcPatientId: string): Promise<
     for (const entry of data.entry) {
       const resource = entry.resource;
       if (!resource || resource.resourceType !== "Observation") continue;
-      const type = resource.code?.text
+      const rawType = resource.code?.text
         || resource.code?.coding?.[0]?.display
         || "";
-      if (!type) continue;
+      if (!rawType) continue;
+      const loincCode = resource.code?.coding?.[0]?.code || "";
+      const date = resource.effectiveDateTime || resource.effectivePeriod?.start || resource.issued || undefined;
+      const category = resource.category?.[0]?.coding?.[0]?.display || resource.category?.[0]?.text || undefined;
+
+      if (resource.component && resource.component.length > 0) {
+        const systolicComp = resource.component.find((c: any) => {
+          const code = c.code?.coding?.[0]?.code || "";
+          const text = (c.code?.text || c.code?.coding?.[0]?.display || "").toLowerCase();
+          return code === "8480-6" || text.includes("systolic");
+        });
+        const diastolicComp = resource.component.find((c: any) => {
+          const code = c.code?.coding?.[0]?.code || "";
+          const text = (c.code?.text || c.code?.coding?.[0]?.display || "").toLowerCase();
+          return code === "8462-4" || text.includes("diastolic");
+        });
+        if (systolicComp && diastolicComp) {
+          const sysVal = systolicComp.valueQuantity?.value ?? "";
+          const diaVal = diastolicComp.valueQuantity?.value ?? "";
+          if (sysVal !== "" && diaVal !== "") {
+            results.push({ type: "Blood Pressure", value: `${sysVal} / ${diaVal}`, unit: "mmHg", date, category });
+            continue;
+          }
+        }
+        for (const comp of resource.component) {
+          const compType = comp.code?.text || comp.code?.coding?.[0]?.display || rawType;
+          const compVal = comp.valueQuantity?.value ?? comp.valueString ?? "";
+          if (compVal === "") continue;
+          const compUnit = comp.valueQuantity?.unit || undefined;
+          results.push({ type: normalizeVitalType(compType, compUnit, loincCode), value: `${compVal}`, unit: compUnit, date, category });
+        }
+        continue;
+      }
+
       let value = "";
+      let unit: string | undefined;
       if (resource.valueQuantity) {
         value = `${resource.valueQuantity.value}`;
+        unit = resource.valueQuantity.unit || undefined;
       } else if (resource.valueString) {
         value = resource.valueString;
       } else if (resource.valueCodeableConcept) {
         value = resource.valueCodeableConcept.text || resource.valueCodeableConcept.coding?.[0]?.display || "";
-      } else if (resource.component) {
-        value = resource.component.map((c: any) => {
-          const cName = c.code?.text || c.code?.coding?.[0]?.display || "";
-          const cVal = c.valueQuantity?.value || c.valueString || "";
-          const cUnit = c.valueQuantity?.unit || "";
-          return `${cName}: ${cVal} ${cUnit}`.trim();
-        }).join("; ");
       }
       if (!value) continue;
-      const unit = resource.valueQuantity?.unit || undefined;
-      const date = resource.effectiveDateTime || resource.effectivePeriod?.start || resource.issued || undefined;
-      const category = resource.category?.[0]?.coding?.[0]?.display || resource.category?.[0]?.text || undefined;
+      const type = normalizeVitalType(rawType, unit, loincCode);
       results.push({ type, value, unit, date, category });
     }
     return results;
