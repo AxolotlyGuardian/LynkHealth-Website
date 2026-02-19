@@ -588,22 +588,36 @@ export async function fetchMedicationsForPatient(tcPatientId: string): Promise<A
     for (const entry of data.entry) {
       const resource = entry.resource;
       if (!resource) continue;
-      const name = resource.medicationCodeableConcept?.text
+      let name = resource.medication?.concept?.text
+        || resource.medication?.concept?.coding?.[0]?.display
+        || resource.medicationCodeableConcept?.text
         || resource.medicationCodeableConcept?.coding?.[0]?.display
         || resource.medicationReference?.display
         || resource.medication?.text
         || resource.medication?.coding?.[0]?.display
+        || resource.code?.text
+        || resource.code?.coding?.[0]?.display
         || "";
-      if (!name) continue;
+      if (!name && resource.contained?.[0]) {
+        const contained = resource.contained[0];
+        name = contained.code?.text || contained.code?.coding?.[0]?.display || contained.name || "";
+      }
+      if (!name) {
+        console.log(`[TC API] Medication entry with no extractable name, type=${resource.resourceType}, keys=${JSON.stringify(Object.keys(resource))}`);
+        continue;
+      }
       const status = resource.status || "active";
-      const dosageInst = resource.dosageInstruction?.[0] || resource.dosage?.[0];
+      const dosageObj = resource.dosage && !Array.isArray(resource.dosage) ? resource.dosage : null;
+      const dosageInst = resource.dosageInstruction?.[0] || (Array.isArray(resource.dosage) ? resource.dosage[0] : null) || dosageObj;
       const dosage = dosageInst?.doseAndRate?.[0]?.doseQuantity
         ? `${dosageInst.doseAndRate[0].doseQuantity.value} ${dosageInst.doseAndRate[0].doseQuantity.unit || ""}`.trim()
         : dosageInst?.doseQuantity
           ? `${dosageInst.doseQuantity.value} ${dosageInst.doseQuantity.unit || ""}`.trim()
           : dosageInst?.text || undefined;
       let frequency: string | undefined;
-      if (dosageInst?.timing?.code?.text) {
+      if (dosageInst?.doseAndRate?.[0]?.rateQuantity?.unit) {
+        frequency = dosageInst.doseAndRate[0].rateQuantity.unit;
+      } else if (dosageInst?.timing?.code?.text) {
         frequency = dosageInst.timing.code.text;
       } else if (dosageInst?.timing?.repeat?.frequency && dosageInst?.timing?.repeat?.period) {
         frequency = `${dosageInst.timing.repeat.frequency}x per ${dosageInst.timing.repeat.period} ${dosageInst.timing.repeat.periodUnit || ""}`.trim();
@@ -613,7 +627,7 @@ export async function fetchMedicationsForPatient(tcPatientId: string): Promise<A
       const route = dosageInst?.route?.text || dosageInst?.route?.coding?.[0]?.display || undefined;
       const prescribedBy = resource.requester?.display || resource.informationSource?.display || resource.recorder?.display || undefined;
       const startDate = resource.authoredOn || resource.effectivePeriod?.start || resource.dateAsserted || undefined;
-      const source = resource.meta?.source || resource.reportedBoolean ? "clinical_network" : "manual";
+      const source = (resource.meta?.source || resource.reportedBoolean) ? "clinical_network" : "manual";
       const reasonTaken = resource.reasonCode?.[0]?.text || resource.reasonCode?.[0]?.coding?.[0]?.display || undefined;
       results.push({ name, dosage, frequency, status, prescribedBy, startDate, route, source, reasonTaken });
     }
@@ -658,18 +672,29 @@ export async function fetchAllergiesForPatient(tcPatientId: string): Promise<Arr
     for (const entry of data.entry) {
       const resource = entry.resource;
       if (!resource) continue;
-      const allergen = resource.code?.text
+      let allergen = resource.reaction?.substance?.text
+        || resource.reaction?.substance?.coding?.[0]?.display
+        || resource.code?.text
         || resource.code?.coding?.[0]?.display
+        || resource.substance?.text
+        || resource.substance?.coding?.[0]?.display
         || "";
-      if (!allergen) continue;
-      const reactionEntry = resource.reaction?.[0];
-      const reaction = reactionEntry?.manifestation?.[0]?.coding?.[0]?.display
+      if (!allergen && Array.isArray(resource.reaction)) {
+        const r0 = resource.reaction[0];
+        allergen = r0?.substance?.text || r0?.substance?.coding?.[0]?.display || "";
+      }
+      if (!allergen) {
+        console.log(`[TC API] Allergy entry with no extractable name, type=${resource.resourceType}, keys=${JSON.stringify(Object.keys(resource))}`);
+        continue;
+      }
+      const reactionEntry = Array.isArray(resource.reaction) ? resource.reaction[0] : resource.reaction;
+      const reaction = reactionEntry?.description
+        || reactionEntry?.manifestation?.[0]?.coding?.[0]?.display
         || reactionEntry?.manifestation?.[0]?.text
-        || reactionEntry?.description
         || undefined;
       const severity = reactionEntry?.severity || resource.criticality || undefined;
-      const status = resource.clinicalStatus?.coding?.[0]?.code || "active";
-      const category = resource.category?.[0] || undefined;
+      const status = (typeof resource.clinicalStatus === "string" ? resource.clinicalStatus : resource.clinicalStatus?.coding?.[0]?.code) || "active";
+      const category = (typeof resource.category === "string" ? resource.category : resource.category?.[0]) || undefined;
       const dateIdentified = resource.onsetDateTime || resource.recordedDate || undefined;
       const source = resource.meta?.source || "manual";
       results.push({ allergen, reaction, severity, status, category, dateIdentified, source });
