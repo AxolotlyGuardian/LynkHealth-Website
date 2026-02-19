@@ -1940,8 +1940,17 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
   if (tcClaimData.length > 0) {
     result.tcClaims.total = tcClaimData.length;
     try {
+      const practMap = await getPractitionerMap();
       await db.delete(tcClaims).where(eq(tcClaims.patientId, dbPatientId));
       for (const claim of tcClaimData) {
+        const providerId = claim.providerRef?.replace("Practitioner/", "") || "";
+        const providerInfo = practMap.get(providerId);
+        const providerName = providerInfo ? `${providerInfo.name.split(" ").slice(-1)[0]}, ${providerInfo.name.split(" ").slice(0, -1).join(" ")}` : null;
+
+        const careTeamId = claim.careTeamRef?.replace("CareTeam/", "") || "";
+        const careTeamInfo = practMap.get(careTeamId);
+        const careManagerName = careTeamInfo ? `${careTeamInfo.name.split(" ").slice(-1)[0]}, ${careTeamInfo.name.split(" ").slice(0, -1).join(" ")}` : null;
+
         await db.insert(tcClaims).values({
           patientId: dbPatientId,
           practiceId: patient.practiceId,
@@ -1951,6 +1960,9 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
           billablePeriodStart: claim.billablePeriodStart,
           billablePeriodEnd: claim.billablePeriodEnd,
           providerRef: claim.providerRef,
+          providerName,
+          careManagerRef: claim.careTeamRef,
+          careManagerName,
           diagnoses: claim.diagnoses,
           procedures: claim.procedures,
           submittedInfo: claim.submittedInfo,

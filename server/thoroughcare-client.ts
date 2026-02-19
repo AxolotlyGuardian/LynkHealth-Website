@@ -1146,6 +1146,7 @@ export async function fetchClaimsForPatient(tcPatientId: string): Promise<any[]>
         multiplier: p.concept?.coding?.[0]?.multiplier || 1,
       }));
       const submittedInfo = r.supportingInfo?.[0]?.valueString || null;
+      const careTeamRef = r.careTeam?.[0]?.reference || null;
       return {
         id: String(r.id),
         status: r.status || "unknown",
@@ -1153,6 +1154,7 @@ export async function fetchClaimsForPatient(tcPatientId: string): Promise<any[]>
         billablePeriodStart: r.billablePeriod?.start || null,
         billablePeriodEnd: r.billablePeriod?.end || null,
         providerRef: r.provider?.reference || null,
+        careTeamRef,
         diagnoses: JSON.stringify(diagnoses),
         procedures: JSON.stringify(procedures),
         submittedInfo,

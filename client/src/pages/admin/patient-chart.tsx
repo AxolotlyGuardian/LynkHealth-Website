@@ -1640,9 +1640,11 @@ function TCClaimsTable({ claims, patient }: { claims: any[]; patient: any }) {
                   )}
                 </td>
                 <td className="py-3 px-2 text-xs text-blue-600">
-                  {claim.providerRef?.replace("Practitioner/", "Pract. #") || "—"}
+                  {claim.providerName || claim.providerRef?.replace("Practitioner/", "Pract. #") || "—"}
                 </td>
-                <td className="py-3 px-2 text-xs text-slate-600">{careManagerName}</td>
+                <td className="py-3 px-2 text-xs text-slate-600">
+                  {claim.careManagerName || careManagerName}
+                </td>
                 <td className="py-3 px-2 text-xs text-slate-600">Office</td>
                 <td className="py-3 px-2 text-xs text-slate-500">
                   <div>TC ID: {claim.tcClaimId || "—"}</div>
