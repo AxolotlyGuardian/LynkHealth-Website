@@ -1565,27 +1565,33 @@ function BillingTab({ enrollments, tcClaims }: any) {
                     <th className="text-left py-2 px-3 font-medium">Billable Period</th>
                     <th className="text-left py-2 px-3 font-medium">Provider</th>
                     <th className="text-left py-2 px-3 font-medium">Status</th>
-                    <th className="text-left py-2 px-3 font-medium">Total</th>
+                    <th className="text-left py-2 px-3 font-medium">Info</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {tcClaims.map((claim: any) => (
-                    <tr key={claim.id} className="border-b hover:bg-white">
-                      <td className="py-2 px-3 font-mono text-xs">{claim.procedureCode || "—"}</td>
-                      <td className="py-2 px-3 text-xs">{claim.diagnosisCode || "—"}</td>
-                      <td className="py-2 px-3 text-xs text-slate-500">
-                        {claim.billableStart ? new Date(claim.billableStart).toLocaleDateString() : "—"}
-                        {claim.billableEnd ? ` - ${new Date(claim.billableEnd).toLocaleDateString()}` : ""}
-                      </td>
-                      <td className="py-2 px-3">{claim.providerName || "—"}</td>
-                      <td className="py-2 px-3">
-                        <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${claim.status === "active" ? "bg-green-50 text-green-700 border border-green-200" : "bg-slate-50 text-slate-500 border border-slate-200"}`}>
-                          {claim.status || "—"}
-                        </span>
-                      </td>
-                      <td className="py-2 px-3 font-medium">{claim.totalAmount ? `$${Number(claim.totalAmount).toFixed(2)}` : "—"}</td>
-                    </tr>
-                  ))}
+                  {tcClaims.map((claim: any) => {
+                    const procedures = typeof claim.procedures === "string" ? JSON.parse(claim.procedures) : claim.procedures;
+                    const diagnoses = typeof claim.diagnoses === "string" ? JSON.parse(claim.diagnoses) : claim.diagnoses;
+                    const cptCodes = procedures?.map((p: any) => p.code).filter(Boolean).join(", ") || "—";
+                    const diagCodes = diagnoses?.map((d: any) => `${d.code} ${d.text || ""}`).filter(Boolean).join("; ") || "—";
+                    return (
+                      <tr key={claim.id} className="border-b hover:bg-white">
+                        <td className="py-2 px-3 font-mono text-xs">{cptCodes}</td>
+                        <td className="py-2 px-3 text-xs max-w-[200px] truncate" title={diagCodes}>{diagCodes}</td>
+                        <td className="py-2 px-3 text-xs text-slate-500">
+                          {claim.billablePeriodStart ? new Date(claim.billablePeriodStart).toLocaleDateString() : "—"}
+                          {claim.billablePeriodEnd ? ` - ${new Date(claim.billablePeriodEnd).toLocaleDateString()}` : ""}
+                        </td>
+                        <td className="py-2 px-3 text-xs">{claim.providerRef || "—"}</td>
+                        <td className="py-2 px-3">
+                          <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${claim.status === "submitted" ? "bg-blue-50 text-blue-700 border border-blue-200" : claim.status === "active" ? "bg-green-50 text-green-700 border border-green-200" : "bg-slate-50 text-slate-500 border border-slate-200"}`}>
+                            {claim.status || "—"}
+                          </span>
+                        </td>
+                        <td className="py-2 px-3 text-xs text-slate-500">{claim.submittedInfo || "—"}</td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
