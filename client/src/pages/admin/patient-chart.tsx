@@ -48,6 +48,8 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
       if (data.encounters?.synced > 0) parts.push(`${data.encounters.synced} encounters`);
       if (data.vitals?.synced > 0) parts.push(`${data.vitals.synced} vitals`);
       if (data.timeLogs?.synced > 0) parts.push(`${data.timeLogs.synced} time logs`);
+      if (data.insurance?.synced > 0) parts.push(`${data.insurance.synced} insurance`);
+      if (data.demographics?.updated) parts.push("demographics updated");
       toast({
         title: "Patient Sync Complete",
         description: parts.length > 0 ? `Synced: ${parts.join(", ")}` : "Patient data is up to date",
