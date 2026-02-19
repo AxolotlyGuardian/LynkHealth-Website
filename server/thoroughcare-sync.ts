@@ -19,9 +19,12 @@ import {
   fetchProceduresForPatient,
   fetchEncountersForPatient,
   fetchObservationsForPatient,
+  fetchTasksForPatient,
+  fetchCoverageForPatient,
+  fetchPatientDemographics,
 } from "./thoroughcare-client";
 import { db } from "./db";
-import { practices, programSnapshots, revenueSnapshots, revenueByCode, tcSyncLog, tcStaffTimeLogs, staffRoleOverrides, prnPatientStatus, patients, programEnrollments, carePlans, carePlanItems, patientConditions, patientMedications, patientAllergies, patientProcedures, patientEncounters, patientVitals } from "@shared/schema";
+import { practices, programSnapshots, revenueSnapshots, revenueByCode, tcSyncLog, tcStaffTimeLogs, staffRoleOverrides, prnPatientStatus, patients, programEnrollments, carePlans, carePlanItems, patientConditions, patientMedications, patientAllergies, patientProcedures, patientEncounters, patientVitals, patientInsurance } from "@shared/schema";
 import { eq, and, sql, desc } from "drizzle-orm";
 import { storage } from "./storage";
 
@@ -1101,6 +1104,9 @@ export interface PatientSyncResult {
   procedures: { synced: number; total: number };
   encounters: { synced: number; total: number };
   vitals: { synced: number; total: number };
+  timeLogs: { synced: number; total: number };
+  insurance: { synced: number; total: number };
+  demographics: { updated: boolean };
   rawData: {
     tcEnrollments: any[];
     tcConditions: any[];
@@ -1140,13 +1146,16 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     procedures: { synced: 0, total: 0 },
     encounters: { synced: 0, total: 0 },
     vitals: { synced: 0, total: 0 },
+    timeLogs: { synced: 0, total: 0 },
+    insurance: { synced: 0, total: 0 },
+    demographics: { updated: false },
     rawData: { tcEnrollments: [], tcConditions: [], tcCarePlans: [], tcGoals: [], tcMedications: [], tcAllergies: [], tcProcedures: [], tcEncounters: [], tcObservations: [] },
     errors: [],
   };
 
   console.log(`[TC Patient Sync] Starting sync for patient ${dbPatientId} (TC ID: ${tcId})`);
 
-  const [tcEnrollments, tcConditions, tcCarePlans, tcGoals, tcMedications, tcAllergies, tcProcedures, tcEncounters, tcObservations] = await Promise.all([
+  const [tcEnrollments, tcConditions, tcCarePlans, tcGoals, tcMedications, tcAllergies, tcProcedures, tcEncounters, tcObservations, tcTasks, tcCoverage, tcDemographics] = await Promise.all([
     fetchEnrollmentsForPatient(tcId).catch(err => { result.errors.push(`Enrollments: ${err.message}`); return []; }),
     fetchConditionsForPatient(tcId).catch(err => { result.errors.push(`Conditions: ${err.message}`); return []; }),
     fetchCarePlanDetailsForPatient(tcId).catch(err => { result.errors.push(`CarePlans: ${err.message}`); return []; }),
@@ -1156,6 +1165,9 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     fetchProceduresForPatient(tcId).catch(err => { result.errors.push(`Procedures: ${err.message}`); return []; }),
     fetchEncountersForPatient(tcId).catch(err => { result.errors.push(`Encounters: ${err.message}`); return []; }),
     fetchObservationsForPatient(tcId).catch(err => { result.errors.push(`Observations: ${err.message}`); return []; }),
+    fetchTasksForPatient(tcId).catch(err => { result.errors.push(`TimeLogs: ${err.message}`); return []; }),
+    fetchCoverageForPatient(tcId).catch(err => { result.errors.push(`Coverage: ${err.message}`); return []; }),
+    fetchPatientDemographics(tcId).catch(err => { result.errors.push(`Demographics: ${err.message}`); return null; }),
   ]);
 
   result.rawData = { tcEnrollments, tcConditions, tcCarePlans: tcCarePlans as any, tcGoals, tcMedications, tcAllergies, tcProcedures, tcEncounters, tcObservations };
@@ -1560,7 +1572,137 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     }
   }
 
-  console.log(`[TC Patient Sync] Complete for patient ${dbPatientId}: ${result.enrollments.synced}/${result.enrollments.total} enrollments, ${result.conditions.synced}/${result.conditions.total} conditions, ${result.carePlanItems.synced} care plan items, ${result.goals.synced}/${result.goals.total} goals, ${result.medications.synced}/${result.medications.total} medications, ${result.allergies.synced}/${result.allergies.total} allergies, ${result.procedures.synced}/${result.procedures.total} procedures, ${result.encounters.synced}/${result.encounters.total} encounters, ${result.vitals.synced}/${result.vitals.total} vitals, ${result.errors.length} errors`);
+  // Sync time logs from TC Tasks
+  result.timeLogs.total = tcTasks.length;
+  if (tcTasks.length > 0) {
+    const practMap = await getPractitionerMap();
+    const roleOverrides = await db.select().from(staffRoleOverrides);
+    const roleOverrideMap = new Map<string, string>();
+    for (const o of roleOverrides) {
+      roleOverrideMap.set(o.staffTcId, o.overrideRole);
+    }
+
+    await db.delete(tcStaffTimeLogs).where(eq(tcStaffTimeLogs.patientTcId, tcId));
+
+    const logBatch: any[] = [];
+    for (const task of tcTasks) {
+      let programCode = task.code?.coding?.[0]?.code;
+      const description = task.description || "";
+      if (!programCode) continue;
+      programCode = programCode.toUpperCase();
+
+      let minutes = 0;
+      const secondsMatch = description.match(/(\d+)\s*seconds/);
+      if (secondsMatch) {
+        minutes = Math.round(parseInt(secondsMatch[1]) / 60);
+      } else if (task.executionPeriod?.start && task.executionPeriod?.end) {
+        const start = new Date(task.executionPeriod.start).getTime();
+        const end = new Date(task.executionPeriod.end).getTime();
+        minutes = Math.round((end - start) / 60000);
+      }
+
+      let staffTcId: string | null = null;
+      let staffName: string | null = null;
+      let staffRole: string | null = null;
+      const performedBy = task.performer?.find((p: any) => p.function?.coding?.[0]?.code === "performed-by");
+      const performerRef = performedBy?.actor?.reference || task.performer?.[0]?.actor?.reference || "";
+      if (performerRef) {
+        staffTcId = performerRef.replace("Practitioner/", "").replace("PractitionerRole/", "") || null;
+        if (staffTcId) {
+          const practInfo = practMap.get(staffTcId);
+          if (practInfo) {
+            staffName = practInfo.name;
+            staffRole = roleOverrideMap.get(staffTcId) || practInfo.role;
+          }
+        }
+      }
+
+      const logDate = task.executionPeriod?.start ? new Date(task.executionPeriod.start).toISOString().split("T")[0] : new Date().toISOString().split("T")[0];
+      const logDateObj = new Date(logDate);
+      const month = MONTHS[logDateObj.getMonth()];
+      const year = logDateObj.getFullYear();
+      const taskId = String(task.id || `${tcId}-${programCode}-${logDate}-${staffTcId || "unknown"}-${minutes}`);
+
+      logBatch.push({
+        tcTaskId: taskId,
+        practiceId: patient.practiceId,
+        department: null,
+        patientTcId: tcId,
+        programType: programCode,
+        staffTcId,
+        staffName,
+        staffRole,
+        minutes,
+        logDate,
+        month,
+        year,
+      });
+    }
+
+    if (logBatch.length > 0) {
+      try {
+        for (let i = 0; i < logBatch.length; i += 500) {
+          await db.insert(tcStaffTimeLogs).values(logBatch.slice(i, i + 500));
+        }
+        result.timeLogs.synced = logBatch.length;
+      } catch (err: any) {
+        result.errors.push(`Insert time logs: ${err.message}`);
+      }
+    }
+  }
+
+  // Sync insurance/coverage
+  result.insurance.total = tcCoverage.length;
+  if (tcCoverage.length > 0) {
+    await db.delete(patientInsurance).where(eq(patientInsurance.patientId, dbPatientId));
+    for (const cov of tcCoverage) {
+      try {
+        await db.insert(patientInsurance).values({
+          patientId: dbPatientId,
+          insuranceType: cov.insuranceType,
+          payerName: cov.payerName,
+          memberId: cov.memberId || null,
+          groupNumber: cov.groupNumber || null,
+          planName: cov.planName || null,
+          effectiveDate: cov.effectiveDate || null,
+          terminationDate: cov.terminationDate || null,
+          status: cov.status,
+        });
+        result.insurance.synced++;
+      } catch (err: any) {
+        result.errors.push(`Insert insurance "${cov.payerName}": ${err.message}`);
+      }
+    }
+  }
+
+  // Update patient demographics
+  if (tcDemographics) {
+    try {
+      const { encryptField } = await import("./encryption");
+      const updates: Record<string, any> = {};
+      if (tcDemographics.firstName) updates.firstName = encryptField(tcDemographics.firstName);
+      if (tcDemographics.lastName) updates.lastName = encryptField(tcDemographics.lastName);
+      if (tcDemographics.middleName) updates.middleName = encryptField(tcDemographics.middleName);
+      if (tcDemographics.dateOfBirth) updates.dateOfBirth = encryptField(tcDemographics.dateOfBirth);
+      if (tcDemographics.gender) updates.gender = tcDemographics.gender;
+      if (tcDemographics.phone) updates.phone = encryptField(tcDemographics.phone);
+      if (tcDemographics.email) updates.email = encryptField(tcDemographics.email);
+      if (tcDemographics.address) updates.address = encryptField(tcDemographics.address);
+      if (tcDemographics.city) updates.city = tcDemographics.city;
+      if (tcDemographics.state) updates.state = tcDemographics.state;
+      if (tcDemographics.zipCode) updates.zipCode = tcDemographics.zipCode;
+      if (Object.keys(updates).length > 0) {
+        updates.updatedAt = new Date();
+        updates.ehrSource = "thoroughcare";
+        await db.update(patients).set(updates).where(eq(patients.id, dbPatientId));
+        result.demographics.updated = true;
+      }
+    } catch (err: any) {
+      result.errors.push(`Update demographics: ${err.message}`);
+    }
+  }
+
+  console.log(`[TC Patient Sync] Complete for patient ${dbPatientId}: ${result.enrollments.synced}/${result.enrollments.total} enrollments, ${result.conditions.synced}/${result.conditions.total} conditions, ${result.carePlanItems.synced} care plan items, ${result.goals.synced}/${result.goals.total} goals, ${result.medications.synced}/${result.medications.total} medications, ${result.allergies.synced}/${result.allergies.total} allergies, ${result.procedures.synced}/${result.procedures.total} procedures, ${result.encounters.synced}/${result.encounters.total} encounters, ${result.vitals.synced}/${result.vitals.total} vitals, ${result.timeLogs.synced}/${result.timeLogs.total} time logs, ${result.insurance.synced}/${result.insurance.total} insurance, demographics=${result.demographics.updated}, ${result.errors.length} errors`);
   return result;
 }
 

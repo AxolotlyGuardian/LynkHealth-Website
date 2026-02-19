@@ -662,6 +662,114 @@ export async function fetchObservationsForPatient(tcPatientId: string): Promise<
   }
 }
 
+export async function fetchTasksForPatient(tcPatientId: string): Promise<any[]> {
+  try {
+    let data = await tcFetch("/v1/Task", { patient: `Patient/${tcPatientId}` });
+    if (!data.entry || data.entry.length === 0) {
+      data = await tcFetch("/v1/Task", { "for": `Patient/${tcPatientId}` });
+    }
+    if (!data.entry) return [];
+    return data.entry.map((e: any) => e.resource).filter(Boolean);
+  } catch (err: any) {
+    console.error(`[TC API] Error fetching tasks for patient ${tcPatientId}: ${err.message}`);
+    return [];
+  }
+}
+
+export async function fetchCoverageForPatient(tcPatientId: string): Promise<Array<{
+  insuranceType: string;
+  payerName: string;
+  memberId?: string;
+  groupNumber?: string;
+  planName?: string;
+  effectiveDate?: string;
+  terminationDate?: string;
+  status: string;
+  payerId?: string;
+}>> {
+  try {
+    let data = await tcFetch("/v1/Coverage", { beneficiary: `Patient/${tcPatientId}` });
+    if (!data.entry || data.entry.length === 0) {
+      data = await tcFetch("/v1/Coverage", { patient_id: tcPatientId });
+    }
+    if (!data.entry) return [];
+    const results: Array<{
+      insuranceType: string;
+      payerName: string;
+      memberId?: string;
+      groupNumber?: string;
+      planName?: string;
+      effectiveDate?: string;
+      terminationDate?: string;
+      status: string;
+      payerId?: string;
+    }> = [];
+    for (const entry of data.entry) {
+      const resource = entry.resource;
+      if (!resource || resource.resourceType !== "Coverage") continue;
+      const order = resource.order || 1;
+      const insuranceType = order === 1 ? "primary" : order === 2 ? "secondary" : "tertiary";
+      const payerName = resource.payor?.[0]?.display
+        || resource.payor?.[0]?.reference
+        || resource.class?.[0]?.name
+        || "Unknown Payer";
+      const memberId = resource.subscriberId || resource.identifier?.[0]?.value || undefined;
+      const groupNumber = resource.class?.find((c: any) => c.type?.coding?.[0]?.code === "group")?.value || undefined;
+      const planName = resource.class?.find((c: any) => c.type?.coding?.[0]?.code === "plan")?.name
+        || resource.type?.text
+        || resource.type?.coding?.[0]?.display
+        || undefined;
+      const effectiveDate = resource.period?.start || undefined;
+      const terminationDate = resource.period?.end || undefined;
+      const status = resource.status || "active";
+      const payerId = resource.payor?.[0]?.identifier?.value || undefined;
+      results.push({ insuranceType, payerName, memberId, groupNumber, planName, effectiveDate, terminationDate, status, payerId });
+    }
+    return results;
+  } catch (err: any) {
+    console.error(`[TC API] Error fetching coverage for patient ${tcPatientId}: ${err.message}`);
+    return [];
+  }
+}
+
+export async function fetchPatientDemographics(tcPatientId: string): Promise<{
+  firstName?: string;
+  lastName?: string;
+  middleName?: string;
+  dateOfBirth?: string;
+  gender?: string;
+  phone?: string;
+  email?: string;
+  address?: string;
+  city?: string;
+  state?: string;
+  zipCode?: string;
+} | null> {
+  try {
+    const data = await tcFetch(`/v1/Patient/${tcPatientId}`);
+    if (!data || data.resourceType !== "Patient") return null;
+    const name = data.name?.[0];
+    const firstName = name?.given?.[0] || undefined;
+    const lastName = name?.family || undefined;
+    const middleName = name?.given?.[1] || undefined;
+    const dateOfBirth = data.birthDate || undefined;
+    const gender = data.gender || undefined;
+    const phoneEntry = data.telecom?.find((t: any) => t.system === "phone");
+    const emailEntry = data.telecom?.find((t: any) => t.system === "email");
+    const phone = phoneEntry?.value || undefined;
+    const email = emailEntry?.value || undefined;
+    const addr = data.address?.[0];
+    const address = addr?.line?.join(", ") || undefined;
+    const city = addr?.city || undefined;
+    const state = addr?.state || undefined;
+    const zipCode = addr?.postalCode || undefined;
+    return { firstName, lastName, middleName, dateOfBirth, gender, phone, email, address, city, state, zipCode };
+  } catch (err: any) {
+    console.error(`[TC API] Error fetching demographics for patient ${tcPatientId}: ${err.message}`);
+    return null;
+  }
+}
+
 export async function testConnection(): Promise<{ success: boolean; message: string }> {
   try {
     await getAccessToken();
