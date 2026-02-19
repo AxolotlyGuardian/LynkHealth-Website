@@ -2,7 +2,7 @@ import type { Express, Request, Response, NextFunction } from "express";
 // @ts-ignore - No type definitions available
 import rateLimit from "express-rate-limit";
 import { storage } from "./storage";
-import { adminLoginSchema, changePasswordSchema, adminPasswordSchema, cptBillingCodes, staffRoleOverrides, tcStaffTimeLogs, programSnapshots, practices, patients, eraUploads, eraLineItems, adminUsers, transcripts, soapNotes, tcCareTeams, tcAppointments, tcClinicalImpressions, tcDocumentReferences, tcPatientFlags, tcRiskAssessments, tcClaims, tcCarePlanNotes } from "@shared/schema";
+import { adminLoginSchema, changePasswordSchema, adminPasswordSchema, cptBillingCodes, staffRoleOverrides, tcStaffTimeLogs, programSnapshots, practices, patients, eraUploads, eraLineItems, adminUsers, transcripts, soapNotes, tcCareTeams, tcAppointments, tcClinicalImpressions, tcDocumentReferences, tcPatientFlags, tcRiskAssessments, tcClaims, tcCarePlanNotes, patientFlagDefinitions, patientFlagAssignments, FLAG_COLORS } from "@shared/schema";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { z } from "zod";
@@ -847,7 +847,7 @@ export async function registerAdminRoutes(app: Express) {
       const patient = await storage.getPatient(patientId);
       if (!patient || patient.practiceId !== practiceId) return res.status(404).json({ success: false, message: "Patient not found" });
 
-      const [conditions, medications, allergies, vitals, insurance, enrollments, plans, procedures, encounters, careTeamsData, appointmentsData, clinicalImpressionsData, documentsData, flagsData, riskAssessmentsData, tcClaimsData, carePlanNotesData] = await Promise.all([
+      const [conditions, medications, allergies, vitals, insurance, enrollments, plans, procedures, encounters, careTeamsData, appointmentsData, clinicalImpressionsData, documentsData, flagsData, riskAssessmentsData, tcClaimsData, carePlanNotesData, flagAssignmentsData] = await Promise.all([
         storage.getPatientConditions(patientId),
         storage.getPatientMedications(patientId),
         storage.getPatientAllergies(patientId),
@@ -865,6 +865,16 @@ export async function registerAdminRoutes(app: Express) {
         db.select().from(tcRiskAssessments).where(eq(tcRiskAssessments.patientId, patientId)).orderBy(desc(tcRiskAssessments.date)),
         db.select().from(tcClaims).where(eq(tcClaims.patientId, patientId)).orderBy(desc(tcClaims.createdDate)),
         db.select().from(tcCarePlanNotes).where(eq(tcCarePlanNotes.patientId, patientId)).orderBy(desc(tcCarePlanNotes.noteDate)),
+        db.select({
+          id: patientFlagAssignments.id,
+          patientId: patientFlagAssignments.patientId,
+          flagDefinitionId: patientFlagAssignments.flagDefinitionId,
+          source: patientFlagAssignments.source,
+          flagName: patientFlagDefinitions.name,
+          flagColor: patientFlagDefinitions.color,
+        }).from(patientFlagAssignments)
+          .innerJoin(patientFlagDefinitions, eq(patientFlagAssignments.flagDefinitionId, patientFlagDefinitions.id))
+          .where(eq(patientFlagAssignments.patientId, patientId)),
       ]);
 
       const carePlansWithItems = await Promise.all(
@@ -901,6 +911,7 @@ export async function registerAdminRoutes(app: Express) {
         clinicalImpressions: clinicalImpressionsData,
         documents: documentsData,
         flags: flagsData,
+        flagAssignments: flagAssignmentsData,
         riskAssessments: riskAssessmentsData,
         tcClaims: tcClaimsData,
         carePlanNotes: carePlanNotesData,
@@ -2727,6 +2738,152 @@ export async function registerAdminRoutes(app: Express) {
     } catch (error) {
       console.error("Time report error:", error);
       res.status(500).json({ success: false, message: "Failed to generate time report" });
+    }
+  });
+
+  // ============================================================
+  // Patient Flag Definitions - CRUD
+  // ============================================================
+
+  app.get("/api/admin/flags", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const allFlags = await db.select().from(patientFlagDefinitions).orderBy(patientFlagDefinitions.name);
+      const flagsWithCounts = await Promise.all(allFlags.map(async (flag) => {
+        const [countResult] = await db.select({ count: sql<number>`count(*)` }).from(patientFlagAssignments).where(eq(patientFlagAssignments.flagDefinitionId, flag.id));
+        return { ...flag, assignmentCount: Number(countResult?.count || 0) };
+      }));
+      res.json(flagsWithCounts);
+    } catch (error) {
+      console.error("Error fetching flags:", error);
+      res.status(500).json({ message: "Failed to fetch flags" });
+    }
+  });
+
+  app.post("/api/admin/flags", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const schema = z.object({
+        name: z.string().min(1).max(100),
+        color: z.enum(FLAG_COLORS as any).default("blue"),
+        practiceId: z.number().nullable().optional(),
+        isGlobal: z.boolean().default(true),
+      });
+      const data = schema.parse(req.body);
+      const [flag] = await db.insert(patientFlagDefinitions).values({
+        name: data.name,
+        color: data.color,
+        practiceId: data.practiceId ?? null,
+        isGlobal: data.isGlobal,
+      }).returning();
+      await writeAuditLog(auditFromRequest(req, { action: AuditAction.PHI_CREATE, resourceType: "patient_flag_definitions", resourceId: String(flag.id), outcome: "success", details: { flagName: flag.name } }));
+      res.json(flag);
+    } catch (error) {
+      console.error("Error creating flag:", error);
+      res.status(500).json({ message: "Failed to create flag" });
+    }
+  });
+
+  app.put("/api/admin/flags/:id", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const flagId = parseInt(req.params.id);
+      const schema = z.object({
+        name: z.string().min(1).max(100).optional(),
+        color: z.enum(FLAG_COLORS as any).optional(),
+        practiceId: z.number().nullable().optional(),
+        isGlobal: z.boolean().optional(),
+      });
+      const data = schema.parse(req.body);
+      const [existing] = await db.select().from(patientFlagDefinitions).where(eq(patientFlagDefinitions.id, flagId));
+      if (!existing) return res.status(404).json({ message: "Flag not found" });
+      const updates: any = {};
+      if (data.name !== undefined) updates.name = data.name;
+      if (data.color !== undefined) updates.color = data.color;
+      if (data.practiceId !== undefined) updates.practiceId = data.practiceId;
+      if (data.isGlobal !== undefined) updates.isGlobal = data.isGlobal;
+      const [updated] = await db.update(patientFlagDefinitions).set(updates).where(eq(patientFlagDefinitions.id, flagId)).returning();
+      await writeAuditLog(auditFromRequest(req, { action: AuditAction.PHI_UPDATE, resourceType: "patient_flag_definitions", resourceId: String(flagId), outcome: "success", details: { before: existing.name, after: updated.name } }));
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating flag:", error);
+      res.status(500).json({ message: "Failed to update flag" });
+    }
+  });
+
+  app.delete("/api/admin/flags/:id", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const flagId = parseInt(req.params.id);
+      const [existing] = await db.select().from(patientFlagDefinitions).where(eq(patientFlagDefinitions.id, flagId));
+      if (!existing) return res.status(404).json({ message: "Flag not found" });
+      await db.delete(patientFlagAssignments).where(eq(patientFlagAssignments.flagDefinitionId, flagId));
+      await db.delete(patientFlagDefinitions).where(eq(patientFlagDefinitions.id, flagId));
+      await writeAuditLog(auditFromRequest(req, { action: AuditAction.PHI_DELETE, resourceType: "patient_flag_definitions", resourceId: String(flagId), outcome: "success", details: { flagName: existing.name } }));
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting flag:", error);
+      res.status(500).json({ message: "Failed to delete flag" });
+    }
+  });
+
+  // ============================================================
+  // Patient Flag Assignments
+  // ============================================================
+
+  app.get("/api/admin/patients/:patientId/flags", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const patientId = parseInt(req.params.patientId);
+      const assignments = await db.select({
+        id: patientFlagAssignments.id,
+        patientId: patientFlagAssignments.patientId,
+        flagDefinitionId: patientFlagAssignments.flagDefinitionId,
+        source: patientFlagAssignments.source,
+        tcFlagId: patientFlagAssignments.tcFlagId,
+        assignedBy: patientFlagAssignments.assignedBy,
+        assignedAt: patientFlagAssignments.assignedAt,
+        flagName: patientFlagDefinitions.name,
+        flagColor: patientFlagDefinitions.color,
+      }).from(patientFlagAssignments)
+        .innerJoin(patientFlagDefinitions, eq(patientFlagAssignments.flagDefinitionId, patientFlagDefinitions.id))
+        .where(eq(patientFlagAssignments.patientId, patientId));
+      res.json(assignments);
+    } catch (error) {
+      console.error("Error fetching patient flags:", error);
+      res.status(500).json({ message: "Failed to fetch patient flags" });
+    }
+  });
+
+  app.post("/api/admin/patients/:patientId/flags", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const patientId = parseInt(req.params.patientId);
+      const schema = z.object({ flagDefinitionId: z.number() });
+      const { flagDefinitionId } = schema.parse(req.body);
+      const existing = await db.select().from(patientFlagAssignments)
+        .where(and(eq(patientFlagAssignments.patientId, patientId), eq(patientFlagAssignments.flagDefinitionId, flagDefinitionId)));
+      if (existing.length > 0) return res.status(400).json({ message: "Flag already assigned" });
+      const user = req.adminUser;
+      const [assignment] = await db.insert(patientFlagAssignments).values({
+        patientId,
+        flagDefinitionId,
+        source: "manual",
+        assignedBy: user?.id || null,
+      }).returning();
+      await writeAuditLog(auditFromRequest(req, { action: AuditAction.PHI_CREATE, resourceType: "patient_flag_assignments", resourceId: String(assignment.id), outcome: "success", details: { patientId, flagDefinitionId } }));
+      res.json(assignment);
+    } catch (error) {
+      console.error("Error assigning flag:", error);
+      res.status(500).json({ message: "Failed to assign flag" });
+    }
+  });
+
+  app.delete("/api/admin/patients/:patientId/flags/:assignmentId", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const assignmentId = parseInt(req.params.assignmentId);
+      const [existing] = await db.select().from(patientFlagAssignments).where(eq(patientFlagAssignments.id, assignmentId));
+      if (!existing) return res.status(404).json({ message: "Assignment not found" });
+      await db.delete(patientFlagAssignments).where(eq(patientFlagAssignments.id, assignmentId));
+      await writeAuditLog(auditFromRequest(req, { action: AuditAction.PHI_DELETE, resourceType: "patient_flag_assignments", resourceId: String(assignmentId), outcome: "success", details: { patientId: existing.patientId } }));
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error removing flag:", error);
+      res.status(500).json({ message: "Failed to remove flag" });
     }
   });
 

@@ -1100,9 +1100,19 @@ export async function fetchFlagsForPatient(tcPatientId: string): Promise<any[]> 
     return allEntries.map((e: any) => {
       const r = e.resource;
       if (!r || r.resourceType !== "Flag") return null;
+      const codeObj = r.code;
+      let codeText = null;
+      if (typeof codeObj === "string") {
+        codeText = codeObj;
+      } else if (codeObj) {
+        codeText = codeObj.text || codeObj.coding?.[0]?.display || codeObj.coding?.[0]?.code || JSON.stringify(codeObj);
+      }
       return {
         id: String(r.id),
-        code: r.code || null,
+        code: codeText,
+        status: r.status || "active",
+        category: r.category?.[0]?.coding?.[0]?.display || null,
+        period: r.period ? { start: r.period.start, end: r.period.end } : null,
         lastUpdated: r.meta?.lastUpdated || null,
       };
     }).filter(Boolean);

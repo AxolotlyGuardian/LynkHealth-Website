@@ -97,7 +97,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
     );
   }
 
-  const { patient, conditions, medications, allergies, vitals, enrollments, carePlans, insurance, procedures, encounters, timeLogs, careTeams, appointments, clinicalImpressions, documents, flags, riskAssessments, tcClaims, carePlanNotes } = data;
+  const { patient, conditions, medications, allergies, vitals, enrollments, carePlans, insurance, procedures, encounters, timeLogs, careTeams, appointments, clinicalImpressions, documents, flags, flagAssignments, riskAssessments, tcClaims, carePlanNotes } = data;
 
   const ehrSourceBadge = (source: string | null) => {
     if (source === "athenaone") return <span className="px-2 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">AthenaOne</span>;
@@ -163,6 +163,29 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
                     <span><strong className="text-slate-700">Location:</strong> {patient.location}</span>
                   )}
                 </div>
+                {flagAssignments && flagAssignments.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                    <span className="text-xs text-slate-500 font-medium mr-1">Flags:</span>
+                    {flagAssignments.map((fa: any) => {
+                      const colorMap: Record<string, string> = {
+                        blue: "bg-blue-500 text-white",
+                        green: "bg-green-500 text-white",
+                        red: "bg-red-500 text-white",
+                        orange: "bg-orange-500 text-white",
+                        purple: "bg-purple-500 text-white",
+                        yellow: "bg-yellow-400 text-gray-900",
+                        pink: "bg-pink-500 text-white",
+                        teal: "bg-teal-500 text-white",
+                        gray: "bg-gray-400 text-white",
+                        indigo: "bg-indigo-500 text-white",
+                      };
+                      const cls = colorMap[fa.flagColor] || colorMap.blue;
+                      return (
+                        <span key={fa.id} className={`inline-block px-2 py-0.5 rounded text-[10px] font-semibold ${cls}`}>{fa.flagName}</span>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
             {patient.thoroughcareId && (

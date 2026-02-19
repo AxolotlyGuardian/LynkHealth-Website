@@ -31,7 +31,7 @@ import {
   fetchClaimsForPatient,
 } from "./thoroughcare-client";
 import { db } from "./db";
-import { practices, programSnapshots, revenueSnapshots, revenueByCode, tcSyncLog, tcStaffTimeLogs, staffRoleOverrides, prnPatientStatus, patients, programEnrollments, carePlans, carePlanItems, patientConditions, patientMedications, patientAllergies, patientProcedures, patientEncounters, patientVitals, patientInsurance, tcCareTeams, tcAppointments, tcClinicalImpressions, tcDocumentReferences, tcPatientFlags, tcRiskAssessments, tcClaims, tcCarePlanNotes } from "@shared/schema";
+import { practices, programSnapshots, revenueSnapshots, revenueByCode, tcSyncLog, tcStaffTimeLogs, staffRoleOverrides, prnPatientStatus, patients, programEnrollments, carePlans, carePlanItems, patientConditions, patientMedications, patientAllergies, patientProcedures, patientEncounters, patientVitals, patientInsurance, tcCareTeams, tcAppointments, tcClinicalImpressions, tcDocumentReferences, tcPatientFlags, tcRiskAssessments, tcClaims, tcCarePlanNotes, patientFlagDefinitions, patientFlagAssignments } from "@shared/schema";
 import { eq, and, sql, desc } from "drizzle-orm";
 import { storage } from "./storage";
 
@@ -1930,14 +1930,41 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     result.flags.total = tcFlagData.length;
     try {
       await db.delete(tcPatientFlags).where(eq(tcPatientFlags.patientId, dbPatientId));
+      await db.delete(patientFlagAssignments).where(and(eq(patientFlagAssignments.patientId, dbPatientId), eq(patientFlagAssignments.source, "tc")));
       for (const flag of tcFlagData) {
+        const flagName = typeof flag.code === "string" ? flag.code : (flag.code?.coding?.[0]?.display || flag.code?.text || `Flag ${flag.id}`);
         await db.insert(tcPatientFlags).values({
           patientId: dbPatientId,
           practiceId: patient.practiceId,
           tcFlagId: flag.id,
-          code: flag.code,
+          code: flagName,
+          status: "active",
           lastUpdated: flag.lastUpdated,
         });
+        const existingDefs = await db.select().from(patientFlagDefinitions).where(eq(patientFlagDefinitions.name, flagName));
+        let flagDefId: number;
+        if (existingDefs.length > 0) {
+          flagDefId = existingDefs[0].id;
+        } else {
+          const tcColors = ["blue", "green", "orange", "purple", "teal", "pink", "red", "indigo", "yellow", "gray"];
+          const colorIndex = Math.abs(flagName.split("").reduce((a: number, c: string) => a + c.charCodeAt(0), 0)) % tcColors.length;
+          const [newDef] = await db.insert(patientFlagDefinitions).values({
+            name: flagName,
+            color: tcColors[colorIndex],
+            isGlobal: true,
+          }).returning();
+          flagDefId = newDef.id;
+        }
+        const existingAssignment = await db.select().from(patientFlagAssignments)
+          .where(and(eq(patientFlagAssignments.patientId, dbPatientId), eq(patientFlagAssignments.flagDefinitionId, flagDefId)));
+        if (existingAssignment.length === 0) {
+          await db.insert(patientFlagAssignments).values({
+            patientId: dbPatientId,
+            flagDefinitionId: flagDefId,
+            source: "tc",
+            tcFlagId: flag.id,
+          });
+        }
         result.flags.synced++;
       }
     } catch (err: any) {

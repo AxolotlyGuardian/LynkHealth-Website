@@ -1,5 +1,7 @@
 import { useState, useEffect, Fragment, useRef, useCallback } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 import { useLocation, Link } from "wouter";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -33,7 +35,7 @@ import {
   HeartPulse,
 } from "lucide-react";
 import type { ProgramSnapshot, Practice, ContactInquiry, RevenueSnapshot, RevenueByCode, CptBillingCode } from "@shared/schema";
-import { DollarSign, TrendingUp, Receipt, Pencil, Check, Trash2, Plus, ChevronDown, ChevronUp, Download, BarChart3, FileCheck, Eye, Clock, CircleCheck, CircleX, Users, Upload, FileSpreadsheet, ArrowUpDown, AlertTriangle, UserCog, Info, Settings } from "lucide-react";
+import { DollarSign, TrendingUp, Receipt, Pencil, Check, Trash2, Plus, ChevronDown, ChevronUp, Download, BarChart3, FileCheck, Eye, Clock, CircleCheck, CircleX, Users, Upload, FileSpreadsheet, ArrowUpDown, AlertTriangle, UserCog, Info, Settings, Flag } from "lucide-react";
 import UserManagement from "@/pages/clinical/users";
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import CallsPage from "./calls";
@@ -1958,6 +1960,197 @@ function EraTab({ practices, currentMonth, currentYear, lynkPracticeId, departme
   );
 }
 
+const FLAG_COLOR_MAP: Record<string, { bg: string; text: string; border: string }> = {
+  blue: { bg: "bg-blue-500", text: "text-white", border: "border-blue-600" },
+  green: { bg: "bg-green-500", text: "text-white", border: "border-green-600" },
+  red: { bg: "bg-red-500", text: "text-white", border: "border-red-600" },
+  orange: { bg: "bg-orange-500", text: "text-white", border: "border-orange-600" },
+  purple: { bg: "bg-purple-500", text: "text-white", border: "border-purple-600" },
+  yellow: { bg: "bg-yellow-400", text: "text-gray-900", border: "border-yellow-500" },
+  pink: { bg: "bg-pink-500", text: "text-white", border: "border-pink-600" },
+  teal: { bg: "bg-teal-500", text: "text-white", border: "border-teal-600" },
+  gray: { bg: "bg-gray-400", text: "text-white", border: "border-gray-500" },
+  indigo: { bg: "bg-indigo-500", text: "text-white", border: "border-indigo-600" },
+};
+
+function PatientFlagsManager({ practices }: { practices: any[] }) {
+  const { data: flags = [], isLoading } = useQuery<any[]>({ queryKey: ["/api/admin/flags"] });
+  const [showAddDialog, setShowAddDialog] = useState(false);
+  const [editingFlag, setEditingFlag] = useState<any | null>(null);
+  const [newFlagName, setNewFlagName] = useState("");
+  const [newFlagColor, setNewFlagColor] = useState("blue");
+  const [newFlagScope, setNewFlagScope] = useState<"all" | "practice">("all");
+  const [newFlagPracticeId, setNewFlagPracticeId] = useState<number | null>(null);
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  const createFlag = useMutation({
+    mutationFn: async (data: { name: string; color: string; isGlobal: boolean; practiceId: number | null }) => {
+      const res = await apiRequest("POST", "/api/admin/flags", data);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/flags"] });
+      setShowAddDialog(false);
+      setNewFlagName("");
+      setNewFlagColor("blue");
+      setNewFlagScope("all");
+      setNewFlagPracticeId(null);
+      toast({ title: "Flag created" });
+    },
+    onError: () => toast({ title: "Failed to create flag", variant: "destructive" }),
+  });
+
+  const updateFlag = useMutation({
+    mutationFn: async ({ id, ...data }: { id: number; name?: string; color?: string }) => {
+      const res = await apiRequest("PUT", `/api/admin/flags/${id}`, data);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/flags"] });
+      setEditingFlag(null);
+      toast({ title: "Flag updated" });
+    },
+    onError: () => toast({ title: "Failed to update flag", variant: "destructive" }),
+  });
+
+  const deleteFlag = useMutation({
+    mutationFn: async (id: number) => {
+      const res = await apiRequest("DELETE", `/api/admin/flags/${id}`);
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/flags"] });
+      toast({ title: "Flag removed" });
+    },
+    onError: () => toast({ title: "Failed to remove flag", variant: "destructive" }),
+  });
+
+  const colorOptions = Object.entries(FLAG_COLOR_MAP);
+
+  if (isLoading) return <div className="flex items-center justify-center py-12"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary" /></div>;
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between pb-3 border-b">
+          <CardTitle className="text-base flex items-center gap-2"><Flag className="w-4 h-4" /> Patient Flags</CardTitle>
+          <Button size="sm" onClick={() => setShowAddDialog(true)} className="gap-1"><Plus className="w-3.5 h-3.5" /> Add new Flag</Button>
+        </CardHeader>
+        <CardContent className="p-0">
+          <table className="w-full">
+            <thead>
+              <tr className="border-b bg-slate-50/80">
+                <th className="text-left text-xs font-medium text-slate-500 px-4 py-2.5 w-[40%]">Flag</th>
+                <th className="text-left text-xs font-medium text-slate-500 px-4 py-2.5 w-[20%]">Actions</th>
+                <th className="text-left text-xs font-medium text-slate-500 px-4 py-2.5 w-[40%]">Group Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {flags.map((flag: any) => {
+                const colors = FLAG_COLOR_MAP[flag.color] || FLAG_COLOR_MAP.blue;
+                const isEditing = editingFlag?.id === flag.id;
+                return (
+                  <tr key={flag.id} className="border-b last:border-b-0 hover:bg-slate-50/50">
+                    <td className="px-4 py-2.5">
+                      {isEditing ? (
+                        <div className="flex items-center gap-2">
+                          <Input
+                            value={editingFlag.name}
+                            onChange={(e) => setEditingFlag({ ...editingFlag, name: e.target.value })}
+                            className="h-8 text-sm w-48"
+                          />
+                          <div className="flex gap-1">
+                            {colorOptions.map(([colorKey, colorVal]) => (
+                              <button key={colorKey} onClick={() => setEditingFlag({ ...editingFlag, color: colorKey })} className={`w-5 h-5 rounded-full ${colorVal.bg} ${editingFlag.color === colorKey ? "ring-2 ring-offset-1 ring-primary" : ""}`} />
+                            ))}
+                          </div>
+                        </div>
+                      ) : (
+                        <span className={`inline-block px-2.5 py-1 rounded text-xs font-semibold ${colors.bg} ${colors.text}`}>{flag.name}</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <div className="flex items-center gap-1.5">
+                        {isEditing ? (
+                          <>
+                            <Button size="sm" variant="default" className="h-7 px-2.5 text-xs" onClick={() => updateFlag.mutate({ id: flag.id, name: editingFlag.name, color: editingFlag.color })} disabled={updateFlag.isPending}>Save</Button>
+                            <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs" onClick={() => setEditingFlag(null)}>Cancel</Button>
+                          </>
+                        ) : (
+                          <>
+                            <Button size="sm" variant="default" className="h-7 px-2.5 text-xs bg-blue-500 hover:bg-blue-600" onClick={() => setEditingFlag({ id: flag.id, name: flag.name, color: flag.color })}>Edit</Button>
+                            <Button size="sm" variant="destructive" className="h-7 px-2.5 text-xs" onClick={() => { if (confirm(`Remove flag "${flag.name}"? This will also remove it from all patients.`)) deleteFlag.mutate(flag.id); }}>Remove</Button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-4 py-2.5 text-sm text-slate-500">
+                      {flag.isGlobal ? "Copied to All practices" : `Copied from ${practices.find(p => p.id === flag.practiceId)?.name || "Practice"}`}
+                      {flag.assignmentCount > 0 && <span className="text-xs text-slate-400 ml-2">({flag.assignmentCount} patients)</span>}
+                    </td>
+                  </tr>
+                );
+              })}
+              {flags.length === 0 && (
+                <tr><td colSpan={3} className="text-center py-8 text-sm text-slate-400">No flags created yet. Click "Add new Flag" to get started.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </CardContent>
+      </Card>
+
+      {showAddDialog && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center" onClick={() => setShowAddDialog(false)}>
+          <Card className="w-full max-w-md" onClick={(e) => e.stopPropagation()}>
+            <CardHeader className="pb-3 border-b">
+              <CardTitle className="text-base">Add New Flag</CardTitle>
+            </CardHeader>
+            <CardContent className="pt-4 space-y-4">
+              <div>
+                <label className="text-sm font-medium text-slate-700 mb-1 block">Flag Name</label>
+                <Input value={newFlagName} onChange={(e) => setNewFlagName(e.target.value)} placeholder="e.g. RPM Enrolled, Priority, etc." className="h-9" />
+              </div>
+              <div>
+                <label className="text-sm font-medium text-slate-700 mb-1 block">Color</label>
+                <div className="flex gap-2 flex-wrap">
+                  {colorOptions.map(([colorKey, colorVal]) => (
+                    <button key={colorKey} onClick={() => setNewFlagColor(colorKey)} className={`w-8 h-8 rounded-lg ${colorVal.bg} ${newFlagColor === colorKey ? "ring-2 ring-offset-2 ring-primary" : ""} flex items-center justify-center`}>
+                      {newFlagColor === colorKey && <Check className={`w-4 h-4 ${colorVal.text}`} />}
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-2">
+                  <span className={`inline-block px-2.5 py-1 rounded text-xs font-semibold ${FLAG_COLOR_MAP[newFlagColor]?.bg} ${FLAG_COLOR_MAP[newFlagColor]?.text}`}>{newFlagName || "Preview"}</span>
+                </div>
+              </div>
+              <div>
+                <label className="text-sm font-medium text-slate-700 mb-1 block">Scope</label>
+                <div className="flex gap-2">
+                  <Button size="sm" variant={newFlagScope === "all" ? "default" : "outline"} onClick={() => { setNewFlagScope("all"); setNewFlagPracticeId(null); }} className="text-xs h-8">All Practices</Button>
+                  <Button size="sm" variant={newFlagScope === "practice" ? "default" : "outline"} onClick={() => setNewFlagScope("practice")} className="text-xs h-8">Specific Practice</Button>
+                </div>
+                {newFlagScope === "practice" && (
+                  <select className="mt-2 w-full border rounded-md px-3 py-2 text-sm" value={newFlagPracticeId || ""} onChange={(e) => setNewFlagPracticeId(Number(e.target.value) || null)}>
+                    <option value="">Select practice...</option>
+                    {practices.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </select>
+                )}
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button variant="outline" size="sm" onClick={() => setShowAddDialog(false)}>Cancel</Button>
+                <Button size="sm" disabled={!newFlagName.trim() || createFlag.isPending || (newFlagScope === "practice" && !newFlagPracticeId)} onClick={() => createFlag.mutate({ name: newFlagName.trim(), color: newFlagColor, isGlobal: newFlagScope === "all", practiceId: newFlagScope === "practice" ? newFlagPracticeId : null })}>
+                  {createFlag.isPending ? "Creating..." : "Create Flag"}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, departmentsByPractice }: { practices: any[]; currentMonth: string; currentYear: number; lynkPracticeId: number | null; departmentsByPractice: Record<number, string[]> }) {
   const FTE_HOURS = 160;
   const MONTHS_LIST = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
@@ -3735,6 +3928,7 @@ export default function AdminDashboard() {
     { id: "inquiries", label: "Inquiries", icon: Mail, roles: ["super_admin", "admin"] },
     { id: "practices", label: "Practices", icon: Building2, roles: ["super_admin", "admin"] },
     { id: "staffing", label: "Staffing", icon: Users, roles: ["super_admin", "admin"] },
+    { id: "flags", label: "Patient Flags", icon: Flag, roles: ["super_admin", "admin"] },
     { id: "users", label: "User Mgmt", icon: UserCog, roles: ["super_admin"] },
     { id: "audit", label: "Audit Trail", icon: Shield, roles: ["super_admin"] },
   ];
@@ -3822,6 +4016,7 @@ export default function AdminDashboard() {
               {activeTab === "inquiries" && "Contact Inquiries"}
               {activeTab === "practices" && (practiceDetailId !== null ? (practices.find(p => p.id === practiceDetailId)?.name || "Practice") : "Partner Practices")}
               {activeTab === "staffing" && "Staffing & FTE Report"}
+              {activeTab === "flags" && "Patient Flags"}
               {activeTab === "users" && "User Management"}
               {activeTab === "audit" && "Audit Trail"}
             </h1>
@@ -4183,6 +4378,8 @@ export default function AdminDashboard() {
 
 
               {activeTab === "users" && <UserManagement />}
+
+              {activeTab === "flags" && <PatientFlagsManager practices={practices} />}
 
               {activeTab === "audit" && <AuditTrailViewer />}
 

@@ -1049,7 +1049,7 @@ export type InsertTcDocumentReference = z.infer<typeof insertTcDocumentReference
 export type TcDocumentReference = typeof tcDocumentReferences.$inferSelect;
 
 // ============================================================
-// TC Patient Flags
+// TC Patient Flags (synced from ThoroughCare)
 // ============================================================
 
 export const tcPatientFlags = pgTable("tc_patient_flags", {
@@ -1058,6 +1058,7 @@ export const tcPatientFlags = pgTable("tc_patient_flags", {
   practiceId: integer("practice_id").notNull(),
   tcFlagId: text("tc_flag_id"),
   code: text("code"),
+  status: text("status").default("active"),
   lastUpdated: text("last_updated"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
@@ -1065,6 +1066,46 @@ export const tcPatientFlags = pgTable("tc_patient_flags", {
 export const insertTcPatientFlagSchema = createInsertSchema(tcPatientFlags).omit({ id: true, createdAt: true });
 export type InsertTcPatientFlag = z.infer<typeof insertTcPatientFlagSchema>;
 export type TcPatientFlag = typeof tcPatientFlags.$inferSelect;
+
+// ============================================================
+// Patient Flag Definitions (user-created flags)
+// ============================================================
+
+export const FLAG_COLORS = [
+  "blue", "green", "red", "orange", "purple", "yellow", "pink", "teal", "gray", "indigo"
+] as const;
+export type FlagColor = typeof FLAG_COLORS[number];
+
+export const patientFlagDefinitions = pgTable("patient_flag_definitions", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  color: text("color").notNull().default("blue"),
+  practiceId: integer("practice_id"),
+  isGlobal: boolean("is_global").notNull().default(true),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertPatientFlagDefinitionSchema = createInsertSchema(patientFlagDefinitions).omit({ id: true, createdAt: true });
+export type InsertPatientFlagDefinition = z.infer<typeof insertPatientFlagDefinitionSchema>;
+export type PatientFlagDefinition = typeof patientFlagDefinitions.$inferSelect;
+
+// ============================================================
+// Patient Flag Assignments (links flags to patients)
+// ============================================================
+
+export const patientFlagAssignments = pgTable("patient_flag_assignments", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  flagDefinitionId: integer("flag_definition_id").notNull(),
+  source: text("source").notNull().default("manual"),
+  tcFlagId: text("tc_flag_id"),
+  assignedBy: integer("assigned_by"),
+  assignedAt: timestamp("assigned_at").defaultNow().notNull(),
+});
+
+export const insertPatientFlagAssignmentSchema = createInsertSchema(patientFlagAssignments).omit({ id: true, assignedAt: true });
+export type InsertPatientFlagAssignment = z.infer<typeof insertPatientFlagAssignmentSchema>;
+export type PatientFlagAssignment = typeof patientFlagAssignments.$inferSelect;
 
 // ============================================================
 // TC Risk Assessments
