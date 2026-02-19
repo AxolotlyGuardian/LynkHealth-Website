@@ -1545,7 +1545,42 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     await db.delete(patientVitals).where(
       and(eq(patientVitals.patientId, dbPatientId), eq(patientVitals.source, "thoroughcare"))
     );
+
+    // Merge separate BP systolic/diastolic readings that share the same timestamp
+    const bpByTime: Record<string, { systolic?: string; diastolic?: string; date?: string; category?: string }> = {};
+    const mergedObs: Array<{ type: string; value: string; unit?: string; date?: string; category?: string }> = [];
     for (const obs of tcObservations) {
+      if (obs.type === "Blood Pressure") {
+        const timeKey = obs.date || "unknown";
+        if (!bpByTime[timeKey]) bpByTime[timeKey] = { date: obs.date, category: obs.category };
+        const numVal = parseFloat(obs.value);
+        if (!isNaN(numVal)) {
+          const existing = bpByTime[timeKey];
+          if (!existing.systolic) {
+            existing.systolic = obs.value;
+          } else if (!existing.diastolic) {
+            // If the new value is larger, it's systolic; swap if needed
+            if (numVal > parseFloat(existing.systolic)) {
+              existing.diastolic = existing.systolic;
+              existing.systolic = obs.value;
+            } else {
+              existing.diastolic = obs.value;
+            }
+          }
+        }
+      } else {
+        mergedObs.push(obs);
+      }
+    }
+    for (const [, bp] of Object.entries(bpByTime)) {
+      if (bp.systolic && bp.diastolic) {
+        mergedObs.push({ type: "Blood Pressure", value: `${bp.systolic} / ${bp.diastolic}`, unit: "mmHg", date: bp.date, category: bp.category });
+      } else if (bp.systolic) {
+        mergedObs.push({ type: "Blood Pressure", value: bp.systolic, unit: "mmHg", date: bp.date, category: bp.category });
+      }
+    }
+
+    for (const obs of mergedObs) {
       const recordedAt = obs.date ? new Date(obs.date) : new Date();
       try {
         await db.insert(patientVitals).values({
