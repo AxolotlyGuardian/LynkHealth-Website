@@ -262,7 +262,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
         <CareManagementTab carePlans={carePlans} statusBadge={statusBadge} setSelectedCarePlan={setSelectedCarePlan} conditions={conditions} vitals={vitals} timeLogs={timeLogs} encounters={encounters} enrollments={enrollments} />
         <ClinicalDataTab conditions={conditions} medications={medications} allergies={allergies} vitals={vitals} clinicalImpressions={clinicalImpressions} />
         <EncountersTab encounters={encounters} appointments={appointments} />
-        <BillingTab enrollments={enrollments} tcClaims={tcClaims} />
+        <BillingTab enrollments={enrollments} tcClaims={tcClaims} patient={patient} />
         <TimeLogsTab timeLogs={timeLogs} />
         <DocumentsTab documents={documents} />
         <DevicesTab enrollments={enrollments} />
@@ -1535,24 +1535,33 @@ const CPT_LABELS: Record<string, string> = {
   "99427": "PCM Additional",
 };
 
-function TCClaimsTable({ claims }: { claims: any[] }) {
+function TCClaimsTable({ claims, patient }: { claims: any[]; patient: any }) {
   const sortedClaims = [...claims].sort((a, b) => {
     const dateA = a.createdDate || a.billablePeriodStart || "";
     const dateB = b.createdDate || b.billablePeriodStart || "";
     return dateB.localeCompare(dateA);
   });
 
+  const ehrId = patient?.ehrId || patient?.thoroughcareId || "—";
+  const department = patient?.department || patient?.location || "—";
+  const insuranceName = patient?.insuranceName || "—";
+  const careManagerName = patient?.careManagerName || "—";
+
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm border-collapse">
         <thead>
-          <tr className="border-b-2 border-blue-200 bg-blue-50/50">
-            <th className="text-left py-2.5 px-3 font-semibold text-blue-900 w-[22%]">CPT Code</th>
-            <th className="text-left py-2.5 px-3 font-semibold text-blue-900 w-[30%]">Note</th>
-            <th className="text-left py-2.5 px-3 font-semibold text-blue-900 w-[16%]">Provider</th>
-            <th className="text-left py-2.5 px-3 font-semibold text-blue-900 w-[10%]">Status</th>
-            <th className="text-left py-2.5 px-3 font-semibold text-blue-900 w-[12%]">TC Claim</th>
-            <th className="text-left py-2.5 px-3 font-semibold text-blue-900 w-[10%]">Billable Date</th>
+          <tr className="border-b-2 border-blue-200 bg-blue-50/60">
+            <th className="text-left py-2.5 px-2 font-semibold text-blue-900 text-xs">EHR ID</th>
+            <th className="text-left py-2.5 px-2 font-semibold text-blue-900 text-xs">Insurance</th>
+            <th className="text-left py-2.5 px-2 font-semibold text-blue-900 text-xs">Department</th>
+            <th className="text-left py-2.5 px-2 font-semibold text-blue-900 text-xs">Date of Service</th>
+            <th className="text-left py-2.5 px-2 font-semibold text-blue-900 text-xs min-w-[220px]">CPT Code</th>
+            <th className="text-left py-2.5 px-2 font-semibold text-blue-900 text-xs min-w-[140px]">Note</th>
+            <th className="text-left py-2.5 px-2 font-semibold text-blue-900 text-xs">Provider</th>
+            <th className="text-left py-2.5 px-2 font-semibold text-blue-900 text-xs">Care Manager</th>
+            <th className="text-left py-2.5 px-2 font-semibold text-blue-900 text-xs">POS</th>
+            <th className="text-left py-2.5 px-2 font-semibold text-blue-900 text-xs min-w-[110px]">TC Claim</th>
           </tr>
         </thead>
         <tbody>
@@ -1567,13 +1576,9 @@ function TCClaimsTable({ claims }: { claims: any[] }) {
 
             const cptParts = procedures?.map((p: any) => {
               const label = CPT_LABELS[p.code] || p.display || p.code;
-              const mult = p.multiplier && p.multiplier > 1 ? `${p.multiplier} × ` : "";
-              return { code: p.code, label, mult, multiplier: p.multiplier || 1 };
+              const mult = p.multiplier && p.multiplier > 1 ? `${p.multiplier} \u00d7 ` : "";
+              return { code: p.code, label, mult };
             }) || [];
-
-            const cptTitle = cptParts.map((p: any) =>
-              `${p.mult}${p.code} - ${p.label}`
-            ).join(";\n");
 
             const infoText = claim.submittedInfo || "";
             const minutesMatch = infoText.match(/(\d+)\s*minutes/i);
@@ -1585,68 +1590,64 @@ function TCClaimsTable({ claims }: { claims: any[] }) {
               ? `${programMatch?.[1]?.toUpperCase() || ""} ${monthMatch[1]} ${monthMatch[2]}`
               : infoText;
 
-            const providerDisplay = claim.providerRef
-              ? claim.providerRef.replace("Practitioner/", "Pract. #")
-              : "—";
-
-            const billableDate = claim.billablePeriodStart
+            const dateOfService = claim.billablePeriodStart
               ? new Date(claim.billablePeriodStart).toLocaleDateString()
               : claim.createdDate
                 ? new Date(claim.createdDate).toLocaleDateString()
                 : "—";
 
+            const billableDate = claim.billablePeriodStart
+              ? new Date(claim.billablePeriodStart).toLocaleDateString()
+              : "—";
+
             return (
               <tr key={claim.id} className="border-b border-slate-100 hover:bg-blue-50/30 align-top">
-                <td className="py-3 px-3">
-                  <div className="space-y-1">
+                <td className="py-3 px-2 text-xs text-slate-700">{ehrId}</td>
+                <td className="py-3 px-2 text-xs text-slate-600">{insuranceName}</td>
+                <td className="py-3 px-2 text-xs text-slate-600">{department}</td>
+                <td className="py-3 px-2 text-xs text-slate-600">{dateOfService}</td>
+                <td className="py-3 px-2">
+                  <div className="space-y-0.5">
                     {cptParts.map((p: any, i: number) => (
                       <div key={i}>
-                        <span className="font-semibold text-slate-800">
+                        <span className="font-semibold text-slate-800 text-xs">
                           {p.mult}{p.code} - {p.label};
                         </span>
                       </div>
                     ))}
                     {uniqueDiagnoses.length > 0 && (
-                      <div className="mt-1.5 space-y-0.5">
+                      <div className="mt-1 space-y-0.5">
                         {uniqueDiagnoses.map((d: any, i: number) => (
-                          <div key={i} className="text-xs text-green-700">
-                            {d.text || ""}
+                          <div key={i} className="text-[11px] leading-tight">
+                            <span className="text-green-600 font-medium">{d.text || ""}</span>
                             <br />
-                            <span className="text-green-600 font-medium">{d.code}</span>{" "}
-                            <span className="text-green-600">{d.text?.replace(/\s*\(.*\)/, "") || ""}</span>
+                            <span className="text-green-500">{d.code} {d.text?.replace(/\s*\(.*\)$/, "") || ""}</span>
                           </div>
                         ))}
                       </div>
                     )}
                   </div>
                 </td>
-                <td className="py-3 px-3">
-                  <div className="text-slate-700 font-medium text-xs">{noteTitle}</div>
+                <td className="py-3 px-2">
+                  <div className="text-xs text-slate-700">{noteTitle}</div>
                   {minutes !== null && (
                     <div className="mt-0.5">
-                      <span className={`font-bold text-sm ${minutes >= 20 ? "text-green-600" : "text-amber-600"}`}>
+                      <span className={`font-bold text-xs ${minutes >= 20 ? "text-green-600" : "text-amber-600"}`}>
                         {minutes} minutes
                       </span>
-                      <div className="text-xs text-slate-400">Goal: 20 Minutes</div>
+                      <div className="text-[10px] text-slate-400">Goal: 20 Minutes</div>
                     </div>
                   )}
                 </td>
-                <td className="py-3 px-3 text-xs text-blue-600">{providerDisplay}</td>
-                <td className="py-3 px-3">
-                  <span className={`px-2 py-0.5 rounded text-[10px] font-medium ${
-                    claim.status === "submitted"
-                      ? "bg-green-50 text-green-700 border border-green-200"
-                      : claim.status === "pending"
-                        ? "bg-amber-50 text-amber-700 border border-amber-200"
-                        : "bg-slate-50 text-slate-500 border border-slate-200"
-                  }`}>
-                    {claim.status || "—"}
-                  </span>
+                <td className="py-3 px-2 text-xs text-blue-600">
+                  {claim.providerRef?.replace("Practitioner/", "Pract. #") || "—"}
                 </td>
-                <td className="py-3 px-3 text-xs text-slate-500">
-                  TC ID: {claim.tcClaimId || "—"}
+                <td className="py-3 px-2 text-xs text-slate-600">{careManagerName}</td>
+                <td className="py-3 px-2 text-xs text-slate-600">Office</td>
+                <td className="py-3 px-2 text-xs text-slate-500">
+                  <div>TC ID: {claim.tcClaimId || "—"}</div>
+                  <div className="text-[10px] text-slate-400 mt-0.5">Billable Date:<br />{billableDate}</div>
                 </td>
-                <td className="py-3 px-3 text-xs text-slate-500">{billableDate}</td>
               </tr>
             );
           })}
@@ -1656,7 +1657,7 @@ function TCClaimsTable({ claims }: { claims: any[] }) {
   );
 }
 
-function BillingTab({ enrollments, tcClaims }: any) {
+function BillingTab({ enrollments, tcClaims, patient }: any) {
   const activeEnrollments = enrollments?.filter((e: any) => e.status === "enrolled") || [];
 
   return (
@@ -1692,7 +1693,7 @@ function BillingTab({ enrollments, tcClaims }: any) {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <TCClaimsTable claims={tcClaims} />
+            <TCClaimsTable claims={tcClaims} patient={patient} />
           </CardContent>
         </Card>
       )}
