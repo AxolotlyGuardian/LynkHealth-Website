@@ -363,10 +363,10 @@ export async function fetchFullCarePlans(
 
 export async function fetchAllGoals(
   onProgress?: (page: number, total: number) => void
-): Promise<Array<{ tcPatientId: string; description: string; status: string; targetDate?: string; category?: string }>> {
+): Promise<Array<{ tcPatientId: string; description: string; status: string; targetDate?: string; category?: string; conditionName?: string }>> {
   try {
     const resources = await fetchAllPages("/v1/Goal", {}, onProgress, 200);
-    const results: Array<{ tcPatientId: string; description: string; status: string; targetDate?: string; category?: string }> = [];
+    const results: Array<{ tcPatientId: string; description: string; status: string; targetDate?: string; category?: string; conditionName?: string }> = [];
     for (const resource of resources) {
       if (resource.resourceType !== "Goal") continue;
       const patientRef = resource.subject?.reference || "";
@@ -377,7 +377,8 @@ export async function fetchAllGoals(
       const status = resource.lifecycleStatus || resource.achievementStatus?.coding?.[0]?.code || "active";
       const targetDate = resource.target?.[0]?.dueDate;
       const category = resource.category?.[0]?.coding?.[0]?.display || resource.category?.[0]?.text;
-      results.push({ tcPatientId, description: desc, status, targetDate, category });
+      const conditionName = resource.addresses?.[0]?.display || resource.addresses?.[0]?.reference?.split("/")?.[1] || undefined;
+      results.push({ tcPatientId, description: desc, status, targetDate, category, conditionName });
     }
     return results;
   } catch (err: any) {
@@ -474,7 +475,7 @@ export async function fetchCarePlanDetailsForPatient(tcPatientId: string): Promi
   return results;
 }
 
-export async function fetchGoalsForPatient(tcPatientId: string): Promise<Array<{ description: string; status: string; targetDate?: string; category?: string }>> {
+export async function fetchGoalsForPatient(tcPatientId: string): Promise<Array<{ description: string; status: string; targetDate?: string; category?: string; conditionName?: string }>> {
   const tryFetch = async (params: Record<string, string>): Promise<any> => {
     try {
       const data = await tcFetch("/v1/Goal", params);
@@ -496,7 +497,7 @@ export async function fetchGoalsForPatient(tcPatientId: string): Promise<Array<{
       data = await tryFetch(params2);
       if (data) break;
     }
-    const results: Array<{ description: string; status: string; targetDate?: string; category?: string }> = [];
+    const results: Array<{ description: string; status: string; targetDate?: string; category?: string; conditionName?: string }> = [];
     if (!data?.entry) return results;
     for (const entry of data.entry) {
       const resource = entry.resource;
@@ -506,7 +507,8 @@ export async function fetchGoalsForPatient(tcPatientId: string): Promise<Array<{
       const status = resource.lifecycleStatus || resource.achievementStatus?.coding?.[0]?.code || "active";
       const targetDate = resource.target?.[0]?.dueDate;
       const category = resource.category?.[0]?.coding?.[0]?.display || resource.category?.[0]?.text;
-      results.push({ description: desc, status, targetDate, category });
+      const conditionName = resource.addresses?.[0]?.display || resource.addresses?.[0]?.reference?.split("/")?.[1] || undefined;
+      results.push({ description: desc, status, targetDate, category, conditionName });
     }
     return results;
   } catch (err: any) {

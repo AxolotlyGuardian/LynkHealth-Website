@@ -982,7 +982,15 @@ async function syncConditionsAndCarePlanDetails(): Promise<void> {
   let skippedItemNoCarePlan = 0;
   let skippedItemNoProgramCode = 0;
   let skippedItemDup = 0;
-  const itemBatch: Array<{ carePlanId: number; itemType: string; description: string; status: string; targetDate?: string | null; notes?: string | null }> = [];
+  const itemBatch: Array<{ carePlanId: number; itemType: string; description: string; status: string; targetDate?: string | null; notes?: string | null; conditionName?: string | null }> = [];
+
+  const bulkGoalConditionMap = new Map<string, string>();
+  for (const goal of allGoals) {
+    const condName = goal.conditionName || goal.category;
+    if (condName) {
+      bulkGoalConditionMap.set(`${goal.tcPatientId}:${goal.description}`, condName);
+    }
+  }
 
   const unmatchedPrograms = new Map<string, number>();
 
@@ -1006,11 +1014,13 @@ async function syncConditionsAndCarePlanDetails(): Promise<void> {
       const key = `${carePlanId}:goal:${goal.description}`;
       if (existingItemSet.has(key)) { skippedItemDup++; continue; }
       existingItemSet.add(key);
+      const conditionName = bulkGoalConditionMap.get(`${cpDetail.tcPatientId}:${goal.description}`) || (cpDetail.conditions.length === 1 ? cpDetail.conditions[0].description : null);
       itemBatch.push({
         carePlanId,
         itemType: "goal",
         description: goal.description,
         status: goal.status === "achieved" ? "completed" : "active",
+        conditionName,
       });
     }
 
@@ -1058,6 +1068,7 @@ async function syncConditionsAndCarePlanDetails(): Promise<void> {
         description: goal.description,
         status: goal.status === "achieved" || goal.status === "completed" ? "completed" : "active",
         targetDate: goal.targetDate || null,
+        conditionName: goal.conditionName || goal.category || null,
       });
       storedGoalsFromEndpoint++;
       placed = true;
@@ -1351,6 +1362,15 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     }
   }
 
+  const goalConditionMap = new Map<string, string>();
+  for (const goal of tcGoals) {
+    if (goal.conditionName) {
+      goalConditionMap.set(goal.description, goal.conditionName);
+    } else if (goal.category) {
+      goalConditionMap.set(goal.description, goal.category);
+    }
+  }
+
   for (const cpDetail of tcCarePlans) {
     const programCode = cpDetail.programCode;
     let carePlanId: number | undefined;
@@ -1377,12 +1397,14 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     for (const goal of cpDetail.goals) {
       const key = `${carePlanId}:goal:${goal.description}`;
       if (existingItemSet.has(key)) continue;
+      const conditionName = goalConditionMap.get(goal.description) || (cpDetail.conditions.length === 1 ? cpDetail.conditions[0].description : null);
       try {
         await db.insert(carePlanItems).values({
           carePlanId,
           itemType: "goal",
           description: goal.description,
           status: goal.status === "achieved" ? "completed" : "active",
+          conditionName,
         });
         existingItemSet.add(key);
         result.carePlanItems.synced++;
@@ -1438,6 +1460,7 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
           description: goal.description,
           status: goal.status === "achieved" || goal.status === "completed" ? "completed" : "active",
           targetDate: goal.targetDate || null,
+          conditionName: goal.conditionName || goal.category || null,
         });
         existingItemSet.add(key);
         result.goals.synced++;
