@@ -477,39 +477,55 @@ export async function fetchCarePlanDetailsForPatient(tcPatientId: string): Promi
 
 export async function fetchGoalsForPatient(tcPatientId: string): Promise<Array<{ description: string; status: string; targetDate?: string; category?: string; conditionName?: string }>> {
   const tryFetch = async (params: Record<string, string>): Promise<any> => {
-    try {
-      const data = await tcFetch("/v1/Goal", params);
-      if (data?.entry?.length > 0) return data;
-      return null;
-    } catch { return null; }
+    const data = await tcFetch("/v1/Goal", params);
+    if (data?.entry?.length > 0) return data;
+    return null;
   };
 
   try {
-    const categories = ["nursing", "behavioral", "clinical", ""];
-    let data: any = null;
+    const allEntries: any[] = [];
+    const categories = ["nursing", "behavioral", "clinical"];
+
     for (const category of categories) {
-      const params: Record<string, string> = { patient: tcPatientId };
-      if (category) params.category = category;
-      data = await tryFetch(params);
-      if (data) break;
-      const params2: Record<string, string> = { patient_id: tcPatientId };
-      if (category) params2.category = category;
-      data = await tryFetch(params2);
-      if (data) break;
+      try {
+        const data = await tryFetch({ patient_id: tcPatientId, category });
+        if (data?.entry) {
+          console.log(`[TC API] Goals found: ${data.entry.length} entries (category=${category})`);
+          allEntries.push(...data.entry);
+        }
+      } catch (err: any) {
+        if (!err.message?.includes("500")) {
+          console.log(`[TC API] Goal fetch failed (category=${category}): ${err.message?.substring(0, 150)}`);
+        }
+      }
     }
+
+    if (allEntries.length === 0) {
+      console.log(`[TC API] Goal endpoint returned no data for patient ${tcPatientId} (TC Goal API may be unavailable)`);
+    }
+
     const results: Array<{ description: string; status: string; targetDate?: string; category?: string; conditionName?: string }> = [];
-    if (!data?.entry) return results;
-    for (const entry of data.entry) {
+    if (allEntries.length === 0) {
+      return results;
+    }
+
+    const seenDescs = new Set<string>();
+    for (const entry of allEntries) {
       const resource = entry.resource;
       if (!resource || resource.resourceType !== "Goal") continue;
       const desc = resource.description?.text || resource.description?.coding?.[0]?.display || "";
-      if (!desc) continue;
+      if (!desc || seenDescs.has(desc)) continue;
+      seenDescs.add(desc);
       const status = resource.lifecycleStatus || resource.achievementStatus?.coding?.[0]?.code || "active";
       const targetDate = resource.target?.[0]?.dueDate;
       const category = resource.category?.[0]?.coding?.[0]?.display || resource.category?.[0]?.text;
       const conditionName = resource.addresses?.[0]?.display || resource.addresses?.[0]?.reference?.split("/")?.[1] || undefined;
+      if (!conditionName) {
+        console.log(`[TC API] Goal "${desc.substring(0, 50)}" has no addresses field, raw keys: ${Object.keys(resource).join(',')}`);
+      }
       results.push({ description: desc, status, targetDate, category, conditionName });
     }
+    console.log(`[TC API] Total goals parsed for patient ${tcPatientId}: ${results.length}`);
     return results;
   } catch (err: any) {
     console.error(`[TC API] Error fetching goals for patient ${tcPatientId}: ${err.message}`);
