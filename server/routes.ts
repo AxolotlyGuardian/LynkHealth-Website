@@ -301,12 +301,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   await registerAdminRoutes(app);
   registerClinicalRoutes(app);
-  try {
-    await seedAdminUsers();
-    await seedBillingCodes();
-  } catch (err: any) {
-    console.error("[Startup] Database seeding failed (will retry on next request):", err.message);
-  }
+  await seedAdminUsers();
+  await seedBillingCodes();
 
   const httpServer = createServer(app);
   return httpServer;

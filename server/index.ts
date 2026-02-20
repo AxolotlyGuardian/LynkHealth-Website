@@ -139,15 +139,6 @@ app.use((req, res, next) => {
 });
 
 (async () => {
-  const { testConnection } = await import("./db");
-  console.log("Testing database connection...");
-  const dbReady = await testConnection(5, 3000);
-  if (!dbReady) {
-    console.error("Failed to connect to database after 5 retries. Starting server anyway...");
-  } else {
-    console.log("Database connection established.");
-  }
-
   const server = await registerRoutes(app);
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
