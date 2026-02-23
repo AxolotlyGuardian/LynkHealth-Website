@@ -292,7 +292,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
         <PatientInfoTab enrollments={enrollments} procedures={procedures} insurance={insurance} patient={patient} statusBadge={statusBadge} careTeams={careTeams} flags={flags} riskAssessments={riskAssessments} />
         <SummaryOfCareTab conditions={conditions} medications={medications} allergies={allergies} vitals={vitals} enrollments={enrollments} />
         <CareManagementTab carePlans={carePlans} statusBadge={statusBadge} setSelectedCarePlan={setSelectedCarePlan} conditions={conditions} vitals={vitals} timeLogs={timeLogs} encounters={encounters} enrollments={enrollments} carePlanNotes={carePlanNotes} clinicalImpressions={clinicalImpressions} />
-        <ClinicalDataTab conditions={conditions} medications={medications} allergies={allergies} vitals={vitals} clinicalImpressions={clinicalImpressions} patientId={patientId} />
+        <ClinicalDataTab conditions={conditions} medications={medications} allergies={allergies} vitals={vitals} clinicalImpressions={clinicalImpressions} patientId={patientId} practiceId={practiceId} />
         <EncountersTab encounters={encounters} appointments={appointments} />
         <BillingTab enrollments={enrollments} tcClaims={tcClaims} patient={patient} />
         <TimeLogsTab timeLogs={timeLogs} />
@@ -1450,7 +1450,7 @@ function CarePlanItemRow({ item, getStatusLabel }: { item: any; getStatusLabel: 
   );
 }
 
-function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalImpressions, patientId }: any) {
+function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalImpressions, patientId, practiceId }: any) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [showAddVital, setShowAddVital] = useState(false);
@@ -1500,7 +1500,7 @@ function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalI
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/practices"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/practices", practiceId, "patients", patientId, "detail"] });
       toast({ title: "Vital Added", description: "Manual vital entry saved successfully." });
       resetForm();
     },
@@ -1518,7 +1518,7 @@ function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalI
       return res.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/practices"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/practices", practiceId, "patients", patientId, "detail"] });
       toast({ title: "Vital Deleted", description: "Manual vital entry removed." });
     },
     onError: () => {
@@ -1755,10 +1755,15 @@ function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalI
               {chartableVitals.map((vType) => {
                 const readings = vitalsByType[vType];
                 const last5 = readings.slice(-5);
-                const chartData = last5.map((v: any) => ({
-                  date: v.recordedAt ? new Date(v.recordedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "",
-                  value: parseFloat(v.value) || 0,
-                }));
+                const isBP = vType === "Blood Pressure";
+                const chartData = last5.map((v: any) => {
+                  const date = v.recordedAt ? new Date(v.recordedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "";
+                  if (isBP) {
+                    const parts = String(v.value).split("/");
+                    return { date, systolic: parseFloat(parts[0]) || 0, diastolic: parseFloat(parts[1]) || 0 };
+                  }
+                  return { date, value: parseFloat(v.value) || 0 };
+                });
 
                 return (
                   <div key={vType}>
@@ -1806,14 +1811,14 @@ function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalI
                             <XAxis dataKey="date" tick={{ fontSize: 10 }} stroke="#94a3b8" />
                             <YAxis tick={{ fontSize: 10 }} stroke="#94a3b8" />
                             <Tooltip contentStyle={{ fontSize: 12, borderRadius: 8 }} />
-                            <Line
-                              type="monotone"
-                              dataKey="value"
-                              stroke="#d97706"
-                              strokeWidth={2}
-                              dot={{ fill: "#0d9488", r: 4 }}
-                              activeDot={{ r: 6, fill: "#d97706" }}
-                            />
+                            {isBP ? (
+                              <>
+                                <Line type="monotone" dataKey="systolic" stroke="#2563eb" strokeWidth={2} dot={{ fill: "#2563eb", r: 4 }} name="Systolic" />
+                                <Line type="monotone" dataKey="diastolic" stroke="#0891b2" strokeWidth={2} dot={{ fill: "#0891b2", r: 4 }} name="Diastolic" />
+                              </>
+                            ) : (
+                              <Line type="monotone" dataKey="value" stroke="#2563eb" strokeWidth={2} dot={{ fill: "#0d9488", r: 4 }} activeDot={{ r: 6, fill: "#2563eb" }} />
+                            )}
                           </LineChart>
                         </ResponsiveContainer>
                       </div>

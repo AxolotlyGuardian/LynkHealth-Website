@@ -2853,8 +2853,19 @@ export async function registerAdminRoutes(app: Express) {
   app.post("/api/admin/patients/:patientId/vitals", adminAuth, async (req: Request, res: Response) => {
     try {
       const patientId = parseInt(req.params.patientId);
+      const patient = await storage.getPatient(patientId);
+      if (!patient) return res.status(404).json({ message: "Patient not found" });
+      const adminUser = (req as any).adminUser;
+      if (adminUser.role !== "super_admin" && adminUser.role !== "admin") {
+        const assignments = await db.select().from(userPracticeAssignments).where(eq(userPracticeAssignments.userId, adminUser.id));
+        const assignedPracticeIds = assignments.map((a: any) => a.practiceId);
+        if (!assignedPracticeIds.includes(patient.practiceId)) {
+          return res.status(403).json({ message: "Not authorized for this patient's practice" });
+        }
+      }
+      const ALLOWED_VITAL_TYPES = ["Body Weight", "BMI", "Blood Glucose", "Blood Pressure", "Body Height", "Body Temperature", "Respiratory Rate", "Oxygen Saturation", "Pulse", "Hemoglobin A1c", "Cholesterol", "Cholesterol HDL", "Cholesterol LDL", "Triglycerides", "Other"];
       const schema = z.object({
-        vitalType: z.string().min(1),
+        vitalType: z.string().min(1).refine((v) => ALLOWED_VITAL_TYPES.includes(v), { message: "Invalid vital type" }),
         value: z.string().min(1),
         unit: z.string().optional(),
         recordedAt: z.string().optional(),
@@ -2867,7 +2878,7 @@ export async function registerAdminRoutes(app: Express) {
         value: body.value,
         unit: body.unit || null,
         recordedAt: body.recordedAt ? new Date(body.recordedAt) : new Date(),
-        recordedBy: (req as any).adminUser?.id || null,
+        recordedBy: adminUser?.id || null,
         source: "manual",
         notes: body.notes || null,
       });
@@ -2880,9 +2891,21 @@ export async function registerAdminRoutes(app: Express) {
 
   app.delete("/api/admin/patients/:patientId/vitals/:vitalId", adminAuth, async (req: Request, res: Response) => {
     try {
+      const patientId = parseInt(req.params.patientId);
+      const patient = await storage.getPatient(patientId);
+      if (!patient) return res.status(404).json({ message: "Patient not found" });
+      const adminUser = (req as any).adminUser;
+      if (adminUser.role !== "super_admin" && adminUser.role !== "admin") {
+        const assignments = await db.select().from(userPracticeAssignments).where(eq(userPracticeAssignments.userId, adminUser.id));
+        const assignedPracticeIds = assignments.map((a: any) => a.practiceId);
+        if (!assignedPracticeIds.includes(patient.practiceId)) {
+          return res.status(403).json({ message: "Not authorized for this patient's practice" });
+        }
+      }
       const vitalId = parseInt(req.params.vitalId);
       await db.delete(patientVitals).where(and(
         eq(patientVitals.id, vitalId),
+        eq(patientVitals.patientId, patientId),
         eq(patientVitals.source, "manual")
       ));
       res.json({ success: true });
