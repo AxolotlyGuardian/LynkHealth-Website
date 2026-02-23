@@ -8,8 +8,14 @@ export type ProgramType = typeof PROGRAM_TYPES[number];
 export const ENROLLMENT_STATUSES = ["enrolled", "not_enrolled", "inactive", "deceased", "discharged", "declined", "pending_consent"] as const;
 export type EnrollmentStatus = typeof ENROLLMENT_STATUSES[number];
 
-export const PATIENT_STATUSES = ["active", "outreach", "onboarding", "inactive"] as const;
+export const PATIENT_STATUSES = ["active", "eligible", "inactive", "unenrolled"] as const;
 export type PatientStatus = typeof PATIENT_STATUSES[number];
+
+export const UNENROLLED_REASONS = [
+  "opted_out",
+  "deceased",
+] as const;
+export type UnenrolledReason = typeof UNENROLLED_REASONS[number];
 
 export const INACTIVE_REASONS = [
   "changed_insurance",
@@ -577,6 +583,8 @@ export const patients = pgTable("patients", {
   inactiveReason: text("inactive_reason"),
   inactiveReasonDetail: text("inactive_reason_detail"),
   inactiveAt: timestamp("inactive_at"),
+  unenrolledReason: text("unenrolled_reason"),
+  unenrolledAt: timestamp("unenrolled_at"),
   consentDate: text("consent_date"),
   consentStatus: text("consent_status").default("pending"),
   notes: text("notes"),
