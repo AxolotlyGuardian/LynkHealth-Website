@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Plus, Edit, Users, Shield, UserCheck, Building2, Key, ChevronDown, ChevronUp, UserX, UserCheck2 } from "lucide-react";
+import { Plus, Edit, Users, Shield, UserCheck, Building2, Key, ChevronDown, ChevronUp, UserX, UserCheck2, RefreshCw, ExternalLink, CheckCircle2 } from "lucide-react";
 
 interface AdminUser {
   id: number;
@@ -97,6 +97,9 @@ export default function UserManagement() {
   const [permOverrides, setPermOverrides] = useState<Record<string, boolean>>({});
   const [roleDefaults, setRoleDefaults] = useState<string[]>([]);
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
+  const [tcSyncOpen, setTcSyncOpen] = useState(false);
+  const [tcSelectedStaff, setTcSelectedStaff] = useState<Set<string>>(new Set());
+  const [tcStaffRoles, setTcStaffRoles] = useState<Record<string, string>>({});
 
   const { data: users = [], isLoading } = useQuery<AdminUser[]>({
     queryKey: ["/api/admin/users"],
@@ -109,6 +112,34 @@ export default function UserManagement() {
   });
 
   const activePractices = (practicesData?.practices || []).filter(p => p.status !== "inactive");
+
+  const { data: tcStaff = [], isLoading: tcStaffLoading } = useQuery<Array<{ name: string; practiceIds: number[]; alreadyExists: boolean; existingUserId: number | null }>>({
+    queryKey: ["/api/admin/tc-staff"],
+    queryFn: () => adminFetch("/api/admin/tc-staff").then(r => r.json()),
+    enabled: tcSyncOpen,
+  });
+
+  const tcSyncMutation = useMutation({
+    mutationFn: async (staffToSync: Array<{ name: string; role: string }>) => {
+      const res = await adminFetch("/api/admin/tc-staff/sync", {
+        method: "POST",
+        body: JSON.stringify({ staffToSync }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/tc-staff"] });
+      toast({ title: "Staff sync complete", description: `${data.created} created, ${data.existing} already existed. ${data.totalProcessed} total processed.` });
+      setTcSyncOpen(false);
+      setTcSelectedStaff(new Set());
+      setTcStaffRoles({});
+    },
+    onError: (err: any) => {
+      toast({ title: "Sync failed", description: err.message, variant: "destructive" });
+    },
+  });
 
   const practiceEntries: PracticeEntry[] = activePractices.map(p => ({
     practiceId: p.id,
@@ -342,10 +373,15 @@ export default function UserManagement() {
           <h1 className="text-2xl font-bold text-slate-900">User Management</h1>
           <p className="text-slate-500 text-sm mt-1">Manage users, practice assignments, and permissions</p>
         </div>
-        <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-          <DialogTrigger asChild>
-            <Button><Plus className="w-4 h-4 mr-2" /> Add User</Button>
-          </DialogTrigger>
+        <div className="flex gap-2">
+          <Button variant="outline" className="gap-2" onClick={() => setTcSyncOpen(true)}>
+            <RefreshCw className="w-4 h-4" />
+            Sync from ThoroughCare
+          </Button>
+          <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+            <DialogTrigger asChild>
+              <Button><Plus className="w-4 h-4 mr-2" /> Add User</Button>
+            </DialogTrigger>
           <DialogContent>
             <DialogHeader><DialogTitle>Create New User</DialogTitle></DialogHeader>
             <form onSubmit={handleCreate} className="space-y-4">
@@ -383,6 +419,7 @@ export default function UserManagement() {
             </form>
           </DialogContent>
         </Dialog>
+        </div>
       </div>
 
       {roleCounts.length > 0 && (
@@ -584,6 +621,156 @@ export default function UserManagement() {
               {savePermissionsMutation.isPending ? "Saving..." : "Save Permissions"}
             </Button>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={tcSyncOpen} onOpenChange={setTcSyncOpen}>
+        <DialogContent className="sm:max-w-[700px] max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ExternalLink className="w-5 h-5 text-teal-600" />
+              Sync Staff from ThoroughCare
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-slate-500 mb-4">
+            These staff members were found in ThoroughCare time logs. Select which ones to create as user profiles with their practice assignments.
+          </p>
+
+          {tcStaffLoading ? (
+            <div className="flex items-center justify-center py-8">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" />
+            </div>
+          ) : (
+            <>
+              <div className="flex items-center gap-2 mb-3">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    const newOnes = tcStaff.filter(s => !s.alreadyExists).map(s => s.name);
+                    setTcSelectedStaff(new Set(newOnes));
+                  }}
+                >
+                  Select All New ({tcStaff.filter(s => !s.alreadyExists).length})
+                </Button>
+                <Button variant="outline" size="sm" onClick={() => setTcSelectedStaff(new Set())}>
+                  Clear All
+                </Button>
+                <div className="ml-auto text-xs text-slate-500">
+                  {tcStaff.length} staff found, {tcStaff.filter(s => s.alreadyExists).length} already have accounts
+                </div>
+              </div>
+
+              <div className="border rounded-lg overflow-hidden">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-[40px]"></TableHead>
+                      <TableHead>Name</TableHead>
+                      <TableHead>Role</TableHead>
+                      <TableHead>Practices</TableHead>
+                      <TableHead>Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {tcStaff.sort((a, b) => a.name.localeCompare(b.name)).map(staff => {
+                      const isSelected = tcSelectedStaff.has(staff.name);
+                      const role = tcStaffRoles[staff.name] || "care_coordinator";
+                      return (
+                        <TableRow key={staff.name} className={staff.alreadyExists ? "opacity-60" : ""}>
+                          <TableCell>
+                            <Checkbox
+                              checked={isSelected}
+                              disabled={staff.alreadyExists}
+                              onCheckedChange={(checked) => {
+                                const newSet = new Set(tcSelectedStaff);
+                                if (checked) newSet.add(staff.name);
+                                else newSet.delete(staff.name);
+                                setTcSelectedStaff(newSet);
+                              }}
+                            />
+                          </TableCell>
+                          <TableCell className="font-medium text-sm">{staff.name}</TableCell>
+                          <TableCell>
+                            {staff.alreadyExists ? (
+                              <span className="text-xs text-slate-400">-</span>
+                            ) : (
+                              <Select
+                                value={role}
+                                onValueChange={(v) => setTcStaffRoles(prev => ({ ...prev, [staff.name]: v }))}
+                              >
+                                <SelectTrigger className="h-7 text-xs w-[160px]">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="care_coordinator">Care Coordinator</SelectItem>
+                                  <SelectItem value="enrollment_specialist">Enrollment Specialist</SelectItem>
+                                  <SelectItem value="billing_specialist">Billing Specialist</SelectItem>
+                                  <SelectItem value="practice_admin">Practice Admin</SelectItem>
+                                </SelectContent>
+                              </Select>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex flex-wrap gap-1">
+                              {staff.practiceIds.slice(0, 4).map(pid => {
+                                const practice = activePractices.find(p => p.id === pid) || (practicesData?.practices || []).find(p => p.id === pid);
+                                return (
+                                  <Badge key={pid} variant="outline" className="text-[10px] px-1.5 py-0">
+                                    {practice ? (practice.name.length > 15 ? practice.name.substring(0, 15) + "..." : practice.name) : `#${pid}`}
+                                  </Badge>
+                                );
+                              })}
+                              {staff.practiceIds.length > 4 && (
+                                <Badge variant="outline" className="text-[10px] px-1.5 py-0">
+                                  +{staff.practiceIds.length - 4} more
+                                </Badge>
+                              )}
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            {staff.alreadyExists ? (
+                              <Badge className="bg-green-100 text-green-700 text-[10px]">
+                                <CheckCircle2 className="w-3 h-3 mr-1" />
+                                Exists
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline" className="text-[10px]">New</Badge>
+                            )}
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+
+              <div className="flex justify-between items-center pt-4">
+                <p className="text-xs text-slate-500">
+                  {tcSelectedStaff.size} staff selected for sync. Default password: LynkHealth2026!
+                </p>
+                <div className="flex gap-2">
+                  <Button variant="outline" onClick={() => setTcSyncOpen(false)}>Cancel</Button>
+                  <Button
+                    disabled={tcSelectedStaff.size === 0 || tcSyncMutation.isPending}
+                    onClick={() => {
+                      const staffToSync = Array.from(tcSelectedStaff).map(name => ({
+                        name,
+                        role: tcStaffRoles[name] || "care_coordinator",
+                      }));
+                      tcSyncMutation.mutate(staffToSync);
+                    }}
+                  >
+                    {tcSyncMutation.isPending ? (
+                      <><RefreshCw className="w-4 h-4 mr-2 animate-spin" /> Syncing...</>
+                    ) : (
+                      <><RefreshCw className="w-4 h-4 mr-2" /> Sync {tcSelectedStaff.size} Staff</>
+                    )}
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
         </DialogContent>
       </Dialog>
     </div>

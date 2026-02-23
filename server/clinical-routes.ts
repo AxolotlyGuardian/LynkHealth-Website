@@ -19,8 +19,13 @@ import {
   callLogs,
   thresholdAlerts,
   patients,
+  adminUsers,
+  userPracticeAssignments,
+  tcStaffTimeLogs,
 } from "@shared/schema";
 import { z } from "zod";
+import { db } from "./db";
+import { eq, and, sql } from "drizzle-orm";
 
 function getRequestPracticeId(req: any): number | undefined {
   if (req.allPracticeAccess && !req.practiceId) return undefined;
@@ -637,6 +642,155 @@ export function registerClinicalRoutes(app: Express) {
       res.json({ ...user, passwordHash: undefined });
     } catch (error) {
       res.status(500).json({ error: "Failed to update user" });
+    }
+  });
+
+  // ============================================================
+  // TC Staff Sync - Create user profiles from TC time log data
+  // ============================================================
+
+  app.get("/api/admin/tc-staff", adminAuth, requirePermission(Permission.MANAGE_USERS), async (req, res) => {
+    try {
+      const staffRows = await db.selectDistinct({
+        staffName: tcStaffTimeLogs.staffName,
+        practiceId: tcStaffTimeLogs.practiceId,
+      }).from(tcStaffTimeLogs).where(sql`${tcStaffTimeLogs.staffName} IS NOT NULL AND ${tcStaffTimeLogs.staffName} != ''`);
+
+      const staffMap: Record<string, { canonicalName: string; practiceIds: Set<number> }> = {};
+      for (const row of staffRows) {
+        let name = row.staffName;
+        const parenMatch = name.match(/^(.+?)\s*\(.*\)$/);
+        const canonicalName = parenMatch ? parenMatch[1].trim() : name.trim();
+
+        if (!staffMap[canonicalName]) {
+          staffMap[canonicalName] = { canonicalName, practiceIds: new Set() };
+        }
+        if (row.practiceId) {
+          staffMap[canonicalName].practiceIds.add(row.practiceId);
+        }
+      }
+
+      const existingUsers = await storage.getAdminUsers();
+      const existingNames = new Set(existingUsers.map(u => u.name.toLowerCase()));
+
+      const existingAssignments = await db.select().from(userPracticeAssignments);
+      const existingAssignmentKeys = new Set(existingAssignments.map(a => `${a.userId}-${a.practiceId}`));
+
+      const result = Object.values(staffMap).map(s => ({
+        name: s.canonicalName,
+        practiceIds: Array.from(s.practiceIds),
+        alreadyExists: existingNames.has(s.canonicalName.toLowerCase()),
+        existingUserId: existingUsers.find(u => u.name.toLowerCase() === s.canonicalName.toLowerCase())?.id || null,
+      }));
+
+      res.json(result);
+    } catch (error) {
+      console.error("Failed to get TC staff:", error);
+      res.status(500).json({ error: "Failed to get TC staff" });
+    }
+  });
+
+  app.post("/api/admin/tc-staff/sync", adminAuth, requirePermission(Permission.MANAGE_USERS), async (req, res) => {
+    try {
+      const { staffToSync } = req.body;
+      if (!Array.isArray(staffToSync)) return res.status(400).json({ error: "staffToSync array required" });
+
+      const staffRows = await db.selectDistinct({
+        staffName: tcStaffTimeLogs.staffName,
+        practiceId: tcStaffTimeLogs.practiceId,
+      }).from(tcStaffTimeLogs).where(sql`${tcStaffTimeLogs.staffName} IS NOT NULL AND ${tcStaffTimeLogs.staffName} != ''`);
+
+      const staffMap: Record<string, Set<number>> = {};
+      for (const row of staffRows) {
+        const parenMatch = row.staffName.match(/^(.+?)\s*\(.*\)$/);
+        const canonicalName = parenMatch ? parenMatch[1].trim() : row.staffName.trim();
+        if (!staffMap[canonicalName]) staffMap[canonicalName] = new Set();
+        if (row.practiceId) staffMap[canonicalName].add(row.practiceId);
+      }
+
+      const existingUsers = await storage.getAdminUsers();
+      const existingUserMap: Record<string, number> = {};
+      for (const u of existingUsers) {
+        existingUserMap[u.name.toLowerCase()] = u.id;
+      }
+
+      const existingAssignments = await db.select().from(userPracticeAssignments);
+      const existingAssignmentKeys = new Set(existingAssignments.map(a => `${a.userId}-${a.practiceId}`));
+
+      const validRoles = ["care_coordinator", "enrollment_specialist", "billing_specialist", "practice_admin"];
+      const results: Array<{ name: string; action: string; userId: number; practicesAssigned: number[] }> = [];
+      const defaultPassword = await bcrypt.hash("LynkHealth2026!", 10);
+
+      for (const item of staffToSync) {
+        const name = item.name?.trim();
+        const role = validRoles.includes(item.role) ? item.role : "care_coordinator";
+        if (!name) continue;
+
+        let userId = existingUserMap[name.toLowerCase()];
+
+        if (!userId) {
+          const emailBase = name.toLowerCase().replace(/[^a-z0-9]/g, ".").replace(/\.+/g, ".").replace(/^\.+|\.+$/g, "");
+          let email = `${emailBase}@lynkhealthcare.com`;
+          const existingByEmail = existingUsers.find(u => u.email === email);
+          if (existingByEmail && existingByEmail.name.toLowerCase() !== name.toLowerCase()) {
+            email = `${emailBase}.${Date.now()}@lynkhealthcare.com`;
+          }
+
+          try {
+            const newUser = await storage.createAdminUser({
+              email,
+              name,
+              passwordHash: defaultPassword,
+              role,
+              status: "active",
+            });
+            userId = newUser.id;
+          } catch (err: any) {
+            if (err.code === "23505" || err.message?.includes("duplicate")) {
+              const fallbackEmail = `${emailBase}.${Date.now()}@lynkhealthcare.com`;
+              const newUser = await storage.createAdminUser({
+                email: fallbackEmail,
+                name,
+                passwordHash: defaultPassword,
+                role,
+                status: "active",
+              });
+              userId = newUser.id;
+            } else {
+              throw err;
+            }
+          }
+        }
+
+        const practiceIds = staffMap[name] ? Array.from(staffMap[name]) : (item.practiceIds || []);
+        const assignedPractices: number[] = [];
+
+        for (const pid of practiceIds) {
+          const key = `${userId}-${pid}`;
+          if (!existingAssignmentKeys.has(key)) {
+            await db.insert(userPracticeAssignments).values({ userId, practiceId: pid });
+            existingAssignmentKeys.add(key);
+            assignedPractices.push(pid);
+          }
+        }
+
+        results.push({
+          name,
+          action: existingUserMap[name.toLowerCase()] ? "existing" : "created",
+          userId,
+          practicesAssigned: assignedPractices,
+        });
+      }
+
+      res.json({
+        totalProcessed: results.length,
+        created: results.filter(r => r.action === "created").length,
+        existing: results.filter(r => r.action === "existing").length,
+        results,
+      });
+    } catch (error) {
+      console.error("Failed to sync TC staff:", error);
+      res.status(500).json({ error: "Failed to sync TC staff" });
     }
   });
 
