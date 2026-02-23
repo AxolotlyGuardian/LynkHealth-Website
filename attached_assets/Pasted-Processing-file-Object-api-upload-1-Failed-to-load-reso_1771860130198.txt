@@ -1,0 +1,98 @@
+Processing file: Object
+/api/upload:1  Failed to load resource: the server responded with a status of 413 ()Understand this error
+index-CkmSMa16.js:657 Upload error details: Error: 413: 
+<html><head>
+<meta http-equiv="content-type" content="text/html;charset=utf-8">
+<title>413 Request Entity Too Large</title>
+</head>
+<body text=#000000 bgcolor=#ffffff>
+<h1>Error: Request Entity Too Large</h1>
+<h2>Your client issued a request that was too large.
+</h2>
+<h2></h2>
+</body></html>
+
+    at YQ (index-CkmSMa16.js:48:42891)
+    at async Se (index-CkmSMa16.js:48:43205)
+    at async g (index-CkmSMa16.js:657:59450)
+    at async y (index-CkmSMa16.js:657:60118)
+g @ index-CkmSMa16.js:657Understand this error
+index-CkmSMa16.js:657 Upload error type: object
+g @ index-CkmSMa16.js:657Understand this error
+index-CkmSMa16.js:657 Upload error instanceof Error: true
+g @ index-CkmSMa16.js:657Understand this error
+index-CkmSMa16.js:657 Error message: 413: 
+<html><head>
+<meta http-equiv="content-type" content="text/html;charset=utf-8">
+<title>413 Request Entity Too Large</title>
+</head>
+<body text=#000000 bgcolor=#ffffff>
+<h1>Error: Request Entity Too Large</h1>
+<h2>Your client issued a request that was too large.
+</h2>
+<h2></h2>
+</body></html>
+
+g @ index-CkmSMa16.js:657Understand this error
+index-CkmSMa16.js:657 Error stack: Error: 413: 
+<html><head>
+<meta http-equiv="content-type" content="text/html;charset=utf-8">
+<title>413 Request Entity Too Large</title>
+</head>
+<body text=#000000 bgcolor=#ffffff>
+<h1>Error: Request Entity Too Large</h1>
+<h2>Your client issued a request that was too large.
+</h2>
+<h2></h2>
+</body></html>
+
+    at YQ (https://gti.academy/assets/index-CkmSMa16.js:48:42891)
+    at async Se (https://gti.academy/assets/index-CkmSMa16.js:48:43205)
+    at async g (https://gti.academy/assets/index-CkmSMa16.js:657:59450)
+    at async y (https://gti.academy/assets/index-CkmSMa16.js:657:60118)
+g @ index-CkmSMa16.js:657Understand this error
+index-CkmSMa16.js:657 Final error message: 413: 
+<html><head>
+<meta http-equiv="content-type" content="text/html;charset=utf-8">
+<title>413 Request Entity Too Large</title>
+</head>
+<body text=#000000 bgcolor=#ffffff>
+<h1>Error: Request Entity Too Large</h1>
+<h2>Your client issued a request that was too large.
+</h2>
+<h2></h2>
+</body></html>
+
+g @ index-CkmSMa16.js:657Understand this error
+index-CkmSMa16.js:657 Processing file: Object
+index-CkmSMa16.js:657 Calling onFileSelected with file: SEC -1 Quiz.docx
+index-CkmSMa16.js:657 Simple upload complete, calling onComplete with result: Object
+19index-CkmSMa16.js:657 Warning: Missing `Description` or `aria-describedby={undefined}` for {DialogContent}.
+(anonymous) @ index-CkmSMa16.js:657Understand this warning
+2index-CkmSMa16.js:657 Warning: Missing `Description` or `aria-describedby={undefined}` for {DialogContent}.
+(anonymous) @ index-CkmSMa16.js:657
+J2 @ index-CkmSMa16.js:40
+Jx @ index-CkmSMa16.js:40
+jpe @ index-CkmSMa16.js:40
+pm @ index-CkmSMa16.js:40
+gB @ index-CkmSMa16.js:40
+Jf @ index-CkmSMa16.js:38
+jpe @ index-CkmSMa16.js:40
+pm @ index-CkmSMa16.js:40
+uQ @ index-CkmSMa16.js:40
+N @ index-CkmSMa16.js:25
+O @ index-CkmSMa16.js:25Understand this warning
+m-outer-3437aaddcdf6922d623e172c2d6f9278.html:1 Loading the stylesheet 'https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,100..900;1,100..900&display=swap' violates the following Content Security Policy directive: "style-src 'self'". Note that 'style-src-elem' was not explicitly set, so 'style-src' is used as a fallback. The policy is report-only, so the violation has been logged but no further action has been taken.
+116index-CkmSMa16.js:657 Warning: Missing `Description` or `aria-describedby={undefined}` for {DialogContent}.
+(anonymous) @ index-CkmSMa16.js:657
+J2 @ index-CkmSMa16.js:40
+Jx @ index-CkmSMa16.js:40
+jpe @ index-CkmSMa16.js:40
+pm @ index-CkmSMa16.js:40
+gB @ index-CkmSMa16.js:40
+Jf @ index-CkmSMa16.js:38
+jpe @ index-CkmSMa16.js:40
+pm @ index-CkmSMa16.js:40
+uQ @ index-CkmSMa16.js:40
+N @ index-CkmSMa16.js:25
+O @ index-CkmSMa16.js:25Understand this warning
