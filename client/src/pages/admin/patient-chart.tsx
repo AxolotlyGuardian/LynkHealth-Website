@@ -302,30 +302,20 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
 }
 
 function PatientInfoTab({ enrollments, procedures, insurance, patient, statusBadge, careTeams, flags, riskAssessments }: any) {
-  const activeFlags = flags?.filter((f: any) => f.status === "active") || [];
   const warningAlerts = riskAssessments?.filter((r: any) => r.severity === "warning" || r.severity === "caution") || [];
 
   return (
     <TabsContent value="patient-info" className="mt-4 space-y-4">
-      {(activeFlags.length > 0 || warningAlerts.length > 0) && (
+      {warningAlerts.length > 0 && (
         <Card className="bg-red-50/50 border-red-200">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm flex items-center gap-2 text-red-700">
-              <AlertTriangle className="w-4 h-4" /> Active Alerts & Flags
-              <span className="text-xs text-red-400 font-normal">({activeFlags.length + warningAlerts.length})</span>
+              <AlertTriangle className="w-4 h-4" /> Risk Alerts
+              <span className="text-xs text-red-400 font-normal">({warningAlerts.length})</span>
             </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-1.5">
-              {activeFlags.map((f: any) => (
-                <div key={f.id} className="bg-white rounded-lg border border-red-200 px-3 py-2 text-sm flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <AlertTriangle className="w-3.5 h-3.5 text-red-500" />
-                    <span className="font-medium">{f.code || f.category || "Flag"}</span>
-                  </div>
-                  <span className="text-xs text-red-500">{f.period || "Active"}</span>
-                </div>
-              ))}
               {warningAlerts.map((r: any) => (
                 <div key={r.id} className={`bg-white rounded-lg border px-3 py-2 text-sm flex items-center justify-between ${r.severity === "warning" ? "border-red-200" : "border-amber-200"}`}>
                   <div className="flex items-center gap-2">
