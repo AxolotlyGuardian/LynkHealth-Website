@@ -666,6 +666,71 @@ export const insertPatientAllergySchema = createInsertSchema(patientAllergies).o
 export type InsertPatientAllergy = z.infer<typeof insertPatientAllergySchema>;
 export type PatientAllergy = typeof patientAllergies.$inferSelect;
 
+export const patientImmunizations = pgTable("patient_immunizations", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  name: text("name").notNull(),
+  date: text("date"),
+  status: text("status").notNull().default("completed"),
+  site: text("site"),
+  route: text("route"),
+  doseQuantity: text("dose_quantity"),
+  performer: text("performer"),
+  lotNumber: text("lot_number"),
+  expirationDate: text("expiration_date"),
+  source: text("source"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertPatientImmunizationSchema = createInsertSchema(patientImmunizations).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertPatientImmunization = z.infer<typeof insertPatientImmunizationSchema>;
+export type PatientImmunization = typeof patientImmunizations.$inferSelect;
+
+export const patientLabResults = pgTable("patient_lab_results", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  name: text("name").notNull(),
+  status: text("status").notNull().default("final"),
+  date: text("date"),
+  category: text("category"),
+  conclusion: text("conclusion"),
+  performer: text("performer"),
+  code: text("code"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertPatientLabResultSchema = createInsertSchema(patientLabResults).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertPatientLabResult = z.infer<typeof insertPatientLabResultSchema>;
+export type PatientLabResult = typeof patientLabResults.$inferSelect;
+
+export const patientScreenings = pgTable("patient_screenings", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  name: text("name").notNull(),
+  status: text("status").notNull().default("completed"),
+  date: text("date"),
+  score: text("score"),
+  interpretation: text("interpretation"),
+  performer: text("performer"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertPatientScreeningSchema = createInsertSchema(patientScreenings).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertPatientScreening = z.infer<typeof insertPatientScreeningSchema>;
+export type PatientScreening = typeof patientScreenings.$inferSelect;
+
 export const patientProcedures = pgTable("patient_procedures", {
   id: serial("id").primaryKey(),
   patientId: integer("patient_id").notNull(),
