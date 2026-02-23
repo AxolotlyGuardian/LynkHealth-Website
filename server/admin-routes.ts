@@ -2,7 +2,7 @@ import type { Express, Request, Response, NextFunction } from "express";
 // @ts-ignore - No type definitions available
 import rateLimit from "express-rate-limit";
 import { storage } from "./storage";
-import { adminLoginSchema, changePasswordSchema, adminPasswordSchema, cptBillingCodes, staffRoleOverrides, tcStaffTimeLogs, programSnapshots, practices, patients, eraUploads, eraLineItems, adminUsers, transcripts, soapNotes, tcCareTeams, tcAppointments, tcClinicalImpressions, tcDocumentReferences, tcPatientFlags, tcRiskAssessments, tcClaims, tcCarePlanNotes, patientFlagDefinitions, patientFlagAssignments, FLAG_COLORS, rpmThresholdConfigs, rpmThresholdAlerts } from "@shared/schema";
+import { adminLoginSchema, changePasswordSchema, adminPasswordSchema, cptBillingCodes, staffRoleOverrides, tcStaffTimeLogs, programSnapshots, practices, patients, eraUploads, eraLineItems, adminUsers, transcripts, soapNotes, tcCareTeams, tcAppointments, tcClinicalImpressions, tcDocumentReferences, tcPatientFlags, tcRiskAssessments, tcClaims, tcCarePlanNotes, patientFlagDefinitions, patientFlagAssignments, FLAG_COLORS, rpmThresholdConfigs, rpmThresholdAlerts, patientVitals } from "@shared/schema";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { z } from "zod";
@@ -851,7 +851,7 @@ export async function registerAdminRoutes(app: Express) {
         storage.getPatientConditions(patientId),
         storage.getPatientMedications(patientId),
         storage.getPatientAllergies(patientId),
-        storage.getPatientVitals(patientId, 20),
+        storage.getPatientVitals(patientId, 100),
         storage.getPatientInsurance(patientId),
         storage.getEnrollments(patientId),
         storage.getCarePlans(patientId),
@@ -2847,6 +2847,48 @@ export async function registerAdminRoutes(app: Express) {
     } catch (error) {
       console.error("Error fetching patient flags:", error);
       res.status(500).json({ message: "Failed to fetch patient flags" });
+    }
+  });
+
+  app.post("/api/admin/patients/:patientId/vitals", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const patientId = parseInt(req.params.patientId);
+      const schema = z.object({
+        vitalType: z.string().min(1),
+        value: z.string().min(1),
+        unit: z.string().optional(),
+        recordedAt: z.string().optional(),
+        notes: z.string().optional(),
+      });
+      const body = schema.parse(req.body);
+      const vital = await storage.createPatientVital({
+        patientId,
+        vitalType: body.vitalType,
+        value: body.value,
+        unit: body.unit || null,
+        recordedAt: body.recordedAt ? new Date(body.recordedAt) : new Date(),
+        recordedBy: (req as any).adminUser?.id || null,
+        source: "manual",
+        notes: body.notes || null,
+      });
+      res.json(vital);
+    } catch (error: any) {
+      console.error("Error creating patient vital:", error);
+      res.status(500).json({ message: error.message || "Failed to create vital" });
+    }
+  });
+
+  app.delete("/api/admin/patients/:patientId/vitals/:vitalId", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const vitalId = parseInt(req.params.vitalId);
+      await db.delete(patientVitals).where(and(
+        eq(patientVitals.id, vitalId),
+        eq(patientVitals.source, "manual")
+      ));
+      res.json({ success: true });
+    } catch (error: any) {
+      console.error("Error deleting patient vital:", error);
+      res.status(500).json({ message: error.message || "Failed to delete vital" });
     }
   });
 

@@ -20,8 +20,9 @@ import {
   UserCheck, ChevronRight, ChevronDown, Target, Clock, RefreshCw, Stethoscope, Pill,
   Eye, Monitor, CreditCard, FolderOpen, MessageSquare, CircleDot, Shield,
   TrendingUp, TrendingDown, Minus, Droplets, Gauge, Package, Truck, Plus, Replace, X,
-  Bell, BellOff, Settings, Save, AlertCircle, BarChart3,
+  Bell, BellOff, Settings, Save, AlertCircle, BarChart3, Trash2,
 } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
 
 interface PatientChartProps {
   practiceId: number;
@@ -291,7 +292,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
         <PatientInfoTab enrollments={enrollments} procedures={procedures} insurance={insurance} patient={patient} statusBadge={statusBadge} careTeams={careTeams} flags={flags} riskAssessments={riskAssessments} />
         <SummaryOfCareTab conditions={conditions} medications={medications} allergies={allergies} vitals={vitals} enrollments={enrollments} />
         <CareManagementTab carePlans={carePlans} statusBadge={statusBadge} setSelectedCarePlan={setSelectedCarePlan} conditions={conditions} vitals={vitals} timeLogs={timeLogs} encounters={encounters} enrollments={enrollments} carePlanNotes={carePlanNotes} clinicalImpressions={clinicalImpressions} />
-        <ClinicalDataTab conditions={conditions} medications={medications} allergies={allergies} vitals={vitals} clinicalImpressions={clinicalImpressions} />
+        <ClinicalDataTab conditions={conditions} medications={medications} allergies={allergies} vitals={vitals} clinicalImpressions={clinicalImpressions} patientId={patientId} />
         <EncountersTab encounters={encounters} appointments={appointments} />
         <BillingTab enrollments={enrollments} tcClaims={tcClaims} patient={patient} />
         <TimeLogsTab timeLogs={timeLogs} />
@@ -1246,7 +1247,14 @@ function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan, condit
                                     <td className="py-1.5 pr-2 text-slate-500">
                                       {v.recordedAt ? new Date(v.recordedAt).toLocaleString("en-US", { month: "2-digit", day: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true }) : "—"}
                                     </td>
-                                    <td className="py-1.5 text-teal-600 font-medium">{v.value ?? "—"}</td>
+                                    <td className="py-1.5 text-teal-600 font-medium">
+                                      <span className="flex items-center gap-1.5">
+                                        {v.value ?? "—"}
+                                        {v.source === "manual" && (
+                                          <span className="text-[9px] bg-purple-50 text-purple-700 px-1 py-0 rounded border border-purple-200 font-medium">Manual</span>
+                                        )}
+                                      </span>
+                                    </td>
                                   </tr>
                                 ))}
                               </tbody>
@@ -1442,7 +1450,105 @@ function CarePlanItemRow({ item, getStatusLabel }: { item: any; getStatusLabel: 
   );
 }
 
-function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalImpressions }: any) {
+function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalImpressions, patientId }: any) {
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const [showAddVital, setShowAddVital] = useState(false);
+  const [vitalType, setVitalType] = useState("");
+  const [vitalValue, setVitalValue] = useState("");
+  const [systolic, setSystolic] = useState("");
+  const [diastolic, setDiastolic] = useState("");
+  const [vitalUnit, setVitalUnit] = useState("");
+  const [vitalDate, setVitalDate] = useState(() => {
+    const now = new Date();
+    return now.toISOString().slice(0, 16);
+  });
+  const [vitalNotes, setVitalNotes] = useState("");
+
+  const vitalTypeOptions = [
+    { label: "Body Weight", unit: "lbs" },
+    { label: "BMI", unit: "kg/m²" },
+    { label: "Blood Glucose", unit: "mg/dL" },
+    { label: "Blood Pressure", unit: "mmHg" },
+    { label: "Body Height", unit: "in" },
+    { label: "Body Temperature", unit: "°F" },
+    { label: "Respiratory Rate", unit: "breaths/min" },
+    { label: "Oxygen Saturation", unit: "%" },
+    { label: "Pulse", unit: "bpm" },
+    { label: "Other", unit: "" },
+  ];
+
+  const resetForm = () => {
+    setVitalType("");
+    setVitalValue("");
+    setSystolic("");
+    setDiastolic("");
+    setVitalUnit("");
+    setVitalNotes("");
+    setVitalDate(new Date().toISOString().slice(0, 16));
+    setShowAddVital(false);
+  };
+
+  const addVitalMutation = useMutation({
+    mutationFn: async (data: any) => {
+      const res = await adminFetch(`/api/admin/patients/${patientId}/vitals`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (!res.ok) throw new Error("Failed to add vital");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/practices"] });
+      toast({ title: "Vital Added", description: "Manual vital entry saved successfully." });
+      resetForm();
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to save vital entry.", variant: "destructive" });
+    },
+  });
+
+  const deleteVitalMutation = useMutation({
+    mutationFn: async (vitalId: number) => {
+      const res = await adminFetch(`/api/admin/patients/${patientId}/vitals/${vitalId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error("Failed to delete vital");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/practices"] });
+      toast({ title: "Vital Deleted", description: "Manual vital entry removed." });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to delete vital.", variant: "destructive" });
+    },
+  });
+
+  const handleVitalTypeChange = (val: string) => {
+    setVitalType(val);
+    const opt = vitalTypeOptions.find((o) => o.label === val);
+    setVitalUnit(opt?.unit || "");
+    setVitalValue("");
+    setSystolic("");
+    setDiastolic("");
+  };
+
+  const handleSaveVital = () => {
+    if (!vitalType) return;
+    const isBP = vitalType === "Blood Pressure";
+    const finalValue = isBP ? `${systolic} / ${diastolic}` : vitalValue;
+    if (!finalValue.trim()) return;
+    addVitalMutation.mutate({
+      vitalType,
+      value: finalValue,
+      unit: vitalUnit || undefined,
+      recordedAt: vitalDate ? new Date(vitalDate).toISOString() : undefined,
+      notes: vitalNotes || undefined,
+    });
+  };
+
   const vitalsByType = useMemo(() => {
     if (!vitals?.length) return {};
     const groups: Record<string, any[]> = {};
@@ -1459,6 +1565,12 @@ function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalI
 
   const chartTypes = ["Blood Pressure", "Body Weight", "BMI", "Blood Glucose"];
   const chartableVitals = chartTypes.filter((t) => vitalsByType[t]?.length > 0);
+
+  const sourceBadge = (v: any) => {
+    if (v.source === "manual") return <span className="text-[10px] bg-purple-50 text-purple-700 px-1.5 py-0.5 rounded border border-purple-200 font-medium">Manual</span>;
+    if (v.source === "thoroughcare") return <span className="text-[10px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded border border-blue-200 font-medium">TC</span>;
+    return <span className="text-[10px] bg-slate-50 text-slate-500 px-1.5 py-0.5 rounded border border-slate-200 font-medium">{v.source || "—"}</span>;
+  };
 
   return (
     <TabsContent value="clinical-data" className="mt-4 space-y-4">
@@ -1557,12 +1669,87 @@ function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalI
 
       <Card className="bg-slate-50/50">
         <CardHeader className="pb-2">
-          <CardTitle className="text-sm flex items-center gap-2">
-            <Thermometer className="w-4 h-4 text-blue-600" /> Vitals & Charts
-            <span className="text-xs text-slate-400 font-normal">({vitals?.length || 0})</span>
-          </CardTitle>
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <Thermometer className="w-4 h-4 text-blue-600" /> Vitals & Charts
+              <span className="text-xs text-slate-400 font-normal">({vitals?.length || 0})</span>
+            </CardTitle>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setShowAddVital(!showAddVital)}
+              className="text-xs border-blue-300 text-blue-700 hover:bg-blue-50 h-7 px-2.5"
+            >
+              {showAddVital ? <X className="w-3 h-3 mr-1" /> : <Plus className="w-3 h-3 mr-1" />}
+              {showAddVital ? "Cancel" : "Add Vital"}
+            </Button>
+          </div>
         </CardHeader>
         <CardContent>
+          {showAddVital && (
+            <div className="mb-4 p-4 bg-white rounded-lg border border-blue-200 space-y-3">
+              <h4 className="text-sm font-semibold text-slate-700">New Manual Vital Entry</h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+                <div>
+                  <Label className="text-xs text-slate-600">Vital Type</Label>
+                  <Select value={vitalType} onValueChange={handleVitalTypeChange}>
+                    <SelectTrigger className="h-8 text-xs mt-1">
+                      <SelectValue placeholder="Select type..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {vitalTypeOptions.map((opt) => (
+                        <SelectItem key={opt.label} value={opt.label}>{opt.label}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                {vitalType === "Blood Pressure" ? (
+                  <>
+                    <div>
+                      <Label className="text-xs text-slate-600">Systolic</Label>
+                      <Input type="number" value={systolic} onChange={(e) => setSystolic(e.target.value)} placeholder="120" className="h-8 text-xs mt-1" />
+                    </div>
+                    <div>
+                      <Label className="text-xs text-slate-600">Diastolic</Label>
+                      <Input type="number" value={diastolic} onChange={(e) => setDiastolic(e.target.value)} placeholder="80" className="h-8 text-xs mt-1" />
+                    </div>
+                  </>
+                ) : (
+                  <div>
+                    <Label className="text-xs text-slate-600">Value</Label>
+                    <Input type="text" value={vitalValue} onChange={(e) => setVitalValue(e.target.value)} placeholder="Enter value" className="h-8 text-xs mt-1" />
+                  </div>
+                )}
+                <div>
+                  <Label className="text-xs text-slate-600">Unit</Label>
+                  <Input type="text" value={vitalUnit} onChange={(e) => setVitalUnit(e.target.value)} placeholder="Unit" className="h-8 text-xs mt-1" />
+                </div>
+                <div>
+                  <Label className="text-xs text-slate-600">Date/Time</Label>
+                  <Input type="datetime-local" value={vitalDate} onChange={(e) => setVitalDate(e.target.value)} className="h-8 text-xs mt-1" />
+                </div>
+              </div>
+              <div>
+                <Label className="text-xs text-slate-600">Notes (optional)</Label>
+                <Textarea value={vitalNotes} onChange={(e) => setVitalNotes(e.target.value)} placeholder="Additional notes..." className="text-xs mt-1 min-h-[60px]" />
+              </div>
+              <div className="flex items-center gap-2 pt-1">
+                <Button
+                  size="sm"
+                  onClick={handleSaveVital}
+                  disabled={!vitalType || (vitalType === "Blood Pressure" ? (!systolic || !diastolic) : !vitalValue) || addVitalMutation.isPending}
+                  className="bg-blue-600 hover:bg-blue-700 text-white text-xs h-7 px-3"
+                >
+                  {addVitalMutation.isPending ? <Loader2 className="w-3 h-3 mr-1 animate-spin" /> : <Save className="w-3 h-3 mr-1" />}
+                  {addVitalMutation.isPending ? "Saving..." : "Save Vital"}
+                </Button>
+                <Button variant="outline" size="sm" onClick={resetForm} className="text-xs h-7 px-3">
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          )}
+
           {vitals?.length > 0 ? (
             <div className="space-y-6">
               {chartableVitals.map((vType) => {
@@ -1584,6 +1771,8 @@ function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalI
                               <th className="text-left py-1.5 px-2 font-medium text-xs">Date</th>
                               <th className="text-left py-1.5 px-2 font-medium text-xs">Value</th>
                               <th className="text-left py-1.5 px-2 font-medium text-xs">Unit</th>
+                              <th className="text-left py-1.5 px-2 font-medium text-xs">Source</th>
+                              <th className="text-left py-1.5 px-2 font-medium text-xs"></th>
                             </tr>
                           </thead>
                           <tbody>
@@ -1592,6 +1781,19 @@ function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalI
                                 <td className="py-1.5 px-2 text-xs">{v.recordedAt ? new Date(v.recordedAt).toLocaleDateString() : "—"}</td>
                                 <td className="py-1.5 px-2 text-xs font-semibold">{v.value}</td>
                                 <td className="py-1.5 px-2 text-xs text-slate-500">{v.unit || "—"}</td>
+                                <td className="py-1.5 px-2">{sourceBadge(v)}</td>
+                                <td className="py-1.5 px-2">
+                                  {v.source === "manual" && (
+                                    <button
+                                      onClick={() => deleteVitalMutation.mutate(v.id)}
+                                      disabled={deleteVitalMutation.isPending}
+                                      className="text-red-400 hover:text-red-600 transition-colors p-0.5"
+                                      title="Delete manual vital"
+                                    >
+                                      <Trash2 className="w-3 h-3" />
+                                    </button>
+                                  )}
+                                </td>
                               </tr>
                             ))}
                           </tbody>
@@ -1632,6 +1834,7 @@ function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalI
                           <th className="text-left py-2 px-3 font-medium">Unit</th>
                           <th className="text-left py-2 px-3 font-medium">Date</th>
                           <th className="text-left py-2 px-3 font-medium">Source</th>
+                          <th className="text-left py-2 px-3 font-medium"></th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1644,11 +1847,17 @@ function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalI
                               <td className="py-2 px-3">{v.value}</td>
                               <td className="py-2 px-3 text-slate-500">{v.unit || "—"}</td>
                               <td className="py-2 px-3 text-slate-500">{v.recordedAt ? new Date(v.recordedAt).toLocaleDateString() : "—"}</td>
+                              <td className="py-2 px-3">{sourceBadge(v)}</td>
                               <td className="py-2 px-3">
-                                {v.source === "thoroughcare" ? (
-                                  <span className="text-xs bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded border border-blue-200">TC</span>
-                                ) : (
-                                  <span className="text-xs bg-slate-50 text-slate-500 px-1.5 py-0.5 rounded border border-slate-200">{v.source || "Manual"}</span>
+                                {v.source === "manual" && (
+                                  <button
+                                    onClick={() => deleteVitalMutation.mutate(v.id)}
+                                    disabled={deleteVitalMutation.isPending}
+                                    className="text-red-400 hover:text-red-600 transition-colors p-0.5"
+                                    title="Delete manual vital"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
                                 )}
                               </td>
                             </tr>
