@@ -115,6 +115,9 @@ export async function runFullSync(month?: string, year?: number): Promise<SyncPr
     updateProgress("Enrollments", 20, "Fetching enrollment data...");
     const enrollmentData = await syncEnrollments(patientData);
 
+    updateProgress("Patient Status", 35, "Updating patient statuses from enrollment data...");
+    await updatePatientStatusesFromEnrollments();
+
     updateProgress("CarePlans", 40, "Resolving program assignments for dual-enrolled patients...");
     await resolveOverlapWithCarePlans(enrollmentData);
 
@@ -198,6 +201,9 @@ export async function runHistoricalSync(totalMonths: number = 24): Promise<SyncP
 
     updateProgress("Enrollments", 10, "Fetching enrollment data...");
     const enrollmentData = await syncEnrollments(patientData);
+
+    updateProgress("Patient Status", 15, "Updating patient statuses from enrollment data...");
+    await updatePatientStatusesFromEnrollments();
 
     updateProgress("CarePlans", 18, "Resolving program assignments for dual-enrolled patients...");
     await resolveOverlapWithCarePlans(enrollmentData);
@@ -392,7 +398,7 @@ interface PatientData {
   prnPatients: Set<string>;
 }
 
-function parseFhirPatient(patient: any, practiceId: number) {
+function parseFhirPatient(patient: any, practiceId: number, isPrn?: boolean) {
   const nameEntry = patient.name?.[0] || {};
   const firstName = nameEntry.given?.join(" ") || "";
   const lastName = nameEntry.family || "";
@@ -402,6 +408,11 @@ function parseFhirPatient(patient: any, practiceId: number) {
 
   const flags = patient.extension?.find((e: any) => e.url === "flags")?.value || [];
   const isInactive = flags.includes("INACTIVE");
+
+  let status = "eligible";
+  if (isInactive || isPrn) {
+    status = "inactive";
+  }
 
   return {
     practiceId,
@@ -416,7 +427,7 @@ function parseFhirPatient(patient: any, practiceId: number) {
     city: addr.city || null,
     state: addr.state || null,
     zipCode: addr.postalCode || null,
-    status: isInactive ? "inactive" : "active",
+    status,
   };
 }
 
@@ -463,7 +474,8 @@ async function buildPatientOrgMap(tcOrgIds: number[], lynkDeptToDbId: Map<string
           }
           if (practiceId) {
             try {
-              const parsed = parseFhirPatient(patient, practiceId);
+              const isPrn = prnPatients.has(patientId);
+              const parsed = parseFhirPatient(patient, practiceId, isPrn);
               if (parsed.firstName || parsed.lastName) {
                 await storage.upsertThoroughcarePatient(parsed);
                 storedCount++;
@@ -1308,10 +1320,21 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
   const enrollmentIds = await db.select({
     id: programEnrollments.id,
     programType: programEnrollments.programType,
+    status: programEnrollments.status,
   }).from(programEnrollments).where(eq(programEnrollments.patientId, dbPatientId));
   const enrollmentByProgram = new Map<string, number>();
   for (const e of enrollmentIds) {
     enrollmentByProgram.set(e.programType, e.id);
+  }
+
+  const hasActiveEnrollment = enrollmentIds.some(e => e.status === "enrolled");
+  const [currentPatient] = await db.select({ status: patients.status }).from(patients).where(eq(patients.id, dbPatientId));
+  if (currentPatient && currentPatient.status !== "unenrolled") {
+    const newStatus = hasActiveEnrollment ? "active" : "eligible";
+    if (currentPatient.status !== newStatus) {
+      await db.update(patients).set({ status: newStatus, updatedAt: new Date() }).where(eq(patients.id, dbPatientId));
+      console.log(`[TC Patient Sync] Updated patient ${dbPatientId} status: ${currentPatient.status} -> ${newStatus}`);
+    }
   }
 
   const existingCps = await db.select({
@@ -2550,6 +2573,59 @@ async function buildSnapshots(
 }
 
 const PRN_THRESHOLD_DAYS = 90;
+
+async function updatePatientStatusesFromEnrollments(): Promise<void> {
+  const activeEnrollmentRows = await db.selectDistinct({ patientId: programEnrollments.patientId })
+    .from(programEnrollments)
+    .where(eq(programEnrollments.status, "enrolled"));
+
+  const activePatientIds = new Set(activeEnrollmentRows.map(r => r.patientId));
+  const BATCH_SIZE = 200;
+
+  if (activePatientIds.size > 0) {
+    const ids = Array.from(activePatientIds);
+    for (let i = 0; i < ids.length; i += BATCH_SIZE) {
+      const batch = ids.slice(i, i + BATCH_SIZE);
+      await db.update(patients)
+        .set({ status: "active" })
+        .where(
+          sql`${patients.id} IN (${sql.join(batch.map(id => sql`${id}`), sql`, `)}) AND ${patients.status} = 'eligible'`
+        );
+    }
+  }
+
+  const allPatientIds = await db.select({ id: patients.id })
+    .from(patients)
+    .where(eq(patients.status, "active"));
+
+  const staleActiveIds = allPatientIds
+    .filter(p => !activePatientIds.has(p.id))
+    .map(p => p.id);
+
+  if (staleActiveIds.length > 0) {
+    for (let i = 0; i < staleActiveIds.length; i += BATCH_SIZE) {
+      const batch = staleActiveIds.slice(i, i + BATCH_SIZE);
+      await db.update(patients)
+        .set({ status: "eligible" })
+        .where(
+          sql`${patients.id} IN (${sql.join(batch.map(id => sql`${id}`), sql`, `)})`
+        );
+    }
+    console.log(`[TC Sync] Demoted ${staleActiveIds.length} patients from active to eligible (no active enrollments)`);
+  }
+
+  const eligibleCount = await db.select({ count: sql<number>`count(*)` })
+    .from(patients)
+    .where(eq(patients.status, "eligible"));
+  const activeCount = await db.select({ count: sql<number>`count(*)` })
+    .from(patients)
+    .where(eq(patients.status, "active"));
+  const inactiveCount = await db.select({ count: sql<number>`count(*)` })
+    .from(patients)
+    .where(eq(patients.status, "inactive"));
+
+  console.log(`[TC Sync] Patient status summary: ${Number(activeCount[0]?.count || 0)} active, ${Number(eligibleCount[0]?.count || 0)} eligible, ${Number(inactiveCount[0]?.count || 0)} inactive`);
+}
 
 async function computePrnStatus(patientData: PatientData): Promise<void> {
   const { prnPatients, lynkDeptToDbId } = patientData;

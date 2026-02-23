@@ -654,12 +654,14 @@ export class DatabaseStorage implements IStorage {
       ));
 
     if (existing.length > 0) {
+      const currentStatus = existing[0].status;
+      const newStatus = currentStatus === "unenrolled" ? "unenrolled" : (patientData.status || "eligible");
       const encryptedUpdate: any = {
         firstName: encryptField(patientData.firstName),
         lastName: encryptField(patientData.lastName),
         dateOfBirth: patientData.dateOfBirth ? encryptField(patientData.dateOfBirth) : null,
         gender: patientData.gender,
-        status: patientData.status || "active",
+        status: newStatus,
         ehrSource: "thoroughcare",
         firstNameHash: hashForSearch(patientData.firstName),
         lastNameHash: hashForSearch(patientData.lastName),
