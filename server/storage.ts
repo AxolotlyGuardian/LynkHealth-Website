@@ -55,7 +55,7 @@ export interface IStorage {
   deleteCptBillingCode(id: number): Promise<void>;
 
   // Patients
-  listPatients(practiceId?: number, search?: string, page?: number, limit?: number, status?: string): Promise<{ patients: Patient[]; total: number }>;
+  listPatients(practiceId?: number, search?: string, page?: number, limit?: number, status?: string, unenrolledReason?: string): Promise<{ patients: Patient[]; total: number; statusCounts: Record<string, number> }>;
   getPatient(id: number): Promise<Patient | undefined>;
   createPatient(patient: InsertPatient): Promise<Patient>;
   updatePatient(id: number, updates: Partial<InsertPatient>): Promise<Patient | undefined>;
@@ -815,10 +815,11 @@ export class DatabaseStorage implements IStorage {
   // Patients
   // ============================================================
 
-  async listPatients(practiceId?: number, search?: string, page: number = 1, limit: number = 25, status?: string): Promise<{ patients: Patient[]; total: number }> {
+  async listPatients(practiceId?: number, search?: string, page: number = 1, limit: number = 25, status?: string, unenrolledReason?: string): Promise<{ patients: Patient[]; total: number; statusCounts: Record<string, number> }> {
     const conditions = [];
     if (practiceId) conditions.push(eq(patients.practiceId, practiceId));
     if (status) conditions.push(eq(patients.status, status));
+    if (unenrolledReason) conditions.push(eq(patients.unenrolledReason, unenrolledReason));
     if (search) {
       if (isEncryptionConfigured()) {
         conditions.push(
@@ -851,7 +852,23 @@ export class DatabaseStorage implements IStorage {
       .limit(limit)
       .offset(offset);
 
-    return { patients: result.map(r => this.decryptPatient(r)), total };
+    const baseConditions = [];
+    if (practiceId) baseConditions.push(eq(patients.practiceId, practiceId));
+    if (search) {
+      if (isEncryptionConfigured()) {
+        baseConditions.push(or(eq(patients.firstNameHash, hashForSearch(search)), eq(patients.lastNameHash, hashForSearch(search)), ilike(patients.mrn, `%${search}%`))!);
+      } else {
+        baseConditions.push(or(ilike(patients.firstName, `%${search}%`), ilike(patients.lastName, `%${search}%`), ilike(patients.mrn, `%${search}%`))!);
+      }
+    }
+    const baseWhere = baseConditions.length > 0 ? and(...baseConditions) : undefined;
+    const countRows = await db.select({ status: patients.status, count: sql<number>`count(*)` }).from(patients).where(baseWhere).groupBy(patients.status);
+    const statusCounts: Record<string, number> = {};
+    for (const row of countRows) {
+      statusCounts[row.status] = Number(row.count);
+    }
+
+    return { patients: result.map(r => this.decryptPatient(r)), total, statusCounts };
   }
 
   async getPatient(id: number): Promise<Patient | undefined> {

@@ -49,8 +49,9 @@ export function registerClinicalRoutes(app: Express) {
       const limit = parseInt(req.query.limit as string) || 25;
       const search = req.query.search as string | undefined;
       const status = req.query.status as string | undefined;
+      const unenrolledReason = req.query.unenrolledReason as string | undefined;
       const practiceId = getRequestPracticeId(req);
-      const result = await storage.listPatients(practiceId, search, page, limit, status);
+      const result = await storage.listPatients(practiceId, search, page, limit, status, unenrolledReason);
       res.json(result);
     } catch (error) {
       console.error("Error listing patients:", error);
@@ -1212,8 +1213,8 @@ export function registerClinicalRoutes(app: Express) {
     try {
       const patientId = parseInt(req.params.id);
       if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
-      const { status, inactiveReason, inactiveReasonDetail } = req.body;
-      const validStatuses = ["active", "outreach", "onboarding", "inactive"];
+      const { status, inactiveReason, inactiveReasonDetail, unenrolledReason } = req.body;
+      const validStatuses = ["active", "eligible", "inactive", "unenrolled"];
       if (!status || !validStatuses.includes(status)) {
         return res.status(400).json({ error: "Invalid status" });
       }
@@ -1222,10 +1223,20 @@ export function registerClinicalRoutes(app: Express) {
         updateData.inactiveReason = inactiveReason || null;
         updateData.inactiveReasonDetail = inactiveReasonDetail || null;
         updateData.inactiveAt = new Date();
+        updateData.unenrolledReason = null;
+        updateData.unenrolledAt = null;
+      } else if (status === "unenrolled") {
+        updateData.unenrolledReason = unenrolledReason || null;
+        updateData.unenrolledAt = new Date();
+        updateData.inactiveReason = null;
+        updateData.inactiveReasonDetail = null;
+        updateData.inactiveAt = null;
       } else {
         updateData.inactiveReason = null;
         updateData.inactiveReasonDetail = null;
         updateData.inactiveAt = null;
+        updateData.unenrolledReason = null;
+        updateData.unenrolledAt = null;
       }
       const updated = await storage.updatePatient(patientId, updateData);
       if (!updated) return res.status(404).json({ error: "Patient not found" });

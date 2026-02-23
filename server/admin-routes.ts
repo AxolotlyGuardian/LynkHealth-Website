@@ -830,9 +830,10 @@ export async function registerAdminRoutes(app: Express) {
       const practiceId = parseInt(req.params.id);
       const search = req.query.search as string | undefined;
       const status = req.query.status as string | undefined;
+      const unenrolledReason = req.query.unenrolledReason as string | undefined;
       const page = req.query.page ? parseInt(req.query.page as string) : 1;
       const limit = req.query.limit ? parseInt(req.query.limit as string) : 25;
-      const result = await storage.listPatients(practiceId, search, page, limit, status);
+      const result = await storage.listPatients(practiceId, search, page, limit, status, unenrolledReason);
       res.json({ success: true, ...result });
     } catch (error: any) {
       console.error("Error fetching practice patients:", error);

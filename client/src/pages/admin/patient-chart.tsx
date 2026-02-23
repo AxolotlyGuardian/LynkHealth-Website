@@ -115,10 +115,19 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
   };
 
   const statusBadge = (status: string) => {
-    const isActive = status === "active" || status === "enrolled";
+    const styles: Record<string, string> = {
+      active: "bg-green-50 text-green-700 border border-green-200",
+      enrolled: "bg-green-50 text-green-700 border border-green-200",
+      eligible: "bg-blue-50 text-blue-700 border border-blue-200",
+      inactive: "bg-amber-50 text-amber-700 border border-amber-200",
+      unenrolled: "bg-red-50 text-red-700 border border-red-200",
+    };
+    const labels: Record<string, string> = {
+      inactive: "Inactive (PRN)",
+    };
     return (
-      <span className={`px-2 py-0.5 rounded text-xs font-medium ${isActive ? "bg-green-50 text-green-700 border border-green-200" : "bg-slate-100 text-slate-500 border border-slate-200"}`}>
-        {status}
+      <span className={`px-2 py-0.5 rounded text-xs font-medium ${styles[status] || "bg-slate-100 text-slate-500 border border-slate-200"}`}>
+        {labels[status] || status}
       </span>
     );
   };
