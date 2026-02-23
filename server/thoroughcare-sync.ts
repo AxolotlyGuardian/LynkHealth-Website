@@ -1862,12 +1862,13 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     const logBatch: any[] = [];
     for (const task of tcTasks) {
       let programCode = task.code?.coding?.[0]?.code;
-      const description = task.description || "";
+      const taskDescription = task.description || "";
+      const categoryDisplay = task.code?.coding?.[0]?.display || "";
       if (!programCode) continue;
       programCode = programCode.toUpperCase();
 
       let minutes = 0;
-      const secondsMatch = description.match(/(\d+)\s*seconds/);
+      const secondsMatch = taskDescription.match(/(\d+)\s*seconds/);
       if (secondsMatch) {
         minutes = Math.round(parseInt(secondsMatch[1]) / 60);
       } else if (task.executionPeriod?.start && task.executionPeriod?.end) {
@@ -1881,6 +1882,7 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
       let staffName: string | null = null;
       let staffRole: string | null = null;
       const performedBy = task.performer?.find((p: any) => p.function?.coding?.[0]?.code === "performed-by");
+      const loggedByPerf = task.performer?.find((p: any) => p.function?.coding?.[0]?.code === "logged-by");
       const performerRef = performedBy?.actor?.reference || task.performer?.[0]?.actor?.reference || "";
       if (performerRef) {
         staffTcId = performerRef.replace("Practitioner/", "").replace("PractitionerRole/", "") || null;
@@ -1890,6 +1892,16 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
             staffName = practInfo.name;
             staffRole = roleOverrideMap.get(staffTcId) || practInfo.role;
           }
+        }
+      }
+
+      let loggedByName: string | null = null;
+      const loggedByRef = loggedByPerf?.actor?.reference || "";
+      if (loggedByRef) {
+        const loggedByTcId = loggedByRef.replace("Practitioner/", "").replace("PractitionerRole/", "");
+        if (loggedByTcId) {
+          const practInfo = practMap.get(loggedByTcId);
+          if (practInfo) loggedByName = practInfo.name;
         }
       }
 
@@ -1905,9 +1917,11 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
         department: null,
         patientTcId: tcId,
         programType: programCode,
+        description: categoryDisplay || null,
         staffTcId,
         staffName,
         staffRole,
+        loggedByName: loggedByName || staffName,
         minutes,
         logDate,
         month,
@@ -2306,13 +2320,14 @@ async function syncTimeLogs(month: string, year: number, patientData?: PatientDa
   for (const task of tasks) {
     const patientRef = task.for?.reference;
     let programCode = task.code?.coding?.[0]?.code;
-    const description = task.description || "";
+    const taskDescription = task.description || "";
+    const categoryDisplay = task.code?.coding?.[0]?.display || "";
 
     if (!patientRef || !programCode) continue;
 
     programCode = programCode.toUpperCase();
     const patientId = patientRef.replace("Patient/", "");
-    const secondsMatch = description.match(/(\d+)\s*seconds/);
+    const secondsMatch = taskDescription.match(/(\d+)\s*seconds/);
     let minutes = 0;
 
     if (secondsMatch) {
@@ -2336,6 +2351,9 @@ async function syncTimeLogs(month: string, year: number, patientData?: PatientDa
     const performedBy = task.performer?.find((p: any) =>
       p.function?.coding?.[0]?.code === "performed-by"
     );
+    const loggedBy = task.performer?.find((p: any) =>
+      p.function?.coding?.[0]?.code === "logged-by"
+    );
     const performerRef = performedBy?.actor?.reference || task.performer?.[0]?.actor?.reference || "";
     if (performerRef) {
       staffTcId = performerRef.replace("Practitioner/", "").replace("PractitionerRole/", "") || null;
@@ -2345,6 +2363,16 @@ async function syncTimeLogs(month: string, year: number, patientData?: PatientDa
           staffName = practInfo.name;
           staffRole = roleOverrideMap.get(staffTcId) || practInfo.role;
         }
+      }
+    }
+
+    let loggedByName: string | null = null;
+    const loggedByRef = loggedBy?.actor?.reference || "";
+    if (loggedByRef) {
+      const loggedByTcId = loggedByRef.replace("Practitioner/", "").replace("PractitionerRole/", "");
+      if (loggedByTcId) {
+        const practInfo = practMap.get(loggedByTcId);
+        if (practInfo) loggedByName = practInfo.name;
       }
     }
 
@@ -2391,9 +2419,11 @@ async function syncTimeLogs(month: string, year: number, patientData?: PatientDa
       department,
       patientTcId: patientId,
       programType: programCode,
+      description: categoryDisplay || null,
       staffTcId,
       staffName,
       staffRole,
+      loggedByName: loggedByName || staffName,
       minutes,
       logDate,
       month,
