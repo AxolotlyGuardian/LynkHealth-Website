@@ -620,6 +620,9 @@ export const patientConditions = pgTable("patient_conditions", {
   status: text("status").notNull().default("active"),
   onsetDate: text("onset_date"),
   isPrimary: integer("is_primary").default(0),
+  isCurrent: integer("is_current").default(1),
+  isPatientReported: integer("is_patient_reported").default(0),
+  isAssessment: integer("is_assessment").default(0),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

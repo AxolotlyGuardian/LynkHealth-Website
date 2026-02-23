@@ -925,7 +925,7 @@ async function syncConditionsAndCarePlanDetails(): Promise<void> {
     }).from(patientConditions);
     const existingCondSet = new Set(existingConditions.map(c => `${c.patientId}:${c.description}`));
 
-    const condBatch: Array<{ patientId: number; icdCode: string; description: string; status: string; onsetDate?: string | null }> = [];
+    const condBatch: Array<{ patientId: number; icdCode: string; description: string; status: string; onsetDate?: string | null; isCurrent?: number; isPatientReported?: number; isAssessment?: number }> = [];
     for (const cond of allConditions) {
       const dbPatient = tcToDb.get(cond.tcPatientId);
       if (!dbPatient) { skippedCondNoPatient++; continue; }
@@ -938,6 +938,9 @@ async function syncConditionsAndCarePlanDetails(): Promise<void> {
         description: cond.description,
         status: cond.status,
         onsetDate: cond.onsetDate || null,
+        isCurrent: cond.isCurrent ? 1 : 0,
+        isPatientReported: cond.isPatientReported ? 1 : 0,
+        isAssessment: cond.isAssessment ? 1 : 0,
       });
     }
 
@@ -1381,6 +1384,9 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
         description: cond.description,
         status: cond.status,
         onsetDate: cond.onsetDate || null,
+        isCurrent: cond.isCurrent ? 1 : 0,
+        isPatientReported: cond.isPatientReported ? 1 : 0,
+        isAssessment: cond.isAssessment ? 1 : 0,
       });
       existingCondSet.add(cond.description);
       result.conditions.synced++;

@@ -661,6 +661,9 @@ function SummaryOfCareTab({ conditions, medications, allergies, vitals, enrollme
                     {activePrograms.length > 0 && activePrograms.map((prog: string) => (
                       <span key={prog} className="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">{prog}</span>
                     ))}
+                    {c.isCurrent ? <span className="text-[10px] px-1.5 py-0.5 rounded bg-green-50 text-green-700 border border-green-200">Current</span> : null}
+                    {c.isPatientReported ? <span className="text-[10px] px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200">Patient Reported</span> : null}
+                    {c.isAssessment ? <span className="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">Assessment</span> : null}
                   </div>
                 </div>
               ))}
@@ -820,13 +823,13 @@ function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan, condit
             </div>
           </div>
           {(conditions?.length > 0 || conditionNames.length > 0) ? (() => {
-            const problemList: { name: string; onsetDate?: string; icdCode?: string; status?: string }[] = [];
+            const problemList: { name: string; onsetDate?: string; icdCode?: string; status?: string; isCurrent?: number; isPatientReported?: number; isAssessment?: number }[] = [];
             const seen = new Set<string>();
             conditions?.forEach((c: any) => {
               const name = c.description || c.name || "Unknown";
               if (!seen.has(name)) {
                 seen.add(name);
-                problemList.push({ name, onsetDate: c.onsetDate, icdCode: c.icdCode, status: c.status });
+                problemList.push({ name, onsetDate: c.onsetDate, icdCode: c.icdCode, status: c.status, isCurrent: c.isCurrent, isPatientReported: c.isPatientReported, isAssessment: c.isAssessment });
               }
             });
             conditionNames.forEach((cn) => {
@@ -857,6 +860,9 @@ function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan, condit
                               <Badge key={p} className="bg-rose-100 text-rose-800 border-rose-300 text-[10px]">{p}</Badge>
                             ))}
                             <Badge variant="outline" className="bg-rose-50 text-rose-700 border-rose-200 text-[10px]">Condition</Badge>
+                            {prob.isCurrent ? <Badge className="bg-green-50 text-green-700 border-green-200 text-[10px]">Current</Badge> : null}
+                            {prob.isPatientReported ? <Badge className="bg-purple-50 text-purple-700 border-purple-200 text-[10px]">Patient Reported</Badge> : null}
+                            {prob.isAssessment ? <Badge className="bg-amber-50 text-amber-700 border-amber-200 text-[10px]">Assessment</Badge> : null}
                           </div>
                         </div>
                         <h4 className="text-sm font-semibold text-slate-800">{prob.name}</h4>
@@ -1618,6 +1624,9 @@ function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalI
                   <th className="text-left py-2 px-3 font-medium">ICD-10</th>
                   <th className="text-left py-2 px-3 font-medium">Onset</th>
                   <th className="text-left py-2 px-3 font-medium">Status</th>
+                  <th className="text-center py-2 px-3 font-medium">Current</th>
+                  <th className="text-center py-2 px-3 font-medium">Patient Reported</th>
+                  <th className="text-center py-2 px-3 font-medium">Assessment</th>
                 </tr>
               </thead>
               <tbody>
@@ -1630,6 +1639,27 @@ function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalI
                       <Badge variant="outline" className={`text-[10px] ${c.status === "active" ? "bg-green-50 text-green-700 border-green-200" : "bg-slate-50 text-slate-500"}`}>
                         {c.status === "active" ? "Managing" : c.status || "Unknown"}
                       </Badge>
+                    </td>
+                    <td className="py-2 px-3 text-center">
+                      {c.isCurrent ? (
+                        <span className="inline-flex items-center justify-center w-5 h-5 rounded bg-blue-500 text-white text-xs">✓</span>
+                      ) : (
+                        <span className="inline-flex items-center justify-center w-5 h-5 rounded border border-slate-300" />
+                      )}
+                    </td>
+                    <td className="py-2 px-3 text-center">
+                      {c.isPatientReported ? (
+                        <span className="inline-flex items-center justify-center w-5 h-5 rounded bg-blue-500 text-white text-xs">✓</span>
+                      ) : (
+                        <span className="inline-flex items-center justify-center w-5 h-5 rounded border border-slate-300" />
+                      )}
+                    </td>
+                    <td className="py-2 px-3 text-center">
+                      {c.isAssessment ? (
+                        <span className="inline-flex items-center justify-center w-5 h-5 rounded bg-blue-500 text-white text-xs">✓</span>
+                      ) : (
+                        <span className="inline-flex items-center justify-center w-5 h-5 rounded border border-slate-300" />
+                      )}
                     </td>
                   </tr>
                 ))}

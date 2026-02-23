@@ -389,10 +389,10 @@ export async function fetchAllGoals(
 
 export async function fetchAllConditions(
   onProgress?: (page: number, total: number) => void
-): Promise<Array<{ tcPatientId: string; description: string; icdCode?: string; status: string; onsetDate?: string; category?: string }>> {
+): Promise<Array<{ tcPatientId: string; description: string; icdCode?: string; status: string; onsetDate?: string; category?: string; isCurrent?: boolean; isPatientReported?: boolean; isAssessment?: boolean }>> {
   try {
     const resources = await fetchAllPages("/v1/Condition", {}, onProgress, 200);
-    const results: Array<{ tcPatientId: string; description: string; icdCode?: string; status: string; onsetDate?: string; category?: string }> = [];
+    const results: Array<{ tcPatientId: string; description: string; icdCode?: string; status: string; onsetDate?: string; category?: string; isCurrent?: boolean; isPatientReported?: boolean; isAssessment?: boolean }> = [];
     for (const resource of resources) {
       if (resource.resourceType !== "Condition") continue;
       const patientRef = resource.subject?.reference || "";
@@ -404,7 +404,12 @@ export async function fetchAllConditions(
       const status = resource.clinicalStatus?.coding?.[0]?.code || "active";
       const onsetDate = resource.onsetDateTime || resource.onsetPeriod?.start;
       const category = resource.category?.[0]?.coding?.[0]?.display;
-      results.push({ tcPatientId, description: desc, icdCode, status, onsetDate, category });
+      const verificationStatus = resource.verificationStatus?.coding?.[0]?.code || "";
+      const categories = (resource.category || []).map((c: any) => c.coding?.[0]?.code?.toLowerCase() || "");
+      const isCurrent = status === "active";
+      const isPatientReported = categories.includes("patient-reported") || resource.asserter?.reference?.startsWith("Patient/") || false;
+      const isAssessment = verificationStatus === "confirmed" || categories.includes("encounter-diagnosis") || categories.includes("assessment") || false;
+      results.push({ tcPatientId, description: desc, icdCode, status, onsetDate, category, isCurrent, isPatientReported, isAssessment });
     }
     return results;
   } catch (err: any) {
@@ -533,7 +538,7 @@ export async function fetchGoalsForPatient(tcPatientId: string): Promise<Array<{
   }
 }
 
-export async function fetchConditionsForPatient(tcPatientId: string): Promise<Array<{ description: string; icdCode?: string; status: string; onsetDate?: string }>> {
+export async function fetchConditionsForPatient(tcPatientId: string): Promise<Array<{ description: string; icdCode?: string; status: string; onsetDate?: string; isCurrent?: boolean; isPatientReported?: boolean; isAssessment?: boolean }>> {
   const tryFetch = async (params: Record<string, string>): Promise<any> => {
     try {
       const data = await tcFetch("/v1/Condition", params);
@@ -546,7 +551,7 @@ export async function fetchConditionsForPatient(tcPatientId: string): Promise<Ar
     const data = await tryFetch({ patient: tcPatientId })
       || await tryFetch({ patient_id: tcPatientId })
       || await tryFetch({ patient: `Patient/${tcPatientId}` });
-    const results: Array<{ description: string; icdCode?: string; status: string; onsetDate?: string }> = [];
+    const results: Array<{ description: string; icdCode?: string; status: string; onsetDate?: string; isCurrent?: boolean; isPatientReported?: boolean; isAssessment?: boolean }> = [];
     if (!data?.entry) return results;
     for (const entry of data.entry) {
       const resource = entry.resource;
@@ -556,7 +561,12 @@ export async function fetchConditionsForPatient(tcPatientId: string): Promise<Ar
       const icdCode = resource.code?.coding?.find((c: any) => c.system?.includes("icd"))?.code;
       const status = resource.clinicalStatus?.coding?.[0]?.code || "active";
       const onsetDate = resource.onsetDateTime || resource.onsetPeriod?.start;
-      results.push({ description: desc, icdCode, status, onsetDate });
+      const verificationStatus = resource.verificationStatus?.coding?.[0]?.code || "";
+      const categories = (resource.category || []).map((c: any) => c.coding?.[0]?.code?.toLowerCase() || "");
+      const isCurrent = status === "active";
+      const isPatientReported = categories.includes("patient-reported") || resource.asserter?.reference?.startsWith("Patient/") || false;
+      const isAssessment = verificationStatus === "confirmed" || categories.includes("encounter-diagnosis") || categories.includes("assessment") || false;
+      results.push({ description: desc, icdCode, status, onsetDate, isCurrent, isPatientReported, isAssessment });
     }
     return results;
   } catch (err: any) {
