@@ -1504,6 +1504,8 @@ function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalI
     return now.toISOString().slice(0, 16);
   });
   const [vitalNotes, setVitalNotes] = useState("");
+  const [vitalsOpen, setVitalsOpen] = useState(true);
+  const [clinicalImpressionsOpen, setClinicalImpressionsOpen] = useState(true);
 
   const vitalTypeOptions = [
     { label: "Body Weight", unit: "lbs" },
@@ -1805,9 +1807,10 @@ function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalI
       <Card className="bg-slate-50/50">
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between">
-            <CardTitle className="text-sm flex items-center gap-2">
+            <CardTitle className="text-sm flex items-center gap-2 cursor-pointer select-none" onClick={() => setVitalsOpen(!vitalsOpen)}>
               <Thermometer className="w-4 h-4 text-blue-600" /> Vitals & Charts
               <span className="text-xs text-slate-400 font-normal">({vitals?.length || 0})</span>
+              <ChevronDown className={`w-4 h-4 text-slate-400 transition-transform ${vitalsOpen ? "rotate-0" : "-rotate-90"}`} />
             </CardTitle>
             <Button
               variant="outline"
@@ -1820,7 +1823,7 @@ function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalI
             </Button>
           </div>
         </CardHeader>
-        <CardContent>
+        {vitalsOpen && <CardContent>
           {showAddVital && (
             <div className="mb-4 p-4 bg-white rounded-lg border border-blue-200 space-y-3">
               <h4 className="text-sm font-semibold text-slate-700">New Manual Vital Entry</h4>
@@ -2009,18 +2012,19 @@ function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalI
               )}
             </div>
           ) : <EmptyState message="No vitals recorded" />}
-        </CardContent>
+        </CardContent>}
       </Card>
 
       {clinicalImpressions?.length > 0 && (
         <Card className="bg-slate-50/50">
-          <CardHeader className="pb-2">
+          <CardHeader className="pb-2 cursor-pointer select-none" onClick={() => setClinicalImpressionsOpen(!clinicalImpressionsOpen)}>
             <CardTitle className="text-sm flex items-center gap-2">
               <MessageSquare className="w-4 h-4 text-blue-600" /> Clinical Impressions
               <span className="text-xs text-slate-400 font-normal">({clinicalImpressions.length})</span>
+              <ChevronDown className={`w-4 h-4 text-slate-400 ml-auto transition-transform ${clinicalImpressionsOpen ? "rotate-0" : "-rotate-90"}`} />
             </CardTitle>
           </CardHeader>
-          <CardContent>
+          {clinicalImpressionsOpen && <CardContent>
             <div className="space-y-2">
               {clinicalImpressions.map((ci: any) => (
                 <div key={ci.id} className="bg-white rounded-lg border px-3 py-2.5">
@@ -2038,7 +2042,7 @@ function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalI
                 </div>
               ))}
             </div>
-          </CardContent>
+          </CardContent>}
         </Card>
       )}
     </TabsContent>
