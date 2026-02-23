@@ -12,6 +12,9 @@ import {
   Trash2,
   Edit,
   X,
+  User,
+  ExternalLink,
+  Filter,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -34,7 +37,7 @@ import {
 } from "@/components/ui/select";
 
 interface ScheduleEvent {
-  id: number;
+  id: string;
   title: string;
   eventType: string;
   startTime: string;
@@ -43,8 +46,11 @@ interface ScheduleEvent {
   outcome: string | null;
   notes: string | null;
   patientId: number | null;
+  patientName: string | null;
+  participantName: string | null;
   userId: number | null;
   createdAt: string;
+  source: "local" | "thoroughcare";
 }
 
 interface EventFormData {
@@ -62,6 +68,7 @@ const EVENT_TYPE_COLORS: Record<string, string> = {
   follow_up: "bg-green-100 border-green-300 text-green-800",
   assessment: "bg-purple-100 border-purple-300 text-purple-800",
   appointment: "bg-amber-100 border-amber-300 text-amber-800",
+  tc_appointment: "bg-teal-100 border-teal-300 text-teal-800",
   other: "bg-slate-100 border-slate-300 text-slate-800",
 };
 
@@ -70,6 +77,7 @@ const EVENT_TYPE_BADGE: Record<string, string> = {
   follow_up: "bg-green-500 hover:bg-green-600 text-white",
   assessment: "bg-purple-500 hover:bg-purple-600 text-white",
   appointment: "bg-amber-500 hover:bg-amber-600 text-white",
+  tc_appointment: "bg-teal-500 hover:bg-teal-600 text-white",
   other: "bg-slate-500 hover:bg-slate-600 text-white",
 };
 
@@ -78,6 +86,7 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
   follow_up: "Follow Up",
   assessment: "Assessment",
   appointment: "Appointment",
+  tc_appointment: "TC Appt",
   other: "Other",
 };
 
@@ -90,8 +99,16 @@ function getMonday(date: Date): Date {
   return d;
 }
 
+function getFirstOfMonth(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), 1);
+}
+
 function formatDate(date: Date): string {
   return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+function formatMonthYear(date: Date): string {
+  return date.toLocaleDateString("en-US", { month: "long", year: "numeric" });
 }
 
 function formatDayName(date: Date): string {
@@ -100,6 +117,7 @@ function formatDayName(date: Date): string {
 
 function formatTime(isoString: string): string {
   const d = new Date(isoString);
+  if (isNaN(d.getTime())) return "";
   return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true });
 }
 
@@ -125,9 +143,16 @@ const defaultFormData: EventFormData = {
   status: "scheduled",
 };
 
+type ViewMode = "week" | "month";
+type SourceFilter = "all" | "local" | "thoroughcare";
+
 export default function Schedule() {
+  const [viewMode, setViewMode] = useState<ViewMode>("week");
+  const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
   const [weekStart, setWeekStart] = useState(() => getMonday(new Date()));
+  const [monthStart, setMonthStart] = useState(() => getFirstOfMonth(new Date()));
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [detailEvent, setDetailEvent] = useState<ScheduleEvent | null>(null);
   const [editingEvent, setEditingEvent] = useState<ScheduleEvent | null>(null);
   const [formData, setFormData] = useState<EventFormData>(defaultFormData);
   const { toast } = useToast();
@@ -147,18 +172,46 @@ export default function Schedule() {
     return d;
   }, [weekStart]);
 
+  const monthDays = useMemo(() => {
+    const year = monthStart.getFullYear();
+    const month = monthStart.getMonth();
+    const firstDay = new Date(year, month, 1);
+    const lastDay = new Date(year, month + 1, 0);
+    const startOffset = firstDay.getDay();
+    const days: Date[] = [];
+    for (let i = -startOffset; i <= lastDay.getDate() + (6 - lastDay.getDay()) - 1; i++) {
+      days.push(new Date(year, month, i + 1));
+    }
+    return days;
+  }, [monthStart]);
+
+  const monthEnd = useMemo(() => {
+    return new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 0, 23, 59, 59, 999);
+  }, [monthStart]);
+
+  const queryStartDate = viewMode === "week" ? weekStart : new Date(monthDays[0]);
+  const queryEndDate = viewMode === "week" ? weekEnd : new Date(monthDays[monthDays.length - 1].getFullYear(), monthDays[monthDays.length - 1].getMonth(), monthDays[monthDays.length - 1].getDate(), 23, 59, 59, 999);
+
   const { data: events = [], isLoading } = useQuery({
-    queryKey: ['/api/clinical/events', weekStart.toISOString()],
+    queryKey: ['/api/clinical/events', viewMode, queryStartDate.toISOString()],
     queryFn: async () => {
       const params = new URLSearchParams({
-        startDate: weekStart.toISOString(),
-        endDate: weekEnd.toISOString(),
+        startDate: queryStartDate.toISOString(),
+        endDate: queryEndDate.toISOString(),
       });
       const res = await adminFetch(`/api/clinical/events?${params}`);
       if (!res.ok) return [];
       return res.json() as Promise<ScheduleEvent[]>;
     },
   });
+
+  const filteredEvents = useMemo(() => {
+    if (sourceFilter === "all") return events;
+    return events.filter(e => e.source === sourceFilter);
+  }, [events, sourceFilter]);
+
+  const tcCount = useMemo(() => events.filter(e => e.source === "thoroughcare").length, [events]);
+  const localCount = useMemo(() => events.filter(e => e.source === "local").length, [events]);
 
   const createMutation = useMutation({
     mutationFn: async (data: EventFormData) => {
@@ -189,7 +242,7 @@ export default function Schedule() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: async ({ id, data }: { id: number; data: EventFormData }) => {
+    mutationFn: async ({ id, data }: { id: string; data: EventFormData }) => {
       const body = {
         title: data.title,
         eventType: data.eventType,
@@ -217,7 +270,7 @@ export default function Schedule() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: async (id: number) => {
+    mutationFn: async (id: string) => {
       const res = await adminFetch(`/api/clinical/events/${id}`, { method: 'DELETE' });
       if (!res.ok) throw new Error(await res.text());
       return res.json();
@@ -234,11 +287,13 @@ export default function Schedule() {
   function closeDialog() {
     setDialogOpen(false);
     setEditingEvent(null);
+    setDetailEvent(null);
     setFormData(defaultFormData);
   }
 
   function openCreate() {
     setEditingEvent(null);
+    setDetailEvent(null);
     const now = new Date();
     const start = new Date(now);
     start.setMinutes(Math.ceil(start.getMinutes() / 15) * 15, 0, 0);
@@ -252,18 +307,25 @@ export default function Schedule() {
     setDialogOpen(true);
   }
 
-  function openEdit(event: ScheduleEvent) {
-    setEditingEvent(event);
-    setFormData({
-      title: event.title,
-      eventType: event.eventType,
-      startTime: toLocalDatetimeString(new Date(event.startTime)),
-      endTime: toLocalDatetimeString(new Date(event.endTime)),
-      patientId: event.patientId ? String(event.patientId) : "",
-      notes: event.notes || "",
-      status: event.status,
-    });
-    setDialogOpen(true);
+  function openEvent(event: ScheduleEvent) {
+    if (event.source === "thoroughcare") {
+      setDetailEvent(event);
+      setEditingEvent(null);
+      setDialogOpen(true);
+    } else {
+      setDetailEvent(null);
+      setEditingEvent(event);
+      setFormData({
+        title: event.title,
+        eventType: event.eventType,
+        startTime: toLocalDatetimeString(new Date(event.startTime)),
+        endTime: toLocalDatetimeString(new Date(event.endTime)),
+        patientId: event.patientId ? String(event.patientId) : "",
+        notes: event.notes || "",
+        status: event.status,
+      });
+      setDialogOpen(true);
+    }
   }
 
   function handleSubmit(e: { preventDefault: () => void }) {
@@ -283,73 +345,123 @@ export default function Schedule() {
     }
   }
 
-  function goToPreviousWeek() {
-    setWeekStart((prev) => {
-      const d = new Date(prev);
-      d.setDate(d.getDate() - 7);
-      return d;
-    });
-  }
-
-  function goToNextWeek() {
-    setWeekStart((prev) => {
-      const d = new Date(prev);
-      d.setDate(d.getDate() + 7);
-      return d;
-    });
+  function navigate(direction: -1 | 1) {
+    if (viewMode === "week") {
+      setWeekStart((prev) => {
+        const d = new Date(prev);
+        d.setDate(d.getDate() + direction * 7);
+        return d;
+      });
+    } else {
+      setMonthStart((prev) => new Date(prev.getFullYear(), prev.getMonth() + direction, 1));
+    }
   }
 
   function goToToday() {
     setWeekStart(getMonday(new Date()));
+    setMonthStart(getFirstOfMonth(new Date()));
   }
 
   function getEventsForDay(day: Date): ScheduleEvent[] {
-    return events.filter((event) => {
+    return filteredEvents.filter((event) => {
       const eventDate = new Date(event.startTime);
       return isSameDay(eventDate, day);
     }).sort((a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime());
   }
 
   const today = new Date();
-  const isCurrentWeek = isSameDay(getMonday(today), weekStart);
+  const isCurrentPeriod = viewMode === "week"
+    ? isSameDay(getMonday(today), weekStart)
+    : (today.getMonth() === monthStart.getMonth() && today.getFullYear() === monthStart.getFullYear());
   const isMutating = createMutation.isPending || updateMutation.isPending;
 
-  const weekLabel = `${formatDate(weekDays[0])} – ${formatDate(weekDays[6])}, ${weekDays[6].getFullYear()}`;
+  const periodLabel = viewMode === "week"
+    ? `${formatDate(weekDays[0])} \u2013 ${formatDate(weekDays[6])}, ${weekDays[6].getFullYear()}`
+    : formatMonthYear(monthStart);
+
+  const dayHeaders = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-6 space-y-4">
       <div className="flex items-center justify-between flex-wrap gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
             <Calendar className="w-6 h-6 text-blue-600" />
             Schedule
           </h1>
-          <p className="text-sm text-slate-500 mt-1">{weekLabel}</p>
+          <p className="text-sm text-slate-500 mt-1">{periodLabel}</p>
         </div>
-        <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={goToToday} disabled={isCurrentWeek}>
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center border rounded-md bg-slate-50">
+            <Button
+              variant={viewMode === "week" ? "default" : "ghost"}
+              size="sm"
+              className="h-8 text-xs rounded-r-none"
+              onClick={() => setViewMode("week")}
+            >
+              Week
+            </Button>
+            <Button
+              variant={viewMode === "month" ? "default" : "ghost"}
+              size="sm"
+              className="h-8 text-xs rounded-l-none"
+              onClick={() => setViewMode("month")}
+            >
+              Month
+            </Button>
+          </div>
+          <Button variant="outline" size="sm" onClick={goToToday} disabled={isCurrentPeriod} className="h-8 text-xs">
             Today
           </Button>
           <div className="flex items-center border rounded-md">
-            <Button variant="ghost" size="icon" className="h-9 w-9" onClick={goToPreviousWeek}>
+            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => navigate(-1)}>
               <ChevronLeft className="w-4 h-4" />
             </Button>
-            <Button variant="ghost" size="icon" className="h-9 w-9" onClick={goToNextWeek}>
+            <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => navigate(1)}>
               <ChevronRight className="w-4 h-4" />
             </Button>
           </div>
-          <Button className="gap-2" onClick={openCreate}>
+          <Button className="gap-2 h-8 text-xs" onClick={openCreate}>
             <Plus className="w-4 h-4" />
             New Event
           </Button>
         </div>
       </div>
 
+      <div className="flex items-center gap-2 text-xs">
+        <Filter className="w-3.5 h-3.5 text-slate-400" />
+        <Button
+          variant={sourceFilter === "all" ? "default" : "outline"}
+          size="sm"
+          className="h-6 text-[11px] px-2"
+          onClick={() => setSourceFilter("all")}
+        >
+          All ({events.length})
+        </Button>
+        <Button
+          variant={sourceFilter === "local" ? "default" : "outline"}
+          size="sm"
+          className="h-6 text-[11px] px-2"
+          onClick={() => setSourceFilter("local")}
+        >
+          Local ({localCount})
+        </Button>
+        <Button
+          variant={sourceFilter === "thoroughcare" ? "default" : "outline"}
+          size="sm"
+          className="h-6 text-[11px] px-2 gap-1"
+          onClick={() => setSourceFilter("thoroughcare")}
+        >
+          <ExternalLink className="w-3 h-3" />
+          ThoroughCare ({tcCount})
+        </Button>
+      </div>
+
       {isLoading ? (
         <div className="flex items-center justify-center py-24">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" />
         </div>
-      ) : (
+      ) : viewMode === "week" ? (
         <div className="grid grid-cols-7 gap-2">
           {weekDays.map((day) => {
             const dayEvents = getEventsForDay(day);
@@ -375,51 +487,7 @@ export default function Schedule() {
                     <p className="text-xs text-slate-400 text-center pt-4">No events</p>
                   ) : (
                     dayEvents.map((event) => (
-                      <Card
-                        key={event.id}
-                        className={`cursor-pointer border transition-shadow hover:shadow-md ${
-                          EVENT_TYPE_COLORS[event.eventType] || EVENT_TYPE_COLORS.other
-                        }`}
-                        onClick={() => openEdit(event)}
-                      >
-                        <CardContent className="p-2">
-                          <div className="flex items-start justify-between gap-1">
-                            <p className="text-xs font-semibold truncate leading-tight">
-                              {event.title}
-                            </p>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-5 w-5 shrink-0 opacity-60 hover:opacity-100 hover:text-red-600"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                deleteMutation.mutate(event.id);
-                              }}
-                            >
-                              <X className="w-3 h-3" />
-                            </Button>
-                          </div>
-                          <div className="flex items-center gap-1 mt-1">
-                            <Clock className="w-3 h-3 opacity-70" />
-                            <span className="text-[10px]">
-                              {formatTime(event.startTime)}
-                            </span>
-                          </div>
-                          <div className="mt-1">
-                            <Badge className={`text-[9px] px-1 py-0 ${EVENT_TYPE_BADGE[event.eventType] || EVENT_TYPE_BADGE.other}`}>
-                              {EVENT_TYPE_LABELS[event.eventType] || event.eventType}
-                            </Badge>
-                          </div>
-                          {event.status !== "scheduled" && (
-                            <Badge
-                              variant="outline"
-                              className="mt-1 text-[9px] px-1 py-0"
-                            >
-                              {event.status}
-                            </Badge>
-                          )}
-                        </CardContent>
-                      </Card>
+                      <EventCard key={event.id} event={event} onClick={() => openEvent(event)} onDelete={event.source === "local" ? () => deleteMutation.mutate(event.id) : undefined} compact={false} />
                     ))
                   )}
                 </div>
@@ -427,150 +495,321 @@ export default function Schedule() {
             );
           })}
         </div>
+      ) : (
+        <div>
+          <div className="grid grid-cols-7 gap-px bg-slate-200 rounded-t-lg overflow-hidden">
+            {dayHeaders.map((d) => (
+              <div key={d} className="bg-slate-50 text-center py-2 text-xs font-medium text-slate-600 uppercase tracking-wide">
+                {d}
+              </div>
+            ))}
+          </div>
+          <div className="grid grid-cols-7 gap-px bg-slate-200 rounded-b-lg overflow-hidden">
+            {monthDays.map((day, i) => {
+              const dayEvents = getEventsForDay(day);
+              const isToday = isSameDay(day, today);
+              const isCurrentMonth = day.getMonth() === monthStart.getMonth();
+              return (
+                <div
+                  key={i}
+                  className={`bg-white min-h-[100px] p-1 ${!isCurrentMonth ? "bg-slate-50/50" : ""}`}
+                >
+                  <div className={`text-xs font-medium mb-1 text-right px-1 ${
+                    isToday ? "bg-blue-600 text-white rounded-full w-6 h-6 flex items-center justify-center ml-auto" :
+                    isCurrentMonth ? "text-slate-700" : "text-slate-300"
+                  }`}>
+                    {day.getDate()}
+                  </div>
+                  <div className="space-y-0.5">
+                    {dayEvents.slice(0, 3).map((event) => (
+                      <EventCard key={event.id} event={event} onClick={() => openEvent(event)} compact={true} />
+                    ))}
+                    {dayEvents.length > 3 && (
+                      <p className="text-[10px] text-slate-400 text-center">+{dayEvents.length - 3} more</p>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
       )}
 
       <Dialog open={dialogOpen} onOpenChange={(open) => { if (!open) closeDialog(); else setDialogOpen(true); }}>
         <DialogContent className="sm:max-w-[500px]">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              {editingEvent ? (
-                <>
-                  <Edit className="w-5 h-5 text-blue-600" />
-                  Edit Event
-                </>
-              ) : (
-                <>
-                  <Plus className="w-5 h-5 text-blue-600" />
-                  New Event
-                </>
-              )}
-            </DialogTitle>
-          </DialogHeader>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <Label htmlFor="title">Title *</Label>
-              <Input
-                id="title"
-                placeholder="Event title"
-                value={formData.title}
-                onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                required
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <Label>Event Type</Label>
-                <Select
-                  value={formData.eventType}
-                  onValueChange={(val) => setFormData({ ...formData, eventType: val })}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="call">Call</SelectItem>
-                    <SelectItem value="follow_up">Follow Up</SelectItem>
-                    <SelectItem value="assessment">Assessment</SelectItem>
-                    <SelectItem value="appointment">Appointment</SelectItem>
-                    <SelectItem value="other">Other</SelectItem>
-                  </SelectContent>
-                </Select>
+          {detailEvent ? (
+            <>
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                  <ExternalLink className="w-5 h-5 text-teal-600" />
+                  ThoroughCare Appointment
+                </DialogTitle>
+              </DialogHeader>
+              <div className="space-y-3 pt-2">
+                <div>
+                  <Label className="text-xs text-slate-500">Title</Label>
+                  <p className="text-sm font-medium">{detailEvent.title}</p>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label className="text-xs text-slate-500">Date & Time</Label>
+                    <p className="text-sm">{formatTime(detailEvent.startTime)} {detailEvent.startTime ? new Date(detailEvent.startTime).toLocaleDateString() : ""}</p>
+                  </div>
+                  <div>
+                    <Label className="text-xs text-slate-500">Status</Label>
+                    <p className="text-sm capitalize">{detailEvent.status}</p>
+                  </div>
+                </div>
+                {detailEvent.patientName && (
+                  <div>
+                    <Label className="text-xs text-slate-500">Patient</Label>
+                    <p className="text-sm flex items-center gap-1"><User className="w-3.5 h-3.5 text-slate-400" /> {detailEvent.patientName}</p>
+                  </div>
+                )}
+                {detailEvent.participantName && (
+                  <div>
+                    <Label className="text-xs text-slate-500">Participant</Label>
+                    <p className="text-sm">{detailEvent.participantName}</p>
+                  </div>
+                )}
+                {detailEvent.notes && (
+                  <div>
+                    <Label className="text-xs text-slate-500">Notes</Label>
+                    <p className="text-sm text-slate-600">{detailEvent.notes}</p>
+                  </div>
+                )}
+                <div className="pt-2">
+                  <Badge className="bg-teal-100 text-teal-700 border-teal-200 hover:bg-teal-100">
+                    <ExternalLink className="w-3 h-3 mr-1" /> Synced from ThoroughCare
+                  </Badge>
+                </div>
+                <div className="flex justify-end pt-2">
+                  <Button variant="outline" onClick={closeDialog}>Close</Button>
+                </div>
               </div>
-              <div>
-                <Label>Status</Label>
-                <Select
-                  value={formData.status}
-                  onValueChange={(val) => setFormData({ ...formData, status: val })}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="scheduled">Scheduled</SelectItem>
-                    <SelectItem value="completed">Completed</SelectItem>
-                    <SelectItem value="cancelled">Cancelled</SelectItem>
-                    <SelectItem value="no_show">No Show</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-            </div>
+            </>
+          ) : (
+            <>
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2">
+                  {editingEvent ? (
+                    <>
+                      <Edit className="w-5 h-5 text-blue-600" />
+                      Edit Event
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="w-5 h-5 text-blue-600" />
+                      New Event
+                    </>
+                  )}
+                </DialogTitle>
+              </DialogHeader>
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div>
+                  <Label htmlFor="title">Title *</Label>
+                  <Input
+                    id="title"
+                    placeholder="Event title"
+                    value={formData.title}
+                    onChange={(e) => setFormData({ ...formData, title: e.target.value })}
+                    required
+                  />
+                </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <Label htmlFor="startTime">Start Time *</Label>
-                <Input
-                  id="startTime"
-                  type="datetime-local"
-                  value={formData.startTime}
-                  onChange={(e) => setFormData({ ...formData, startTime: e.target.value })}
-                  required
-                />
-              </div>
-              <div>
-                <Label htmlFor="endTime">End Time *</Label>
-                <Input
-                  id="endTime"
-                  type="datetime-local"
-                  value={formData.endTime}
-                  onChange={(e) => setFormData({ ...formData, endTime: e.target.value })}
-                  required
-                />
-              </div>
-            </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label>Event Type</Label>
+                    <Select
+                      value={formData.eventType}
+                      onValueChange={(val) => setFormData({ ...formData, eventType: val })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="call">Call</SelectItem>
+                        <SelectItem value="follow_up">Follow Up</SelectItem>
+                        <SelectItem value="assessment">Assessment</SelectItem>
+                        <SelectItem value="appointment">Appointment</SelectItem>
+                        <SelectItem value="other">Other</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label>Status</Label>
+                    <Select
+                      value={formData.status}
+                      onValueChange={(val) => setFormData({ ...formData, status: val })}
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="scheduled">Scheduled</SelectItem>
+                        <SelectItem value="completed">Completed</SelectItem>
+                        <SelectItem value="cancelled">Cancelled</SelectItem>
+                        <SelectItem value="no_show">No Show</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
 
-            <div>
-              <Label htmlFor="patientId">Patient ID (optional)</Label>
-              <Input
-                id="patientId"
-                type="number"
-                placeholder="Patient ID"
-                value={formData.patientId}
-                onChange={(e) => setFormData({ ...formData, patientId: e.target.value })}
-              />
-            </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label htmlFor="startTime">Start Time *</Label>
+                    <Input
+                      id="startTime"
+                      type="datetime-local"
+                      value={formData.startTime}
+                      onChange={(e) => setFormData({ ...formData, startTime: e.target.value })}
+                      required
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="endTime">End Time *</Label>
+                    <Input
+                      id="endTime"
+                      type="datetime-local"
+                      value={formData.endTime}
+                      onChange={(e) => setFormData({ ...formData, endTime: e.target.value })}
+                      required
+                    />
+                  </div>
+                </div>
 
-            <div>
-              <Label htmlFor="notes">Notes</Label>
-              <Textarea
-                id="notes"
-                placeholder="Additional notes..."
-                rows={3}
-                value={formData.notes}
-                onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-              />
-            </div>
+                <div>
+                  <Label htmlFor="patientId">Patient ID (optional)</Label>
+                  <Input
+                    id="patientId"
+                    type="number"
+                    placeholder="Patient ID"
+                    value={formData.patientId}
+                    onChange={(e) => setFormData({ ...formData, patientId: e.target.value })}
+                  />
+                </div>
 
-            <div className="flex justify-between pt-2">
-              {editingEvent ? (
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  className="gap-1"
-                  onClick={() => {
-                    deleteMutation.mutate(editingEvent.id);
-                    closeDialog();
-                  }}
-                >
-                  <Trash2 className="w-4 h-4" />
-                  Delete
-                </Button>
-              ) : (
-                <div />
-              )}
-              <div className="flex gap-3">
-                <Button type="button" variant="outline" onClick={closeDialog}>
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={isMutating}>
-                  {isMutating ? "Saving..." : editingEvent ? "Update Event" : "Create Event"}
-                </Button>
-              </div>
-            </div>
-          </form>
+                <div>
+                  <Label htmlFor="notes">Notes</Label>
+                  <Textarea
+                    id="notes"
+                    placeholder="Additional notes..."
+                    rows={3}
+                    value={formData.notes}
+                    onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                  />
+                </div>
+
+                <div className="flex justify-between pt-2">
+                  {editingEvent ? (
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="sm"
+                      className="gap-1"
+                      onClick={() => {
+                        deleteMutation.mutate(editingEvent.id);
+                        closeDialog();
+                      }}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                      Delete
+                    </Button>
+                  ) : (
+                    <div />
+                  )}
+                  <div className="flex gap-3">
+                    <Button type="button" variant="outline" onClick={closeDialog}>
+                      Cancel
+                    </Button>
+                    <Button type="submit" disabled={isMutating}>
+                      {isMutating ? "Saving..." : editingEvent ? "Update Event" : "Create Event"}
+                    </Button>
+                  </div>
+                </div>
+              </form>
+            </>
+          )}
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+function EventCard({ event, onClick, onDelete, compact = false }: { event: ScheduleEvent; onClick: () => void; onDelete?: () => void; compact?: boolean }) {
+  const isTc = event.source === "thoroughcare";
+  
+  if (compact) {
+    return (
+      <div
+        className={`cursor-pointer rounded px-1.5 py-0.5 text-[10px] font-medium truncate border ${
+          EVENT_TYPE_COLORS[event.eventType] || EVENT_TYPE_COLORS.other
+        } ${isTc ? "border-l-4 border-l-teal-500" : ""}`}
+        onClick={onClick}
+        title={`${event.title}${event.patientName ? ` - ${event.patientName}` : ""}`}
+      >
+        {formatTime(event.startTime)} {event.title}
+      </div>
+    );
+  }
+
+  return (
+    <Card
+      className={`cursor-pointer border transition-shadow hover:shadow-md ${
+        EVENT_TYPE_COLORS[event.eventType] || EVENT_TYPE_COLORS.other
+      } ${isTc ? "border-l-4 border-l-teal-500" : ""}`}
+      onClick={onClick}
+    >
+      <CardContent className="p-2">
+        <div className="flex items-start justify-between gap-1">
+          <p className="text-xs font-semibold truncate leading-tight">
+            {event.title}
+          </p>
+          {onDelete && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-5 w-5 shrink-0 opacity-60 hover:opacity-100 hover:text-red-600"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete();
+              }}
+            >
+              <X className="w-3 h-3" />
+            </Button>
+          )}
+        </div>
+        {event.patientName && (
+          <div className="flex items-center gap-1 mt-0.5">
+            <User className="w-3 h-3 opacity-60" />
+            <span className="text-[10px] truncate opacity-80">{event.patientName}</span>
+          </div>
+        )}
+        <div className="flex items-center gap-1 mt-1">
+          <Clock className="w-3 h-3 opacity-70" />
+          <span className="text-[10px]">
+            {formatTime(event.startTime)}
+          </span>
+        </div>
+        <div className="flex items-center gap-1 mt-1">
+          <Badge className={`text-[9px] px-1 py-0 ${EVENT_TYPE_BADGE[event.eventType] || EVENT_TYPE_BADGE.other}`}>
+            {EVENT_TYPE_LABELS[event.eventType] || event.eventType}
+          </Badge>
+          {isTc && (
+            <Badge variant="outline" className="text-[9px] px-1 py-0 border-teal-300 text-teal-700 bg-teal-50">
+              TC
+            </Badge>
+          )}
+        </div>
+        {event.status !== "scheduled" && (
+          <Badge
+            variant="outline"
+            className="mt-1 text-[9px] px-1 py-0"
+          >
+            {event.status}
+          </Badge>
+        )}
+      </CardContent>
+    </Card>
   );
 }

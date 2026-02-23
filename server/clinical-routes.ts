@@ -926,9 +926,73 @@ export function registerClinicalRoutes(app: Express) {
       const userId = req.query.userId ? parseInt(req.query.userId as string) : undefined;
       const startDate = req.query.startDate ? new Date(req.query.startDate as string) : undefined;
       const endDate = req.query.endDate ? new Date(req.query.endDate as string) : undefined;
+      const includeTc = req.query.includeTc !== "false";
+      const practiceId = req.practiceId || undefined;
+
       const events = await storage.getEvents(userId, startDate, endDate);
-      res.json(events);
+
+      if (!includeTc) {
+        return res.json(events);
+      }
+
+      const tcAppts = await storage.getTcAppointments(
+        startDate?.toISOString(),
+        endDate?.toISOString(),
+        practiceId
+      );
+
+      const patientIds = [...new Set(tcAppts.map(a => a.patientId))];
+      const patientNames: Record<number, string> = {};
+      for (const pid of patientIds) {
+        const patient = await storage.getPatient(pid);
+        if (patient) {
+          patientNames[pid] = `${patient.firstName || ""} ${patient.lastName || ""}`.trim();
+        }
+      }
+
+      const tcEvents = tcAppts.map(appt => ({
+        id: `tc-${appt.id}`,
+        title: appt.description || appt.serviceType || "TC Appointment",
+        eventType: "tc_appointment",
+        startTime: appt.startDate || "",
+        endTime: appt.startDate || "",
+        status: appt.status || "scheduled",
+        outcome: null,
+        notes: appt.comment || null,
+        patientId: appt.patientId,
+        patientName: patientNames[appt.patientId] || null,
+        participantName: appt.participantName || null,
+        userId: null,
+        createdAt: appt.createdAt,
+        source: "thoroughcare" as const,
+      }));
+
+      const localEvents = events.map(e => ({
+        ...e,
+        id: String(e.id),
+        patientName: null as string | null,
+        participantName: null as string | null,
+        source: "local" as const,
+      }));
+
+      const localPatientIds = [...new Set(localEvents.filter(e => e.patientId).map(e => e.patientId!))];
+      for (const pid of localPatientIds) {
+        if (!patientNames[pid]) {
+          const patient = await storage.getPatient(pid);
+          if (patient) {
+            patientNames[pid] = `${patient.firstName || ""} ${patient.lastName || ""}`.trim();
+          }
+        }
+      }
+      for (const e of localEvents) {
+        if (e.patientId && patientNames[e.patientId]) {
+          e.patientName = patientNames[e.patientId];
+        }
+      }
+
+      res.json([...localEvents, ...tcEvents]);
     } catch (error) {
+      console.error("Failed to get events:", error);
       res.status(500).json({ error: "Failed to get events" });
     }
   });
