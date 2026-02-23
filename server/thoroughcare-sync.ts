@@ -1489,6 +1489,9 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
         frequency: med.frequency || null,
         prescribedBy: med.prescribedBy || null,
         startDate: med.startDate || null,
+        route: med.route || null,
+        source: med.source || null,
+        reasonTaken: med.reasonTaken || null,
         status: med.status === "stopped" || med.status === "cancelled" ? "inactive" : "active",
       });
       existingMedSet.add(med.name.toLowerCase());
