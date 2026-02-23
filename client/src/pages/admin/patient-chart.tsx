@@ -15,6 +15,7 @@ import {
   AlertTriangle, FileText, Thermometer, CheckCircle2, Loader2, Calendar,
   UserCheck, ChevronRight, ChevronDown, Target, Clock, RefreshCw, Stethoscope, Pill,
   Eye, Monitor, CreditCard, FolderOpen, MessageSquare, CircleDot, Shield,
+  TrendingUp, TrendingDown, Minus, Droplets, Gauge,
 } from "lucide-react";
 
 interface PatientChartProps {
@@ -301,6 +302,92 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
   );
 }
 
+function RecentVitalsDisplay({ vitals }: { vitals: any[] }) {
+  const vitalTypeConfig: Record<string, { icon: any; color: string; bg: string; border: string }> = {
+    "Blood Pressure": { icon: Heart, color: "text-rose-600", bg: "bg-rose-50", border: "border-rose-200" },
+    "Pulse": { icon: Activity, color: "text-red-500", bg: "bg-red-50", border: "border-red-200" },
+    "Weight": { icon: Gauge, color: "text-blue-600", bg: "bg-blue-50", border: "border-blue-200" },
+    "BMI": { icon: User, color: "text-indigo-600", bg: "bg-indigo-50", border: "border-indigo-200" },
+    "Blood Glucose": { icon: Droplets, color: "text-amber-600", bg: "bg-amber-50", border: "border-amber-200" },
+    "Temperature": { icon: Thermometer, color: "text-orange-500", bg: "bg-orange-50", border: "border-orange-200" },
+    "SpO2": { icon: Activity, color: "text-cyan-600", bg: "bg-cyan-50", border: "border-cyan-200" },
+    "Respiratory Rate": { icon: Activity, color: "text-teal-600", bg: "bg-teal-50", border: "border-teal-200" },
+  };
+  const defaultConfig = { icon: Thermometer, color: "text-slate-600", bg: "bg-slate-50", border: "border-slate-200" };
+
+  const grouped = useMemo(() => {
+    const groups: Record<string, any[]> = {};
+    vitals.forEach((v: any) => {
+      const type = v.vitalType || "Other";
+      if (!groups[type]) groups[type] = [];
+      groups[type].push(v);
+    });
+    Object.values(groups).forEach(arr => arr.sort((a: any, b: any) => {
+      const da = a.recordedAt ? new Date(a.recordedAt).getTime() : 0;
+      const db = b.recordedAt ? new Date(b.recordedAt).getTime() : 0;
+      return db - da;
+    }));
+    return groups;
+  }, [vitals]);
+
+  const getTrend = (readings: any[]) => {
+    if (readings.length < 2) return null;
+    const latest = parseFloat(readings[0].value) || 0;
+    const previous = parseFloat(readings[1].value) || 0;
+    if (latest > previous) return "up";
+    if (latest < previous) return "down";
+    return "stable";
+  };
+
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+      {Object.entries(grouped).map(([type, readings]) => {
+        const config = vitalTypeConfig[type] || defaultConfig;
+        const Icon = config.icon;
+        const latest = readings[0];
+        const trend = getTrend(readings);
+        return (
+          <div key={type} className={`rounded-lg border ${config.border} ${config.bg} p-3`}>
+            <div className="flex items-center justify-between mb-1.5">
+              <div className="flex items-center gap-1.5">
+                <Icon className={`w-3.5 h-3.5 ${config.color}`} />
+                <span className={`text-xs font-semibold ${config.color}`}>{type}</span>
+              </div>
+              {trend && (
+                <div className="flex items-center gap-0.5">
+                  {trend === "up" && <TrendingUp className="w-3 h-3 text-rose-500" />}
+                  {trend === "down" && <TrendingDown className="w-3 h-3 text-blue-500" />}
+                  {trend === "stable" && <Minus className="w-3 h-3 text-slate-400" />}
+                </div>
+              )}
+            </div>
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-lg font-bold text-slate-800">{latest.value}</span>
+              {latest.unit && <span className="text-xs text-slate-500">{latest.unit}</span>}
+            </div>
+            <div className="flex items-center justify-between mt-1">
+              <span className="text-[10px] text-slate-400">
+                {latest.recordedAt ? new Date(latest.recordedAt).toLocaleDateString() : "—"}
+              </span>
+              <span className="text-[10px] text-slate-400">{readings.length} reading{readings.length !== 1 ? "s" : ""}</span>
+            </div>
+            {readings.length > 1 && (
+              <div className="mt-2 pt-2 border-t border-slate-200/60 space-y-0.5">
+                {readings.slice(1, 4).map((r: any, i: number) => (
+                  <div key={i} className="flex items-center justify-between text-[11px] text-slate-500">
+                    <span>{r.value} {r.unit || ""}</span>
+                    <span>{r.recordedAt ? new Date(r.recordedAt).toLocaleDateString() : ""}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 function PatientInfoTab({ enrollments, procedures, insurance, patient, statusBadge, careTeams, flags, riskAssessments }: any) {
   const warningAlerts = riskAssessments?.filter((r: any) => r.severity === "warning" || r.severity === "caution") || [];
 
@@ -568,17 +655,7 @@ function SummaryOfCareTab({ conditions, medications, allergies, vitals, enrollme
           </CardHeader>
           <CardContent>
             {vitals?.length > 0 ? (
-              <div className="space-y-1.5">
-                {vitals.slice(0, 8).map((v: any) => (
-                  <div key={v.id} className="bg-white rounded-lg border px-3 py-2 text-sm flex items-center justify-between">
-                    <span className="font-medium">{v.vitalType}</span>
-                    <div className="flex items-center gap-2 text-xs">
-                      <span className="font-semibold">{v.value} {v.unit || ""}</span>
-                      {v.recordedAt && <span className="text-slate-400">{new Date(v.recordedAt).toLocaleDateString()}</span>}
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <RecentVitalsDisplay vitals={vitals} />
             ) : <EmptyState message="No vitals recorded" />}
           </CardContent>
         </Card>
