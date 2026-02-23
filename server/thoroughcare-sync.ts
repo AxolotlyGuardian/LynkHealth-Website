@@ -26,7 +26,6 @@ import {
   fetchAppointmentsForPatient,
   fetchClinicalImpressionsForPatient,
   fetchDocumentReferencesForPatient,
-  fetchFlagsForPatient,
   fetchRiskAssessmentsForPatient,
   fetchClaimsForPatient,
 } from "./thoroughcare-client";
@@ -1220,9 +1219,8 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     safeFetch("clinical impressions", () => fetchClinicalImpressionsForPatient(tcId), []),
   ]);
 
-  const [tcDocumentData, tcFlagData, tcRiskData, tcClaimData] = await Promise.all([
+  const [tcDocumentData, tcRiskData, tcClaimData] = await Promise.all([
     safeFetch("documents", () => fetchDocumentReferencesForPatient(tcId), []),
-    safeFetch("flags", () => fetchFlagsForPatient(tcId), []),
     safeFetch("risk assessments", () => fetchRiskAssessmentsForPatient(tcId), []),
     safeFetch("claims", () => fetchClaimsForPatient(tcId), []),
   ]);
@@ -1948,21 +1946,23 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     }
   }
 
-  // Sync Flags
-  if (tcFlagData.length > 0) {
-    result.flags.total = tcFlagData.length;
+  // Sync Flags - use patient extension flags from demographics (not /v1/Flag which returns org-level definitions)
+  const demographicsRetrieved = tcDemographics !== null && tcDemographics !== undefined;
+  const patientFlags: string[] = demographicsRetrieved ? ((tcDemographics as any)?.flags || []) : [];
+  if (patientFlags.length > 0) {
+    result.flags.total = patientFlags.length;
     try {
       await db.delete(tcPatientFlags).where(eq(tcPatientFlags.patientId, dbPatientId));
       await db.delete(patientFlagAssignments).where(and(eq(patientFlagAssignments.patientId, dbPatientId), eq(patientFlagAssignments.source, "tc")));
-      for (const flag of tcFlagData) {
-        const flagName = typeof flag.code === "string" ? flag.code : (flag.code?.coding?.[0]?.display || flag.code?.text || `Flag ${flag.id}`);
+      for (const flagName of patientFlags) {
+        if (!flagName || typeof flagName !== "string") continue;
         await db.insert(tcPatientFlags).values({
           patientId: dbPatientId,
           practiceId: patient.practiceId,
-          tcFlagId: flag.id,
+          tcFlagId: flagName,
           code: flagName,
           status: "active",
-          lastUpdated: flag.lastUpdated,
+          lastUpdated: new Date().toISOString(),
         });
         const existingDefs = await db.select().from(patientFlagDefinitions).where(eq(patientFlagDefinitions.name, flagName));
         let flagDefId: number;
@@ -1985,7 +1985,7 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
             patientId: dbPatientId,
             flagDefinitionId: flagDefId,
             source: "tc",
-            tcFlagId: flag.id,
+            tcFlagId: flagName,
           });
         }
         result.flags.synced++;
@@ -1993,6 +1993,9 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     } catch (err: any) {
       result.errors.push(`Flags: ${err.message}`);
     }
+  } else if (demographicsRetrieved) {
+    await db.delete(tcPatientFlags).where(eq(tcPatientFlags.patientId, dbPatientId));
+    await db.delete(patientFlagAssignments).where(and(eq(patientFlagAssignments.patientId, dbPatientId), eq(patientFlagAssignments.source, "tc")));
   }
 
   // Sync Risk Assessments

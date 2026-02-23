@@ -1115,9 +1115,30 @@ export async function fetchFlagsForPatient(tcPatientId: string): Promise<any[]> 
         hasMore = false;
       }
     }
+    if (allEntries.length > 0) {
+      const sample = allEntries[0]?.resource;
+      if (sample) {
+        console.log(`[TC API] Flag sample keys: ${Object.keys(sample).join(', ')}`);
+        console.log(`[TC API] Flag sample: ${JSON.stringify(sample).substring(0, 500)}`);
+      }
+      const subjects = new Set(allEntries.map((e: any) => e.resource?.subject?.reference).filter(Boolean));
+      console.log(`[TC API] Flag unique subjects: ${Array.from(subjects).join(', ')} (total entries: ${allEntries.length})`);
+      const statuses = allEntries.reduce((acc: Record<string, number>, e: any) => {
+        const s = e.resource?.status || "unknown";
+        acc[s] = (acc[s] || 0) + 1;
+        return acc;
+      }, {});
+      console.log(`[TC API] Flag statuses: ${JSON.stringify(statuses)}`);
+    }
+
+    const patientRef = `Patient/${tcPatientId}`;
     return allEntries.map((e: any) => {
       const r = e.resource;
       if (!r || r.resourceType !== "Flag") return null;
+      const subjectRef = r.subject?.reference;
+      if (subjectRef && subjectRef !== patientRef && subjectRef !== tcPatientId) {
+        return null;
+      }
       const codeObj = r.code;
       let codeText = null;
       if (typeof codeObj === "string") {
@@ -1311,6 +1332,7 @@ export async function fetchPatientDemographics(tcPatientId: string): Promise<{
   riskLevel?: string;
   insuranceName?: string;
   insurancePolicyId?: string;
+  flags?: string[];
 } | null> {
   try {
     const data = await tcFetch(`/v1/Patient/${tcPatientId}`);
@@ -1362,11 +1384,35 @@ export async function fetchPatientDemographics(tcPatientId: string): Promise<{
     );
     const insurancePolicyId = policyExt?.valueString || undefined;
 
+    const flagsExt = data.extension?.find((e: any) => e.url === "flags");
+    let flags: string[] = [];
+    if (flagsExt) {
+      if (Array.isArray(flagsExt.value)) {
+        flags = flagsExt.value.filter((f: any) => typeof f === "string");
+      } else if (typeof flagsExt.value === "string") {
+        flags = [flagsExt.value];
+      } else if (typeof flagsExt.valueString === "string") {
+        flags = [flagsExt.valueString];
+      } else if (Array.isArray(flagsExt.extension)) {
+        flags = flagsExt.extension
+          .map((e: any) => e.valueString || e.valueCoding?.display || e.valueCoding?.code || e.value)
+          .filter((f: any) => typeof f === "string");
+      } else if (flagsExt.valueCodeableConcept) {
+        const display = flagsExt.valueCodeableConcept.text || flagsExt.valueCodeableConcept.coding?.[0]?.display;
+        if (display) flags = [display];
+      }
+    }
+    if (flags.length > 0) {
+      console.log(`[TC API] Patient ${tcPatientId} has ${flags.length} flags from extension: ${flags.join(', ')}`);
+    } else if (flagsExt) {
+      console.log(`[TC API] Patient ${tcPatientId} has flags extension but could not parse: ${JSON.stringify(flagsExt).substring(0, 300)}`);
+    }
+
     return {
       firstName, lastName, middleName, dateOfBirth, gender, phone, email,
       address, city, state, zipCode,
       careManagerName, primaryProviderName, department: managingOrg, ehrId,
-      riskLevel, insuranceName, insurancePolicyId,
+      riskLevel, insuranceName, insurancePolicyId, flags,
     };
   } catch (err: any) {
     console.error(`[TC API] Error fetching demographics for patient ${tcPatientId}: ${err.message}`);
