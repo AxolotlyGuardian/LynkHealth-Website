@@ -55,7 +55,8 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [statusTab, setStatusTab] = useState<"active" | "inactive">("active");
+  const [statusTab, setStatusTab] = useState<string>("active");
+  const [unenrolledReasonFilter, setUnenrolledReasonFilter] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [showReassign, setShowReassign] = useState(false);
   const [reassignName, setReassignName] = useState("");
@@ -72,32 +73,13 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
   }, [searchTerm]);
 
   const { data, isLoading } = useQuery({
-    queryKey: ["/api/admin/practices", practiceId, "patients", debouncedSearch, page, statusTab],
+    queryKey: ["/api/admin/practices", practiceId, "patients", debouncedSearch, page, statusTab, unenrolledReasonFilter],
     queryFn: async () => {
       if (!practiceId) return null;
       const params = new URLSearchParams({ page: String(page), limit: String(limit), status: statusTab });
       if (debouncedSearch) params.set("search", debouncedSearch);
+      if (statusTab === "unenrolled" && unenrolledReasonFilter) params.set("unenrolledReason", unenrolledReasonFilter);
       const res = await adminFetch(`/api/admin/practices/${practiceId}/patients?${params}`);
-      return res.json();
-    },
-    enabled: !!practiceId,
-  });
-
-  const { data: activeCount } = useQuery({
-    queryKey: ["/api/admin/practices", practiceId, "patients", "count", "active"],
-    queryFn: async () => {
-      if (!practiceId) return null;
-      const res = await adminFetch(`/api/admin/practices/${practiceId}/patients?limit=1&status=active`);
-      return res.json();
-    },
-    enabled: !!practiceId,
-  });
-
-  const { data: inactiveCount } = useQuery({
-    queryKey: ["/api/admin/practices", practiceId, "patients", "count", "inactive"],
-    queryFn: async () => {
-      if (!practiceId) return null;
-      const res = await adminFetch(`/api/admin/practices/${practiceId}/patients?limit=1&status=inactive`);
       return res.json();
     },
     enabled: !!practiceId,
@@ -108,11 +90,12 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
   const patientsList = data?.patients || [];
   const total = data?.total || 0;
   const totalPages = Math.ceil(total / limit);
-  const activeTotal = activeCount?.total || 0;
-  const inactiveTotal = inactiveCount?.total || 0;
+  const statusCounts: Record<string, number> = data?.statusCounts || {};
+  const allCount = Object.values(statusCounts).reduce((a: number, b: number) => a + (b as number), 0);
 
-  const handleTabChange = (tab: "active" | "inactive") => {
+  const handleTabChange = (tab: string) => {
     setStatusTab(tab);
+    setUnenrolledReasonFilter(null);
     setPage(1);
     setSelectedIds(new Set());
   };
@@ -197,19 +180,43 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
           </div>
         )}
         <div className="flex items-center gap-1 mt-2 border-b">
-          <button
-            onClick={() => handleTabChange("active")}
-            className={`px-3 py-1.5 text-sm font-medium border-b-2 transition-colors ${statusTab === "active" ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500 hover:text-slate-700"}`}
-          >
-            Active Patients <span className="ml-1 text-xs text-slate-400">({activeTotal})</span>
-          </button>
-          <button
-            onClick={() => handleTabChange("inactive")}
-            className={`px-3 py-1.5 text-sm font-medium border-b-2 transition-colors ${statusTab === "inactive" ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500 hover:text-slate-700"}`}
-          >
-            Inactive Patients <span className="ml-1 text-xs text-slate-400">({inactiveTotal})</span>
-          </button>
+          {[
+            { value: "active", label: "Active" },
+            { value: "eligible", label: "Eligible" },
+            { value: "inactive", label: "Inactive (PRN)" },
+            { value: "unenrolled", label: "Unenrolled" },
+          ].map(tab => (
+            <button
+              key={tab.value}
+              onClick={() => handleTabChange(tab.value)}
+              className={`px-3 py-1.5 text-sm font-medium border-b-2 transition-colors ${statusTab === tab.value ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500 hover:text-slate-700"}`}
+            >
+              {tab.label} <span className="ml-1 text-xs text-slate-400">({statusCounts[tab.value] || 0})</span>
+            </button>
+          ))}
         </div>
+        {statusTab === "unenrolled" && (
+          <div className="flex gap-2 mt-2">
+            <button
+              onClick={() => { setUnenrolledReasonFilter(null); setPage(1); }}
+              className={`px-2.5 py-1 text-xs font-medium rounded-full transition-colors ${unenrolledReasonFilter === null ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
+            >
+              All
+            </button>
+            <button
+              onClick={() => { setUnenrolledReasonFilter("opted_out"); setPage(1); }}
+              className={`px-2.5 py-1 text-xs font-medium rounded-full transition-colors ${unenrolledReasonFilter === "opted_out" ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
+            >
+              Opted Out
+            </button>
+            <button
+              onClick={() => { setUnenrolledReasonFilter("deceased"); setPage(1); }}
+              className={`px-2.5 py-1 text-xs font-medium rounded-full transition-colors ${unenrolledReasonFilter === "deceased" ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
+            >
+              Deceased
+            </button>
+          </div>
+        )}
         <div className="relative mt-2">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
           <Input
@@ -228,7 +235,7 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
         ) : patientsList.length === 0 ? (
           <div className="text-center py-8">
             <Users className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-            <p className="text-sm text-slate-500">{debouncedSearch ? "No patients match your search." : statusTab === "inactive" ? "No inactive patients." : "No patients synced for this practice yet."}</p>
+            <p className="text-sm text-slate-500">{debouncedSearch ? "No patients match your search." : `No ${statusTab} patients.`}</p>
             {statusTab === "active" && !debouncedSearch && <p className="text-xs text-slate-400 mt-1">Run a ThoroughCare or AthenaOne sync to pull patient records.</p>}
           </div>
         ) : (
