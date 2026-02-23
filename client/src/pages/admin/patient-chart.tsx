@@ -1366,9 +1366,11 @@ function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan, condit
                               <thead>
                                 <tr className="border-b bg-slate-100/50">
                                   <th className="text-left py-2 px-3 font-medium">Category</th>
-                                  <th className="text-left py-2 px-3 font-medium">Staff</th>
+                                  <th className="text-left py-2 px-3 font-medium">Description</th>
+                                  <th className="text-left py-2 px-3 font-medium">Logged By</th>
+                                  <th className="text-left py-2 px-3 font-medium">Performed By</th>
                                   <th className="text-left py-2 px-3 font-medium">Date</th>
-                                  <th className="text-left py-2 px-3 font-medium">Time</th>
+                                  <th className="text-right py-2 px-3 font-medium">Time</th>
                                 </tr>
                               </thead>
                               <tbody>
@@ -1377,9 +1379,11 @@ function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan, condit
                                     <td className="py-2 px-3">
                                       <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-50 text-blue-700 border border-blue-200">{log.programType || "—"}</span>
                                     </td>
+                                    <td className="py-2 px-3 text-slate-600">{log.description || "—"}</td>
+                                    <td className="py-2 px-3">{log.loggedByName || log.staffName || "—"}</td>
                                     <td className="py-2 px-3">{log.staffName || "—"}</td>
                                     <td className="py-2 px-3 text-slate-500">{log.logDate ? new Date(log.logDate).toLocaleDateString() : "—"}</td>
-                                    <td className="py-2 px-3 font-semibold">{formatMinutes(log.minutes || 0)}</td>
+                                    <td className="py-2 px-3 font-semibold text-right">{formatMinutes(log.minutes || 0)}</td>
                                   </tr>
                                 ))}
                               </tbody>
@@ -2420,10 +2424,11 @@ function TimeLogsTab({ timeLogs }: any) {
                         <thead>
                           <tr className="border-b bg-slate-100/50">
                             <th className="text-left py-2 px-3 font-medium">Category</th>
+                            <th className="text-left py-2 px-3 font-medium">Description</th>
                             <th className="text-left py-2 px-3 font-medium">Logged By</th>
                             <th className="text-left py-2 px-3 font-medium">Performed By</th>
                             <th className="text-left py-2 px-3 font-medium">Date</th>
-                            <th className="text-left py-2 px-3 font-medium">Time</th>
+                            <th className="text-right py-2 px-3 font-medium">Time</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -2434,10 +2439,11 @@ function TimeLogsTab({ timeLogs }: any) {
                                   {log.programType || "—"}
                                 </span>
                               </td>
-                              <td className="py-2 px-3">{log.staffName || "—"}</td>
+                              <td className="py-2 px-3 text-slate-600">{log.description || "—"}</td>
+                              <td className="py-2 px-3">{log.loggedByName || log.staffName || "—"}</td>
                               <td className="py-2 px-3">{log.staffName || "—"}</td>
                               <td className="py-2 px-3 text-slate-500">{log.logDate ? new Date(log.logDate).toLocaleDateString() : "—"}</td>
-                              <td className="py-2 px-3 font-semibold">{formatMinutes(log.minutes || 0)}</td>
+                              <td className="py-2 px-3 font-semibold text-right">{formatMinutes(log.minutes || 0)}</td>
                             </tr>
                           ))}
                         </tbody>
