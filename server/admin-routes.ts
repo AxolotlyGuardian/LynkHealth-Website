@@ -2,7 +2,7 @@ import type { Express, Request, Response, NextFunction } from "express";
 // @ts-ignore - No type definitions available
 import rateLimit from "express-rate-limit";
 import { storage } from "./storage";
-import { adminLoginSchema, changePasswordSchema, adminPasswordSchema, cptBillingCodes, staffRoleOverrides, tcStaffTimeLogs, programSnapshots, practices, patients, eraUploads, eraLineItems, adminUsers, transcripts, soapNotes, tcCareTeams, tcAppointments, tcClinicalImpressions, tcDocumentReferences, tcPatientFlags, tcRiskAssessments, tcClaims, tcCarePlanNotes, patientFlagDefinitions, patientFlagAssignments, FLAG_COLORS } from "@shared/schema";
+import { adminLoginSchema, changePasswordSchema, adminPasswordSchema, cptBillingCodes, staffRoleOverrides, tcStaffTimeLogs, programSnapshots, practices, patients, eraUploads, eraLineItems, adminUsers, transcripts, soapNotes, tcCareTeams, tcAppointments, tcClinicalImpressions, tcDocumentReferences, tcPatientFlags, tcRiskAssessments, tcClaims, tcCarePlanNotes, patientFlagDefinitions, patientFlagAssignments, FLAG_COLORS, rpmThresholdConfigs, rpmThresholdAlerts } from "@shared/schema";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { z } from "zod";
@@ -3016,6 +3016,206 @@ export async function registerAdminRoutes(app: Express) {
     } catch (error: any) {
       console.error("Error fetching Tenovi bulk orders:", error);
       res.status(500).json({ message: error.message || "Failed to fetch bulk orders" });
+    }
+  });
+
+  app.get("/api/admin/rpm-thresholds/:patientId", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const patientId = parseInt(req.params.patientId);
+      const configs = await db.select().from(rpmThresholdConfigs)
+        .where(eq(rpmThresholdConfigs.patientId, patientId));
+      res.json(configs);
+    } catch (error: any) {
+      res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.post("/api/admin/rpm-thresholds/:patientId", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const patientId = parseInt(req.params.patientId);
+      const { metric, highValue1, lowValue1, highValue2, lowValue2, practiceId, notifyCareManager } = req.body;
+      if (!metric || !practiceId) {
+        return res.status(400).json({ message: "metric and practiceId are required" });
+      }
+      const existing = await db.select().from(rpmThresholdConfigs)
+        .where(and(
+          eq(rpmThresholdConfigs.patientId, patientId),
+          eq(rpmThresholdConfigs.metric, metric)
+        ));
+      if (existing.length > 0) {
+        const [updated] = await db.update(rpmThresholdConfigs)
+          .set({
+            highValue1: highValue1 ?? null,
+            lowValue1: lowValue1 ?? null,
+            highValue2: highValue2 ?? null,
+            lowValue2: lowValue2 ?? null,
+            notifyCareManager: notifyCareManager !== false,
+            isActive: true,
+            updatedAt: new Date(),
+          })
+          .where(eq(rpmThresholdConfigs.id, existing[0].id))
+          .returning();
+        return res.json(updated);
+      }
+      const session = (req as any).adminSession;
+      const [config] = await db.insert(rpmThresholdConfigs).values({
+        patientId,
+        practiceId,
+        metric,
+        highValue1: highValue1 ?? null,
+        lowValue1: lowValue1 ?? null,
+        highValue2: highValue2 ?? null,
+        lowValue2: lowValue2 ?? null,
+        notifyCareManager: notifyCareManager !== false,
+        createdBy: session?.userId || null,
+      }).returning();
+      res.json(config);
+    } catch (error: any) {
+      res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.delete("/api/admin/rpm-thresholds/:patientId/:metric", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const patientId = parseInt(req.params.patientId);
+      const metric = req.params.metric;
+      await db.delete(rpmThresholdConfigs)
+        .where(and(
+          eq(rpmThresholdConfigs.patientId, patientId),
+          eq(rpmThresholdConfigs.metric, metric)
+        ));
+      res.json({ success: true });
+    } catch (error: any) {
+      res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.get("/api/admin/rpm-alerts/:patientId", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const patientId = parseInt(req.params.patientId);
+      const alerts = await db.select().from(rpmThresholdAlerts)
+        .where(and(
+          eq(rpmThresholdAlerts.patientId, patientId),
+          eq(rpmThresholdAlerts.isDismissed, false)
+        ))
+        .orderBy(desc(rpmThresholdAlerts.createdAt))
+        .limit(50);
+      res.json(alerts);
+    } catch (error: any) {
+      res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.post("/api/admin/rpm-alerts/dismiss/:alertId", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const alertId = parseInt(req.params.alertId);
+      await db.update(rpmThresholdAlerts)
+        .set({ isDismissed: true, isRead: true })
+        .where(eq(rpmThresholdAlerts.id, alertId));
+      res.json({ success: true });
+    } catch (error: any) {
+      res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.post("/api/admin/rpm-alerts/dismiss-all/:patientId", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const patientId = parseInt(req.params.patientId);
+      await db.update(rpmThresholdAlerts)
+        .set({ isDismissed: true, isRead: true })
+        .where(eq(rpmThresholdAlerts.patientId, patientId));
+      res.json({ success: true });
+    } catch (error: any) {
+      res.status(500).json({ message: error.message });
+    }
+  });
+
+  app.post("/api/admin/rpm-thresholds/:patientId/check", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const patientId = parseInt(req.params.patientId);
+      const { measurements } = req.body;
+      if (!measurements?.length) return res.json({ alerts: [] });
+
+      const configs = await db.select().from(rpmThresholdConfigs)
+        .where(and(
+          eq(rpmThresholdConfigs.patientId, patientId),
+          eq(rpmThresholdConfigs.isActive, true)
+        ));
+
+      if (!configs.length) return res.json({ alerts: [] });
+
+      const newAlerts: any[] = [];
+      const configMap = new Map(configs.map(c => [c.metric, c]));
+
+      for (const m of measurements) {
+        const config = configMap.get(m.metric);
+        if (!config) continue;
+
+        const v1 = parseFloat(m.value_1);
+        const v2 = m.value_2 ? parseFloat(m.value_2) : null;
+
+        let triggered = false;
+        let direction = "";
+        let thresholdVal = 0;
+
+        if (config.highValue1 !== null && v1 > config.highValue1) {
+          triggered = true;
+          direction = "above_high";
+          thresholdVal = config.highValue1;
+        } else if (config.lowValue1 !== null && v1 < config.lowValue1) {
+          triggered = true;
+          direction = "below_low";
+          thresholdVal = config.lowValue1;
+        }
+
+        if (m.metric === "blood_pressure" && v2 !== null) {
+          if (config.highValue2 !== null && v2 > config.highValue2) {
+            triggered = true;
+            direction = "diastolic_above_high";
+            thresholdVal = config.highValue2;
+          } else if (config.lowValue2 !== null && v2 < config.lowValue2) {
+            triggered = true;
+            direction = "diastolic_below_low";
+            thresholdVal = config.lowValue2;
+          }
+        }
+
+        if (triggered) {
+          const severity = direction.includes("above_high") ? "critical" : "warning";
+          const mTimestamp = m.timestamp ? new Date(m.timestamp) : null;
+          const dedupeConditions = [
+            eq(rpmThresholdAlerts.patientId, patientId),
+            eq(rpmThresholdAlerts.metric, m.metric),
+            eq(rpmThresholdAlerts.isDismissed, false),
+            eq(rpmThresholdAlerts.triggerValue, v1),
+            eq(rpmThresholdAlerts.thresholdDirection, direction),
+          ];
+          if (mTimestamp) {
+            dedupeConditions.push(eq(rpmThresholdAlerts.measurementTimestamp, mTimestamp));
+          }
+          const existingAlert = await db.select().from(rpmThresholdAlerts)
+            .where(and(...dedupeConditions)).limit(1);
+
+          if (existingAlert.length === 0) {
+            const [alert] = await db.insert(rpmThresholdAlerts).values({
+              patientId,
+              practiceId: config.practiceId,
+              configId: config.id,
+              metric: m.metric,
+              triggerValue: v1,
+              triggerValue2: v2,
+              thresholdDirection: direction,
+              thresholdValue: thresholdVal,
+              severity,
+              measurementTimestamp: m.timestamp ? new Date(m.timestamp) : null,
+            }).returning();
+            newAlerts.push(alert);
+          }
+        }
+      }
+      res.json({ alerts: newAlerts, totalChecked: measurements.length });
+    } catch (error: any) {
+      res.status(500).json({ message: error.message });
     }
   });
 

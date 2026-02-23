@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Badge } from "@/components/ui/badge";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+  ReferenceLine, Area, AreaChart,
 } from "recharts";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -19,6 +20,7 @@ import {
   UserCheck, ChevronRight, ChevronDown, Target, Clock, RefreshCw, Stethoscope, Pill,
   Eye, Monitor, CreditCard, FolderOpen, MessageSquare, CircleDot, Shield,
   TrendingUp, TrendingDown, Minus, Droplets, Gauge, Package, Truck, Plus, Replace, X,
+  Bell, BellOff, Settings, Save, AlertCircle, BarChart3,
 } from "lucide-react";
 
 interface PatientChartProps {
@@ -2387,6 +2389,142 @@ function DevicesTab({ patient, patientId }: any) {
     }));
   };
 
+  const [showThresholdConfig, setShowThresholdConfig] = useState(false);
+  const [selectedChartMetric, setSelectedChartMetric] = useState<string | null>(null);
+  const [thresholdForm, setThresholdForm] = useState<Record<string, { highValue1: string; lowValue1: string; highValue2: string; lowValue2: string; notifyCareManager: boolean }>>({});
+
+  const { data: thresholdConfigs, refetch: refetchThresholds } = useQuery({
+    queryKey: ["/api/admin/rpm-thresholds", patientId],
+    queryFn: async () => {
+      const res = await adminFetch(`/api/admin/rpm-thresholds/${patientId}`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: !!patientId,
+  });
+
+  const { data: thresholdAlerts, refetch: refetchAlerts } = useQuery({
+    queryKey: ["/api/admin/rpm-alerts", patientId],
+    queryFn: async () => {
+      const res = await adminFetch(`/api/admin/rpm-alerts/${patientId}`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: !!patientId,
+  });
+
+  const thresholdMutation = useMutation({
+    mutationFn: async (data: any) => {
+      const res = await adminFetch(`/api/admin/rpm-thresholds/${patientId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (!res.ok) throw new Error("Failed to save threshold");
+      return res.json();
+    },
+    onSuccess: () => {
+      refetchThresholds();
+      toast({ title: "Threshold Saved", description: "Alert threshold has been updated" });
+    },
+  });
+
+  const checkThresholdsMutation = useMutation({
+    mutationFn: async (meas: any[]) => {
+      const res = await adminFetch(`/api/admin/rpm-thresholds/${patientId}/check`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ measurements: meas }),
+      });
+      if (!res.ok) return { alerts: [] };
+      return res.json();
+    },
+    onSuccess: (data) => {
+      if (data.alerts?.length > 0) {
+        refetchAlerts();
+        toast({
+          title: `${data.alerts.length} Threshold Alert${data.alerts.length > 1 ? "s" : ""}`,
+          description: "New readings exceed configured thresholds",
+          variant: "destructive",
+        });
+      }
+    },
+  });
+
+  const dismissAlertMutation = useMutation({
+    mutationFn: async (alertId: number) => {
+      await adminFetch(`/api/admin/rpm-alerts/dismiss/${alertId}`, { method: "POST" });
+    },
+    onSuccess: () => refetchAlerts(),
+  });
+
+  const dismissAllAlertsMutation = useMutation({
+    mutationFn: async () => {
+      await adminFetch(`/api/admin/rpm-alerts/dismiss-all/${patientId}`, { method: "POST" });
+    },
+    onSuccess: () => {
+      refetchAlerts();
+      toast({ title: "All alerts dismissed" });
+    },
+  });
+
+  const lastCheckedRef = useMemo(() => ({ current: "" }), []);
+  useEffect(() => {
+    if (measurements?.length && thresholdConfigs?.length && !checkThresholdsMutation.isPending) {
+      const checkKey = `${measurements[0]?.timestamp}-${measurements.length}-${thresholdConfigs.length}`;
+      if (lastCheckedRef.current === checkKey) return;
+      lastCheckedRef.current = checkKey;
+      const recent = measurements.slice(0, 20);
+      checkThresholdsMutation.mutate(recent);
+    }
+  }, [measurements, thresholdConfigs]);
+
+  const thresholdConfigMap = useMemo(() => {
+    if (!thresholdConfigs?.length) return {};
+    const map: Record<string, any> = {};
+    thresholdConfigs.forEach((c: any) => { map[c.metric] = c; });
+    return map;
+  }, [thresholdConfigs]);
+
+  const activeAlertsByMetric = useMemo(() => {
+    if (!thresholdAlerts?.length) return {};
+    const map: Record<string, any[]> = {};
+    thresholdAlerts.forEach((a: any) => {
+      if (!map[a.metric]) map[a.metric] = [];
+      map[a.metric].push(a);
+    });
+    return map;
+  }, [thresholdAlerts]);
+
+  const getChartData = (readings: any[], metric: string) => {
+    return readings.slice().reverse().map((r: any) => {
+      const v1 = parseFloat(r.value_1);
+      const v2 = r.value_2 ? parseFloat(r.value_2) : null;
+      const date = r.timestamp ? new Date(r.timestamp) : null;
+      return {
+        date: date ? `${date.getMonth() + 1}/${date.getDate()}` : "",
+        fullDate: date ? date.toLocaleDateString() : "",
+        value1: v1,
+        value2: v2,
+        metric,
+      };
+    });
+  };
+
+  const handleSaveThreshold = (metric: string) => {
+    const form = thresholdForm[metric];
+    if (!form) return;
+    thresholdMutation.mutate({
+      metric,
+      practiceId: patient?.practiceId,
+      highValue1: form.highValue1 ? parseFloat(form.highValue1) : null,
+      lowValue1: form.lowValue1 ? parseFloat(form.lowValue1) : null,
+      highValue2: form.highValue2 ? parseFloat(form.highValue2) : null,
+      lowValue2: form.lowValue2 ? parseFloat(form.lowValue2) : null,
+      notifyCareManager: form.notifyCareManager,
+    });
+  };
+
   const hasDevices = devices && devices.length > 0;
 
   const statusConfig: Record<string, { color: string; bg: string; border: string }> = {
@@ -2437,6 +2575,30 @@ function DevicesTab({ patient, patientId }: any) {
     });
     return groups;
   }, [measurements]);
+
+  useEffect(() => {
+    if (!showThresholdConfig) return;
+    const metrics = Object.keys(groupedMeasurements);
+    if (!metrics.length) return;
+    setThresholdForm(prev => {
+      const next = { ...prev };
+      let changed = false;
+      metrics.forEach(metric => {
+        if (!next[metric]) {
+          const existing = thresholdConfigMap[metric];
+          next[metric] = {
+            highValue1: existing?.highValue1?.toString() || "",
+            lowValue1: existing?.lowValue1?.toString() || "",
+            highValue2: existing?.highValue2?.toString() || "",
+            lowValue2: existing?.lowValue2?.toString() || "",
+            notifyCareManager: existing?.notifyCareManager !== false,
+          };
+          changed = true;
+        }
+      });
+      return changed ? next : prev;
+    });
+  }, [showThresholdConfig, groupedMeasurements, thresholdConfigMap]);
 
   const existingGateways = useMemo(() => {
     if (!devices?.length) return [];
@@ -2559,49 +2721,240 @@ function DevicesTab({ patient, patientId }: any) {
                 })}
               </div>
 
+              {thresholdAlerts?.length > 0 && (
+                <Card className="border-red-200 bg-red-50/50">
+                  <CardHeader className="pb-2">
+                    <div className="flex items-center justify-between">
+                      <CardTitle className="text-sm flex items-center gap-2 text-red-700">
+                        <Bell className="w-4 h-4" /> Threshold Alerts
+                        <Badge variant="destructive" className="text-[10px] h-5">{thresholdAlerts.length}</Badge>
+                      </CardTitle>
+                      <Button variant="ghost" size="sm" className="text-[11px] h-6 text-red-600 hover:text-red-800" onClick={() => dismissAllAlertsMutation.mutate()}>
+                        <BellOff className="w-3 h-3 mr-1" /> Dismiss All
+                      </Button>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="space-y-1.5">
+                    {thresholdAlerts.slice(0, 5).map((alert: any) => {
+                      const dirLabel = alert.thresholdDirection?.includes("above") ? "above" : "below";
+                      const metricLabel = metricDisplayName[alert.metric] || alert.metric;
+                      return (
+                        <div key={alert.id} className="flex items-center justify-between bg-white rounded-lg border border-red-100 p-2.5">
+                          <div className="flex items-center gap-2">
+                            <AlertCircle className={`w-4 h-4 ${alert.severity === "critical" ? "text-red-500" : "text-amber-500"}`} />
+                            <div>
+                              <p className="text-xs font-medium text-slate-700">
+                                {metricLabel}: <span className="font-bold">{alert.triggerValue}{alert.triggerValue2 ? `/${alert.triggerValue2}` : ""}</span> is {dirLabel} threshold ({alert.thresholdValue})
+                              </p>
+                              <p className="text-[10px] text-slate-400">
+                                {alert.measurementTimestamp ? new Date(alert.measurementTimestamp).toLocaleString() : new Date(alert.createdAt).toLocaleString()}
+                              </p>
+                            </div>
+                          </div>
+                          <Button variant="ghost" size="sm" className="h-6 w-6 p-0 text-slate-400 hover:text-red-600" onClick={() => dismissAlertMutation.mutate(alert.id)}>
+                            <X className="w-3.5 h-3.5" />
+                          </Button>
+                        </div>
+                      );
+                    })}
+                  </CardContent>
+                </Card>
+              )}
+
               {!measurementsLoading && Object.keys(groupedMeasurements).length > 0 && (
                 <Card className="bg-slate-50/50">
                   <CardHeader className="pb-2">
-                    <CardTitle className="text-sm flex items-center gap-2">
-                      <Activity className="w-4 h-4 text-amber-600" /> Recent Readings
-                      <span className="text-xs text-slate-400 font-normal">({measurements?.length || 0} total)</span>
-                    </CardTitle>
+                    <div className="flex items-center justify-between">
+                      <CardTitle className="text-sm flex items-center gap-2">
+                        <BarChart3 className="w-4 h-4 text-amber-600" /> Vitals & Trends
+                        <span className="text-xs text-slate-400 font-normal">({measurements?.length || 0} total)</span>
+                      </CardTitle>
+                      <Button
+                        variant={showThresholdConfig ? "default" : "outline"}
+                        size="sm"
+                        className={`text-[11px] h-7 ${showThresholdConfig ? "bg-amber-600 hover:bg-amber-700 text-white" : ""}`}
+                        onClick={() => setShowThresholdConfig(!showThresholdConfig)}
+                      >
+                        <Settings className="w-3 h-3 mr-1" /> Thresholds
+                      </Button>
+                    </div>
                   </CardHeader>
-                  <CardContent>
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <CardContent className="space-y-4">
+                    {showThresholdConfig && (
+                      <Card className="border-amber-200 bg-amber-50/30">
+                        <CardHeader className="pb-2">
+                          <CardTitle className="text-xs text-amber-800 flex items-center gap-1.5">
+                            <Settings className="w-3.5 h-3.5" /> Configure Alert Thresholds
+                          </CardTitle>
+                          <p className="text-[10px] text-amber-600">Set high/low limits for each vital sign. You'll be notified when readings go outside these ranges.</p>
+                        </CardHeader>
+                        <CardContent className="space-y-3">
+                          {Object.keys(groupedMeasurements).map((metric) => {
+                            const mi = metricIcon[metric] || { icon: Activity, color: "text-slate-500" };
+                            const Icon = mi.icon;
+                            const existing = thresholdConfigMap[metric];
+                            const form = thresholdForm[metric] || { highValue1: "", lowValue1: "", highValue2: "", lowValue2: "", notifyCareManager: true };
+                            const isBP = metric === "blood_pressure";
+                            const unitLabel = metric === "blood_pressure" ? "mmHg" : metric === "pulse" ? "bpm" : metric === "weight" ? "lbs" : metric === "blood_glucose" ? "mg/dL" : metric === "spo2" ? "%" : metric === "temperature" ? "°F" : "";
+                            return (
+                              <div key={metric} className="bg-white rounded-lg border p-3">
+                                <div className="flex items-center justify-between mb-2">
+                                  <div className="flex items-center gap-1.5">
+                                    <Icon className={`w-3.5 h-3.5 ${mi.color}`} />
+                                    <span className="text-xs font-semibold">{metricDisplayName[metric] || metric}</span>
+                                    {existing && <Badge variant="outline" className="text-[9px] h-4 bg-green-50 text-green-700 border-green-200">Active</Badge>}
+                                  </div>
+                                  <Button size="sm" className="h-6 text-[10px] bg-amber-600 hover:bg-amber-700 text-white" onClick={() => handleSaveThreshold(metric)} disabled={thresholdMutation.isPending}>
+                                    <Save className="w-3 h-3 mr-1" /> Save
+                                  </Button>
+                                </div>
+                                <div className="grid grid-cols-2 gap-2">
+                                  <div>
+                                    <Label className="text-[10px] text-slate-500">High {isBP ? "Systolic" : ""} ({unitLabel})</Label>
+                                    <Input className="h-7 text-xs mt-0.5" type="number" placeholder={isBP ? "140" : ""} value={form.highValue1} onChange={e => setThresholdForm(prev => ({ ...prev, [metric]: { ...form, highValue1: e.target.value } }))} />
+                                  </div>
+                                  <div>
+                                    <Label className="text-[10px] text-slate-500">Low {isBP ? "Systolic" : ""} ({unitLabel})</Label>
+                                    <Input className="h-7 text-xs mt-0.5" type="number" placeholder={isBP ? "90" : ""} value={form.lowValue1} onChange={e => setThresholdForm(prev => ({ ...prev, [metric]: { ...form, lowValue1: e.target.value } }))} />
+                                  </div>
+                                  {isBP && (
+                                    <>
+                                      <div>
+                                        <Label className="text-[10px] text-slate-500">High Diastolic ({unitLabel})</Label>
+                                        <Input className="h-7 text-xs mt-0.5" type="number" placeholder="90" value={form.highValue2} onChange={e => setThresholdForm(prev => ({ ...prev, [metric]: { ...form, highValue2: e.target.value } }))} />
+                                      </div>
+                                      <div>
+                                        <Label className="text-[10px] text-slate-500">Low Diastolic ({unitLabel})</Label>
+                                        <Input className="h-7 text-xs mt-0.5" type="number" placeholder="60" value={form.lowValue2} onChange={e => setThresholdForm(prev => ({ ...prev, [metric]: { ...form, lowValue2: e.target.value } }))} />
+                                      </div>
+                                    </>
+                                  )}
+                                </div>
+                                <label className="flex items-center gap-1.5 mt-2 cursor-pointer">
+                                  <input type="checkbox" className="w-3.5 h-3.5 rounded border-slate-300" checked={form.notifyCareManager} onChange={e => setThresholdForm(prev => ({ ...prev, [metric]: { ...form, notifyCareManager: e.target.checked } }))} />
+                                  <span className="text-[10px] text-slate-600">Notify care manager when threshold is breached</span>
+                                </label>
+                              </div>
+                            );
+                          })}
+                        </CardContent>
+                      </Card>
+                    )}
+
+                    <div className="space-y-4">
                       {Object.entries(groupedMeasurements).map(([metric, readings]: [string, any[]]) => {
                         const latest = readings[0];
                         const mi = metricIcon[metric] || { icon: Activity, color: "text-slate-500" };
                         const Icon = mi.icon;
+                        const chartData = getChartData(readings, metric);
+                        const config = thresholdConfigMap[metric];
+                        const alerts = activeAlertsByMetric[metric] || [];
+                        const isExpanded = selectedChartMetric === metric;
+                        const isBP = metric === "blood_pressure";
+
+                        const latestV1 = parseFloat(latest.value_1);
+                        const latestV2 = latest.value_2 ? parseFloat(latest.value_2) : null;
+                        let statusColor = "text-green-600";
+                        let statusBg = "bg-green-50 border-green-200";
+                        if (config) {
+                          if ((config.highValue1 && latestV1 > config.highValue1) || (config.lowValue1 && latestV1 < config.lowValue1)) {
+                            statusColor = "text-red-600";
+                            statusBg = "bg-red-50 border-red-200";
+                          } else if (isBP && latestV2 !== null && ((config.highValue2 && latestV2 > config.highValue2) || (config.lowValue2 && latestV2 < config.lowValue2))) {
+                            statusColor = "text-red-600";
+                            statusBg = "bg-red-50 border-red-200";
+                          }
+                        }
+
                         return (
-                          <div key={metric} className="rounded-lg border bg-white p-3">
-                            <div className="flex items-center gap-1.5 mb-1.5">
-                              <Icon className={`w-3.5 h-3.5 ${mi.color}`} />
-                              <span className="text-xs font-semibold text-slate-700">
-                                {metricDisplayName[metric] || metric}
-                              </span>
-                            </div>
-                            <div className="flex items-baseline gap-1.5">
-                              <span className="text-lg font-bold text-slate-800">
-                                {formatMeasurementValue(latest)}
-                              </span>
-                            </div>
-                            <div className="flex items-center justify-between mt-1">
-                              <span className="text-[10px] text-slate-400">
-                                {latest.timestamp ? new Date(latest.timestamp).toLocaleDateString() : "—"}
-                              </span>
-                              <span className="text-[10px] text-slate-400">
-                                {readings.length} reading{readings.length !== 1 ? "s" : ""}
-                              </span>
-                            </div>
-                            {readings.length > 1 && (
-                              <div className="mt-2 pt-2 border-t border-slate-100 space-y-0.5">
-                                {readings.slice(1, 5).map((r: any, i: number) => (
-                                  <div key={i} className="flex items-center justify-between text-[11px] text-slate-500">
-                                    <span>{formatMeasurementValue(r)}</span>
-                                    <span>{r.timestamp ? new Date(r.timestamp).toLocaleDateString() : ""}</span>
+                          <div key={metric} className={`rounded-lg border bg-white overflow-hidden ${alerts.length > 0 ? "border-red-200" : ""}`}>
+                            <div
+                              className="flex items-center justify-between p-3 cursor-pointer hover:bg-slate-50/50 transition-colors"
+                              onClick={() => setSelectedChartMetric(isExpanded ? null : metric)}
+                            >
+                              <div className="flex items-center gap-2.5">
+                                <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${config ? statusBg : "bg-slate-100"}`}>
+                                  <Icon className={`w-4 h-4 ${config ? statusColor : mi.color}`} />
+                                </div>
+                                <div>
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="text-sm font-semibold text-slate-800">{metricDisplayName[metric] || metric}</span>
+                                    {alerts.length > 0 && <Badge variant="destructive" className="text-[9px] h-4 px-1">{alerts.length} alert{alerts.length !== 1 ? "s" : ""}</Badge>}
+                                    {config && !alerts.length && <Badge variant="outline" className="text-[9px] h-4 px-1 bg-green-50 text-green-600 border-green-200">Normal</Badge>}
                                   </div>
-                                ))}
+                                  <div className="flex items-center gap-2 text-[11px] text-slate-500">
+                                    <span className="font-bold text-slate-700">{formatMeasurementValue(latest)}</span>
+                                    <span>·</span>
+                                    <span>{latest.timestamp ? new Date(latest.timestamp).toLocaleDateString() : "—"}</span>
+                                    <span>·</span>
+                                    <span>{readings.length} reading{readings.length !== 1 ? "s" : ""}</span>
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1">
+                                {config && (
+                                  <span className="text-[9px] text-slate-400 mr-1">
+                                    {config.lowValue1 ? config.lowValue1 : "—"} – {config.highValue1 ? config.highValue1 : "—"}
+                                  </span>
+                                )}
+                                {isExpanded ? <ChevronDown className="w-4 h-4 text-slate-400" /> : <ChevronRight className="w-4 h-4 text-slate-400" />}
+                              </div>
+                            </div>
+
+                            {isExpanded && (
+                              <div className="border-t bg-white p-3 space-y-3">
+                                <div className="h-48">
+                                  <ResponsiveContainer width="100%" height="100%">
+                                    <LineChart data={chartData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
+                                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                                      <XAxis dataKey="date" tick={{ fontSize: 10 }} stroke="#94a3b8" />
+                                      <YAxis tick={{ fontSize: 10 }} stroke="#94a3b8" domain={['auto', 'auto']} />
+                                      <Tooltip
+                                        contentStyle={{ fontSize: 11, borderRadius: 8, border: "1px solid #e2e8f0" }}
+                                        labelFormatter={(label) => `Date: ${label}`}
+                                        formatter={(value: any, name: string) => {
+                                          const labels: Record<string, string> = { value1: isBP ? "Systolic" : metricDisplayName[metric], value2: "Diastolic" };
+                                          return [value, labels[name] || name];
+                                        }}
+                                      />
+                                      <Line type="monotone" dataKey="value1" stroke={isBP ? "#ef4444" : "#f59e0b"} strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} name="value1" />
+                                      {isBP && <Line type="monotone" dataKey="value2" stroke="#3b82f6" strokeWidth={2} dot={{ r: 3 }} activeDot={{ r: 5 }} name="value2" />}
+                                      {config?.highValue1 && <ReferenceLine y={config.highValue1} stroke="#ef4444" strokeDasharray="5 5" label={{ value: `High ${config.highValue1}`, position: "right", fontSize: 9, fill: "#ef4444" }} />}
+                                      {config?.lowValue1 && <ReferenceLine y={config.lowValue1} stroke="#f59e0b" strokeDasharray="5 5" label={{ value: `Low ${config.lowValue1}`, position: "right", fontSize: 9, fill: "#f59e0b" }} />}
+                                      {isBP && config?.highValue2 && <ReferenceLine y={config.highValue2} stroke="#ef4444" strokeDasharray="3 3" strokeOpacity={0.5} />}
+                                      {isBP && config?.lowValue2 && <ReferenceLine y={config.lowValue2} stroke="#f59e0b" strokeDasharray="3 3" strokeOpacity={0.5} />}
+                                    </LineChart>
+                                  </ResponsiveContainer>
+                                </div>
+
+                                {config && (
+                                  <div className="flex items-center gap-3 text-[10px] text-slate-500 bg-slate-50 rounded-lg p-2">
+                                    <span className="flex items-center gap-1"><span className="w-3 h-0.5 bg-red-500 inline-block" style={{ borderTop: "2px dashed #ef4444" }}></span> High: {config.highValue1 || "—"}</span>
+                                    <span className="flex items-center gap-1"><span className="w-3 h-0.5 bg-amber-500 inline-block" style={{ borderTop: "2px dashed #f59e0b" }}></span> Low: {config.lowValue1 || "—"}</span>
+                                    {isBP && <span>Diastolic: {config.lowValue2 || "—"} – {config.highValue2 || "—"}</span>}
+                                  </div>
+                                )}
+
+                                <div className="space-y-0.5 max-h-40 overflow-y-auto">
+                                  {readings.slice(0, 15).map((r: any, i: number) => {
+                                    const v1 = parseFloat(r.value_1);
+                                    const v2 = r.value_2 ? parseFloat(r.value_2) : null;
+                                    let rowAlert = false;
+                                    if (config) {
+                                      if ((config.highValue1 && v1 > config.highValue1) || (config.lowValue1 && v1 < config.lowValue1)) rowAlert = true;
+                                      if (isBP && v2 !== null && ((config.highValue2 && v2 > config.highValue2) || (config.lowValue2 && v2 < config.lowValue2))) rowAlert = true;
+                                    }
+                                    return (
+                                      <div key={i} className={`flex items-center justify-between text-[11px] px-2 py-1 rounded ${rowAlert ? "bg-red-50 text-red-700 font-medium" : "text-slate-600"}`}>
+                                        <div className="flex items-center gap-1.5">
+                                          {rowAlert && <AlertCircle className="w-3 h-3 text-red-500" />}
+                                          <span>{formatMeasurementValue(r)}</span>
+                                        </div>
+                                        <span className="text-[10px] text-slate-400">{r.timestamp ? new Date(r.timestamp).toLocaleString() : ""}</span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
                               </div>
                             )}
                           </div>

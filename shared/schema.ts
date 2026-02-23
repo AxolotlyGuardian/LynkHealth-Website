@@ -1,4 +1,4 @@
-import { pgTable, text, serial, timestamp, integer, varchar, date, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, integer, varchar, date, boolean, real } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -1507,3 +1507,54 @@ export const insertThresholdAlertSchema = createInsertSchema(thresholdAlerts).om
 
 export type InsertThresholdAlert = z.infer<typeof insertThresholdAlertSchema>;
 export type ThresholdAlert = typeof thresholdAlerts.$inferSelect;
+
+export const rpmThresholdConfigs = pgTable("rpm_threshold_configs", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  practiceId: integer("practice_id").notNull(),
+  metric: text("metric").notNull(),
+  highValue1: real("high_value_1"),
+  lowValue1: real("low_value_1"),
+  highValue2: real("high_value_2"),
+  lowValue2: real("low_value_2"),
+  isActive: boolean("is_active").notNull().default(true),
+  notifyCareManager: boolean("notify_care_manager").notNull().default(true),
+  createdBy: integer("created_by"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertRpmThresholdConfigSchema = createInsertSchema(rpmThresholdConfigs).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertRpmThresholdConfig = z.infer<typeof insertRpmThresholdConfigSchema>;
+export type RpmThresholdConfig = typeof rpmThresholdConfigs.$inferSelect;
+
+export const rpmThresholdAlerts = pgTable("rpm_threshold_alerts", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  practiceId: integer("practice_id").notNull(),
+  configId: integer("config_id").notNull(),
+  metric: text("metric").notNull(),
+  triggerValue: real("trigger_value").notNull(),
+  triggerValue2: real("trigger_value_2"),
+  thresholdDirection: text("threshold_direction").notNull(),
+  thresholdValue: real("threshold_value").notNull(),
+  severity: text("severity").notNull().default("warning"),
+  measurementTimestamp: timestamp("measurement_timestamp"),
+  isRead: boolean("is_read").notNull().default(false),
+  isDismissed: boolean("is_dismissed").notNull().default(false),
+  notifiedAt: timestamp("notified_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertRpmThresholdAlertSchema = createInsertSchema(rpmThresholdAlerts).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertRpmThresholdAlert = z.infer<typeof insertRpmThresholdAlertSchema>;
+export type RpmThresholdAlert = typeof rpmThresholdAlerts.$inferSelect;
