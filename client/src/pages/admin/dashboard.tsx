@@ -36,11 +36,12 @@ import {
   HeartPulse,
 } from "lucide-react";
 import type { ProgramSnapshot, Practice, ContactInquiry, RevenueSnapshot, RevenueByCode, CptBillingCode } from "@shared/schema";
-import { DollarSign, TrendingUp, Receipt, Pencil, Check, Trash2, Plus, ChevronDown, ChevronUp, Download, BarChart3, FileCheck, Eye, Clock, CircleCheck, CircleX, Users, Upload, FileSpreadsheet, ArrowUpDown, AlertTriangle, UserCog, Info, Settings, Flag } from "lucide-react";
+import { DollarSign, TrendingUp, Receipt, Pencil, Check, Trash2, Plus, ChevronDown, ChevronUp, Download, BarChart3, FileCheck, Eye, Clock, CircleCheck, CircleX, Users, Upload, FileSpreadsheet, ArrowUpDown, AlertTriangle, UserCog, Info, Settings, Flag, CalendarDays } from "lucide-react";
 import UserManagement from "@/pages/clinical/users";
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import CallsPage from "./calls";
 import TimeTrackingPage from "./time-tracking";
+import AdminCalendar from "./admin-calendar";
 import { Input } from "@/components/ui/input";
 import { Search } from "lucide-react";
 
@@ -3929,6 +3930,7 @@ export default function AdminDashboard() {
 
   const allSidebarItems = [
     { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, roles: ["super_admin", "admin"] },
+    { id: "calendar", label: "Calendar", icon: CalendarDays, roles: ["super_admin", "admin"] },
     { id: "calls", label: "Call Recordings", icon: Mic, roles: ["super_admin", "admin"] },
     { id: "time-tracking", label: "Time Tracking", icon: Clock, roles: ["super_admin", "admin"] },
     { id: "finance", label: "Finance", icon: DollarSign, roles: ["super_admin"] },
@@ -4017,6 +4019,7 @@ export default function AdminDashboard() {
             </Button>
             <h1 className="text-lg font-semibold text-slate-800">
               {activeTab === "dashboard" && "Clinic Dashboard"}
+              {activeTab === "calendar" && "Calendar"}
               {activeTab === "calls" && "Ambient AI"}
               {activeTab === "time-tracking" && "Time Tracking"}
               {activeTab === "finance" && "Finance"}
@@ -4390,6 +4393,8 @@ export default function AdminDashboard() {
               {activeTab === "flags" && <PatientFlagsManager practices={practices} />}
 
               {activeTab === "audit" && <AuditTrailViewer />}
+
+              {activeTab === "calendar" && <AdminCalendar practices={practices} />}
 
               {activeTab === "practices" && (() => {
                 const otherPractices = practices.filter(p => p.id !== lynkPracticeId);

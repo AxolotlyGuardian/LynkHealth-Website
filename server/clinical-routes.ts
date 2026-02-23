@@ -941,7 +941,7 @@ export function registerClinicalRoutes(app: Express) {
         practiceId
       );
 
-      const patientIds = [...new Set(tcAppts.map(a => a.patientId))];
+      const patientIds = Array.from(new Set(tcAppts.map(a => a.patientId)));
       const patientNames: Record<number, string> = {};
       for (const pid of patientIds) {
         const patient = await storage.getPatient(pid);
@@ -975,7 +975,7 @@ export function registerClinicalRoutes(app: Express) {
         source: "local" as const,
       }));
 
-      const localPatientIds = [...new Set(localEvents.filter(e => e.patientId).map(e => e.patientId!))];
+      const localPatientIds = Array.from(new Set(localEvents.filter(e => e.patientId).map(e => e.patientId!)));
       for (const pid of localPatientIds) {
         if (!patientNames[pid]) {
           const patient = await storage.getPatient(pid);
@@ -1025,6 +1025,88 @@ export function registerClinicalRoutes(app: Express) {
       res.json({ success: true });
     } catch (error) {
       res.status(500).json({ error: "Failed to delete event" });
+    }
+  });
+
+  // ============================================================
+  // Admin Calendar (all events across practices, filterable)
+  // ============================================================
+
+  app.get("/api/clinical/admin/calendar", adminAuth, async (req: any, res) => {
+    try {
+      const startDate = req.query.startDate ? new Date(req.query.startDate as string) : undefined;
+      const endDate = req.query.endDate ? new Date(req.query.endDate as string) : undefined;
+      const practiceFilter = req.query.practiceId ? parseInt(req.query.practiceId as string) : undefined;
+      const userFilter = req.query.userId ? parseInt(req.query.userId as string) : undefined;
+
+      const allLocalEvents = await storage.getEvents(userFilter, startDate, endDate);
+
+      const tcAppts = await storage.getTcAppointments(
+        startDate?.toISOString(),
+        endDate?.toISOString(),
+        practiceFilter
+      );
+
+      const adminUsers = await storage.getAdminUsers();
+      const userMap: Record<number, { name: string; role: string }> = {};
+      for (const u of adminUsers) {
+        userMap[u.id] = { name: u.name || u.email, role: u.role };
+      }
+
+      const allPatientIdsList = [
+        ...allLocalEvents.filter(e => e.patientId).map(e => e.patientId!),
+        ...tcAppts.map(a => a.patientId),
+      ];
+      const allPatientIds = Array.from(new Set(allPatientIdsList));
+      const patientNames: Record<number, string> = {};
+      const patientPractice: Record<number, number> = {};
+      for (const pid of allPatientIds) {
+        const patient = await storage.getPatient(pid);
+        if (patient) {
+          patientNames[pid] = `${patient.firstName || ""} ${patient.lastName || ""}`.trim();
+          patientPractice[pid] = patient.practiceId;
+        }
+      }
+
+      let localEvents = allLocalEvents.map(e => ({
+        ...e,
+        id: String(e.id),
+        patientName: e.patientId ? patientNames[e.patientId] || null : null,
+        practiceId: e.patientId ? patientPractice[e.patientId] || null : null,
+        participantName: null as string | null,
+        userName: e.userId ? userMap[e.userId]?.name || null : null,
+        userRole: e.userId ? userMap[e.userId]?.role || null : null,
+        source: "local" as const,
+      }));
+
+      if (practiceFilter) {
+        localEvents = localEvents.filter(e => !e.practiceId || e.practiceId === practiceFilter);
+      }
+
+      const tcEvents = tcAppts.map(appt => ({
+        id: `tc-${appt.id}`,
+        title: appt.description || appt.serviceType || "TC Appointment",
+        eventType: "tc_appointment",
+        startTime: appt.startDate || "",
+        endTime: appt.startDate || "",
+        status: appt.status || "scheduled",
+        outcome: null,
+        notes: appt.comment || null,
+        patientId: appt.patientId,
+        patientName: patientNames[appt.patientId] || null,
+        practiceId: appt.practiceId,
+        participantName: appt.participantName || null,
+        userId: null,
+        userName: null as string | null,
+        userRole: null as string | null,
+        createdAt: appt.createdAt,
+        source: "thoroughcare" as const,
+      }));
+
+      res.json([...localEvents, ...tcEvents]);
+    } catch (error) {
+      console.error("Failed to get admin calendar events:", error);
+      res.status(500).json({ error: "Failed to get calendar events" });
     }
   });
 
