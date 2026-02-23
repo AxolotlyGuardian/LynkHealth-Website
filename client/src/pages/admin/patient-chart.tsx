@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, type ReactNode } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { adminFetch } from "@/lib/admin-auth";
 import { Button } from "@/components/ui/button";
@@ -564,110 +564,131 @@ function PatientInfoTab({ enrollments, procedures, insurance, patient, statusBad
   );
 }
 
+function CollapsibleCard({ icon: Icon, iconColor, title, count, defaultOpen = true, children }: { icon: any; iconColor?: string; title: string; count: number; defaultOpen?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <Card className="bg-slate-50/50">
+      <CardHeader className="pb-2 cursor-pointer select-none" onClick={() => setOpen(!open)}>
+        <CardTitle className="text-sm flex items-center gap-2">
+          <Icon className={`w-4 h-4 ${iconColor || "text-blue-600"}`} />
+          {title}
+          <span className="text-xs text-slate-400 font-normal">({count})</span>
+          <ChevronDown className={`w-4 h-4 text-slate-400 ml-auto transition-transform ${open ? "rotate-0" : "-rotate-90"}`} />
+        </CardTitle>
+      </CardHeader>
+      {open && <CardContent>{children}</CardContent>}
+    </Card>
+  );
+}
+
+function MedicationSourceBadge({ source }: { source?: string }) {
+  if (source === "clinical_network") return <Badge variant="outline" className="text-[10px] bg-blue-50 text-blue-700 border-blue-200">Clinical Network</Badge>;
+  if (source === "manual") return <Badge variant="outline" className="text-[10px] bg-slate-50 text-slate-500 border-slate-200">Manual</Badge>;
+  return <span className="text-xs text-slate-400">{source || "—"}</span>;
+}
+
+function MedicationStatusBadge({ status }: { status?: string }) {
+  if (status === "active") return <Badge className="text-[10px] bg-green-100 text-green-700 border-green-300 hover:bg-green-100">Active</Badge>;
+  if (status === "inactive" || status === "stopped" || status === "cancelled") return <Badge variant="outline" className="text-[10px] bg-red-50 text-red-600 border-red-200">Inactive</Badge>;
+  return <Badge variant="outline" className="text-[10px]">{status || "—"}</Badge>;
+}
+
+function MedicationsTable({ medications }: { medications: any[] }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm">
+        <thead>
+          <tr className="border-b bg-slate-100/50">
+            <th className="text-left py-2 px-3 font-medium text-xs">Medication</th>
+            <th className="text-left py-2 px-3 font-medium text-xs">Dosage</th>
+            <th className="text-left py-2 px-3 font-medium text-xs">Frequency</th>
+            <th className="text-left py-2 px-3 font-medium text-xs">Route</th>
+            <th className="text-left py-2 px-3 font-medium text-xs">Prescriber</th>
+            <th className="text-left py-2 px-3 font-medium text-xs">Start</th>
+            <th className="text-left py-2 px-3 font-medium text-xs">Source</th>
+            <th className="text-left py-2 px-3 font-medium text-xs">Status</th>
+            <th className="text-left py-2 px-3 font-medium text-xs">Reason</th>
+          </tr>
+        </thead>
+        <tbody>
+          {medications.map((m: any) => (
+            <tr key={m.id} className="border-b hover:bg-white">
+              <td className="py-2 px-3 font-medium">{m.name}</td>
+              <td className="py-2 px-3 text-slate-500">{m.dosage || "—"}</td>
+              <td className="py-2 px-3 text-slate-500">{m.frequency || "—"}</td>
+              <td className="py-2 px-3 text-slate-500">{m.route || "—"}</td>
+              <td className="py-2 px-3 text-slate-500">{m.prescribedBy || "—"}</td>
+              <td className="py-2 px-3 text-slate-500">{m.startDate || "—"}</td>
+              <td className="py-2 px-3"><MedicationSourceBadge source={m.source} /></td>
+              <td className="py-2 px-3"><MedicationStatusBadge status={m.status} /></td>
+              <td className="py-2 px-3 text-slate-500">{m.reasonTaken || "—"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 function SummaryOfCareTab({ conditions, medications, allergies, vitals, enrollments }: any) {
   const activePrograms = enrollments?.filter((e: any) => e.status === "enrolled").map((e: any) => e.programType) || [];
 
   return (
     <TabsContent value="summary-of-care" className="mt-4 space-y-4">
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Card className="bg-slate-50/50">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm flex items-center gap-2">
-              <Activity className="w-4 h-4 text-blue-600" /> Active Conditions
-              <span className="text-xs text-slate-400 font-normal">({conditions?.length || 0})</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {conditions?.length > 0 ? (
-              <div className="space-y-1.5">
-                {conditions.map((c: any) => (
-                  <div key={c.id} className="bg-white rounded-lg border px-3 py-2 text-sm">
-                    <div className="flex items-center justify-between">
-                      <p className="font-medium">{c.description || c.name}</p>
-                      <Badge variant="outline" className={`text-[10px] ${c.status === "active" ? "bg-green-50 text-green-700 border-green-200" : "bg-slate-50 text-slate-500 border-slate-200"}`}>
-                        {c.status === "active" ? "Managing" : "Unmanaged"}
-                      </Badge>
-                    </div>
-                    <div className="flex items-center gap-2 mt-1 flex-wrap">
-                      {c.icdCode && <span className="text-xs text-slate-400">{c.icdCode}</span>}
-                      {activePrograms.length > 0 && activePrograms.map((prog: string) => (
-                        <span key={prog} className="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">{prog}</span>
-                      ))}
-                    </div>
+        <CollapsibleCard icon={Activity} title="Active Conditions" count={conditions?.length || 0}>
+          {conditions?.length > 0 ? (
+            <div className="space-y-1.5">
+              {conditions.map((c: any) => (
+                <div key={c.id} className="bg-white rounded-lg border px-3 py-2 text-sm">
+                  <div className="flex items-center justify-between">
+                    <p className="font-medium">{c.description || c.name}</p>
+                    <Badge variant="outline" className={`text-[10px] ${c.status === "active" ? "bg-green-50 text-green-700 border-green-200" : "bg-slate-50 text-slate-500 border-slate-200"}`}>
+                      {c.status === "active" ? "Managing" : "Unmanaged"}
+                    </Badge>
                   </div>
-                ))}
-              </div>
-            ) : <EmptyState message="No conditions recorded" />}
-          </CardContent>
-        </Card>
+                  <div className="flex items-center gap-2 mt-1 flex-wrap">
+                    {c.icdCode && <span className="text-xs text-slate-400">{c.icdCode}</span>}
+                    {activePrograms.length > 0 && activePrograms.map((prog: string) => (
+                      <span key={prog} className="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">{prog}</span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : <EmptyState message="No conditions recorded" />}
+        </CollapsibleCard>
 
-        <Card className="bg-slate-50/50">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm flex items-center gap-2">
-              <Pill className="w-4 h-4 text-blue-600" /> Current Medications
-              <span className="text-xs text-slate-400 font-normal">({medications?.length || 0})</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {medications?.length > 0 ? (
-              <div className="space-y-1.5">
-                {medications.map((m: any) => (
-                  <div key={m.id} className="bg-white rounded-lg border px-3 py-2 text-sm">
-                    <p className="font-medium">{m.name}</p>
-                    <div className="flex items-center gap-3 mt-0.5 text-xs text-slate-400">
-                      {m.dosage && <span>{m.dosage}</span>}
-                      {m.frequency && <span>{m.frequency}</span>}
-                      {m.prescribedBy && <span>Rx: {m.prescribedBy}</span>}
-                    </div>
+        <CollapsibleCard icon={AlertTriangle} iconColor="text-amber-600" title="Allergies" count={allergies?.length || 0}>
+          {allergies?.length > 0 ? (
+            <div className="space-y-1.5">
+              {allergies.map((a: any) => (
+                <div key={a.id} className="bg-white rounded-lg border px-3 py-2 text-sm flex items-center justify-between">
+                  <div>
+                    <span className="font-medium">{a.allergen}</span>
+                    {a.reaction && <span className="text-xs text-slate-400 ml-2">({a.reaction})</span>}
                   </div>
-                ))}
-              </div>
-            ) : <EmptyState message="No medications recorded" />}
-          </CardContent>
-        </Card>
+                  {a.severity && (
+                    <SeverityBadge severity={a.severity} />
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : <EmptyState message="No allergies recorded" />}
+        </CollapsibleCard>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Card className="bg-slate-50/50">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-600" /> Allergies
-              <span className="text-xs text-slate-400 font-normal">({allergies?.length || 0})</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {allergies?.length > 0 ? (
-              <div className="space-y-1.5">
-                {allergies.map((a: any) => (
-                  <div key={a.id} className="bg-white rounded-lg border px-3 py-2 text-sm flex items-center justify-between">
-                    <div>
-                      <span className="font-medium">{a.allergen}</span>
-                      {a.reaction && <span className="text-xs text-slate-400 ml-2">({a.reaction})</span>}
-                    </div>
-                    {a.severity && (
-                      <SeverityBadge severity={a.severity} />
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : <EmptyState message="No allergies recorded" />}
-          </CardContent>
-        </Card>
+      <CollapsibleCard icon={Pill} title="Current Medications" count={medications?.length || 0}>
+        {medications?.length > 0 ? (
+          <MedicationsTable medications={medications} />
+        ) : <EmptyState message="No medications recorded" />}
+      </CollapsibleCard>
 
-        <Card className="bg-slate-50/50">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm flex items-center gap-2">
-              <Thermometer className="w-4 h-4 text-blue-600" /> Recent Vitals
-              <span className="text-xs text-slate-400 font-normal">({vitals?.length || 0})</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {vitals?.length > 0 ? (
-              <RecentVitalsDisplay vitals={vitals} />
-            ) : <EmptyState message="No vitals recorded" />}
-          </CardContent>
-        </Card>
-      </div>
+      <CollapsibleCard icon={Thermometer} title="Recent Vitals" count={vitals?.length || 0}>
+        {vitals?.length > 0 ? (
+          <RecentVitalsDisplay vitals={vitals} />
+        ) : <EmptyState message="No vitals recorded" />}
+      </CollapsibleCard>
     </TabsContent>
   );
 }
@@ -1574,98 +1595,58 @@ function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalI
 
   return (
     <TabsContent value="clinical-data" className="mt-4 space-y-4">
-      <Card className="bg-slate-50/50">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-sm flex items-center gap-2">
-            <Activity className="w-4 h-4 text-blue-600" /> Conditions
-            <span className="text-xs text-slate-400 font-normal">({conditions?.length || 0})</span>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {conditions?.length > 0 ? (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b bg-slate-100/50">
-                    <th className="text-left py-2 px-3 font-medium">Description</th>
-                    <th className="text-left py-2 px-3 font-medium">ICD-10</th>
-                    <th className="text-left py-2 px-3 font-medium">Onset</th>
-                    <th className="text-left py-2 px-3 font-medium">Status</th>
+      <CollapsibleCard icon={Activity} title="Conditions" count={conditions?.length || 0}>
+        {conditions?.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b bg-slate-100/50">
+                  <th className="text-left py-2 px-3 font-medium">Description</th>
+                  <th className="text-left py-2 px-3 font-medium">ICD-10</th>
+                  <th className="text-left py-2 px-3 font-medium">Onset</th>
+                  <th className="text-left py-2 px-3 font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {conditions.map((c: any) => (
+                  <tr key={c.id} className="border-b hover:bg-white">
+                    <td className="py-2 px-3 font-medium">{c.description || c.name}</td>
+                    <td className="py-2 px-3 text-slate-500">{c.icdCode || "—"}</td>
+                    <td className="py-2 px-3 text-slate-500">{c.onsetDate || "—"}</td>
+                    <td className="py-2 px-3">
+                      <Badge variant="outline" className={`text-[10px] ${c.status === "active" ? "bg-green-50 text-green-700 border-green-200" : "bg-slate-50 text-slate-500"}`}>
+                        {c.status === "active" ? "Managing" : c.status || "Unknown"}
+                      </Badge>
+                    </td>
                   </tr>
-                </thead>
-                <tbody>
-                  {conditions.map((c: any) => (
-                    <tr key={c.id} className="border-b hover:bg-white">
-                      <td className="py-2 px-3 font-medium">{c.description || c.name}</td>
-                      <td className="py-2 px-3 text-slate-500">{c.icdCode || "—"}</td>
-                      <td className="py-2 px-3 text-slate-500">{c.onsetDate || "—"}</td>
-                      <td className="py-2 px-3">
-                        <Badge variant="outline" className={`text-[10px] ${c.status === "active" ? "bg-green-50 text-green-700 border-green-200" : "bg-slate-50 text-slate-500"}`}>
-                          {c.status === "active" ? "Managing" : c.status || "Unknown"}
-                        </Badge>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : <EmptyState message="No conditions recorded" />}
-        </CardContent>
-      </Card>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Card className="bg-slate-50/50">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm flex items-center gap-2">
-              <Pill className="w-4 h-4 text-blue-600" /> Medications
-              <span className="text-xs text-slate-400 font-normal">({medications?.length || 0})</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {medications?.length > 0 ? (
-              <div className="space-y-1.5">
-                {medications.map((m: any) => (
-                  <div key={m.id} className="bg-white rounded-lg border px-3 py-2 text-sm">
-                    <p className="font-medium">{m.name}</p>
-                    <div className="flex items-center gap-3 mt-0.5 text-xs text-slate-400">
-                      {m.dosage && <span>{m.dosage}</span>}
-                      {m.frequency && <span>{m.frequency}</span>}
-                      {m.prescribedBy && <span>Rx: {m.prescribedBy}</span>}
-                      {m.startDate && <span>Start: {m.startDate}</span>}
-                      {m.status && <span className="capitalize">{m.status}</span>}
-                    </div>
-                    {m.notes && <p className="text-xs text-slate-500 mt-1 italic">{m.notes}</p>}
-                  </div>
                 ))}
-              </div>
-            ) : <EmptyState message="No medications recorded" />}
-          </CardContent>
-        </Card>
+              </tbody>
+            </table>
+          </div>
+        ) : <EmptyState message="No conditions recorded" />}
+      </CollapsibleCard>
 
-        <Card className="bg-slate-50/50">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-blue-600" /> Allergies
-              <span className="text-xs text-slate-400 font-normal">({allergies?.length || 0})</span>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            {allergies?.length > 0 ? (
-              <div className="space-y-1.5">
-                {allergies.map((a: any) => (
-                  <div key={a.id} className="bg-white rounded-lg border px-3 py-2 text-sm flex items-center justify-between">
-                    <div>
-                      <span className="font-medium">{a.allergen}</span>
-                      {a.reaction && <span className="text-xs text-slate-400 ml-2">({a.reaction})</span>}
-                    </div>
-                    {a.severity && <SeverityBadge severity={a.severity} />}
-                  </div>
-                ))}
+      <CollapsibleCard icon={Pill} title="Medications" count={medications?.length || 0}>
+        {medications?.length > 0 ? (
+          <MedicationsTable medications={medications} />
+        ) : <EmptyState message="No medications recorded" />}
+      </CollapsibleCard>
+
+      <CollapsibleCard icon={AlertTriangle} iconColor="text-amber-600" title="Allergies" count={allergies?.length || 0}>
+        {allergies?.length > 0 ? (
+          <div className="space-y-1.5">
+            {allergies.map((a: any) => (
+              <div key={a.id} className="bg-white rounded-lg border px-3 py-2 text-sm flex items-center justify-between">
+                <div>
+                  <span className="font-medium">{a.allergen}</span>
+                  {a.reaction && <span className="text-xs text-slate-400 ml-2">({a.reaction})</span>}
+                </div>
+                {a.severity && <SeverityBadge severity={a.severity} />}
               </div>
-            ) : <EmptyState message="No allergies recorded" />}
-          </CardContent>
-        </Card>
-      </div>
+            ))}
+          </div>
+        ) : <EmptyState message="No allergies recorded" />}
+      </CollapsibleCard>
 
       <Card className="bg-slate-50/50">
         <CardHeader className="pb-2">
