@@ -2935,6 +2935,90 @@ export async function registerAdminRoutes(app: Express) {
     }
   });
 
+  app.post("/api/admin/tenovi/patients/:patientId/order-device", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const patientId = parseInt(req.params.patientId);
+      const [patient] = await db.select().from(patients).where(eq(patients.id, patientId));
+      if (!patient) return res.status(404).json({ message: "Patient not found" });
+      if (!patient.thoroughcareId) return res.status(400).json({ message: "Patient has no ThoroughCare ID" });
+
+      const { deviceTypeName, hardwareUuid, sensorId, fulfillmentRequest } = req.body;
+      if (!deviceTypeName) return res.status(400).json({ message: "Device type name is required" });
+
+      const { createTenoviDeviceOrder, fetchTenoviPatient, createTenoviPatient } = await import("./tenovi-client");
+
+      let tenoviPatient = await fetchTenoviPatient(String(patient.thoroughcareId));
+      if (!tenoviPatient) {
+        const patientName = [patient.firstName, patient.lastName].filter(Boolean).join(" ");
+        tenoviPatient = await createTenoviPatient({
+          external_id: String(patient.thoroughcareId),
+          name: patientName || "Unknown",
+          phone_number: patient.phone || undefined,
+          email: patient.email || undefined,
+        });
+      }
+
+      const result = await createTenoviDeviceOrder({
+        deviceTypeName,
+        externalId: String(patient.thoroughcareId),
+        hardwareUuid: hardwareUuid || null,
+        sensorId,
+        fulfillmentRequest: fulfillmentRequest || undefined,
+      });
+
+      res.json(result);
+    } catch (error: any) {
+      console.error("Error ordering Tenovi device:", error);
+      res.status(500).json({ message: error.message || "Failed to order device" });
+    }
+  });
+
+  app.post("/api/admin/tenovi/patients/:patientId/replacement", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const patientId = parseInt(req.params.patientId);
+      const [patient] = await db.select().from(patients).where(eq(patients.id, patientId));
+      if (!patient) return res.status(404).json({ message: "Patient not found" });
+
+      const { hwiDeviceId, reason, shipping_name, shipping_address, shipping_city, shipping_state, shipping_zip_code, shipping_phone_number, notify_emails } = req.body;
+      if (!hwiDeviceId) return res.status(400).json({ message: "Device ID is required" });
+      if (!shipping_name || !shipping_address || !shipping_city || !shipping_state || !shipping_zip_code) {
+        return res.status(400).json({ message: "Complete shipping address is required" });
+      }
+
+      const { createTenoviReplacementOrder } = await import("./tenovi-client");
+      const result = await createTenoviReplacementOrder({
+        hwiDeviceId,
+        reason,
+        shipping_name,
+        shipping_address,
+        shipping_city,
+        shipping_state,
+        shipping_zip_code,
+        shipping_phone_number,
+        notify_emails,
+      });
+
+      res.json(result);
+    } catch (error: any) {
+      console.error("Error ordering Tenovi replacement:", error);
+      res.status(500).json({ message: error.message || "Failed to order replacement" });
+    }
+  });
+
+  app.get("/api/admin/tenovi/bulk-orders", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const { fetchTenoviBulkOrders } = await import("./tenovi-client");
+      const fulfilled = req.query.fulfilled as string | undefined;
+      const page = req.query.page ? parseInt(req.query.page as string) : undefined;
+      const pageSize = req.query.pageSize ? parseInt(req.query.pageSize as string) : undefined;
+      const result = await fetchTenoviBulkOrders({ fulfilled, page, pageSize });
+      res.json(result);
+    } catch (error: any) {
+      console.error("Error fetching Tenovi bulk orders:", error);
+      res.status(500).json({ message: error.message || "Failed to fetch bulk orders" });
+    }
+  });
+
 }
 
 export async function seedBillingCodes() {

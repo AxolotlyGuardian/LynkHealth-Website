@@ -10,12 +10,15 @@ import { Badge } from "@/components/ui/badge";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
 } from "recharts";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   ArrowLeft, User, Phone, Mail, MapPin, Heart, ClipboardCheck, Activity,
   AlertTriangle, FileText, Thermometer, CheckCircle2, Loader2, Calendar,
   UserCheck, ChevronRight, ChevronDown, Target, Clock, RefreshCw, Stethoscope, Pill,
   Eye, Monitor, CreditCard, FolderOpen, MessageSquare, CircleDot, Shield,
-  TrendingUp, TrendingDown, Minus, Droplets, Gauge,
+  TrendingUp, TrendingDown, Minus, Droplets, Gauge, Package, Truck, Plus, Replace, X,
 } from "lucide-react";
 
 interface PatientChartProps {
@@ -99,6 +102,8 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
   }
 
   const { patient, conditions, medications, allergies, vitals, enrollments, carePlans, insurance, procedures, encounters, timeLogs, careTeams, appointments, clinicalImpressions, documents, flags, flagAssignments, riskAssessments, tcClaims, carePlanNotes } = data;
+
+  const rpmEnrolled = enrollments?.some((e: any) => e.programType === "RPM" && e.status === "enrolled");
 
   const ehrSourceBadge = (source: string | null) => {
     if (source === "athenaone") return <span className="px-2 py-0.5 rounded text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">AthenaOne</span>;
@@ -258,7 +263,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
       </Card>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="w-full grid grid-cols-10 bg-white border rounded-lg h-auto p-1">
+        <TabsList className={`w-full grid ${rpmEnrolled ? 'grid-cols-10' : 'grid-cols-9'} bg-white border rounded-lg h-auto p-1`}>
           {[
             { value: "patient-info", label: "Patient Info" },
             { value: "summary-of-care", label: "Summary" },
@@ -268,7 +273,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
             { value: "billing", label: "Billing" },
             { value: "time-logs", label: "Time Logs" },
             { value: "documents", label: "Documents" },
-            { value: "devices", label: "Devices" },
+            ...(rpmEnrolled ? [{ value: "devices", label: "RPM Devices" }] : []),
             { value: "insurance", label: "Insurance" },
           ].map((tab) => (
             <TabsTrigger
@@ -289,7 +294,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
         <BillingTab enrollments={enrollments} tcClaims={tcClaims} patient={patient} />
         <TimeLogsTab timeLogs={timeLogs} />
         <DocumentsTab documents={documents} />
-        <DevicesTab enrollments={enrollments} patientId={patientId} />
+        {rpmEnrolled && <DevicesTab patient={patient} patientId={patientId} />}
         <InsuranceTab insurance={insurance} />
       </Tabs>
 
@@ -2190,8 +2195,34 @@ function DocumentsTab({ documents }: any) {
   );
 }
 
-function DevicesTab({ enrollments, patientId }: any) {
-  const rpmEnrolled = enrollments?.some((e: any) => e.programType === "RPM" && e.status === "enrolled");
+function DevicesTab({ patient, patientId }: any) {
+  const [rpmSection, setRpmSection] = useState<"devices" | "order" | "orders">("devices");
+  const [showOrderForm, setShowOrderForm] = useState(false);
+  const [replacingDevice, setReplacingDevice] = useState<any>(null);
+  const [orderForm, setOrderForm] = useState({
+    deviceTypeName: "",
+    hardwareUuid: "",
+    shippingName: "",
+    shippingAddress: "",
+    shippingCity: "",
+    shippingState: "",
+    shippingZip: "",
+    shippingPhone: "",
+    shippingEmail: "",
+    requireSignature: false,
+    shipGatewayOnly: false,
+  });
+  const [replaceForm, setReplaceForm] = useState({
+    reason: "",
+    shippingName: "",
+    shippingAddress: "",
+    shippingCity: "",
+    shippingState: "",
+    shippingZip: "",
+    shippingPhone: "",
+  });
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
 
   const { data: devices, isLoading: devicesLoading } = useQuery({
     queryKey: ["/api/admin/tenovi/patients", patientId, "devices"],
@@ -2215,7 +2246,147 @@ function DevicesTab({ enrollments, patientId }: any) {
     staleTime: 60000,
   });
 
-  const isLoading = devicesLoading || measurementsLoading;
+  const { data: deviceTypes } = useQuery({
+    queryKey: ["/api/admin/tenovi/device-types"],
+    queryFn: async () => {
+      const res = await adminFetch("/api/admin/tenovi/device-types");
+      if (!res.ok) return [];
+      return res.json();
+    },
+    staleTime: 3600000,
+  });
+
+  const { data: bulkOrders, isLoading: ordersLoading } = useQuery({
+    queryKey: ["/api/admin/tenovi/bulk-orders"],
+    queryFn: async () => {
+      const res = await adminFetch("/api/admin/tenovi/bulk-orders?pageSize=20");
+      if (!res.ok) return { count: 0, results: [] };
+      return res.json();
+    },
+    enabled: rpmSection === "orders",
+    staleTime: 60000,
+  });
+
+  const orderMutation = useMutation({
+    mutationFn: async (data: any) => {
+      const res = await adminFetch(`/api/admin/tenovi/patients/${patientId}/order-device`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.message || "Failed to order device");
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/tenovi/patients", patientId, "devices"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/tenovi/bulk-orders"] });
+      toast({ title: "Device Ordered", description: "The device order has been submitted to Tenovi" });
+      setShowOrderForm(false);
+      setOrderForm({ deviceTypeName: "", hardwareUuid: "", shippingName: "", shippingAddress: "", shippingCity: "", shippingState: "", shippingZip: "", shippingPhone: "", shippingEmail: "", requireSignature: false, shipGatewayOnly: false });
+    },
+    onError: (error: any) => {
+      toast({ title: "Order Failed", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const replaceMutation = useMutation({
+    mutationFn: async (data: any) => {
+      const res = await adminFetch(`/api/admin/tenovi/patients/${patientId}/replacement`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.message || "Failed to order replacement");
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/tenovi/patients", patientId, "devices"] });
+      toast({ title: "Replacement Ordered", description: "The replacement order has been submitted" });
+      setReplacingDevice(null);
+      setReplaceForm({ reason: "", shippingName: "", shippingAddress: "", shippingCity: "", shippingState: "", shippingZip: "", shippingPhone: "" });
+    },
+    onError: (error: any) => {
+      toast({ title: "Replacement Failed", description: error.message, variant: "destructive" });
+    },
+  });
+
+  const handleOrderSubmit = () => {
+    if (!orderForm.deviceTypeName) {
+      toast({ title: "Select a device type", variant: "destructive" });
+      return;
+    }
+    if (!orderForm.shippingName || !orderForm.shippingAddress || !orderForm.shippingCity || !orderForm.shippingState || !orderForm.shippingZip) {
+      toast({ title: "Complete shipping address required", description: "Fill in all shipping fields to have the device delivered", variant: "destructive" });
+      return;
+    }
+    const payload: any = {
+      deviceTypeName: orderForm.deviceTypeName,
+      hardwareUuid: orderForm.hardwareUuid || null,
+      fulfillmentRequest: {
+        shipping_name: orderForm.shippingName,
+        shipping_address: orderForm.shippingAddress,
+        shipping_city: orderForm.shippingCity,
+        shipping_state: orderForm.shippingState,
+        shipping_zip_code: orderForm.shippingZip,
+        shipping_phone_number: orderForm.shippingPhone || undefined,
+        shipping_email: orderForm.shippingEmail || undefined,
+        require_signature: orderForm.requireSignature,
+        ship_gateway_only: orderForm.shipGatewayOnly,
+      },
+    };
+    orderMutation.mutate(payload);
+  };
+
+  const handleReplaceSubmit = () => {
+    if (!replaceForm.shippingName || !replaceForm.shippingAddress || !replaceForm.shippingCity || !replaceForm.shippingState || !replaceForm.shippingZip) {
+      toast({ title: "Complete shipping address required", variant: "destructive" });
+      return;
+    }
+    replaceMutation.mutate({
+      hwiDeviceId: replacingDevice.hwi_device_id || replacingDevice.id,
+      reason: replaceForm.reason || undefined,
+      shipping_name: replaceForm.shippingName,
+      shipping_address: replaceForm.shippingAddress,
+      shipping_city: replaceForm.shippingCity,
+      shipping_state: replaceForm.shippingState,
+      shipping_zip_code: replaceForm.shippingZip,
+      shipping_phone_number: replaceForm.shippingPhone || undefined,
+    });
+  };
+
+  const prefillShipping = () => {
+    const name = [patient?.firstName, patient?.lastName].filter(Boolean).join(" ");
+    setOrderForm(prev => ({
+      ...prev,
+      shippingName: name || prev.shippingName,
+      shippingAddress: patient?.address || prev.shippingAddress,
+      shippingCity: patient?.city || prev.shippingCity,
+      shippingState: patient?.state || prev.shippingState,
+      shippingZip: patient?.zipCode || prev.shippingZip,
+      shippingPhone: patient?.phone || prev.shippingPhone,
+      shippingEmail: patient?.email || prev.shippingEmail,
+    }));
+  };
+
+  const prefillReplaceShipping = () => {
+    const name = [patient?.firstName, patient?.lastName].filter(Boolean).join(" ");
+    setReplaceForm(prev => ({
+      ...prev,
+      shippingName: name || prev.shippingName,
+      shippingAddress: patient?.address || prev.shippingAddress,
+      shippingCity: patient?.city || prev.shippingCity,
+      shippingState: patient?.state || prev.shippingState,
+      shippingZip: patient?.zipCode || prev.shippingZip,
+      shippingPhone: patient?.phone || prev.shippingPhone,
+    }));
+  };
+
   const hasDevices = devices && devices.length > 0;
 
   const statusConfig: Record<string, { color: string; bg: string; border: string }> = {
@@ -2230,14 +2401,8 @@ function DevicesTab({ enrollments, patientId }: any) {
   };
 
   const metricDisplayName: Record<string, string> = {
-    "blood_pressure": "Blood Pressure",
-    "pulse": "Pulse",
-    "weight": "Weight",
-    "blood_glucose": "Blood Glucose",
-    "spo2": "SpO2",
-    "temperature": "Temperature",
-    "battery_percentage": "Battery",
-    "irregular_heartbeat": "Irregular Heartbeat",
+    "blood_pressure": "Blood Pressure", "pulse": "Pulse", "weight": "Weight",
+    "blood_glucose": "Blood Glucose", "spo2": "SpO2", "temperature": "Temperature",
     "peak_flow": "Peak Flow",
   };
 
@@ -2250,8 +2415,6 @@ function DevicesTab({ enrollments, patientId }: any) {
     if (m.metric === "blood_glucose") return `${Math.round(v1)} mg/dL`;
     if (m.metric === "spo2") return `${Math.round(v1)}%`;
     if (m.metric === "temperature") return `${v1.toFixed(1)}°F`;
-    if (m.metric === "battery_percentage") return `${Math.round(v1)}%`;
-    if (m.metric === "irregular_heartbeat") return v1 > 0 ? "Detected" : "None";
     return `${v1}${v2 ? ` / ${v2}` : ""}`;
   };
 
@@ -2262,7 +2425,6 @@ function DevicesTab({ enrollments, patientId }: any) {
     "blood_glucose": { icon: Droplets, color: "text-amber-500" },
     "spo2": { icon: Activity, color: "text-cyan-500" },
     "temperature": { icon: Thermometer, color: "text-orange-500" },
-    "battery_percentage": { icon: Monitor, color: "text-slate-400" },
   };
 
   const groupedMeasurements = useMemo(() => {
@@ -2276,158 +2438,454 @@ function DevicesTab({ enrollments, patientId }: any) {
     return groups;
   }, [measurements]);
 
+  const existingGateways = useMemo(() => {
+    if (!devices?.length) return [];
+    const gws = new Set<string>();
+    devices.forEach((d: any) => {
+      if (d.device?.hardware_uuid) gws.add(d.device.hardware_uuid);
+    });
+    return Array.from(gws);
+  }, [devices]);
+
   return (
     <TabsContent value="devices" className="mt-4 space-y-4">
-      {isLoading && (
-        <div className="flex items-center justify-center py-8">
-          <Loader2 className="w-5 h-5 animate-spin text-amber-500 mr-2" />
-          <span className="text-sm text-slate-500">Loading Tenovi device data...</span>
-        </div>
-      )}
+      <div className="flex items-center gap-2 mb-2">
+        {[
+          { key: "devices" as const, label: "Devices & Readings", icon: Monitor },
+          { key: "order" as const, label: "Order Device", icon: Plus },
+          { key: "orders" as const, label: "Order History", icon: Package },
+        ].map(({ key, label, icon: Icon }) => (
+          <Button
+            key={key}
+            variant={rpmSection === key ? "default" : "outline"}
+            size="sm"
+            className={rpmSection === key ? "bg-amber-600 hover:bg-amber-700 text-white" : ""}
+            onClick={() => setRpmSection(key)}
+          >
+            <Icon className="w-3.5 h-3.5 mr-1.5" /> {label}
+          </Button>
+        ))}
+      </div>
 
-      {!isLoading && hasDevices && (
+      {rpmSection === "devices" && (
         <>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            {devices.map((d: any) => {
-              const sc = statusConfig[d.status] || statusConfig["Pending"];
-              const fulfillment = d.device?.fulfillment_request;
-              const shippingLabel = fulfillment ? (shippingStatusLabels[fulfillment.shipping_status] || fulfillment.shipping_status) : null;
-              return (
-                <Card key={d.id} className="border shadow-sm">
-                  <CardContent className="p-4">
-                    <div className="flex items-start justify-between mb-3">
-                      <div className="flex items-center gap-2">
-                        <div className="w-8 h-8 rounded-lg bg-amber-100 flex items-center justify-center">
-                          <Monitor className="w-4 h-4 text-amber-600" />
+          {(devicesLoading || measurementsLoading) && (
+            <div className="flex items-center justify-center py-8">
+              <Loader2 className="w-5 h-5 animate-spin text-amber-500 mr-2" />
+              <span className="text-sm text-slate-500">Loading device data...</span>
+            </div>
+          )}
+
+          {!devicesLoading && hasDevices && (
+            <>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {devices.map((d: any) => {
+                  const sc = statusConfig[d.status] || statusConfig["Pending"];
+                  const fulfillment = d.device?.fulfillment_request;
+                  const shippingLabel = fulfillment ? (shippingStatusLabels[fulfillment.shipping_status] || fulfillment.shipping_status) : null;
+                  return (
+                    <Card key={d.id} className="border shadow-sm">
+                      <CardContent className="p-4">
+                        <div className="flex items-start justify-between mb-3">
+                          <div className="flex items-center gap-2">
+                            <div className="w-8 h-8 rounded-lg bg-amber-100 flex items-center justify-center">
+                              <Monitor className="w-4 h-4 text-amber-600" />
+                            </div>
+                            <div>
+                              <p className="font-semibold text-sm">{d.device?.name || "Unknown Device"}</p>
+                              {d.device?.model_number && (
+                                <p className="text-[10px] text-slate-400">{d.device.model_number}</p>
+                              )}
+                            </div>
+                          </div>
+                          <Badge variant="outline" className={`text-[10px] ${sc.bg} ${sc.color} ${sc.border}`}>
+                            {d.status}
+                          </Badge>
                         </div>
-                        <div>
-                          <p className="font-semibold text-sm">{d.device?.name || "Unknown Device"}</p>
-                          {d.device?.model_number && (
-                            <p className="text-[10px] text-slate-400">{d.device.model_number}</p>
+
+                        <div className="grid grid-cols-2 gap-2 text-xs">
+                          {d.device?.hardware_uuid && (
+                            <div>
+                              <p className="text-[10px] text-slate-400 uppercase">Gateway</p>
+                              <p className="font-medium text-slate-600">{d.device.hardware_uuid}</p>
+                            </div>
+                          )}
+                          {d.last_measurement && (
+                            <div>
+                              <p className="text-[10px] text-slate-400 uppercase">Last Reading</p>
+                              <p className="font-medium text-slate-600">{new Date(d.last_measurement).toLocaleDateString()}</p>
+                            </div>
+                          )}
+                          {d.connected_on && (
+                            <div>
+                              <p className="text-[10px] text-slate-400 uppercase">Connected</p>
+                              <p className="font-medium text-slate-600">{new Date(d.connected_on).toLocaleDateString()}</p>
+                            </div>
+                          )}
+                          {shippingLabel && (
+                            <div>
+                              <p className="text-[10px] text-slate-400 uppercase">Shipping</p>
+                              <p className="font-medium text-slate-600">{shippingLabel}</p>
+                            </div>
                           )}
                         </div>
-                      </div>
-                      <Badge variant="outline" className={`text-[10px] ${sc.bg} ${sc.color} ${sc.border}`}>
-                        {d.status}
-                      </Badge>
-                    </div>
 
-                    <div className="grid grid-cols-2 gap-2 text-xs">
-                      {d.device?.hardware_uuid && (
-                        <div>
-                          <p className="text-[10px] text-slate-400 uppercase">Gateway</p>
-                          <p className="font-medium text-slate-600">{d.device.hardware_uuid}</p>
+                        <div className="flex items-center gap-2 mt-3 pt-2 border-t">
+                          {fulfillment?.shipping_tracking_link && (
+                            <a
+                              href={fulfillment.shipping_tracking_link}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-[11px] text-blue-600 hover:underline"
+                            >
+                              <Truck className="w-3 h-3" /> Track Shipment
+                            </a>
+                          )}
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-[11px] h-6 px-2 text-slate-500 hover:text-amber-700"
+                            onClick={() => {
+                              setReplacingDevice(d);
+                              prefillReplaceShipping();
+                            }}
+                          >
+                            <Replace className="w-3 h-3 mr-1" /> Replace
+                          </Button>
                         </div>
-                      )}
-                      {d.last_measurement && (
-                        <div>
-                          <p className="text-[10px] text-slate-400 uppercase">Last Reading</p>
-                          <p className="font-medium text-slate-600">{new Date(d.last_measurement).toLocaleDateString()}</p>
-                        </div>
-                      )}
-                      {d.connected_on && (
-                        <div>
-                          <p className="text-[10px] text-slate-400 uppercase">Connected</p>
-                          <p className="font-medium text-slate-600">{new Date(d.connected_on).toLocaleDateString()}</p>
-                        </div>
-                      )}
-                      {shippingLabel && (
-                        <div>
-                          <p className="text-[10px] text-slate-400 uppercase">Shipping</p>
-                          <p className="font-medium text-slate-600">{shippingLabel}</p>
-                        </div>
-                      )}
-                    </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
 
-                    {fulfillment?.shipping_tracking_link && (
-                      <a
-                        href={fulfillment.shipping_tracking_link}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="mt-2 inline-flex items-center gap-1 text-[11px] text-blue-600 hover:underline"
-                      >
-                        Track Shipment <ChevronRight className="w-3 h-3" />
-                      </a>
-                    )}
+              {!measurementsLoading && Object.keys(groupedMeasurements).length > 0 && (
+                <Card className="bg-slate-50/50">
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-sm flex items-center gap-2">
+                      <Activity className="w-4 h-4 text-amber-600" /> Recent Readings
+                      <span className="text-xs text-slate-400 font-normal">({measurements?.length || 0} total)</span>
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {Object.entries(groupedMeasurements).map(([metric, readings]: [string, any[]]) => {
+                        const latest = readings[0];
+                        const mi = metricIcon[metric] || { icon: Activity, color: "text-slate-500" };
+                        const Icon = mi.icon;
+                        return (
+                          <div key={metric} className="rounded-lg border bg-white p-3">
+                            <div className="flex items-center gap-1.5 mb-1.5">
+                              <Icon className={`w-3.5 h-3.5 ${mi.color}`} />
+                              <span className="text-xs font-semibold text-slate-700">
+                                {metricDisplayName[metric] || metric}
+                              </span>
+                            </div>
+                            <div className="flex items-baseline gap-1.5">
+                              <span className="text-lg font-bold text-slate-800">
+                                {formatMeasurementValue(latest)}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between mt-1">
+                              <span className="text-[10px] text-slate-400">
+                                {latest.timestamp ? new Date(latest.timestamp).toLocaleDateString() : "—"}
+                              </span>
+                              <span className="text-[10px] text-slate-400">
+                                {readings.length} reading{readings.length !== 1 ? "s" : ""}
+                              </span>
+                            </div>
+                            {readings.length > 1 && (
+                              <div className="mt-2 pt-2 border-t border-slate-100 space-y-0.5">
+                                {readings.slice(1, 5).map((r: any, i: number) => (
+                                  <div key={i} className="flex items-center justify-between text-[11px] text-slate-500">
+                                    <span>{formatMeasurementValue(r)}</span>
+                                    <span>{r.timestamp ? new Date(r.timestamp).toLocaleDateString() : ""}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
                   </CardContent>
                 </Card>
-              );
-            })}
-          </div>
+              )}
+            </>
+          )}
 
-          {Object.keys(groupedMeasurements).length > 0 && (
-            <Card className="bg-slate-50/50">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm flex items-center gap-2">
-                  <Activity className="w-4 h-4 text-amber-600" /> Recent Device Readings
-                  <span className="text-xs text-slate-400 font-normal">({measurements?.length || 0} total)</span>
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  {Object.entries(groupedMeasurements).map(([metric, readings]: [string, any[]]) => {
-                    const latest = readings[0];
-                    const mi = metricIcon[metric] || { icon: Activity, color: "text-slate-500" };
-                    const Icon = mi.icon;
-                    return (
-                      <div key={metric} className="rounded-lg border bg-white p-3">
-                        <div className="flex items-center gap-1.5 mb-1.5">
-                          <Icon className={`w-3.5 h-3.5 ${mi.color}`} />
-                          <span className="text-xs font-semibold text-slate-700">
-                            {metricDisplayName[metric] || metric}
-                          </span>
-                        </div>
-                        <div className="flex items-baseline gap-1.5">
-                          <span className="text-lg font-bold text-slate-800">
-                            {formatMeasurementValue(latest)}
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between mt-1">
-                          <span className="text-[10px] text-slate-400">
-                            {latest.timestamp ? new Date(latest.timestamp).toLocaleDateString() : "—"}
-                          </span>
-                          <span className="text-[10px] text-slate-400">
-                            {readings.length} reading{readings.length !== 1 ? "s" : ""}
-                          </span>
-                        </div>
-                        {readings.length > 1 && (
-                          <div className="mt-2 pt-2 border-t border-slate-100 space-y-0.5">
-                            {readings.slice(1, 5).map((r: any, i: number) => (
-                              <div key={i} className="flex items-center justify-between text-[11px] text-slate-500">
-                                <span>{formatMeasurementValue(r)}</span>
-                                <span>{r.timestamp ? new Date(r.timestamp).toLocaleDateString() : ""}</span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
+          {!devicesLoading && !hasDevices && (
+            <Card className="bg-slate-50/50 border-dashed">
+              <CardContent className="py-8 text-center">
+                <Monitor className="w-10 h-10 text-slate-300 mx-auto mb-3" />
+                <p className="text-sm font-medium text-slate-500">No devices assigned yet</p>
+                <p className="text-xs text-slate-400 mt-1">Order a device to get started with remote patient monitoring</p>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="mt-3"
+                  onClick={() => setRpmSection("order")}
+                >
+                  <Plus className="w-3.5 h-3.5 mr-1" /> Order a Device
+                </Button>
               </CardContent>
             </Card>
           )}
         </>
       )}
 
-      {!isLoading && !hasDevices && (
-        <Card className="bg-slate-50/50">
-          <CardHeader className="pb-2">
+      {rpmSection === "order" && (
+        <Card>
+          <CardHeader className="pb-3">
             <CardTitle className="text-sm flex items-center gap-2">
-              <Monitor className="w-4 h-4 text-amber-600" /> RPM Devices
+              <Plus className="w-4 h-4 text-amber-600" /> Order New Device
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div>
+              <Label className="text-xs font-medium">Device Type</Label>
+              <Select value={orderForm.deviceTypeName} onValueChange={(v) => setOrderForm(prev => ({ ...prev, deviceTypeName: v }))}>
+                <SelectTrigger className="mt-1">
+                  <SelectValue placeholder="Select a device type..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {deviceTypes?.filter((dt: any) => dt.in_stock).map((dt: any) => (
+                    <SelectItem key={dt.id} value={dt.name}>
+                      <div className="flex items-center justify-between w-full gap-3">
+                        <span>{dt.name}</span>
+                        {dt.up_front_cost > 0 && (
+                          <span className="text-xs text-slate-400">${dt.up_front_cost.toFixed(2)}</span>
+                        )}
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {orderForm.deviceTypeName && deviceTypes && (() => {
+                const selected = deviceTypes.find((dt: any) => dt.name === orderForm.deviceTypeName);
+                if (!selected) return null;
+                return (
+                  <div className="mt-2 p-2 bg-slate-50 rounded border text-xs text-slate-600 flex flex-wrap gap-3">
+                    {selected.up_front_cost > 0 && <span>Device: ${selected.up_front_cost.toFixed(2)}</span>}
+                    {selected.shipping_cost > 0 && <span>Shipping: ${selected.shipping_cost.toFixed(2)}</span>}
+                    {selected.monthly_cost > 0 && <span>Monthly: ${selected.monthly_cost.toFixed(2)}/mo</span>}
+                    {selected.metrics?.length > 0 && (
+                      <span>Measures: {selected.metrics.map((m: any) => m.primary_display_name || m.name).join(", ")}</span>
+                    )}
+                  </div>
+                );
+              })()}
+            </div>
+
+            <div>
+              <Label className="text-xs font-medium">Gateway</Label>
+              <Select value={orderForm.hardwareUuid || "__new__"} onValueChange={(v) => setOrderForm(prev => ({ ...prev, hardwareUuid: v === "__new__" ? "" : v }))}>
+                <SelectTrigger className="mt-1">
+                  <SelectValue placeholder="Ship with new gateway" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__new__">Ship with new gateway</SelectItem>
+                  {existingGateways.map((gw) => (
+                    <SelectItem key={gw} value={gw}>Use existing gateway: {gw}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="border-t pt-4">
+              <div className="flex items-center justify-between mb-3">
+                <Label className="text-xs font-medium">Shipping Address (for drop-ship to patient)</Label>
+                <Button variant="ghost" size="sm" className="text-xs h-6" onClick={prefillShipping}>
+                  Use Patient Address
+                </Button>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="col-span-2">
+                  <Label className="text-[10px] text-slate-400">Name</Label>
+                  <Input className="mt-0.5 h-8 text-sm" value={orderForm.shippingName} onChange={(e) => setOrderForm(prev => ({ ...prev, shippingName: e.target.value }))} />
+                </div>
+                <div className="col-span-2">
+                  <Label className="text-[10px] text-slate-400">Address</Label>
+                  <Input className="mt-0.5 h-8 text-sm" value={orderForm.shippingAddress} onChange={(e) => setOrderForm(prev => ({ ...prev, shippingAddress: e.target.value }))} />
+                </div>
+                <div>
+                  <Label className="text-[10px] text-slate-400">City</Label>
+                  <Input className="mt-0.5 h-8 text-sm" value={orderForm.shippingCity} onChange={(e) => setOrderForm(prev => ({ ...prev, shippingCity: e.target.value }))} />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <Label className="text-[10px] text-slate-400">State</Label>
+                    <Input className="mt-0.5 h-8 text-sm" maxLength={2} value={orderForm.shippingState} onChange={(e) => setOrderForm(prev => ({ ...prev, shippingState: e.target.value.toUpperCase() }))} />
+                  </div>
+                  <div>
+                    <Label className="text-[10px] text-slate-400">ZIP</Label>
+                    <Input className="mt-0.5 h-8 text-sm" maxLength={10} value={orderForm.shippingZip} onChange={(e) => setOrderForm(prev => ({ ...prev, shippingZip: e.target.value }))} />
+                  </div>
+                </div>
+                <div>
+                  <Label className="text-[10px] text-slate-400">Phone</Label>
+                  <Input className="mt-0.5 h-8 text-sm" value={orderForm.shippingPhone} onChange={(e) => setOrderForm(prev => ({ ...prev, shippingPhone: e.target.value }))} />
+                </div>
+                <div>
+                  <Label className="text-[10px] text-slate-400">Email</Label>
+                  <Input className="mt-0.5 h-8 text-sm" value={orderForm.shippingEmail} onChange={(e) => setOrderForm(prev => ({ ...prev, shippingEmail: e.target.value }))} />
+                </div>
+              </div>
+              <div className="flex items-center gap-4 mt-3 text-xs">
+                <label className="flex items-center gap-1.5 cursor-pointer">
+                  <input type="checkbox" checked={orderForm.requireSignature} onChange={(e) => setOrderForm(prev => ({ ...prev, requireSignature: e.target.checked }))} className="rounded border-slate-300" />
+                  Require signature
+                </label>
+                <label className="flex items-center gap-1.5 cursor-pointer">
+                  <input type="checkbox" checked={orderForm.shipGatewayOnly} onChange={(e) => setOrderForm(prev => ({ ...prev, shipGatewayOnly: e.target.checked }))} className="rounded border-slate-300" />
+                  Ship gateway only
+                </label>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t">
+              <Button variant="outline" size="sm" onClick={() => setRpmSection("devices")}>Cancel</Button>
+              <Button
+                size="sm"
+                className="bg-amber-600 hover:bg-amber-700"
+                onClick={handleOrderSubmit}
+                disabled={orderMutation.isPending || !orderForm.deviceTypeName}
+              >
+                {orderMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : <Truck className="w-3.5 h-3.5 mr-1" />}
+                Submit Order
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {rpmSection === "orders" && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <Package className="w-4 h-4 text-amber-600" /> Order History
+              {bulkOrders && <span className="text-xs text-slate-400 font-normal">({bulkOrders.count} orders)</span>}
             </CardTitle>
           </CardHeader>
           <CardContent>
-            {rpmEnrolled ? (
-              <div className="bg-amber-50 rounded-lg border border-amber-200 p-3">
-                <p className="text-xs text-amber-700">Patient is enrolled in RPM but no Tenovi devices are currently assigned.</p>
+            {ordersLoading && (
+              <div className="flex items-center justify-center py-6">
+                <Loader2 className="w-4 h-4 animate-spin text-amber-500 mr-2" />
+                <span className="text-sm text-slate-500">Loading orders...</span>
               </div>
-            ) : (
-              <EmptyState message="No RPM enrollment — device data not available" />
+            )}
+            {!ordersLoading && bulkOrders?.results?.length > 0 && (
+              <div className="space-y-2">
+                {bulkOrders.results.map((order: any) => {
+                  const statusColors: Record<string, string> = {
+                    "Delivered": "bg-green-50 text-green-700 border-green-200",
+                    "Shipped": "bg-blue-50 text-blue-700 border-blue-200",
+                    "Pending": "bg-amber-50 text-amber-700 border-amber-200",
+                    "Requested": "bg-purple-50 text-purple-700 border-purple-200",
+                  };
+                  const displayStatus = shippingStatusLabels[order.shipping_status] || order.shipping_status;
+                  const statusCls = statusColors[displayStatus] || "bg-slate-50 text-slate-600 border-slate-200";
+                  return (
+                    <div key={order.id} className="border rounded-lg p-3">
+                      <div className="flex items-start justify-between mb-2">
+                        <div>
+                          <p className="text-sm font-semibold">Order #{order.order_number}</p>
+                          <p className="text-[10px] text-slate-400">{new Date(order.created).toLocaleDateString()}</p>
+                        </div>
+                        <Badge variant="outline" className={`text-[10px] ${statusCls}`}>{displayStatus}</Badge>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5 mb-2">
+                        {order.contents?.map((c: any, i: number) => (
+                          <span key={i} className="text-[11px] bg-slate-100 rounded px-1.5 py-0.5">
+                            {c.quantity}x {c.name}
+                          </span>
+                        ))}
+                      </div>
+                      <div className="flex items-center gap-3 text-xs text-slate-500">
+                        <span>{order.shipping_name}</span>
+                        <span>{order.shipping_city}, {order.shipping_state}</span>
+                        {order.shipping_tracking_link && (
+                          <a href={order.shipping_tracking_link} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline flex items-center gap-0.5">
+                            <Truck className="w-3 h-3" /> Track
+                          </a>
+                        )}
+                        {order.delivered_on && (
+                          <span className="text-green-600">Delivered {new Date(order.delivered_on).toLocaleDateString()}</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {!ordersLoading && (!bulkOrders?.results || bulkOrders.results.length === 0) && (
+              <div className="text-center py-6">
+                <Package className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+                <p className="text-sm text-slate-400">No orders found</p>
+              </div>
             )}
           </CardContent>
         </Card>
       )}
+
+      <Dialog open={!!replacingDevice} onOpenChange={(open) => !open && setReplacingDevice(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-sm">
+              <Replace className="w-4 h-4 text-amber-600" />
+              Replace: {replacingDevice?.device?.name}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div>
+              <Label className="text-xs">Reason for Replacement</Label>
+              <Input className="mt-0.5 h-8 text-sm" placeholder="e.g., Device malfunction" value={replaceForm.reason} onChange={(e) => setReplaceForm(prev => ({ ...prev, reason: e.target.value }))} />
+            </div>
+            <div className="flex items-center justify-between">
+              <Label className="text-xs font-medium">Ship To</Label>
+              <Button variant="ghost" size="sm" className="text-xs h-6" onClick={prefillReplaceShipping}>
+                Use Patient Address
+              </Button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="col-span-2">
+                <Label className="text-[10px] text-slate-400">Name</Label>
+                <Input className="mt-0.5 h-8 text-sm" value={replaceForm.shippingName} onChange={(e) => setReplaceForm(prev => ({ ...prev, shippingName: e.target.value }))} />
+              </div>
+              <div className="col-span-2">
+                <Label className="text-[10px] text-slate-400">Address</Label>
+                <Input className="mt-0.5 h-8 text-sm" value={replaceForm.shippingAddress} onChange={(e) => setReplaceForm(prev => ({ ...prev, shippingAddress: e.target.value }))} />
+              </div>
+              <div>
+                <Label className="text-[10px] text-slate-400">City</Label>
+                <Input className="mt-0.5 h-8 text-sm" value={replaceForm.shippingCity} onChange={(e) => setReplaceForm(prev => ({ ...prev, shippingCity: e.target.value }))} />
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <Label className="text-[10px] text-slate-400">State</Label>
+                  <Input className="mt-0.5 h-8 text-sm" maxLength={2} value={replaceForm.shippingState} onChange={(e) => setReplaceForm(prev => ({ ...prev, shippingState: e.target.value.toUpperCase() }))} />
+                </div>
+                <div>
+                  <Label className="text-[10px] text-slate-400">ZIP</Label>
+                  <Input className="mt-0.5 h-8 text-sm" maxLength={10} value={replaceForm.shippingZip} onChange={(e) => setReplaceForm(prev => ({ ...prev, shippingZip: e.target.value }))} />
+                </div>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2 border-t">
+              <Button variant="outline" size="sm" onClick={() => setReplacingDevice(null)}>Cancel</Button>
+              <Button
+                size="sm"
+                className="bg-amber-600 hover:bg-amber-700"
+                onClick={handleReplaceSubmit}
+                disabled={replaceMutation.isPending}
+              >
+                {replaceMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1" /> : <Replace className="w-3.5 h-3.5 mr-1" />}
+                Submit Replacement
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </TabsContent>
   );
 }
