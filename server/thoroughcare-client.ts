@@ -1420,6 +1420,116 @@ export async function fetchPatientDemographics(tcPatientId: string): Promise<{
   }
 }
 
+export async function fetchImmunizationsForPatient(tcPatientId: string): Promise<Array<{ name: string; date?: string; status: string; site?: string; route?: string; doseQuantity?: string; performer?: string; lotNumber?: string; expirationDate?: string; source?: string }>> {
+  try {
+    let data = await tcFetch("/v1/Immunization", { patient_id: tcPatientId });
+    if (!data?.entry || data.entry.length === 0) {
+      data = await tcFetch("/v1/Immunization", { patient: `Patient/${tcPatientId}` });
+    }
+    const results: Array<{ name: string; date?: string; status: string; site?: string; route?: string; doseQuantity?: string; performer?: string; lotNumber?: string; expirationDate?: string; source?: string }> = [];
+    if (!data?.entry) return results;
+    for (const entry of data.entry) {
+      const resource = entry.resource;
+      if (!resource) continue;
+      const name = resource.vaccineCode?.text
+        || resource.vaccineCode?.coding?.[0]?.display
+        || resource.vaccineCode?.coding?.[0]?.code
+        || "";
+      if (!name) continue;
+      const date = resource.occurrenceDateTime || resource.occurrenceString || resource.recorded || undefined;
+      const status = resource.status || "completed";
+      const site = resource.site?.text || resource.site?.coding?.[0]?.display || undefined;
+      const route = resource.route?.text || resource.route?.coding?.[0]?.display || undefined;
+      const doseQuantity = resource.doseQuantity ? `${resource.doseQuantity.value || ""} ${resource.doseQuantity.unit || ""}`.trim() : undefined;
+      const performer = resource.performer?.[0]?.actor?.display || undefined;
+      const lotNumber = resource.lotNumber || undefined;
+      const expirationDate = resource.expirationDate || undefined;
+      const source = resource.reportOrigin?.text || resource.reportOrigin?.coding?.[0]?.display || (resource.primarySource ? "primary" : "reported") || undefined;
+      results.push({ name, date, status, site, route, doseQuantity, performer, lotNumber, expirationDate, source });
+    }
+    console.log(`[TC API] Fetched ${results.length} immunizations for patient ${tcPatientId}`);
+    return results;
+  } catch (err: any) {
+    console.error(`[TC API] Error fetching immunizations for patient ${tcPatientId}: ${err.message}`);
+    return [];
+  }
+}
+
+export async function fetchDiagnosticReportsForPatient(tcPatientId: string): Promise<Array<{ name: string; status: string; date?: string; category?: string; conclusion?: string; performer?: string; code?: string }>> {
+  try {
+    let data = await tcFetch("/v1/DiagnosticReport", { patient_id: tcPatientId });
+    if (!data?.entry || data.entry.length === 0) {
+      data = await tcFetch("/v1/DiagnosticReport", { patient: `Patient/${tcPatientId}` });
+    }
+    const results: Array<{ name: string; status: string; date?: string; category?: string; conclusion?: string; performer?: string; code?: string }> = [];
+    if (!data?.entry) return results;
+    for (const entry of data.entry) {
+      const resource = entry.resource;
+      if (!resource) continue;
+      const name = resource.code?.text
+        || resource.code?.coding?.[0]?.display
+        || "";
+      if (!name) continue;
+      const status = resource.status || "final";
+      const date = resource.effectiveDateTime || resource.effectivePeriod?.start || resource.issued || undefined;
+      const category = resource.category?.[0]?.text || resource.category?.[0]?.coding?.[0]?.display || undefined;
+      const conclusion = resource.conclusion || undefined;
+      const performer = resource.performer?.[0]?.display || resource.resultsInterpreter?.[0]?.display || undefined;
+      const code = resource.code?.coding?.[0]?.code || undefined;
+      results.push({ name, status, date, category, conclusion, performer, code });
+    }
+    console.log(`[TC API] Fetched ${results.length} diagnostic reports (lab results) for patient ${tcPatientId}`);
+    return results;
+  } catch (err: any) {
+    console.error(`[TC API] Error fetching diagnostic reports for patient ${tcPatientId}: ${err.message}`);
+    return [];
+  }
+}
+
+export async function fetchScreeningsForPatient(tcPatientId: string): Promise<Array<{ name: string; status: string; date?: string; score?: string; interpretation?: string; performer?: string }>> {
+  try {
+    let data = await tcFetch("/v1/QuestionnaireResponse", { patient_id: tcPatientId });
+    if (!data?.entry || data.entry.length === 0) {
+      data = await tcFetch("/v1/QuestionnaireResponse", { patient: `Patient/${tcPatientId}` });
+    }
+    if (!data?.entry || data.entry.length === 0) {
+      data = await tcFetch("/v1/QuestionnaireResponse", { subject: `Patient/${tcPatientId}` });
+    }
+    const results: Array<{ name: string; status: string; date?: string; score?: string; interpretation?: string; performer?: string }> = [];
+    if (!data?.entry) return results;
+    for (const entry of data.entry) {
+      const resource = entry.resource;
+      if (!resource) continue;
+      const name = resource.questionnaire
+        || resource.identifier?.[0]?.value
+        || resource._questionnaire?.extension?.[0]?.valueString
+        || `Screening ${resource.id || ""}`;
+      const status = resource.status || "completed";
+      const date = resource.authored || resource.meta?.lastUpdated || undefined;
+      let score: string | undefined;
+      let interpretation: string | undefined;
+      if (resource.item) {
+        for (const item of resource.item) {
+          const text = (item.text || "").toLowerCase();
+          if (text.includes("score") || text.includes("total")) {
+            score = item.answer?.[0]?.valueInteger?.toString() || item.answer?.[0]?.valueDecimal?.toString() || item.answer?.[0]?.valueString || undefined;
+          }
+          if (text.includes("interpretation") || text.includes("result") || text.includes("risk")) {
+            interpretation = item.answer?.[0]?.valueString || item.answer?.[0]?.valueCoding?.display || undefined;
+          }
+        }
+      }
+      const performer = resource.author?.display || undefined;
+      results.push({ name, status, date, score, interpretation, performer });
+    }
+    console.log(`[TC API] Fetched ${results.length} screenings for patient ${tcPatientId}`);
+    return results;
+  } catch (err: any) {
+    console.error(`[TC API] Error fetching screenings for patient ${tcPatientId}: ${err.message}`);
+    return [];
+  }
+}
+
 export async function testConnection(): Promise<{ success: boolean; message: string }> {
   try {
     await getAccessToken();
