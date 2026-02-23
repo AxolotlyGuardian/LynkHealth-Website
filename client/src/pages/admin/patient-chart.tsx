@@ -87,7 +87,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-20">
-        <Loader2 className="w-6 h-6 animate-spin text-amber-600" />
+        <Loader2 className="w-6 h-6 animate-spin text-blue-600" />
       </div>
     );
   }
@@ -136,12 +136,12 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
         </Button>
       </div>
 
-      <Card className="border-amber-200 bg-gradient-to-r from-amber-50/50 to-white">
+      <Card className="border-blue-200 bg-gradient-to-r from-blue-50/50 to-white">
         <CardContent className="pt-5 pb-4">
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
             <div className="flex items-start gap-4">
-              <div className="w-14 h-14 rounded-full bg-amber-100 flex items-center justify-center shrink-0">
-                <User className="w-7 h-7 text-amber-700" />
+              <div className="w-14 h-14 rounded-full bg-blue-100 flex items-center justify-center shrink-0">
+                <User className="w-7 h-7 text-blue-700" />
               </div>
               <div>
                 <h2 className="text-xl font-bold text-slate-800">{fullName}</h2>
@@ -202,7 +202,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
                 size="sm"
                 onClick={() => syncMutation.mutate()}
                 disabled={syncMutation.isPending}
-                className="border-amber-300 text-amber-700 hover:bg-amber-50"
+                className="border-blue-300 text-blue-700 hover:bg-blue-50"
               >
                 <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${syncMutation.isPending ? "animate-spin" : ""}`} />
                 {syncMutation.isPending ? "Syncing..." : "Sync from TC"}
@@ -210,7 +210,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
             )}
           </div>
 
-          <div className="mt-4 pt-3 border-t border-amber-100 space-y-2">
+          <div className="mt-4 pt-3 border-t border-blue-100 space-y-2">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
               <span className="text-slate-500"><strong className="text-slate-700">INSURANCE:</strong> {insuranceSummary}</span>
               {surgicalHistory.length > 0 && (
@@ -237,7 +237,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
             )}
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-4 mt-4 pt-3 border-t border-amber-100">
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-4 mt-4 pt-3 border-t border-blue-100">
             <InfoField icon={Calendar} label="Date of Birth" value={patient.dateOfBirth || "—"} />
             <InfoField icon={User} label="Gender" value={patient.gender ? patient.gender.charAt(0).toUpperCase() + patient.gender.slice(1) : "—"} />
             <div className="flex items-start gap-2">
@@ -248,7 +248,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
                   <p className="text-sm text-slate-700 truncate">{patient.phone || "—"}</p>
                   {patient.phoneNotes && (
                     <span className="relative group">
-                      <MessageSquare className="w-3 h-3 text-amber-500 cursor-help" />
+                      <MessageSquare className="w-3 h-3 text-blue-500 cursor-help" />
                       <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-1 px-2 py-1 bg-slate-800 text-white text-[10px] rounded shadow-lg whitespace-nowrap opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none z-50">
                         {patient.phoneNotes}
                       </span>
@@ -281,7 +281,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
             <TabsTrigger
               key={tab.value}
               value={tab.value}
-              className="rounded data-[state=active]:bg-amber-50 data-[state=active]:text-amber-700 text-xs py-1.5"
+              className="rounded data-[state=active]:bg-blue-50 data-[state=active]:text-blue-700 text-xs py-1.5"
             >
               {tab.label}
             </TabsTrigger>
@@ -459,7 +459,7 @@ function PatientInfoTab({ enrollments, procedures, insurance, patient, statusBad
         <Card className="border shadow-sm">
           <CardHeader className="pb-3 border-b bg-slate-50/80">
             <CardTitle className="text-sm flex items-center gap-2">
-              <UserCheck className="w-4 h-4 text-amber-600" /> Care Team
+              <UserCheck className="w-4 h-4 text-blue-600" /> Care Team
               {careTeams?.length > 0 && <span className="text-xs text-slate-400 font-normal">({careTeams.length} teams)</span>}
             </CardTitle>
           </CardHeader>
@@ -531,7 +531,7 @@ function PatientInfoTab({ enrollments, procedures, insurance, patient, statusBad
       <Card className="border shadow-sm">
         <CardHeader className="pb-3 border-b bg-slate-50/80">
           <CardTitle className="text-sm flex items-center gap-2">
-            <FileText className="w-4 h-4 text-amber-500" /> Insurance Overview
+            <FileText className="w-4 h-4 text-blue-500" /> Insurance Overview
           </CardTitle>
         </CardHeader>
         <CardContent className="p-4">
@@ -572,7 +572,7 @@ function SummaryOfCareTab({ conditions, medications, allergies, vitals, enrollme
         <Card className="bg-slate-50/50">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm flex items-center gap-2">
-              <Activity className="w-4 h-4 text-amber-600" /> Active Conditions
+              <Activity className="w-4 h-4 text-blue-600" /> Active Conditions
               <span className="text-xs text-slate-400 font-normal">({conditions?.length || 0})</span>
             </CardTitle>
           </CardHeader>
@@ -590,7 +590,7 @@ function SummaryOfCareTab({ conditions, medications, allergies, vitals, enrollme
                     <div className="flex items-center gap-2 mt-1 flex-wrap">
                       {c.icdCode && <span className="text-xs text-slate-400">{c.icdCode}</span>}
                       {activePrograms.length > 0 && activePrograms.map((prog: string) => (
-                        <span key={prog} className="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200">{prog}</span>
+                        <span key={prog} className="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200">{prog}</span>
                       ))}
                     </div>
                   </div>
@@ -603,7 +603,7 @@ function SummaryOfCareTab({ conditions, medications, allergies, vitals, enrollme
         <Card className="bg-slate-50/50">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm flex items-center gap-2">
-              <Pill className="w-4 h-4 text-amber-600" /> Current Medications
+              <Pill className="w-4 h-4 text-blue-600" /> Current Medications
               <span className="text-xs text-slate-400 font-normal">({medications?.length || 0})</span>
             </CardTitle>
           </CardHeader>
@@ -656,7 +656,7 @@ function SummaryOfCareTab({ conditions, medications, allergies, vitals, enrollme
         <Card className="bg-slate-50/50">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm flex items-center gap-2">
-              <Thermometer className="w-4 h-4 text-amber-600" /> Recent Vitals
+              <Thermometer className="w-4 h-4 text-blue-600" /> Recent Vitals
               <span className="text-xs text-slate-400 font-normal">({vitals?.length || 0})</span>
             </CardTitle>
           </CardHeader>
@@ -762,7 +762,7 @@ function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan, condit
               onClick={() => setCmSubTab(tab.value)}
               className={`py-1.5 text-xs font-medium whitespace-nowrap rounded transition-colors text-center ${
                 cmSubTab === tab.value
-                  ? "bg-amber-50 text-amber-700 border border-amber-300"
+                  ? "bg-blue-50 text-blue-700 border border-blue-300"
                   : "text-slate-500 hover:text-slate-700 hover:bg-slate-50"
               }`}
             >
@@ -780,7 +780,7 @@ function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan, condit
               {carePlans?.length > 0 && (
                 <div className="flex items-center gap-1.5">
                   {carePlans.map((cp: any) => (
-                    <Button key={cp.id} variant="outline" size="sm" className="text-xs border-amber-200 hover:bg-amber-50 h-7" onClick={() => setSelectedCarePlan(cp)}>
+                    <Button key={cp.id} variant="outline" size="sm" className="text-xs border-blue-200 hover:bg-blue-50 h-7" onClick={() => setSelectedCarePlan(cp)}>
                       <Eye className="w-3 h-3 mr-1" /> {cp.title}
                     </Button>
                   ))}
@@ -838,7 +838,7 @@ function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan, condit
                             <p className="text-xs font-semibold text-slate-600 mb-1">Goals</p>
                             <div className="flex items-center gap-6 text-xs">
                               <span><span className="font-bold text-slate-500">{goalStats.pending}</span> <span className="text-slate-400">Pending</span></span>
-                              <span><span className="font-bold text-amber-600">{goalStats.inProgress}</span> <span className="text-amber-500">In Progress</span></span>
+                              <span><span className="font-bold text-blue-600">{goalStats.inProgress}</span> <span className="text-blue-500">In Progress</span></span>
                               <span><span className="font-bold text-green-600">{goalStats.achieved}</span> <span className="text-green-500">Achieved</span></span>
                             </div>
                           </div>
@@ -846,7 +846,7 @@ function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan, condit
                             <p className="text-xs font-semibold text-slate-600 mb-1">Interventions</p>
                             <div className="flex items-center gap-6 text-xs">
                               <span><span className="font-bold text-slate-500">{intStats.pending}</span> <span className="text-slate-400">Pending</span></span>
-                              <span><span className="font-bold text-amber-600">{intStats.inProgress}</span> <span className="text-amber-500">In Progress</span></span>
+                              <span><span className="font-bold text-blue-600">{intStats.inProgress}</span> <span className="text-blue-500">In Progress</span></span>
                               <span><span className="font-bold text-green-600">{intStats.achieved}</span> <span className="text-green-500">Resolved</span></span>
                             </div>
                           </div>
@@ -1305,10 +1305,10 @@ function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan, condit
                 <CardHeader className="pb-2">
                   <div className="flex items-center justify-between">
                     <CardTitle className="text-sm flex items-center gap-2">
-                      <Clock className="w-4 h-4 text-amber-600" /> Time Logs
+                      <Clock className="w-4 h-4 text-blue-600" /> Time Logs
                       <span className="text-xs text-slate-400 font-normal">({timeLogs.length} entries)</span>
                     </CardTitle>
-                    <div className="text-sm font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded px-3 py-1">
+                    <div className="text-sm font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded px-3 py-1">
                       Total: {formatMinutes(totalMinutes)}
                     </div>
                   </div>
@@ -1321,7 +1321,7 @@ function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan, condit
                         <div key={monthKey}>
                           <div className="flex items-center justify-between mb-2">
                             <h4 className="text-xs font-semibold text-slate-600 uppercase">{monthKey}</h4>
-                            <span className="text-xs font-semibold text-amber-700">{formatMinutes(monthTotal)} billable</span>
+                            <span className="text-xs font-semibold text-blue-700">{formatMinutes(monthTotal)} billable</span>
                           </div>
                           <div className="overflow-x-auto">
                             <table className="w-full text-sm">
@@ -1337,7 +1337,7 @@ function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan, condit
                                 {(logs as any[]).map((log: any) => (
                                   <tr key={log.id} className="border-b hover:bg-white">
                                     <td className="py-2 px-3">
-                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200">{log.programType || "—"}</span>
+                                      <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-50 text-blue-700 border border-blue-200">{log.programType || "—"}</span>
                                     </td>
                                     <td className="py-2 px-3">{log.staffName || "—"}</td>
                                     <td className="py-2 px-3 text-slate-500">{log.logDate ? new Date(log.logDate).toLocaleDateString() : "—"}</td>
@@ -1373,7 +1373,7 @@ function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan, condit
                 <CardContent className="pt-4 pb-4">
                   <div className="flex items-center justify-between mb-2">
                     <div className="flex items-center gap-2">
-                      {note.program && <Badge variant="outline" className="text-[10px] bg-amber-50 text-amber-700 border-amber-200">{note.program}</Badge>}
+                      {note.program && <Badge variant="outline" className="text-[10px] bg-blue-50 text-blue-700 border-blue-200">{note.program}</Badge>}
                       <span className="text-[11px] text-slate-400">
                         {note.noteDate ? new Date(note.noteDate).toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "numeric" }) + " " + new Date(note.noteDate).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", hour12: true }) : "—"}
                       </span>
@@ -1419,7 +1419,7 @@ function CarePlanItemRow({ item, getStatusLabel }: { item: any; getStatusLabel: 
             <div className="flex items-center gap-1.5 shrink-0">
               <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium border ${st.cls}`}>{st.label}</span>
               {!isComplete && (
-                <Button variant="ghost" size="sm" className="h-5 px-1.5 text-[10px] text-amber-600 hover:bg-amber-50">
+                <Button variant="ghost" size="sm" className="h-5 px-1.5 text-[10px] text-blue-600 hover:bg-blue-50">
                   Resolve
                 </Button>
               )}
@@ -1465,7 +1465,7 @@ function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalI
       <Card className="bg-slate-50/50">
         <CardHeader className="pb-2">
           <CardTitle className="text-sm flex items-center gap-2">
-            <Activity className="w-4 h-4 text-amber-600" /> Conditions
+            <Activity className="w-4 h-4 text-blue-600" /> Conditions
             <span className="text-xs text-slate-400 font-normal">({conditions?.length || 0})</span>
           </CardTitle>
         </CardHeader>
@@ -1505,7 +1505,7 @@ function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalI
         <Card className="bg-slate-50/50">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm flex items-center gap-2">
-              <Pill className="w-4 h-4 text-amber-600" /> Medications
+              <Pill className="w-4 h-4 text-blue-600" /> Medications
               <span className="text-xs text-slate-400 font-normal">({medications?.length || 0})</span>
             </CardTitle>
           </CardHeader>
@@ -1533,7 +1533,7 @@ function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalI
         <Card className="bg-slate-50/50">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-600" /> Allergies
+              <AlertTriangle className="w-4 h-4 text-blue-600" /> Allergies
               <span className="text-xs text-slate-400 font-normal">({allergies?.length || 0})</span>
             </CardTitle>
           </CardHeader>
@@ -1558,7 +1558,7 @@ function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalI
       <Card className="bg-slate-50/50">
         <CardHeader className="pb-2">
           <CardTitle className="text-sm flex items-center gap-2">
-            <Thermometer className="w-4 h-4 text-amber-600" /> Vitals & Charts
+            <Thermometer className="w-4 h-4 text-blue-600" /> Vitals & Charts
             <span className="text-xs text-slate-400 font-normal">({vitals?.length || 0})</span>
           </CardTitle>
         </CardHeader>
@@ -1646,7 +1646,7 @@ function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalI
                               <td className="py-2 px-3 text-slate-500">{v.recordedAt ? new Date(v.recordedAt).toLocaleDateString() : "—"}</td>
                               <td className="py-2 px-3">
                                 {v.source === "thoroughcare" ? (
-                                  <span className="text-xs bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded border border-amber-200">TC</span>
+                                  <span className="text-xs bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded border border-blue-200">TC</span>
                                 ) : (
                                   <span className="text-xs bg-slate-50 text-slate-500 px-1.5 py-0.5 rounded border border-slate-200">{v.source || "Manual"}</span>
                                 )}
@@ -1667,7 +1667,7 @@ function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalI
         <Card className="bg-slate-50/50">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm flex items-center gap-2">
-              <MessageSquare className="w-4 h-4 text-amber-600" /> Clinical Impressions
+              <MessageSquare className="w-4 h-4 text-blue-600" /> Clinical Impressions
               <span className="text-xs text-slate-400 font-normal">({clinicalImpressions.length})</span>
             </CardTitle>
           </CardHeader>
@@ -1812,7 +1812,7 @@ function EncountersTab({ encounters, appointments }: any) {
       <Card className="border shadow-sm">
         <CardHeader className="pb-3 border-b bg-slate-50/80">
           <CardTitle className="text-sm flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-amber-600" /> Appointments
+            <Calendar className="w-4 h-4 text-blue-600" /> Appointments
             <span className="text-xs text-blue-500 font-normal">({apptTotal})</span>
           </CardTitle>
         </CardHeader>
@@ -1980,7 +1980,7 @@ function TCClaimsTable({ claims, patient }: { claims: any[]; patient: any }) {
                   <div className="text-xs text-slate-700">{noteTitle}</div>
                   {minutes !== null && (
                     <div className="mt-0.5">
-                      <span className={`font-bold text-xs ${minutes >= 20 ? "text-green-600" : "text-amber-600"}`}>
+                      <span className={`font-bold text-xs ${minutes >= 20 ? "text-green-600" : "text-blue-600"}`}>
                         {minutes} minutes
                       </span>
                       <div className="text-[10px] text-slate-400">Goal: 20 Minutes</div>
@@ -2015,7 +2015,7 @@ function BillingTab({ enrollments, tcClaims, patient }: any) {
       <Card className="bg-slate-50/50">
         <CardHeader className="pb-2">
           <CardTitle className="text-sm flex items-center gap-2">
-            <CreditCard className="w-4 h-4 text-amber-600" /> Active Program Enrollments
+            <CreditCard className="w-4 h-4 text-blue-600" /> Active Program Enrollments
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -2038,7 +2038,7 @@ function BillingTab({ enrollments, tcClaims, patient }: any) {
         <Card className="bg-slate-50/50">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm flex items-center gap-2">
-              <FileText className="w-4 h-4 text-amber-600" /> TC Claims
+              <FileText className="w-4 h-4 text-blue-600" /> TC Claims
               <span className="text-xs text-slate-400 font-normal">({tcClaims.length})</span>
             </CardTitle>
           </CardHeader>
@@ -2048,8 +2048,8 @@ function BillingTab({ enrollments, tcClaims, patient }: any) {
         </Card>
       )}
 
-      <div className="bg-amber-50 rounded-lg border border-amber-200 p-3">
-        <p className="text-xs text-amber-700">Detailed billing management is available in the Billing module.</p>
+      <div className="bg-blue-50 rounded-lg border border-blue-200 p-3">
+        <p className="text-xs text-blue-700">Detailed billing management is available in the Billing module.</p>
       </div>
     </TabsContent>
   );
@@ -2081,10 +2081,10 @@ function TimeLogsTab({ timeLogs }: any) {
         <CardHeader className="pb-2">
           <div className="flex items-center justify-between">
             <CardTitle className="text-sm flex items-center gap-2">
-              <Clock className="w-4 h-4 text-amber-600" /> Time Logs
+              <Clock className="w-4 h-4 text-blue-600" /> Time Logs
               <span className="text-xs text-slate-400 font-normal">({timeLogs?.length || 0} entries)</span>
             </CardTitle>
-            <div className="text-sm font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded px-3 py-1">
+            <div className="text-sm font-bold text-blue-700 bg-blue-50 border border-blue-200 rounded px-3 py-1">
               Total: {formatMinutes(totalMinutes)}
             </div>
           </div>
@@ -2098,7 +2098,7 @@ function TimeLogsTab({ timeLogs }: any) {
                   <div key={monthKey}>
                     <div className="flex items-center justify-between mb-2">
                       <h4 className="text-xs font-semibold text-slate-600 uppercase">{monthKey}</h4>
-                      <span className="text-xs font-semibold text-amber-700">{formatMinutes(monthTotal)} billable</span>
+                      <span className="text-xs font-semibold text-blue-700">{formatMinutes(monthTotal)} billable</span>
                     </div>
                     <div className="overflow-x-auto">
                       <table className="w-full text-sm">
@@ -2115,7 +2115,7 @@ function TimeLogsTab({ timeLogs }: any) {
                           {(logs as any[]).map((log: any) => (
                             <tr key={log.id} className="border-b hover:bg-white">
                               <td className="py-2 px-3">
-                                <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200">
+                                <span className="px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-50 text-blue-700 border border-blue-200">
                                   {log.programType || "—"}
                                 </span>
                               </td>
@@ -2145,7 +2145,7 @@ function DocumentsTab({ documents }: any) {
       <Card className="bg-slate-50/50">
         <CardHeader className="pb-2">
           <CardTitle className="text-sm flex items-center gap-2">
-            <FolderOpen className="w-4 h-4 text-amber-600" /> Documents
+            <FolderOpen className="w-4 h-4 text-blue-600" /> Documents
             <span className="text-xs text-slate-400 font-normal">({documents?.length || 0})</span>
           </CardTitle>
         </CardHeader>
@@ -2185,10 +2185,10 @@ function DocumentsTab({ documents }: any) {
               </table>
             </div>
           ) : (
-            <div className="bg-amber-50 rounded-lg border border-amber-200 p-4 text-center">
-              <FolderOpen className="w-8 h-8 text-amber-400 mx-auto mb-2" />
-              <p className="text-sm text-amber-700 font-medium">No Documents Found</p>
-              <p className="text-xs text-amber-600 mt-1">Run a TC sync to pull patient documents from ThoroughCare.</p>
+            <div className="bg-blue-50 rounded-lg border border-blue-200 p-4 text-center">
+              <FolderOpen className="w-8 h-8 text-blue-400 mx-auto mb-2" />
+              <p className="text-sm text-blue-700 font-medium">No Documents Found</p>
+              <p className="text-xs text-blue-600 mt-1">Run a TC sync to pull patient documents from ThoroughCare.</p>
             </div>
           )}
         </CardContent>
@@ -2621,7 +2621,7 @@ function DevicesTab({ patient, patientId }: any) {
             key={key}
             variant={rpmSection === key ? "default" : "outline"}
             size="sm"
-            className={rpmSection === key ? "bg-amber-600 hover:bg-amber-700 text-white" : ""}
+            className={rpmSection === key ? "bg-blue-600 hover:bg-blue-700 text-white" : ""}
             onClick={() => setRpmSection(key)}
           >
             <Icon className="w-3.5 h-3.5 mr-1.5" /> {label}
@@ -2633,7 +2633,7 @@ function DevicesTab({ patient, patientId }: any) {
         <>
           {(devicesLoading || measurementsLoading) && (
             <div className="flex items-center justify-center py-8">
-              <Loader2 className="w-5 h-5 animate-spin text-amber-500 mr-2" />
+              <Loader2 className="w-5 h-5 animate-spin text-blue-500 mr-2" />
               <span className="text-sm text-slate-500">Loading device data...</span>
             </div>
           )}
@@ -2650,8 +2650,8 @@ function DevicesTab({ patient, patientId }: any) {
                       <CardContent className="p-4">
                         <div className="flex items-start justify-between mb-3">
                           <div className="flex items-center gap-2">
-                            <div className="w-8 h-8 rounded-lg bg-amber-100 flex items-center justify-center">
-                              <Monitor className="w-4 h-4 text-amber-600" />
+                            <div className="w-8 h-8 rounded-lg bg-blue-100 flex items-center justify-center">
+                              <Monitor className="w-4 h-4 text-blue-600" />
                             </div>
                             <div>
                               <p className="font-semibold text-sm">{d.device?.name || "Unknown Device"}</p>
@@ -2706,7 +2706,7 @@ function DevicesTab({ patient, patientId }: any) {
                           <Button
                             variant="ghost"
                             size="sm"
-                            className="text-[11px] h-6 px-2 text-slate-500 hover:text-amber-700"
+                            className="text-[11px] h-6 px-2 text-slate-500 hover:text-blue-700"
                             onClick={() => {
                               setReplacingDevice(d);
                               prefillReplaceShipping();
@@ -2766,7 +2766,7 @@ function DevicesTab({ patient, patientId }: any) {
                   <CardHeader className="pb-2">
                     <div className="flex items-center justify-between">
                       <CardTitle className="text-sm flex items-center gap-2">
-                        <BarChart3 className="w-4 h-4 text-amber-600" /> Vitals & Trends
+                        <BarChart3 className="w-4 h-4 text-blue-600" /> Vitals & Trends
                         <span className="text-xs text-slate-400 font-normal">({measurements?.length || 0} total)</span>
                       </CardTitle>
                       <Button
@@ -2991,7 +2991,7 @@ function DevicesTab({ patient, patientId }: any) {
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-sm flex items-center gap-2">
-              <Plus className="w-4 h-4 text-amber-600" /> Order New Device
+              <Plus className="w-4 h-4 text-blue-600" /> Order New Device
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -3100,7 +3100,7 @@ function DevicesTab({ patient, patientId }: any) {
               <Button variant="outline" size="sm" onClick={() => setRpmSection("devices")}>Cancel</Button>
               <Button
                 size="sm"
-                className="bg-amber-600 hover:bg-amber-700"
+                className="bg-blue-600 hover:bg-blue-700"
                 onClick={handleOrderSubmit}
                 disabled={orderMutation.isPending || !orderForm.deviceTypeName}
               >
@@ -3116,14 +3116,14 @@ function DevicesTab({ patient, patientId }: any) {
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-sm flex items-center gap-2">
-              <Package className="w-4 h-4 text-amber-600" /> Order History
+              <Package className="w-4 h-4 text-blue-600" /> Order History
               {bulkOrders && <span className="text-xs text-slate-400 font-normal">({bulkOrders.count} orders)</span>}
             </CardTitle>
           </CardHeader>
           <CardContent>
             {ordersLoading && (
               <div className="flex items-center justify-center py-6">
-                <Loader2 className="w-4 h-4 animate-spin text-amber-500 mr-2" />
+                <Loader2 className="w-4 h-4 animate-spin text-blue-500 mr-2" />
                 <span className="text-sm text-slate-500">Loading orders...</span>
               </div>
             )}
@@ -3185,7 +3185,7 @@ function DevicesTab({ patient, patientId }: any) {
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-sm">
-              <Replace className="w-4 h-4 text-amber-600" />
+              <Replace className="w-4 h-4 text-blue-600" />
               Replace: {replacingDevice?.device?.name}
             </DialogTitle>
           </DialogHeader>
@@ -3228,7 +3228,7 @@ function DevicesTab({ patient, patientId }: any) {
               <Button variant="outline" size="sm" onClick={() => setReplacingDevice(null)}>Cancel</Button>
               <Button
                 size="sm"
-                className="bg-amber-600 hover:bg-amber-700"
+                className="bg-blue-600 hover:bg-blue-700"
                 onClick={handleReplaceSubmit}
                 disabled={replaceMutation.isPending}
               >
@@ -3249,7 +3249,7 @@ function InsuranceTab({ insurance }: any) {
       <Card className="bg-slate-50/50">
         <CardHeader className="pb-2">
           <CardTitle className="text-sm flex items-center gap-2">
-            <Shield className="w-4 h-4 text-amber-600" /> Insurance Coverage
+            <Shield className="w-4 h-4 text-blue-600" /> Insurance Coverage
             <span className="text-xs text-slate-400 font-normal">({insurance?.length || 0})</span>
           </CardTitle>
         </CardHeader>
@@ -3367,7 +3367,7 @@ function CarePlanDialog({ selectedCarePlan, onClose, statusBadge }: any) {
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <ClipboardCheck className="w-5 h-5 text-amber-600" />
+            <ClipboardCheck className="w-5 h-5 text-blue-600" />
             {selectedCarePlan?.title}
           </DialogTitle>
         </DialogHeader>
@@ -3433,7 +3433,7 @@ function CarePlanDialog({ selectedCarePlan, onClose, statusBadge }: any) {
                 return (
                   <div key={condName} className="border rounded-lg p-3">
                     <h4 className="text-sm font-semibold text-slate-700 flex items-center gap-2">
-                      <Activity className="w-4 h-4 text-amber-600" /> {condName}
+                      <Activity className="w-4 h-4 text-blue-600" /> {condName}
                     </h4>
                     {renderSection(goals, "Goals", "text-blue-700", Target)}
                     {renderSection(interventions, "Interventions", "text-purple-700", Activity)}

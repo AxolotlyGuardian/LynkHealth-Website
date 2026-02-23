@@ -1,4 +1,5 @@
 import { useState, useEffect, Fragment, useRef, useCallback } from "react";
+import lynkHealthLogo from "@assets/LOGO-Lynk_Health_1749182161866.png";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -168,7 +169,7 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
           <CardTitle className="text-base flex items-center gap-2">
-            <Users className="w-4 h-4 text-amber-600" /> Patient Roster
+            <Users className="w-4 h-4 text-blue-600" /> Patient Roster
           </CardTitle>
           {selectedIds.size > 0 && (
             <Button size="sm" variant="outline" className="h-7 text-xs gap-1" onClick={() => setShowReassign(true)}>
@@ -177,7 +178,7 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
           )}
         </div>
         {showReassign && (
-          <div className="mt-2 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+          <div className="mt-2 p-3 bg-blue-50 border border-blue-200 rounded-lg">
             <p className="text-sm font-medium mb-2">Reassign {selectedIds.size} patient(s) to:</p>
             <div className="flex gap-2">
               <Input
@@ -186,7 +187,7 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
                 onChange={(e) => setReassignName(e.target.value)}
                 className="h-8 text-sm flex-1"
               />
-              <Button size="sm" className="h-8 bg-amber-600 hover:bg-amber-700 text-white" onClick={handleBulkReassign} disabled={reassigning || !reassignName.trim()}>
+              <Button size="sm" className="h-8 bg-blue-600 hover:bg-blue-700 text-white" onClick={handleBulkReassign} disabled={reassigning || !reassignName.trim()}>
                 {reassigning ? <Loader2 className="w-3 h-3 animate-spin" /> : "Reassign"}
               </Button>
               <Button size="sm" variant="ghost" className="h-8" onClick={() => { setShowReassign(false); setReassignName(""); }}>
@@ -198,13 +199,13 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
         <div className="flex items-center gap-1 mt-2 border-b">
           <button
             onClick={() => handleTabChange("active")}
-            className={`px-3 py-1.5 text-sm font-medium border-b-2 transition-colors ${statusTab === "active" ? "border-amber-600 text-amber-700" : "border-transparent text-slate-500 hover:text-slate-700"}`}
+            className={`px-3 py-1.5 text-sm font-medium border-b-2 transition-colors ${statusTab === "active" ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500 hover:text-slate-700"}`}
           >
             Active Patients <span className="ml-1 text-xs text-slate-400">({activeTotal})</span>
           </button>
           <button
             onClick={() => handleTabChange("inactive")}
-            className={`px-3 py-1.5 text-sm font-medium border-b-2 transition-colors ${statusTab === "inactive" ? "border-amber-600 text-amber-700" : "border-transparent text-slate-500 hover:text-slate-700"}`}
+            className={`px-3 py-1.5 text-sm font-medium border-b-2 transition-colors ${statusTab === "inactive" ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500 hover:text-slate-700"}`}
           >
             Inactive Patients <span className="ml-1 text-xs text-slate-400">({inactiveTotal})</span>
           </button>
@@ -249,13 +250,13 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
                 </thead>
                 <tbody>
                   {patientsList.map((p: any) => (
-                    <tr key={p.id} className={`border-b hover:bg-slate-50/50 transition-colors ${selectedIds.has(p.id) ? "bg-amber-50/50" : ""}`}>
+                    <tr key={p.id} className={`border-b hover:bg-slate-50/50 transition-colors ${selectedIds.has(p.id) ? "bg-blue-50/50" : ""}`}>
                       <td className="py-2 px-2">
                         <input type="checkbox" checked={selectedIds.has(p.id)} onChange={() => toggleSelect(p.id)} className="rounded border-slate-300" />
                       </td>
                       <td className="py-2 px-3">
                         <button
-                          className="font-medium text-amber-700 hover:underline text-left"
+                          className="font-medium text-blue-700 hover:underline text-left"
                           onClick={() => onOpenChart?.(p.id)}
                         >
                           {p.lastName}, {p.firstName}
@@ -749,19 +750,19 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="w-full justify-between border-b rounded-none bg-transparent p-0 h-auto">
-          <TabsTrigger value="overview" className="flex-1 rounded-none border-b-2 border-transparent data-[state=active]:border-amber-600 data-[state=active]:bg-transparent data-[state=active]:text-amber-700 data-[state=active]:shadow-none px-4 py-2.5 text-sm">
+          <TabsTrigger value="overview" className="flex-1 rounded-none border-b-2 border-transparent data-[state=active]:border-blue-600 data-[state=active]:bg-transparent data-[state=active]:text-blue-700 data-[state=active]:shadow-none px-4 py-2.5 text-sm">
             <LayoutDashboard className="w-4 h-4 mr-1.5" /> Overview
           </TabsTrigger>
-          <TabsTrigger value="staffing" className="flex-1 rounded-none border-b-2 border-transparent data-[state=active]:border-amber-600 data-[state=active]:bg-transparent data-[state=active]:text-amber-700 data-[state=active]:shadow-none px-4 py-2.5 text-sm">
+          <TabsTrigger value="staffing" className="flex-1 rounded-none border-b-2 border-transparent data-[state=active]:border-blue-600 data-[state=active]:bg-transparent data-[state=active]:text-blue-700 data-[state=active]:shadow-none px-4 py-2.5 text-sm">
             <Users className="w-4 h-4 mr-1.5" /> Staffing
           </TabsTrigger>
-          <TabsTrigger value="patients" className="flex-1 rounded-none border-b-2 border-transparent data-[state=active]:border-amber-600 data-[state=active]:bg-transparent data-[state=active]:text-amber-700 data-[state=active]:shadow-none px-4 py-2.5 text-sm">
+          <TabsTrigger value="patients" className="flex-1 rounded-none border-b-2 border-transparent data-[state=active]:border-blue-600 data-[state=active]:bg-transparent data-[state=active]:text-blue-700 data-[state=active]:shadow-none px-4 py-2.5 text-sm">
             <Heart className="w-4 h-4 mr-1.5" /> Patients
           </TabsTrigger>
-          <TabsTrigger value="billing" className="flex-1 rounded-none border-b-2 border-transparent data-[state=active]:border-amber-600 data-[state=active]:bg-transparent data-[state=active]:text-amber-700 data-[state=active]:shadow-none px-4 py-2.5 text-sm">
+          <TabsTrigger value="billing" className="flex-1 rounded-none border-b-2 border-transparent data-[state=active]:border-blue-600 data-[state=active]:bg-transparent data-[state=active]:text-blue-700 data-[state=active]:shadow-none px-4 py-2.5 text-sm">
             <DollarSign className="w-4 h-4 mr-1.5" /> Billing
           </TabsTrigger>
-          <TabsTrigger value="integrations" className="flex-1 rounded-none border-b-2 border-transparent data-[state=active]:border-amber-600 data-[state=active]:bg-transparent data-[state=active]:text-amber-700 data-[state=active]:shadow-none px-4 py-2.5 text-sm">
+          <TabsTrigger value="integrations" className="flex-1 rounded-none border-b-2 border-transparent data-[state=active]:border-blue-600 data-[state=active]:bg-transparent data-[state=active]:text-blue-700 data-[state=active]:shadow-none px-4 py-2.5 text-sm">
             <Settings className="w-4 h-4 mr-1.5" /> Integrations
           </TabsTrigger>
         </TabsList>
@@ -807,9 +808,9 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                       <p className="text-xs text-slate-500">Total Hours</p>
                       <p className="text-xl font-bold text-blue-700">{practiceTotalHours.toLocaleString()}</p>
                     </div>
-                    <div className="bg-amber-50 rounded-lg p-3 text-center">
+                    <div className="bg-teal-50 rounded-lg p-3 text-center">
                       <p className="text-xs text-slate-500">Encounters</p>
-                      <p className="text-xl font-bold text-amber-700">{practiceTotalLogs.toLocaleString()}</p>
+                      <p className="text-xl font-bold text-teal-700">{practiceTotalLogs.toLocaleString()}</p>
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -825,15 +826,15 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
           </Card>
 
           {enrollmentData && (enrollmentData.totalNewEnrollments > 0 || enrollmentData.deltas?.length > 0) && (
-            <Card className="border-amber-200">
+            <Card className="border-blue-200">
               <CardHeader className="pb-2">
                 <div className="flex items-center justify-between">
                   <CardTitle className="text-base flex items-center gap-2">
-                    <Users className="h-4 w-4 text-amber-600" />
+                    <Users className="h-4 w-4 text-blue-600" />
                     New Enrollments — {MONTH_DISPLAY[staffMonth]} {staffYear}
                   </CardTitle>
                   {enrollmentData.enrollmentSpecialist && (
-                    <span className="text-sm font-medium text-amber-700 bg-amber-50 px-2.5 py-1 rounded">
+                    <span className="text-sm font-medium text-blue-700 bg-blue-50 px-2.5 py-1 rounded">
                       {enrollmentData.enrollmentSpecialist.staffName}
                     </span>
                   )}
@@ -841,10 +842,10 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
               </CardHeader>
               <CardContent>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
-                  <div className="bg-amber-50 rounded-lg p-3 text-center">
-                    <p className="text-xs text-amber-600">New Enrollments</p>
-                    <p className="text-2xl font-bold text-amber-700">+{enrollmentData.totalNewEnrollments}</p>
-                    <p className="text-[10px] text-amber-500">vs {MONTH_DISPLAY[enrollmentData.previousMonth]} {enrollmentData.previousYear}</p>
+                  <div className="bg-blue-50 rounded-lg p-3 text-center">
+                    <p className="text-xs text-blue-600">New Enrollments</p>
+                    <p className="text-2xl font-bold text-blue-700">+{enrollmentData.totalNewEnrollments}</p>
+                    <p className="text-[10px] text-blue-500">vs {MONTH_DISPLAY[enrollmentData.previousMonth]} {enrollmentData.previousYear}</p>
                   </div>
                   <div className="bg-slate-50 rounded-lg p-3 text-center">
                     <p className="text-xs text-slate-500">Total Enrolled</p>
@@ -901,9 +902,9 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                       <p className="text-xs text-slate-500">Total Hours</p>
                       <p className="text-xl font-bold text-blue-700">{practiceTotalHours.toLocaleString()}</p>
                     </div>
-                    <div className="bg-amber-50 rounded-lg p-3 text-center">
+                    <div className="bg-teal-50 rounded-lg p-3 text-center">
                       <p className="text-xs text-slate-500">Encounters</p>
-                      <p className="text-xl font-bold text-amber-700">{practiceTotalLogs.toLocaleString()}</p>
+                      <p className="text-xl font-bold text-teal-700">{practiceTotalLogs.toLocaleString()}</p>
                     </div>
                   </div>
 
@@ -1012,15 +1013,15 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
           ) : (
             <>
               {enrollmentData && (enrollmentData.totalNewEnrollments > 0 || enrollmentData.deltas?.length > 0) && (
-                <Card className="border-amber-200">
+                <Card className="border-blue-200">
                   <CardHeader className="pb-2">
                     <div className="flex items-center justify-between">
                       <CardTitle className="text-base flex items-center gap-2">
-                        <Users className="h-4 w-4 text-amber-600" />
+                        <Users className="h-4 w-4 text-blue-600" />
                         New Enrollments — {MONTH_DISPLAY[staffMonth]} {staffYear}
                       </CardTitle>
                       {enrollmentData.enrollmentSpecialist && (
-                        <span className="text-sm font-medium text-amber-700 bg-amber-50 px-2.5 py-1 rounded">
+                        <span className="text-sm font-medium text-blue-700 bg-blue-50 px-2.5 py-1 rounded">
                           {enrollmentData.enrollmentSpecialist.staffName}
                         </span>
                       )}
@@ -1028,10 +1029,10 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                   </CardHeader>
                   <CardContent>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
-                      <div className="bg-amber-50 rounded-lg p-3 text-center">
-                        <p className="text-xs text-amber-600">New Enrollments</p>
-                        <p className="text-2xl font-bold text-amber-700">+{enrollmentData.totalNewEnrollments}</p>
-                        <p className="text-[10px] text-amber-500">vs {MONTH_DISPLAY[enrollmentData.previousMonth]} {enrollmentData.previousYear}</p>
+                      <div className="bg-blue-50 rounded-lg p-3 text-center">
+                        <p className="text-xs text-blue-600">New Enrollments</p>
+                        <p className="text-2xl font-bold text-blue-700">+{enrollmentData.totalNewEnrollments}</p>
+                        <p className="text-[10px] text-blue-500">vs {MONTH_DISPLAY[enrollmentData.previousMonth]} {enrollmentData.previousYear}</p>
                       </div>
                       <div className="bg-slate-50 rounded-lg p-3 text-center">
                         <p className="text-xs text-slate-500">Total Enrolled</p>
@@ -1046,7 +1047,7 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                       <div className="overflow-x-auto">
                         <table className="w-full text-sm">
                           <thead>
-                            <tr className="border-b bg-amber-50/50">
+                            <tr className="border-b bg-blue-50/50">
                               <th className="text-left py-2 px-3 font-medium">Program</th>
                               <th className="text-right py-2 px-3 font-medium">New</th>
                               <th className="text-right py-2 px-3 font-medium">Previous</th>
@@ -1056,13 +1057,13 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                           </thead>
                           <tbody>
                             {enrollmentData.deltas?.filter((d: any) => d.newEnrollments > 0).map((d: any, i: number) => (
-                              <tr key={i} className="border-b hover:bg-amber-50/30">
+                              <tr key={i} className="border-b hover:bg-blue-50/30">
                                 <td className="py-1.5 px-3">
                                   <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${programColors[d.programType] || "bg-slate-50 text-slate-700"}`}>
                                     {d.programType}
                                   </span>
                                 </td>
-                                <td className="py-1.5 px-3 text-right font-bold text-amber-700">+{d.newEnrollments}</td>
+                                <td className="py-1.5 px-3 text-right font-bold text-blue-700">+{d.newEnrollments}</td>
                                 <td className="py-1.5 px-3 text-right tabular-nums text-slate-500">{d.previousEnrolled.toLocaleString()}</td>
                                 <td className="py-1.5 px-3 text-right tabular-nums">{d.currentEnrolled.toLocaleString()}</td>
                                 <td className="py-1.5 px-3 text-right text-xs text-green-600">
@@ -1072,9 +1073,9 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                             ))}
                           </tbody>
                           <tfoot>
-                            <tr className="bg-amber-50 font-bold">
+                            <tr className="bg-blue-50 font-bold">
                               <td className="py-2 px-3">Total</td>
-                              <td className="py-2 px-3 text-right text-amber-700">+{enrollmentData.totalNewEnrollments}</td>
+                              <td className="py-2 px-3 text-right text-blue-700">+{enrollmentData.totalNewEnrollments}</td>
                               <td className="py-2 px-3" colSpan={3}></td>
                             </tr>
                           </tfoot>
@@ -1154,7 +1155,7 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                         value="allowable_claim_rate"
                         checked={billingMode === "allowable_claim_rate"}
                         onChange={() => setBillingMode("allowable_claim_rate")}
-                        className="accent-amber-600"
+                        className="accent-blue-600"
                       />
                       <span className="text-sm font-medium">Allowable Claim Rate</span>
                     </label>
@@ -1165,7 +1166,7 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                         value="reimbursed_amount"
                         checked={billingMode === "reimbursed_amount"}
                         onChange={() => setBillingMode("reimbursed_amount")}
-                        className="accent-amber-600"
+                        className="accent-blue-600"
                       />
                       <span className="text-sm font-medium">Reimbursed Amount (ERA/EOB)</span>
                     </label>
@@ -1210,7 +1211,7 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                     size="sm"
                     onClick={saveBillingSettings}
                     disabled={savingBillingSettings}
-                    className="w-fit bg-amber-600 hover:bg-amber-700"
+                    className="w-fit bg-blue-600 hover:bg-blue-700"
                   >
                     {savingBillingSettings ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : null}
                     Save Billing Settings
@@ -1337,7 +1338,7 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                     size="sm"
                     onClick={saveAthenaConfig}
                     disabled={savingAthenaConfig}
-                    className="bg-slate-700 hover:bg-slate-800"
+                    className="bg-slate-700 hover:bg-slate-600"
                   >
                     {savingAthenaConfig ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : null}
                     Save
@@ -2484,7 +2485,7 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
                           <td className="py-2 px-3 text-right tabular-nums">{s.logCount.toLocaleString()}</td>
                           <td className="py-2 px-3 text-right tabular-nums">
                             {s.role === "Enrollment Specialist" && enrollmentData?.totalNewEnrollments != null ? (
-                              <span className="px-2 py-0.5 rounded text-xs font-bold bg-amber-100 text-amber-700">
+                              <span className="px-2 py-0.5 rounded text-xs font-bold bg-blue-100 text-blue-700">
                                 +{enrollmentData.totalNewEnrollments}
                               </span>
                             ) : (
@@ -2522,7 +2523,7 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
                               <td className="py-1.5 px-3 text-right tabular-nums text-xs text-slate-600">{pb.encounters.toLocaleString()}</td>
                               <td className="py-1.5 px-3 text-right">
                                 {pbEnrollments > 0 ? (
-                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-700">+{pbEnrollments}</span>
+                                  <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-700">+{pbEnrollments}</span>
                                 ) : <span className="text-slate-300 text-xs">—</span>}
                               </td>
                               <td className="py-1.5 px-3"></td>
@@ -2552,7 +2553,7 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
                       <td className="py-2 px-3 text-right">{totalLogs.toLocaleString()}</td>
                       <td className="py-2 px-3 text-right">
                         {enrollmentData?.totalNewEnrollments != null && enrollmentData.totalNewEnrollments > 0 ? (
-                          <span className="font-bold text-amber-700">+{enrollmentData.totalNewEnrollments}</span>
+                          <span className="font-bold text-blue-700">+{enrollmentData.totalNewEnrollments}</span>
                         ) : ""}
                       </td>
                       <td className="py-2 px-3"></td>
@@ -2565,15 +2566,15 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
           </Card>
 
           {enrollmentData && (
-            <Card className="border-amber-200">
+            <Card className="border-blue-200">
               <CardHeader className="pb-2">
                 <div className="flex items-center justify-between">
                   <CardTitle className="text-base flex items-center gap-2">
-                    <Users className="h-4 w-4 text-amber-600" />
+                    <Users className="h-4 w-4 text-blue-600" />
                     Enrollment Specialist Report — {MONTH_DISPLAY[selectedMonth]} {selectedYear}
                   </CardTitle>
                   {enrollmentData.enrollmentSpecialist && (
-                    <span className="text-sm font-medium text-amber-700 bg-amber-50 px-2.5 py-1 rounded">
+                    <span className="text-sm font-medium text-blue-700 bg-blue-50 px-2.5 py-1 rounded">
                       {enrollmentData.enrollmentSpecialist.staffName}
                     </span>
                   )}
@@ -2581,10 +2582,10 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
               </CardHeader>
               <CardContent>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-4">
-                  <div className="bg-amber-50 rounded-lg p-3 text-center">
-                    <p className="text-xs text-amber-600">New Enrollments</p>
-                    <p className="text-2xl font-bold text-amber-700">{enrollmentData.totalNewEnrollments}</p>
-                    <p className="text-[10px] text-amber-500">vs {MONTH_DISPLAY[enrollmentData.previousMonth]} {enrollmentData.previousYear}</p>
+                  <div className="bg-blue-50 rounded-lg p-3 text-center">
+                    <p className="text-xs text-blue-600">New Enrollments</p>
+                    <p className="text-2xl font-bold text-blue-700">{enrollmentData.totalNewEnrollments}</p>
+                    <p className="text-[10px] text-blue-500">vs {MONTH_DISPLAY[enrollmentData.previousMonth]} {enrollmentData.previousYear}</p>
                   </div>
                   <div className="bg-slate-50 rounded-lg p-3 text-center">
                     <p className="text-xs text-slate-500">Total Enrolled</p>
@@ -2599,7 +2600,7 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead>
-                        <tr className="border-b bg-amber-50/50">
+                        <tr className="border-b bg-blue-50/50">
                           <th className="text-left py-2 px-3 font-medium">Practice</th>
                           <th className="text-left py-2 px-3 font-medium">Program</th>
                           <th className="text-right py-2 px-3 font-medium">New</th>
@@ -2610,14 +2611,14 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
                       </thead>
                       <tbody>
                         {enrollmentData.deltas?.filter((d: any) => d.newEnrollments > 0).map((d: any, i: number) => (
-                          <tr key={i} className="border-b hover:bg-amber-50/30">
+                          <tr key={i} className="border-b hover:bg-blue-50/30">
                             <td className="py-1.5 px-3 font-medium">{d.practiceName}</td>
                             <td className="py-1.5 px-3">
                               <span className={`px-1.5 py-0.5 rounded text-xs font-medium ${programColors[d.programType] || "bg-slate-50 text-slate-700"}`}>
                                 {d.programType}
                               </span>
                             </td>
-                            <td className="py-1.5 px-3 text-right font-bold text-amber-700">+{d.newEnrollments}</td>
+                            <td className="py-1.5 px-3 text-right font-bold text-blue-700">+{d.newEnrollments}</td>
                             <td className="py-1.5 px-3 text-right tabular-nums text-slate-500">{d.previousEnrolled.toLocaleString()}</td>
                             <td className="py-1.5 px-3 text-right tabular-nums">{d.currentEnrolled.toLocaleString()}</td>
                             <td className="py-1.5 px-3 text-right text-xs text-green-600">
@@ -2627,9 +2628,9 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
                         ))}
                       </tbody>
                       <tfoot>
-                        <tr className="bg-amber-50 font-bold">
+                        <tr className="bg-blue-50 font-bold">
                           <td className="py-2 px-3" colSpan={2}>Total New Enrollments</td>
-                          <td className="py-2 px-3 text-right text-amber-700">+{enrollmentData.totalNewEnrollments}</td>
+                          <td className="py-2 px-3 text-right text-blue-700">+{enrollmentData.totalNewEnrollments}</td>
                           <td className="py-2 px-3" colSpan={3}></td>
                         </tr>
                       </tfoot>
@@ -3950,16 +3951,16 @@ export default function AdminDashboard() {
         <div className="fixed inset-0 bg-black/50 z-40 lg:hidden" onClick={() => setMobileSidebarOpen(false)} />
       )}
 
-      <aside className={`fixed lg:sticky top-0 left-0 h-screen bg-slate-800 text-white z-50 transition-all duration-300 flex flex-col
+      <aside className={`fixed lg:sticky top-0 left-0 h-screen bg-[#1e293b] text-white z-50 transition-all duration-300 flex flex-col
         ${mobileSidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}
         ${sidebarOpen ? "w-64" : "w-16"}`}>
-        <div className="p-4 border-b border-slate-700 flex items-center justify-between">
-          {sidebarOpen && <span className="font-bold text-lg">Lynk Admin</span>}
-          <Button variant="ghost" size="sm" className="text-white hover:bg-slate-700 hidden lg:flex"
+        <div className="p-4 border-b border-slate-600/30 flex items-center justify-between">
+          {sidebarOpen && <img src={lynkHealthLogo} alt="Lynk Health" className="h-8 w-auto" />}
+          <Button variant="ghost" size="sm" className="text-white hover:bg-white/10 hidden lg:flex"
                   onClick={() => setSidebarOpen(!sidebarOpen)}>
             <Menu className="w-5 h-5" />
           </Button>
-          <Button variant="ghost" size="sm" className="text-white hover:bg-slate-700 lg:hidden"
+          <Button variant="ghost" size="sm" className="text-white hover:bg-white/10 lg:hidden"
                   onClick={() => setMobileSidebarOpen(false)}>
             <X className="w-5 h-5" />
           </Button>
@@ -3970,30 +3971,30 @@ export default function AdminDashboard() {
               key={item.id}
               onClick={() => { setActiveTab(item.id); setMobileSidebarOpen(false); }}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors ${
-                activeTab === item.id ? "bg-primary text-white" : "text-slate-300 hover:bg-slate-700 hover:text-white"
+                activeTab === item.id ? "bg-primary text-white" : "text-slate-300 hover:bg-white/10 hover:text-white"
               }`}
             >
               <item.icon className="w-5 h-5 flex-shrink-0" />
               {sidebarOpen && <span>{item.label}</span>}
             </button>
           ))}
-          <div className="border-t border-slate-700 mt-3 pt-3">
+          <div className="border-t border-slate-600/30 mt-3 pt-3">
             <Link href="/clinical/dashboard">
-              <div className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors text-teal-300 hover:bg-slate-700 hover:text-teal-200 cursor-pointer">
+              <div className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors text-cyan-300 hover:bg-white/10 hover:text-cyan-200 cursor-pointer">
                 <HeartPulse className="w-5 h-5 flex-shrink-0" />
                 {sidebarOpen && <span>Clinical Platform</span>}
               </div>
             </Link>
           </div>
         </nav>
-        <div className="p-4 border-t border-slate-700">
+        <div className="p-4 border-t border-slate-600/30">
           {sidebarOpen && (
             <div className="mb-3">
               <p className="text-sm font-medium truncate">{user.name}</p>
               <p className="text-xs text-slate-400 truncate">{user.email}</p>
             </div>
           )}
-          <Button variant="ghost" size="sm" className="w-full text-slate-300 hover:text-white hover:bg-slate-700 justify-start gap-2"
+          <Button variant="ghost" size="sm" className="w-full text-slate-400 hover:text-white hover:bg-white/10 justify-start gap-2"
                   onClick={handleLogout}>
             <LogOut className="w-4 h-4" />
             {sidebarOpen && "Sign Out"}

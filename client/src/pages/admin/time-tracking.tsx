@@ -334,10 +334,10 @@ export default function TimeTrackingPage({ practices }: TimeTrackingPageProps) {
       return (
         <div className="bg-slate-800 text-white p-3 rounded-lg shadow-lg text-sm">
           <p className="font-semibold mb-1">{data?.fullName}</p>
-          <p className="text-amber-300 font-bold mb-2">Combined Score: {data?.combinedScore}</p>
+          <p className="text-blue-300 font-bold mb-2">Combined Score: {data?.combinedScore}</p>
           <div className="space-y-1 text-xs">
             <p><span className="text-purple-300">Patients:</span> {data?.rawPatients} ({data?.patients}pts)</p>
-            <p><span className="text-amber-300">Avg Time/Patient:</span> {data?.rawAvgTime}min ({data?.timePerPatient}pts)</p>
+            <p><span className="text-blue-300">Avg Time/Patient:</span> {data?.rawAvgTime}min ({data?.timePerPatient}pts)</p>
             <p><span className="text-emerald-300">Tasks:</span> {data?.rawTasks} ({data?.tasks}pts)</p>
             <p><span className="text-blue-300">Active Days:</span> {data?.rawDays} ({data?.activeDays}pts)</p>
           </div>
