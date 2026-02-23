@@ -289,7 +289,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
         <BillingTab enrollments={enrollments} tcClaims={tcClaims} patient={patient} />
         <TimeLogsTab timeLogs={timeLogs} />
         <DocumentsTab documents={documents} />
-        <DevicesTab enrollments={enrollments} />
+        <DevicesTab enrollments={enrollments} patientId={patientId} />
         <InsuranceTab insurance={insurance} />
       </Tabs>
 
@@ -2190,35 +2190,244 @@ function DocumentsTab({ documents }: any) {
   );
 }
 
-function DevicesTab({ enrollments }: any) {
+function DevicesTab({ enrollments, patientId }: any) {
   const rpmEnrolled = enrollments?.some((e: any) => e.programType === "RPM" && e.status === "enrolled");
+
+  const { data: devices, isLoading: devicesLoading } = useQuery({
+    queryKey: ["/api/admin/tenovi/patients", patientId, "devices"],
+    queryFn: async () => {
+      const res = await adminFetch(`/api/admin/tenovi/patients/${patientId}/devices`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: !!patientId,
+    staleTime: 60000,
+  });
+
+  const { data: measurements, isLoading: measurementsLoading } = useQuery({
+    queryKey: ["/api/admin/tenovi/patients", patientId, "measurements"],
+    queryFn: async () => {
+      const res = await adminFetch(`/api/admin/tenovi/patients/${patientId}/measurements?limit=100`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+    enabled: !!patientId && (devices?.length > 0),
+    staleTime: 60000,
+  });
+
+  const isLoading = devicesLoading || measurementsLoading;
+  const hasDevices = devices && devices.length > 0;
+
+  const statusConfig: Record<string, { color: string; bg: string; border: string }> = {
+    "Connected": { color: "text-green-700", bg: "bg-green-50", border: "border-green-200" },
+    "Unlinked": { color: "text-slate-500", bg: "bg-slate-50", border: "border-slate-200" },
+    "Pending": { color: "text-amber-700", bg: "bg-amber-50", border: "border-amber-200" },
+  };
+
+  const shippingStatusLabels: Record<string, string> = {
+    "DR": "Draft", "RQ": "Requested", "CA": "Action Required",
+    "OH": "On Hold", "RS": "Ready to Ship", "SH": "Shipped", "DE": "Delivered",
+  };
+
+  const metricDisplayName: Record<string, string> = {
+    "blood_pressure": "Blood Pressure",
+    "pulse": "Pulse",
+    "weight": "Weight",
+    "blood_glucose": "Blood Glucose",
+    "spo2": "SpO2",
+    "temperature": "Temperature",
+    "battery_percentage": "Battery",
+    "irregular_heartbeat": "Irregular Heartbeat",
+    "peak_flow": "Peak Flow",
+  };
+
+  const formatMeasurementValue = (m: any) => {
+    const v1 = parseFloat(m.value_1);
+    const v2 = parseFloat(m.value_2);
+    if (m.metric === "blood_pressure") return `${Math.round(v1)}/${Math.round(v2)} mmHg`;
+    if (m.metric === "pulse") return `${Math.round(v1)} bpm`;
+    if (m.metric === "weight") return `${v1.toFixed(1)} lbs`;
+    if (m.metric === "blood_glucose") return `${Math.round(v1)} mg/dL`;
+    if (m.metric === "spo2") return `${Math.round(v1)}%`;
+    if (m.metric === "temperature") return `${v1.toFixed(1)}°F`;
+    if (m.metric === "battery_percentage") return `${Math.round(v1)}%`;
+    if (m.metric === "irregular_heartbeat") return v1 > 0 ? "Detected" : "None";
+    return `${v1}${v2 ? ` / ${v2}` : ""}`;
+  };
+
+  const metricIcon: Record<string, { icon: any; color: string }> = {
+    "blood_pressure": { icon: Heart, color: "text-rose-500" },
+    "pulse": { icon: Activity, color: "text-red-500" },
+    "weight": { icon: Gauge, color: "text-blue-500" },
+    "blood_glucose": { icon: Droplets, color: "text-amber-500" },
+    "spo2": { icon: Activity, color: "text-cyan-500" },
+    "temperature": { icon: Thermometer, color: "text-orange-500" },
+    "battery_percentage": { icon: Monitor, color: "text-slate-400" },
+  };
+
+  const groupedMeasurements = useMemo(() => {
+    if (!measurements?.length) return {};
+    const groups: Record<string, any[]> = {};
+    measurements.forEach((m: any) => {
+      if (m.metric === "battery_percentage" || m.metric === "irregular_heartbeat") return;
+      if (!groups[m.metric]) groups[m.metric] = [];
+      groups[m.metric].push(m);
+    });
+    return groups;
+  }, [measurements]);
 
   return (
     <TabsContent value="devices" className="mt-4 space-y-4">
-      <Card className="bg-slate-50/50">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-sm flex items-center gap-2">
-            <Monitor className="w-4 h-4 text-amber-600" /> RPM Devices
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {rpmEnrolled ? (
-            <div className="space-y-3">
-              <div className="bg-green-50 rounded-lg border border-green-200 p-3">
-                <p className="text-sm font-medium text-green-700 flex items-center gap-2">
-                  <CheckCircle2 className="w-4 h-4" /> RPM Enrolled
-                </p>
-                <p className="text-xs text-green-600 mt-1">Patient is enrolled in Remote Patient Monitoring.</p>
-              </div>
-              <div className="bg-amber-50 rounded-lg border border-amber-200 p-3">
-                <p className="text-xs text-amber-700">Device assignments and readings are managed within ThoroughCare. Access the TC portal for device details and data.</p>
-              </div>
-            </div>
-          ) : (
-            <EmptyState message="No RPM enrollment — device data not available" />
+      {isLoading && (
+        <div className="flex items-center justify-center py-8">
+          <Loader2 className="w-5 h-5 animate-spin text-amber-500 mr-2" />
+          <span className="text-sm text-slate-500">Loading Tenovi device data...</span>
+        </div>
+      )}
+
+      {!isLoading && hasDevices && (
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {devices.map((d: any) => {
+              const sc = statusConfig[d.status] || statusConfig["Pending"];
+              const fulfillment = d.device?.fulfillment_request;
+              const shippingLabel = fulfillment ? (shippingStatusLabels[fulfillment.shipping_status] || fulfillment.shipping_status) : null;
+              return (
+                <Card key={d.id} className="border shadow-sm">
+                  <CardContent className="p-4">
+                    <div className="flex items-start justify-between mb-3">
+                      <div className="flex items-center gap-2">
+                        <div className="w-8 h-8 rounded-lg bg-amber-100 flex items-center justify-center">
+                          <Monitor className="w-4 h-4 text-amber-600" />
+                        </div>
+                        <div>
+                          <p className="font-semibold text-sm">{d.device?.name || "Unknown Device"}</p>
+                          {d.device?.model_number && (
+                            <p className="text-[10px] text-slate-400">{d.device.model_number}</p>
+                          )}
+                        </div>
+                      </div>
+                      <Badge variant="outline" className={`text-[10px] ${sc.bg} ${sc.color} ${sc.border}`}>
+                        {d.status}
+                      </Badge>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-xs">
+                      {d.device?.hardware_uuid && (
+                        <div>
+                          <p className="text-[10px] text-slate-400 uppercase">Gateway</p>
+                          <p className="font-medium text-slate-600">{d.device.hardware_uuid}</p>
+                        </div>
+                      )}
+                      {d.last_measurement && (
+                        <div>
+                          <p className="text-[10px] text-slate-400 uppercase">Last Reading</p>
+                          <p className="font-medium text-slate-600">{new Date(d.last_measurement).toLocaleDateString()}</p>
+                        </div>
+                      )}
+                      {d.connected_on && (
+                        <div>
+                          <p className="text-[10px] text-slate-400 uppercase">Connected</p>
+                          <p className="font-medium text-slate-600">{new Date(d.connected_on).toLocaleDateString()}</p>
+                        </div>
+                      )}
+                      {shippingLabel && (
+                        <div>
+                          <p className="text-[10px] text-slate-400 uppercase">Shipping</p>
+                          <p className="font-medium text-slate-600">{shippingLabel}</p>
+                        </div>
+                      )}
+                    </div>
+
+                    {fulfillment?.shipping_tracking_link && (
+                      <a
+                        href={fulfillment.shipping_tracking_link}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="mt-2 inline-flex items-center gap-1 text-[11px] text-blue-600 hover:underline"
+                      >
+                        Track Shipment <ChevronRight className="w-3 h-3" />
+                      </a>
+                    )}
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+
+          {Object.keys(groupedMeasurements).length > 0 && (
+            <Card className="bg-slate-50/50">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm flex items-center gap-2">
+                  <Activity className="w-4 h-4 text-amber-600" /> Recent Device Readings
+                  <span className="text-xs text-slate-400 font-normal">({measurements?.length || 0} total)</span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {Object.entries(groupedMeasurements).map(([metric, readings]: [string, any[]]) => {
+                    const latest = readings[0];
+                    const mi = metricIcon[metric] || { icon: Activity, color: "text-slate-500" };
+                    const Icon = mi.icon;
+                    return (
+                      <div key={metric} className="rounded-lg border bg-white p-3">
+                        <div className="flex items-center gap-1.5 mb-1.5">
+                          <Icon className={`w-3.5 h-3.5 ${mi.color}`} />
+                          <span className="text-xs font-semibold text-slate-700">
+                            {metricDisplayName[metric] || metric}
+                          </span>
+                        </div>
+                        <div className="flex items-baseline gap-1.5">
+                          <span className="text-lg font-bold text-slate-800">
+                            {formatMeasurementValue(latest)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between mt-1">
+                          <span className="text-[10px] text-slate-400">
+                            {latest.timestamp ? new Date(latest.timestamp).toLocaleDateString() : "—"}
+                          </span>
+                          <span className="text-[10px] text-slate-400">
+                            {readings.length} reading{readings.length !== 1 ? "s" : ""}
+                          </span>
+                        </div>
+                        {readings.length > 1 && (
+                          <div className="mt-2 pt-2 border-t border-slate-100 space-y-0.5">
+                            {readings.slice(1, 5).map((r: any, i: number) => (
+                              <div key={i} className="flex items-center justify-between text-[11px] text-slate-500">
+                                <span>{formatMeasurementValue(r)}</span>
+                                <span>{r.timestamp ? new Date(r.timestamp).toLocaleDateString() : ""}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </CardContent>
+            </Card>
           )}
-        </CardContent>
-      </Card>
+        </>
+      )}
+
+      {!isLoading && !hasDevices && (
+        <Card className="bg-slate-50/50">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm flex items-center gap-2">
+              <Monitor className="w-4 h-4 text-amber-600" /> RPM Devices
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {rpmEnrolled ? (
+              <div className="bg-amber-50 rounded-lg border border-amber-200 p-3">
+                <p className="text-xs text-amber-700">Patient is enrolled in RPM but no Tenovi devices are currently assigned.</p>
+              </div>
+            ) : (
+              <EmptyState message="No RPM enrollment — device data not available" />
+            )}
+          </CardContent>
+        </Card>
+      )}
     </TabsContent>
   );
 }

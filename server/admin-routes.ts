@@ -2887,6 +2887,54 @@ export async function registerAdminRoutes(app: Express) {
     }
   });
 
+  // ============================================================
+  // Tenovi RPM Device Integration
+  // ============================================================
+
+  app.get("/api/admin/tenovi/patients/:patientId/devices", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const patientId = parseInt(req.params.patientId);
+      const [patient] = await db.select().from(patients).where(eq(patients.id, patientId));
+      if (!patient) return res.status(404).json({ message: "Patient not found" });
+      if (!patient.thoroughcareId) return res.status(400).json({ message: "Patient has no ThoroughCare ID for Tenovi lookup" });
+
+      const { fetchTenoviDevicesForPatient } = await import("./tenovi-client");
+      const devices = await fetchTenoviDevicesForPatient(String(patient.thoroughcareId));
+      res.json(devices);
+    } catch (error: any) {
+      console.error("Error fetching Tenovi devices:", error);
+      res.status(500).json({ message: error.message || "Failed to fetch Tenovi devices" });
+    }
+  });
+
+  app.get("/api/admin/tenovi/patients/:patientId/measurements", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const patientId = parseInt(req.params.patientId);
+      const [patient] = await db.select().from(patients).where(eq(patients.id, patientId));
+      if (!patient) return res.status(404).json({ message: "Patient not found" });
+      if (!patient.thoroughcareId) return res.status(400).json({ message: "Patient has no ThoroughCare ID for Tenovi lookup" });
+
+      const limit = req.query.limit ? parseInt(req.query.limit as string) : undefined;
+      const { fetchTenoviMeasurementsForPatient } = await import("./tenovi-client");
+      const measurements = await fetchTenoviMeasurementsForPatient(String(patient.thoroughcareId), { limit });
+      res.json(measurements);
+    } catch (error: any) {
+      console.error("Error fetching Tenovi measurements:", error);
+      res.status(500).json({ message: error.message || "Failed to fetch Tenovi measurements" });
+    }
+  });
+
+  app.get("/api/admin/tenovi/device-types", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const { getTenoviDeviceTypes } = await import("./tenovi-client");
+      const deviceTypes = await getTenoviDeviceTypes();
+      res.json(deviceTypes);
+    } catch (error: any) {
+      console.error("Error fetching Tenovi device types:", error);
+      res.status(500).json({ message: error.message || "Failed to fetch Tenovi device types" });
+    }
+  });
+
 }
 
 export async function seedBillingCodes() {

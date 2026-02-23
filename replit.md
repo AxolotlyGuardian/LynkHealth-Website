@@ -39,6 +39,8 @@ The patient chart (admin) features 10 tabs: Patient Info, Summary, Care Mgmt, Cl
 
 The single-patient ThoroughCare sync (`syncSinglePatient` in `server/thoroughcare-sync.ts`) now syncs all data needed for every patient chart tab: enrollments, conditions, care plans with items (goals/interventions/barriers), medications, allergies, procedures, encounters, vitals/observations, time logs (from TC Tasks API), insurance/coverage (from TC Coverage API), and patient demographics (from TC Patient API with PHI encryption). The sync result includes `timeLogs`, `insurance`, and `demographics` fields. TC API client functions in `server/thoroughcare-client.ts` include: `fetchTasksForPatient`, `fetchCoverageForPatient`, `fetchPatientDemographics`.
 
+Tenovi RPM device integration (`server/tenovi-client.ts`) connects to the Tenovi HWI API (`https://api2.tenovi.com/clients/lynk-healthcare/hwi/`) for real-time RPM device data. Patients are matched via `thoroughcareId` (which equals Tenovi's `external_id`). API routes under `/api/admin/tenovi/patients/:patientId/devices` and `/api/admin/tenovi/patients/:patientId/measurements` fetch device info and vitals on demand. The Devices tab in patient charts shows connected devices with status, gateway info, shipping details, and recent measurement readings (blood pressure, pulse, weight, SpO2, etc.) grouped by metric type. Device types are cached for 1 hour. Auth uses `Api-Key` header with `TENOVI_API_KEY` secret.
+
 The system design prioritizes robust validation, error handling, and SEO. A comprehensive cache management system ensures performance and content freshness through aggressive static asset caching, service workers, and build-time timestamp injection.
 
 ## External Dependencies
