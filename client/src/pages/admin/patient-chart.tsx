@@ -20,7 +20,7 @@ import {
   UserCheck, ChevronRight, ChevronDown, Target, Clock, RefreshCw, Stethoscope, Pill,
   Eye, Monitor, CreditCard, FolderOpen, MessageSquare, CircleDot, Shield,
   TrendingUp, TrendingDown, Minus, Droplets, Gauge, Package, Truck, Plus, Replace, X,
-  Bell, BellOff, Settings, Save, AlertCircle, BarChart3, Trash2,
+  Bell, BellOff, Settings, Save, AlertCircle, BarChart3, Trash2, Syringe, FlaskConical, ClipboardList,
 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -104,7 +104,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
     );
   }
 
-  const { patient, conditions, medications, allergies, vitals, enrollments, carePlans, insurance, procedures, encounters, timeLogs, careTeams, appointments, clinicalImpressions, documents, flags, flagAssignments, riskAssessments, tcClaims, carePlanNotes } = data;
+  const { patient, conditions, medications, allergies, vitals, enrollments, carePlans, insurance, procedures, encounters, timeLogs, careTeams, appointments, clinicalImpressions, documents, flags, flagAssignments, riskAssessments, tcClaims, carePlanNotes, immunizations, labResults, screenings } = data;
 
   const rpmEnrolled = enrollments?.some((e: any) => e.programType === "RPM" && e.status === "enrolled");
 
@@ -292,7 +292,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
         <PatientInfoTab enrollments={enrollments} procedures={procedures} insurance={insurance} patient={patient} statusBadge={statusBadge} careTeams={careTeams} flags={flags} riskAssessments={riskAssessments} />
         <SummaryOfCareTab conditions={conditions} medications={medications} allergies={allergies} vitals={vitals} enrollments={enrollments} />
         <CareManagementTab carePlans={carePlans} statusBadge={statusBadge} setSelectedCarePlan={setSelectedCarePlan} conditions={conditions} vitals={vitals} timeLogs={timeLogs} encounters={encounters} enrollments={enrollments} carePlanNotes={carePlanNotes} clinicalImpressions={clinicalImpressions} />
-        <ClinicalDataTab conditions={conditions} medications={medications} allergies={allergies} vitals={vitals} clinicalImpressions={clinicalImpressions} patientId={patientId} practiceId={practiceId} />
+        <ClinicalDataTab conditions={conditions} medications={medications} allergies={allergies} vitals={vitals} clinicalImpressions={clinicalImpressions} patientId={patientId} practiceId={practiceId} immunizations={immunizations} labResults={labResults} screenings={screenings} />
         <EncountersTab encounters={encounters} appointments={appointments} />
         <BillingTab enrollments={enrollments} tcClaims={tcClaims} patient={patient} />
         <TimeLogsTab timeLogs={timeLogs} />
@@ -1471,7 +1471,7 @@ function CarePlanItemRow({ item, getStatusLabel }: { item: any; getStatusLabel: 
   );
 }
 
-function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalImpressions, patientId, practiceId }: any) {
+function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalImpressions, patientId, practiceId, immunizations, labResults, screenings }: any) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [showAddVital, setShowAddVital] = useState(false);
@@ -1646,6 +1646,117 @@ function ClinicalDataTab({ conditions, medications, allergies, vitals, clinicalI
             ))}
           </div>
         ) : <EmptyState message="No allergies recorded" />}
+      </CollapsibleCard>
+
+      <CollapsibleCard icon={FlaskConical} title="Lab Results" count={labResults?.length || 0} defaultOpen={false}>
+        {labResults?.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b bg-slate-100/50">
+                  <th className="text-left py-2 px-3 font-medium text-xs">Test Name</th>
+                  <th className="text-left py-2 px-3 font-medium text-xs">Category</th>
+                  <th className="text-left py-2 px-3 font-medium text-xs">Date</th>
+                  <th className="text-left py-2 px-3 font-medium text-xs">Status</th>
+                  <th className="text-left py-2 px-3 font-medium text-xs">Conclusion</th>
+                  <th className="text-left py-2 px-3 font-medium text-xs">Performer</th>
+                </tr>
+              </thead>
+              <tbody>
+                {labResults.map((l: any) => (
+                  <tr key={l.id} className="border-b hover:bg-white">
+                    <td className="py-2 px-3 font-medium">{l.name}</td>
+                    <td className="py-2 px-3 text-slate-500">{l.category || "—"}</td>
+                    <td className="py-2 px-3 text-slate-500">{l.date || "—"}</td>
+                    <td className="py-2 px-3">
+                      <Badge variant="outline" className={`text-[10px] ${l.status === "final" ? "bg-green-50 text-green-700 border-green-200" : "bg-slate-50 text-slate-500"}`}>
+                        {l.status || "—"}
+                      </Badge>
+                    </td>
+                    <td className="py-2 px-3 text-slate-500">{l.conclusion || "—"}</td>
+                    <td className="py-2 px-3 text-slate-500">{l.performer || "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <EmptyState message="No lab results recorded" />}
+      </CollapsibleCard>
+
+      <CollapsibleCard icon={Syringe} title="Immunizations" count={immunizations?.length || 0} defaultOpen={false}>
+        {immunizations?.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b bg-slate-100/50">
+                  <th className="text-left py-2 px-3 font-medium text-xs">Vaccine</th>
+                  <th className="text-left py-2 px-3 font-medium text-xs">Date</th>
+                  <th className="text-left py-2 px-3 font-medium text-xs">Status</th>
+                  <th className="text-left py-2 px-3 font-medium text-xs">Site</th>
+                  <th className="text-left py-2 px-3 font-medium text-xs">Route</th>
+                  <th className="text-left py-2 px-3 font-medium text-xs">Dose</th>
+                  <th className="text-left py-2 px-3 font-medium text-xs">Performer</th>
+                  <th className="text-left py-2 px-3 font-medium text-xs">Lot #</th>
+                  <th className="text-left py-2 px-3 font-medium text-xs">Source</th>
+                </tr>
+              </thead>
+              <tbody>
+                {immunizations.map((im: any) => (
+                  <tr key={im.id} className="border-b hover:bg-white">
+                    <td className="py-2 px-3 font-medium">{im.name}</td>
+                    <td className="py-2 px-3 text-slate-500">{im.date || "—"}</td>
+                    <td className="py-2 px-3">
+                      <Badge variant="outline" className={`text-[10px] ${im.status === "completed" ? "bg-green-50 text-green-700 border-green-200" : "bg-slate-50 text-slate-500"}`}>
+                        {im.status || "—"}
+                      </Badge>
+                    </td>
+                    <td className="py-2 px-3 text-slate-500">{im.site || "—"}</td>
+                    <td className="py-2 px-3 text-slate-500">{im.route || "—"}</td>
+                    <td className="py-2 px-3 text-slate-500">{im.doseQuantity || "—"}</td>
+                    <td className="py-2 px-3 text-slate-500">{im.performer || "—"}</td>
+                    <td className="py-2 px-3 text-slate-500">{im.lotNumber || "—"}</td>
+                    <td className="py-2 px-3 text-slate-500">{im.source || "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <EmptyState message="No immunizations recorded" />}
+      </CollapsibleCard>
+
+      <CollapsibleCard icon={ClipboardList} title="Screenings" count={screenings?.length || 0} defaultOpen={false}>
+        {screenings?.length > 0 ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b bg-slate-100/50">
+                  <th className="text-left py-2 px-3 font-medium text-xs">Screening</th>
+                  <th className="text-left py-2 px-3 font-medium text-xs">Date</th>
+                  <th className="text-left py-2 px-3 font-medium text-xs">Status</th>
+                  <th className="text-left py-2 px-3 font-medium text-xs">Score</th>
+                  <th className="text-left py-2 px-3 font-medium text-xs">Interpretation</th>
+                  <th className="text-left py-2 px-3 font-medium text-xs">Performer</th>
+                </tr>
+              </thead>
+              <tbody>
+                {screenings.map((s: any) => (
+                  <tr key={s.id} className="border-b hover:bg-white">
+                    <td className="py-2 px-3 font-medium">{s.name}</td>
+                    <td className="py-2 px-3 text-slate-500">{s.date || "—"}</td>
+                    <td className="py-2 px-3">
+                      <Badge variant="outline" className={`text-[10px] ${s.status === "completed" ? "bg-green-50 text-green-700 border-green-200" : "bg-slate-50 text-slate-500"}`}>
+                        {s.status || "—"}
+                      </Badge>
+                    </td>
+                    <td className="py-2 px-3 text-slate-500">{s.score || "—"}</td>
+                    <td className="py-2 px-3 text-slate-500">{s.interpretation || "—"}</td>
+                    <td className="py-2 px-3 text-slate-500">{s.performer || "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <EmptyState message="No screenings recorded" />}
       </CollapsibleCard>
 
       <Card className="bg-slate-50/50">

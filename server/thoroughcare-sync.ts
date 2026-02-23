@@ -28,9 +28,12 @@ import {
   fetchDocumentReferencesForPatient,
   fetchRiskAssessmentsForPatient,
   fetchClaimsForPatient,
+  fetchImmunizationsForPatient,
+  fetchDiagnosticReportsForPatient,
+  fetchScreeningsForPatient,
 } from "./thoroughcare-client";
 import { db } from "./db";
-import { practices, programSnapshots, revenueSnapshots, revenueByCode, tcSyncLog, tcStaffTimeLogs, staffRoleOverrides, prnPatientStatus, patients, programEnrollments, carePlans, carePlanItems, patientConditions, patientMedications, patientAllergies, patientProcedures, patientEncounters, patientVitals, patientInsurance, tcCareTeams, tcAppointments, tcClinicalImpressions, tcDocumentReferences, tcPatientFlags, tcRiskAssessments, tcClaims, tcCarePlanNotes, patientFlagDefinitions, patientFlagAssignments } from "@shared/schema";
+import { practices, programSnapshots, revenueSnapshots, revenueByCode, tcSyncLog, tcStaffTimeLogs, staffRoleOverrides, prnPatientStatus, patients, programEnrollments, carePlans, carePlanItems, patientConditions, patientMedications, patientAllergies, patientProcedures, patientEncounters, patientVitals, patientInsurance, tcCareTeams, tcAppointments, tcClinicalImpressions, tcDocumentReferences, tcPatientFlags, tcRiskAssessments, tcClaims, tcCarePlanNotes, patientFlagDefinitions, patientFlagAssignments, patientImmunizations, patientLabResults, patientScreenings } from "@shared/schema";
 import { eq, and, sql, desc } from "drizzle-orm";
 import { storage } from "./storage";
 
@@ -1131,6 +1134,9 @@ export interface PatientSyncResult {
   flags: { synced: number; total: number };
   riskAssessments: { synced: number; total: number };
   tcClaims: { synced: number; total: number };
+  immunizations: { synced: number; total: number };
+  labResults: { synced: number; total: number };
+  screenings: { synced: number; total: number };
   rawData: {
     tcEnrollments: any[];
     tcConditions: any[];
@@ -1180,6 +1186,9 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     flags: { synced: 0, total: 0 },
     riskAssessments: { synced: 0, total: 0 },
     tcClaims: { synced: 0, total: 0 },
+    immunizations: { synced: 0, total: 0 },
+    labResults: { synced: 0, total: 0 },
+    screenings: { synced: 0, total: 0 },
     rawData: { tcEnrollments: [], tcConditions: [], tcCarePlans: [], tcGoals: [], tcMedications: [], tcAllergies: [], tcProcedures: [], tcEncounters: [], tcObservations: [] },
     errors: [],
   };
@@ -1224,6 +1233,16 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     safeFetch("risk assessments", () => fetchRiskAssessmentsForPatient(tcId), []),
     safeFetch("claims", () => fetchClaimsForPatient(tcId), []),
   ]);
+
+  const [tcImmunizations, tcLabResults, tcScreenings] = await Promise.all([
+    safeFetch("immunizations", () => fetchImmunizationsForPatient(tcId), []),
+    safeFetch("lab results", () => fetchDiagnosticReportsForPatient(tcId), []),
+    safeFetch("screenings", () => fetchScreeningsForPatient(tcId), []),
+  ]);
+
+  result.immunizations.total = tcImmunizations.length;
+  result.labResults.total = tcLabResults.length;
+  result.screenings.total = tcScreenings.length;
 
   result.rawData = { tcEnrollments, tcConditions, tcCarePlans: tcCarePlans as any, tcGoals, tcMedications, tcAllergies, tcProcedures, tcEncounters, tcObservations };
   result.enrollments.total = tcEnrollments.length;
@@ -1470,17 +1489,44 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     }
   }
 
-  // Sync medications
+  // Sync medications (insert new + update existing with route/source/reasonTaken)
   const existingMedSet = new Set<string>();
-  const existingMeds = await db.select({
+  const existingMedsData = await db.select({
+    id: patientMedications.id,
     name: patientMedications.name,
+    route: patientMedications.route,
+    source: patientMedications.source,
+    reasonTaken: patientMedications.reasonTaken,
   }).from(patientMedications).where(eq(patientMedications.patientId, dbPatientId));
-  for (const m of existingMeds) {
+  const existingMedMap = new Map<string, { id: number; route: string | null; source: string | null; reasonTaken: string | null }>();
+  for (const m of existingMedsData) {
     existingMedSet.add(m.name.toLowerCase());
+    existingMedMap.set(m.name.toLowerCase(), { id: m.id, route: m.route, source: m.source, reasonTaken: m.reasonTaken });
   }
 
   for (const med of tcMedications) {
-    if (existingMedSet.has(med.name.toLowerCase())) continue;
+    const key = med.name.toLowerCase();
+    const existing = existingMedMap.get(key);
+    if (existing) {
+      if ((!existing.route && med.route) || (!existing.source && med.source) || (!existing.reasonTaken && med.reasonTaken)) {
+        try {
+          await db.update(patientMedications)
+            .set({
+              route: med.route || existing.route,
+              source: med.source || existing.source,
+              reasonTaken: med.reasonTaken || existing.reasonTaken,
+              dosage: med.dosage || undefined,
+              frequency: med.frequency || undefined,
+              prescribedBy: med.prescribedBy || undefined,
+            })
+            .where(eq(patientMedications.id, existing.id));
+          result.medications.synced++;
+        } catch (err: any) {
+          result.errors.push(`Update medication "${med.name}": ${err.message}`);
+        }
+      }
+      continue;
+    }
     try {
       await db.insert(patientMedications).values({
         patientId: dbPatientId,
@@ -1494,7 +1540,7 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
         reasonTaken: med.reasonTaken || null,
         status: med.status === "stopped" || med.status === "cancelled" ? "inactive" : "active",
       });
-      existingMedSet.add(med.name.toLowerCase());
+      existingMedSet.add(key);
       result.medications.synced++;
     } catch (err: any) {
       result.errors.push(`Insert medication "${med.name}": ${err.message}`);
@@ -1579,6 +1625,82 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     console.log(`[TC Patient Sync] Synced ${notesStored} care plan notes`);
   } catch (err: any) {
     result.errors.push(`Care plan notes sync: ${err.message}`);
+  }
+
+  // Sync immunizations
+  const existingImmunSet = new Set<string>();
+  const existingImmuns = await db.select({ name: patientImmunizations.name }).from(patientImmunizations).where(eq(patientImmunizations.patientId, dbPatientId));
+  for (const im of existingImmuns) existingImmunSet.add(im.name.toLowerCase());
+  for (const imm of tcImmunizations) {
+    if (existingImmunSet.has(imm.name.toLowerCase())) continue;
+    try {
+      await db.insert(patientImmunizations).values({
+        patientId: dbPatientId,
+        name: imm.name,
+        date: imm.date || null,
+        status: imm.status || "completed",
+        site: imm.site || null,
+        route: imm.route || null,
+        doseQuantity: imm.doseQuantity || null,
+        performer: imm.performer || null,
+        lotNumber: imm.lotNumber || null,
+        expirationDate: imm.expirationDate || null,
+        source: imm.source || null,
+      });
+      existingImmunSet.add(imm.name.toLowerCase());
+      result.immunizations.synced++;
+    } catch (err: any) {
+      result.errors.push(`Insert immunization "${imm.name}": ${err.message}`);
+    }
+  }
+
+  // Sync lab results (diagnostic reports)
+  const existingLabSet = new Set<string>();
+  const existingLabs = await db.select({ name: patientLabResults.name, date: patientLabResults.date }).from(patientLabResults).where(eq(patientLabResults.patientId, dbPatientId));
+  for (const l of existingLabs) existingLabSet.add(`${l.name.toLowerCase()}|${l.date || ""}`);
+  for (const lab of tcLabResults) {
+    const labKey = `${lab.name.toLowerCase()}|${lab.date || ""}`;
+    if (existingLabSet.has(labKey)) continue;
+    try {
+      await db.insert(patientLabResults).values({
+        patientId: dbPatientId,
+        name: lab.name,
+        status: lab.status || "final",
+        date: lab.date || null,
+        category: lab.category || null,
+        conclusion: lab.conclusion || null,
+        performer: lab.performer || null,
+        code: lab.code || null,
+      });
+      existingLabSet.add(labKey);
+      result.labResults.synced++;
+    } catch (err: any) {
+      result.errors.push(`Insert lab result "${lab.name}": ${err.message}`);
+    }
+  }
+
+  // Sync screenings (questionnaire responses)
+  const existingScreenSet = new Set<string>();
+  const existingScreens = await db.select({ name: patientScreenings.name, date: patientScreenings.date }).from(patientScreenings).where(eq(patientScreenings.patientId, dbPatientId));
+  for (const s of existingScreens) existingScreenSet.add(`${s.name.toLowerCase()}|${s.date || ""}`);
+  for (const scr of tcScreenings) {
+    const scrKey = `${scr.name.toLowerCase()}|${scr.date || ""}`;
+    if (existingScreenSet.has(scrKey)) continue;
+    try {
+      await db.insert(patientScreenings).values({
+        patientId: dbPatientId,
+        name: scr.name,
+        status: scr.status || "completed",
+        date: scr.date || null,
+        score: scr.score || null,
+        interpretation: scr.interpretation || null,
+        performer: scr.performer || null,
+      });
+      existingScreenSet.add(scrKey);
+      result.screenings.synced++;
+    } catch (err: any) {
+      result.errors.push(`Insert screening "${scr.name}": ${err.message}`);
+    }
   }
 
   // Sync procedures (surgical history)
