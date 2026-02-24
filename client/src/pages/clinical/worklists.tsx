@@ -42,6 +42,7 @@ interface WorklistItem {
     mrn: string;
     riskLevel: string;
     riskScore?: number | null;
+    engagementScore?: number | null;
     phone: string;
     careManagerName?: string;
   };
@@ -212,6 +213,7 @@ export default function Worklists() {
                   <TableHead>Program</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Risk Level</TableHead>
+                  <TableHead>Engagement</TableHead>
                   <TableHead>Minutes (Month)</TableHead>
                   <TableHead>Completion</TableHead>
                   <TableHead>Last Contact</TableHead>
@@ -249,6 +251,19 @@ export default function Worklists() {
                           <span className="text-[10px] font-mono text-slate-400">{item.patient.riskScore}/10</span>
                         )}
                       </div>
+                    </TableCell>
+                    <TableCell>
+                      {item.patient.engagementScore != null ? (
+                        <div className="flex items-center gap-1">
+                          <div className={`w-2 h-2 rounded-full ${
+                            item.patient.engagementScore >= 7 ? "bg-green-500" :
+                            item.patient.engagementScore >= 4 ? "bg-amber-400" : "bg-red-400"
+                          }`} />
+                          <span className="text-xs font-mono">{item.patient.engagementScore}/10</span>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-slate-300">—</span>
+                      )}
                     </TableCell>
                     <TableCell>{getMinuteBadge(item.enrollment.minutesThisMonth)}</TableCell>
                     <TableCell>{getCompletionBadge(item.enrollment.minutesThisMonth)}</TableCell>

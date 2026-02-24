@@ -580,6 +580,7 @@ export const patients = pgTable("patients", {
   location: text("location"),
   riskLevel: text("risk_level").default("low"),
   riskScore: integer("risk_score"),
+  engagementScore: integer("engagement_score"),
   status: text("status").notNull().default("active"),
   inactiveReason: text("inactive_reason"),
   inactiveReasonDetail: text("inactive_reason_detail"),
@@ -933,6 +934,8 @@ export const clinicalTasks = pgTable("clinical_tasks", {
   status: text("status").notNull().default("pending"),
   dueDate: text("due_date"),
   completedAt: timestamp("completed_at"),
+  source: text("source").default("manual"),
+  careGapMeasureId: text("care_gap_measure_id"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
@@ -1027,6 +1030,33 @@ export const insertSdohAssessmentSchema = createInsertSchema(sdohAssessments).om
 });
 export type InsertSdohAssessment = z.infer<typeof insertSdohAssessmentSchema>;
 export type SdohAssessment = typeof sdohAssessments.$inferSelect;
+
+export const acpRecords = pgTable("acp_records", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  practiceId: integer("practice_id"),
+  codeStatus: text("code_status").default("full_code"),
+  advanceDirectiveStatus: text("advance_directive_status").default("unknown"),
+  advanceDirectiveDate: text("advance_directive_date"),
+  advanceDirectiveType: text("advance_directive_type"),
+  polstStatus: text("polst_status").default("unknown"),
+  polstDate: text("polst_date"),
+  healthcareProxyName: text("healthcare_proxy_name"),
+  healthcareProxyPhone: text("healthcare_proxy_phone"),
+  healthcareProxyRelationship: text("healthcare_proxy_relationship"),
+  goalsOfCareDate: text("goals_of_care_date"),
+  goalsOfCareSummary: text("goals_of_care_summary"),
+  lastReviewDate: text("last_review_date"),
+  nextReviewDate: text("next_review_date"),
+  notes: text("notes"),
+  recordedBy: integer("recorded_by"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertAcpRecordSchema = createInsertSchema(acpRecords).omit({ id: true, createdAt: true, updatedAt: true });
+export type InsertAcpRecord = z.infer<typeof insertAcpRecordSchema>;
+export type AcpRecord = typeof acpRecords.$inferSelect;
 
 export const claims = pgTable("claims", {
   id: serial("id").primaryKey(),

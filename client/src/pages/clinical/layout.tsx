@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Users, ClipboardList, LayoutDashboard, LogOut, Home, CheckSquare, Calendar, FileText, FormInput, Building2, FileSpreadsheet, Mic } from "lucide-react";
+import { Users, ClipboardList, LayoutDashboard, LogOut, Home, CheckSquare, Calendar, FileText, FormInput, Building2, FileSpreadsheet, Mic, Globe } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getAdminUser, hasPermission, clearAdminAuth, adminFetch, updateAdminUser } from "@/lib/admin-auth";
 import TimeTracker from "@/components/clinical/time-tracker";
@@ -57,6 +57,7 @@ const navItems = [
   { label: "Templates", path: "/clinical/templates", icon: FileText, permission: "VIEW_TEMPLATES" },
   { label: "Forms", path: "/clinical/forms", icon: FormInput, permission: "VIEW_FORMS" },
   { label: "Encounters", path: "/clinical/encounters", icon: Mic, permission: "VIEW_CLINICAL" },
+  { label: "Population Health", path: "/clinical/population-health", icon: Globe, permission: "VIEW_CLINICAL" },
   { label: "ERA/EOB", path: "/clinical/era-eob", icon: FileSpreadsheet, permission: "VIEW_ERA_EOB" },
   { label: "Admin", path: "/admin", icon: LayoutDashboard, permission: "VIEW_DASHBOARD" },
 ];

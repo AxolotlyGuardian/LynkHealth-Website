@@ -19,6 +19,7 @@ import {
   insertSdohAssessmentSchema,
   callLogs,
   thresholdAlerts,
+  acpRecords,
   patients,
   adminUsers,
   userPracticeAssignments,
@@ -1780,6 +1781,164 @@ export function registerClinicalRoutes(app: Express) {
     } catch (error) {
       console.error("Error computing risk score:", error);
       res.status(500).json({ error: "Failed to compute risk score" });
+    }
+  });
+
+  // ─── Advanced Care Planning (ACP) ──────────────────────────────────────────
+  app.get("/api/clinical/patients/:id/acp", ...clinicalAuth, async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const record = await storage.getAcpRecord(patientId);
+      res.json(record || null);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to get ACP record" });
+    }
+  });
+
+  app.put("/api/clinical/patients/:id/acp", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const recordedBy = req.adminUser?.id;
+      const record = await storage.upsertAcpRecord(patientId, { ...req.body, recordedBy, practiceId: req.practiceId });
+      res.json(record);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to save ACP record" });
+    }
+  });
+
+  // ─── Engagement Scoring ─────────────────────────────────────────────────────
+  app.post("/api/clinical/patients/:id/compute-engagement", ...clinicalAuth, async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+
+      const [timeLogs, sdohList, enrollments] = await Promise.all([
+        storage.getTimeLogs(patientId),
+        storage.getSdohAssessments(patientId),
+        storage.getEnrollments(patientId),
+      ]);
+
+      let score = 3; // base
+
+      // Time logged this month (≥20 min = +2, 10-19 = +1)
+      const now = new Date();
+      const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+      const minutesThisMonth = timeLogs
+        .filter(t => t.serviceDate?.startsWith(monthPrefix))
+        .reduce((sum, t) => sum + (t.duration || 0), 0);
+      if (minutesThisMonth >= 20) score += 2;
+      else if (minutesThisMonth >= 10) score += 1;
+
+      // SDOH screening done: +1
+      if (sdohList.length > 0) score += 1;
+
+      // Active enrollment in at least one program: +1
+      const activeEnrollments = enrollments.filter((e: any) => e.status === "enrolled" || e.status === "active");
+      if (activeEnrollments.length > 0) score += 1;
+
+      // Multiple call sessions logged: +1 per 5 logs, max +2
+      score += Math.min(2, Math.floor(timeLogs.length / 5));
+
+      // Clamp to 1-10
+      const finalScore = Math.min(10, Math.max(1, Math.round(score)));
+      const updated = await storage.updatePatient(patientId, { engagementScore: finalScore });
+      res.json({ engagementScore: finalScore, patient: updated });
+    } catch (error) {
+      console.error("Error computing engagement score:", error);
+      res.status(500).json({ error: "Failed to compute engagement score" });
+    }
+  });
+
+  // ─── Population Health Panel ────────────────────────────────────────────────
+  app.get("/api/clinical/population-health", ...clinicalAuth, async (req, res) => {
+    try {
+      const practiceId = getRequestPracticeId(req);
+      const programType = req.query.programType as string | undefined;
+
+      // All active patients
+      const allPatients = await storage.getPatients(practiceId);
+      const activePatients = allPatients.filter((p: any) => p.status === "active");
+
+      // Risk distribution
+      const riskDist = { high: 0, medium: 0, low: 0, none: 0 };
+      for (const p of activePatients) {
+        const lvl = (p as any).riskLevel || "low";
+        if (lvl === "high") riskDist.high++;
+        else if (lvl === "medium") riskDist.medium++;
+        else riskDist.low++;
+      }
+
+      // SDOH screening rate
+      let sdohScreened = 0;
+      let sdohNeedsIntervention = 0;
+      for (const p of activePatients) {
+        const sdoh = await storage.getLatestSdohAssessment(p.id);
+        if (sdoh) {
+          sdohScreened++;
+          if (sdoh.overallStatus === "needs_intervention") sdohNeedsIntervention++;
+        }
+      }
+      const sdohScreeningRate = activePatients.length > 0
+        ? Math.round((sdohScreened / activePatients.length) * 100)
+        : 0;
+
+      // Average risk score + engagement score
+      const riskScores = activePatients.map((p: any) => p.riskScore).filter((s: any) => s != null);
+      const avgRiskScore = riskScores.length > 0
+        ? Math.round((riskScores.reduce((a: number, b: number) => a + b, 0) / riskScores.length) * 10) / 10
+        : null;
+
+      const engagementScores = activePatients.map((p: any) => p.engagementScore).filter((s: any) => s != null);
+      const avgEngagementScore = engagementScores.length > 0
+        ? Math.round((engagementScores.reduce((a: number, b: number) => a + b, 0) / engagementScores.length) * 10) / 10
+        : null;
+
+      // Consent completion rate
+      const consentObtained = activePatients.filter((p: any) => p.consentStatus === "obtained").length;
+      const consentRate = activePatients.length > 0
+        ? Math.round((consentObtained / activePatients.length) * 100)
+        : 0;
+
+      // Top patients by risk score — include active program types
+      const topRiskRaw = [...activePatients]
+        .filter((p: any) => p.riskScore != null)
+        .sort((a: any, b: any) => (b.riskScore || 0) - (a.riskScore || 0))
+        .slice(0, 10);
+
+      const topRiskPatients: any[] = [];
+      for (const p of topRiskRaw) {
+        const enrollments = await storage.getPatientEnrollments(p.id);
+        const activePrograms = (enrollments || [])
+          .filter((e: any) => e.status === "active")
+          .map((e: any) => e.programType);
+        topRiskPatients.push({
+          id: p.id,
+          firstName: p.firstName,
+          lastName: p.lastName,
+          mrn: p.mrn,
+          riskScore: p.riskScore,
+          riskLevel: p.riskLevel || "low",
+          engagementScore: p.engagementScore,
+          programTypes: [...new Set(activePrograms)],
+        });
+      }
+
+      res.json({
+        totalActivePatients: activePatients.length,
+        highRiskCount: riskDist.high,
+        mediumRiskCount: riskDist.medium,
+        lowRiskCount: riskDist.low,
+        sdohScreeningRate,
+        avgRiskScore,
+        avgEngagementScore,
+        consentRate,
+        topRiskPatients,
+      });
+    } catch (error) {
+      console.error("Population health error:", error);
+      res.status(500).json({ error: "Failed to get population health data" });
     }
   });
 

@@ -7,7 +7,7 @@ import { z } from "zod";
 import { queryClient } from "@/lib/queryClient";
 import { adminFetch } from "@/lib/admin-auth";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, Heart, Pill, AlertTriangle, Activity, Shield, ClipboardList, Clock, FileText, Plus, Trash2, Edit, Home, Truck, Zap, ShieldAlert, Apple, CheckCircle2, XCircle, HelpCircle, MinusCircle, Save, RefreshCw, ClipboardCheck } from "lucide-react";
+import { ArrowLeft, Heart, Pill, AlertTriangle, Activity, Shield, ClipboardList, Clock, FileText, Plus, Trash2, Edit, Home, Truck, Zap, ShieldAlert, Apple, CheckCircle2, XCircle, HelpCircle, MinusCircle, Save, RefreshCw, ClipboardCheck, ScrollText, UserCheck } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -18,7 +18,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import type { Patient, PatientCondition, PatientMedication, PatientAllergy, PatientVital, PatientInsurance, ProgramEnrollment, CarePlan, TimeLog, SdohAssessment } from "@shared/schema";
+import type { Patient, PatientCondition, PatientMedication, PatientAllergy, PatientVital, PatientInsurance, ProgramEnrollment, CarePlan, TimeLog, SdohAssessment, AcpRecord } from "@shared/schema";
 import { insertPatientConditionSchema, insertPatientMedicationSchema, insertPatientAllergySchema, insertPatientVitalSchema, insertPatientInsuranceSchema, insertProgramEnrollmentSchema, insertTimeLogSchema } from "@shared/schema";
 
 function getRiskBadge(level: string | null) {
@@ -722,6 +722,7 @@ export default function PatientChart() {
           <TabsTrigger value="care-plans"><FileText className="w-3.5 h-3.5 mr-1" />Care Plans</TabsTrigger>
           <TabsTrigger value="time-logs"><Clock className="w-3.5 h-3.5 mr-1" />Time Logs</TabsTrigger>
           <TabsTrigger value="sdoh"><Home className="w-3.5 h-3.5 mr-1" />SDOH</TabsTrigger>
+          <TabsTrigger value="acp"><ScrollText className="w-3.5 h-3.5 mr-1" />ACP</TabsTrigger>
         </TabsList>
         <TabsContent value="overview"><OverviewTab patient={patient} id={id} /></TabsContent>
         <TabsContent value="conditions"><ConditionsTab id={id} /></TabsContent>
@@ -733,6 +734,7 @@ export default function PatientChart() {
         <TabsContent value="care-plans"><CarePlansTab id={id} /></TabsContent>
         <TabsContent value="time-logs"><TimeLogsTab id={id} /></TabsContent>
         <TabsContent value="sdoh"><SDOHTab id={id} /></TabsContent>
+        <TabsContent value="acp"><ACPTab id={id} /></TabsContent>
       </Tabs>
     </div>
   );
@@ -1089,6 +1091,280 @@ function SDOHTab({ id }: { id: string }) {
             ))}
           </div>
         </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Advanced Care Planning (ACP) Tab ────────────────────────────────────────
+
+const CODE_STATUS_OPTIONS = [
+  { value: "full_code", label: "Full Code" },
+  { value: "dnr", label: "DNR — Do Not Resuscitate" },
+  { value: "dni", label: "DNI — Do Not Intubate" },
+  { value: "dnr_dni", label: "DNR/DNI" },
+  { value: "comfort_care", label: "Comfort Care Only" },
+  { value: "limited", label: "Limited Interventions" },
+];
+
+const DIRECTIVE_STATUS_OPTIONS = [
+  { value: "on_file", label: "On File" },
+  { value: "not_on_file", label: "Not On File" },
+  { value: "pending", label: "Pending" },
+  { value: "unknown", label: "Unknown" },
+];
+
+const POLST_STATUS_OPTIONS = [
+  { value: "completed", label: "Completed" },
+  { value: "not_completed", label: "Not Completed" },
+  { value: "declined", label: "Patient Declined" },
+  { value: "unknown", label: "Unknown" },
+];
+
+function codeStatusBadge(val: string | null | undefined) {
+  if (!val || val === "full_code") return <Badge className="bg-green-100 text-green-800 border-green-200">Full Code</Badge>;
+  if (val === "comfort_care") return <Badge className="bg-purple-100 text-purple-800 border-purple-200">Comfort Care</Badge>;
+  return <Badge className="bg-red-100 text-red-800 border-red-200">{CODE_STATUS_OPTIONS.find(o => o.value === val)?.label || val}</Badge>;
+}
+
+function ACPTab({ id }: { id: string }) {
+  const { toast } = useToast();
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState<Partial<AcpRecord>>({});
+
+  const { data: record, isLoading } = useQuery<AcpRecord | null>({
+    queryKey: ["/api/clinical/patients", id, "acp"],
+    queryFn: async () => {
+      const res = await adminFetch(`/api/clinical/patients/${id}/acp`);
+      if (!res.ok) return null;
+      return res.json();
+    },
+  });
+
+  const saveMut = useMutation({
+    mutationFn: async () => {
+      const res = await adminFetch(`/api/clinical/patients/${id}/acp`, {
+        method: "PUT",
+        body: JSON.stringify(form),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/clinical/patients", id, "acp"] });
+      toast({ title: "ACP record saved" });
+      setEditing(false);
+    },
+    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+  });
+
+  function startEdit() {
+    setForm(record || {});
+    setEditing(true);
+  }
+
+  function setField(key: keyof AcpRecord, val: string) {
+    setForm(prev => ({ ...prev, [key]: val }));
+  }
+
+  if (isLoading) return <div className="p-6 text-slate-500 text-sm">Loading ACP data...</div>;
+
+  const display = record;
+
+  return (
+    <div className="space-y-4 mt-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h3 className="font-semibold text-slate-900">Advanced Care Planning</h3>
+          <p className="text-xs text-slate-500 mt-0.5">Code status, advance directives, healthcare proxy, and goals of care</p>
+        </div>
+        {!editing && (
+          <Button size="sm" onClick={startEdit} className="gap-1">
+            {display ? <><Edit className="w-4 h-4" /> Edit</> : <><Plus className="w-4 h-4" /> Add ACP Record</>}
+          </Button>
+        )}
+      </div>
+
+      {/* View Mode */}
+      {!editing && display && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <Card>
+            <CardHeader className="pb-2 pt-4 px-4"><CardTitle className="text-sm">Code Status & Directives</CardTitle></CardHeader>
+            <CardContent className="px-4 pb-4 space-y-3">
+              <div>
+                <p className="text-xs text-slate-500 mb-1">Code Status</p>
+                {codeStatusBadge(display.codeStatus)}
+              </div>
+              <div>
+                <p className="text-xs text-slate-500 mb-1">Advance Directive</p>
+                <p className="text-sm font-medium">{DIRECTIVE_STATUS_OPTIONS.find(o => o.value === display.advanceDirectiveStatus)?.label || "Unknown"}</p>
+                {display.advanceDirectiveType && <p className="text-xs text-slate-400">{display.advanceDirectiveType}{display.advanceDirectiveDate ? ` · ${new Date(display.advanceDirectiveDate).toLocaleDateString()}` : ""}</p>}
+              </div>
+              <div>
+                <p className="text-xs text-slate-500 mb-1">POLST</p>
+                <p className="text-sm">{POLST_STATUS_OPTIONS.find(o => o.value === display.polstStatus)?.label || "Unknown"}</p>
+                {display.polstDate && <p className="text-xs text-slate-400">{new Date(display.polstDate).toLocaleDateString()}</p>}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="pb-2 pt-4 px-4"><CardTitle className="text-sm">Healthcare Proxy</CardTitle></CardHeader>
+            <CardContent className="px-4 pb-4 space-y-2">
+              {display.healthcareProxyName ? (
+                <>
+                  <div className="flex items-center gap-2">
+                    <UserCheck className="w-4 h-4 text-slate-400" />
+                    <div>
+                      <p className="text-sm font-medium">{display.healthcareProxyName}</p>
+                      {display.healthcareProxyRelationship && <p className="text-xs text-slate-400">{display.healthcareProxyRelationship}</p>}
+                    </div>
+                  </div>
+                  {display.healthcareProxyPhone && <p className="text-sm text-slate-600">{display.healthcareProxyPhone}</p>}
+                </>
+              ) : (
+                <p className="text-sm text-slate-400 italic">No healthcare proxy on record</p>
+              )}
+            </CardContent>
+          </Card>
+
+          {(display.goalsOfCareSummary || display.goalsOfCareDate) && (
+            <Card className="md:col-span-2">
+              <CardHeader className="pb-2 pt-4 px-4"><CardTitle className="text-sm">Goals of Care</CardTitle></CardHeader>
+              <CardContent className="px-4 pb-4">
+                {display.goalsOfCareDate && <p className="text-xs text-slate-400 mb-1">Conversation date: {new Date(display.goalsOfCareDate).toLocaleDateString()}</p>}
+                <p className="text-sm text-slate-700 whitespace-pre-wrap">{display.goalsOfCareSummary || "—"}</p>
+              </CardContent>
+            </Card>
+          )}
+
+          {display.notes && (
+            <Card className="md:col-span-2">
+              <CardHeader className="pb-2 pt-4 px-4"><CardTitle className="text-sm">Notes</CardTitle></CardHeader>
+              <CardContent className="px-4 pb-4">
+                <p className="text-sm text-slate-700 whitespace-pre-wrap">{display.notes}</p>
+              </CardContent>
+            </Card>
+          )}
+
+          <div className="md:col-span-2 flex gap-4 text-xs text-slate-400">
+            {display.lastReviewDate && <span>Last reviewed: {new Date(display.lastReviewDate).toLocaleDateString()}</span>}
+            {display.nextReviewDate && <span>Next review: {new Date(display.nextReviewDate).toLocaleDateString()}</span>}
+          </div>
+        </div>
+      )}
+
+      {/* No record */}
+      {!editing && !display && (
+        <Card className="border-dashed border-blue-300 bg-blue-50">
+          <CardContent className="p-5 text-center">
+            <ScrollText className="w-8 h-8 text-blue-400 mx-auto mb-2" />
+            <p className="text-sm font-medium text-blue-800">No ACP record on file</p>
+            <p className="text-xs text-blue-600 mt-1">Document code status, advance directives, healthcare proxy, and goals of care conversations.</p>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Edit Form */}
+      {editing && (
+        <Card>
+          <CardHeader className="pb-3"><CardTitle className="text-base">ACP Record</CardTitle></CardHeader>
+          <CardContent className="space-y-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Code Status */}
+              <div>
+                <label className="text-sm font-medium text-slate-700 block mb-1.5">Code Status</label>
+                <Select value={form.codeStatus || "full_code"} onValueChange={v => setField("codeStatus", v)}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>{CODE_STATUS_OPTIONS.map(o => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+
+              {/* Advance Directive */}
+              <div>
+                <label className="text-sm font-medium text-slate-700 block mb-1.5">Advance Directive Status</label>
+                <Select value={form.advanceDirectiveStatus || "unknown"} onValueChange={v => setField("advanceDirectiveStatus", v)}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>{DIRECTIVE_STATUS_OPTIONS.map(o => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <label className="text-sm font-medium text-slate-700 block mb-1.5">Directive Type (e.g., Living Will, POLST)</label>
+                <Input placeholder="e.g., Living Will" value={form.advanceDirectiveType || ""} onChange={e => setField("advanceDirectiveType", e.target.value)} />
+              </div>
+
+              <div>
+                <label className="text-sm font-medium text-slate-700 block mb-1.5">Directive Date</label>
+                <Input type="date" value={form.advanceDirectiveDate || ""} onChange={e => setField("advanceDirectiveDate", e.target.value)} />
+              </div>
+
+              {/* POLST */}
+              <div>
+                <label className="text-sm font-medium text-slate-700 block mb-1.5">POLST Status</label>
+                <Select value={form.polstStatus || "unknown"} onValueChange={v => setField("polstStatus", v)}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>{POLST_STATUS_OPTIONS.map(o => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <label className="text-sm font-medium text-slate-700 block mb-1.5">POLST Date</label>
+                <Input type="date" value={form.polstDate || ""} onChange={e => setField("polstDate", e.target.value)} />
+              </div>
+
+              {/* Healthcare Proxy */}
+              <div>
+                <label className="text-sm font-medium text-slate-700 block mb-1.5">Healthcare Proxy Name</label>
+                <Input placeholder="Full name" value={form.healthcareProxyName || ""} onChange={e => setField("healthcareProxyName", e.target.value)} />
+              </div>
+
+              <div>
+                <label className="text-sm font-medium text-slate-700 block mb-1.5">Proxy Relationship</label>
+                <Input placeholder="e.g., Spouse, Child, Sibling" value={form.healthcareProxyRelationship || ""} onChange={e => setField("healthcareProxyRelationship", e.target.value)} />
+              </div>
+
+              <div>
+                <label className="text-sm font-medium text-slate-700 block mb-1.5">Proxy Phone</label>
+                <Input placeholder="(555) 555-5555" value={form.healthcareProxyPhone || ""} onChange={e => setField("healthcareProxyPhone", e.target.value)} />
+              </div>
+
+              {/* Goals of Care */}
+              <div>
+                <label className="text-sm font-medium text-slate-700 block mb-1.5">Goals of Care Conversation Date</label>
+                <Input type="date" value={form.goalsOfCareDate || ""} onChange={e => setField("goalsOfCareDate", e.target.value)} />
+              </div>
+
+              {/* Review Dates */}
+              <div>
+                <label className="text-sm font-medium text-slate-700 block mb-1.5">Last Review Date</label>
+                <Input type="date" value={form.lastReviewDate || ""} onChange={e => setField("lastReviewDate", e.target.value)} />
+              </div>
+
+              <div>
+                <label className="text-sm font-medium text-slate-700 block mb-1.5">Next Review Date</label>
+                <Input type="date" value={form.nextReviewDate || ""} onChange={e => setField("nextReviewDate", e.target.value)} />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-sm font-medium text-slate-700 block mb-1.5">Goals of Care Summary</label>
+              <Textarea placeholder="Document the patient's goals, wishes, and values discussed..." rows={3} value={form.goalsOfCareSummary || ""} onChange={e => setField("goalsOfCareSummary", e.target.value)} />
+            </div>
+
+            <div>
+              <label className="text-sm font-medium text-slate-700 block mb-1.5">Additional Notes</label>
+              <Textarea placeholder="Any additional clinical notes..." rows={2} value={form.notes || ""} onChange={e => setField("notes", e.target.value)} />
+            </div>
+
+            <div className="flex gap-3 pt-1">
+              <Button onClick={() => saveMut.mutate()} disabled={saveMut.isPending} className="gap-1">
+                <Save className="w-4 h-4" />{saveMut.isPending ? "Saving..." : "Save ACP Record"}
+              </Button>
+              <Button variant="outline" onClick={() => setEditing(false)}>Cancel</Button>
+            </div>
+          </CardContent>
+        </Card>
       )}
     </div>
   );

@@ -709,6 +709,36 @@ function SummaryOfCareTab({ conditions, medications, allergies, vitals, enrollme
 function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan, conditions, vitals, timeLogs, encounters, enrollments, carePlanNotes, clinicalImpressions, patient }: any) {
   const [cmSubTab, setCmSubTab] = useState("problems");
   const [expandedConditions, setExpandedConditions] = useState<Record<string, boolean>>({});
+  const { toast } = useToast();
+  const [creatingGapTask, setCreatingGapTask] = useState<string | null>(null);
+
+  const createGapTaskMut = useMutation({
+    mutationFn: async (gap: MIPSCareGap) => {
+      setCreatingGapTask(gap.measureId);
+      const res = await adminFetch("/api/clinical/tasks", {
+        method: "POST",
+        body: JSON.stringify({
+          patientId: patient?.id,
+          title: `[Care Gap] ${gap.title}`,
+          description: `Measure: ${gap.measureId}\nFrequency: ${gap.frequency}\n\nRecommended Actions:\n${gap.actions.map((a: string) => `• ${a}`).join("\n")}`,
+          priority: "high",
+          source: "care_gap",
+          careGapMeasureId: gap.measureId,
+          createdBy: 1,
+        }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    },
+    onSuccess: (_, gap) => {
+      toast({ title: "Task created", description: `Task created for: ${gap.title}` });
+      setCreatingGapTask(null);
+    },
+    onError: (e: Error) => {
+      toast({ title: "Error", description: e.message, variant: "destructive" });
+      setCreatingGapTask(null);
+    },
+  });
 
   const allItems = useMemo(() => {
     if (!carePlans?.length) return [];
@@ -1499,6 +1529,7 @@ function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan, condit
                         <div key={gap.measureId} className="border rounded-lg p-3 bg-white hover:bg-slate-50/50 transition-colors">
                           <div className="flex items-start justify-between gap-2">
                             <div className="flex-1 min-w-0">
+
                               <div className="flex items-center gap-2 mb-1">
                                 <span className="text-[10px] font-mono font-medium text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">{gap.measureId}</span>
                                 {gap.ageMin !== undefined && (
@@ -1540,6 +1571,18 @@ function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan, condit
                                   ))}
                                 </ul>
                               </div>
+                            </div>
+                            <div className="shrink-0">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 text-[11px] gap-1 whitespace-nowrap"
+                                disabled={creatingGapTask === gap.measureId}
+                                onClick={() => createGapTaskMut.mutate(gap)}
+                              >
+                                <Plus className="w-3 h-3" />
+                                {creatingGapTask === gap.measureId ? "Creating..." : "Create Task"}
+                              </Button>
                             </div>
                           </div>
                         </div>
