@@ -3960,16 +3960,16 @@ export default function AdminDashboard() {
         <div className="fixed inset-0 bg-black/50 z-40 lg:hidden" onClick={() => setMobileSidebarOpen(false)} />
       )}
 
-      <aside className={`fixed lg:sticky top-0 left-0 h-screen bg-[#1e293b] text-white z-50 transition-all duration-300 flex flex-col
+      <aside className={`fixed lg:sticky top-0 left-0 h-screen bg-white border-r border-slate-200 z-50 transition-all duration-300 flex flex-col
         ${mobileSidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}
         ${sidebarOpen ? "w-64" : "w-16"}`}>
-        <div className="p-4 border-b border-slate-600/30 flex items-center justify-between">
+        <div className="p-4 border-b border-slate-200 flex items-center justify-between">
           {sidebarOpen && <img src={lynkHealthLogo} alt="Lynk Health" className="h-8 w-auto" />}
-          <Button variant="ghost" size="sm" className="text-white hover:bg-white/10 hidden lg:flex"
+          <Button variant="ghost" size="sm" className="text-slate-600 hover:bg-slate-100 hidden lg:flex"
                   onClick={() => setSidebarOpen(!sidebarOpen)}>
             <Menu className="w-5 h-5" />
           </Button>
-          <Button variant="ghost" size="sm" className="text-white hover:bg-white/10 lg:hidden"
+          <Button variant="ghost" size="sm" className="text-slate-600 hover:bg-slate-100 lg:hidden"
                   onClick={() => setMobileSidebarOpen(false)}>
             <X className="w-5 h-5" />
           </Button>
@@ -3980,30 +3980,30 @@ export default function AdminDashboard() {
               key={item.id}
               onClick={() => { setActiveTab(item.id); setMobileSidebarOpen(false); }}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors ${
-                activeTab === item.id ? "bg-primary text-white" : "text-slate-300 hover:bg-white/10 hover:text-white"
+                activeTab === item.id ? "bg-primary text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
               }`}
             >
               <item.icon className="w-5 h-5 flex-shrink-0" />
               {sidebarOpen && <span>{item.label}</span>}
             </button>
           ))}
-          <div className="border-t border-slate-600/30 mt-3 pt-3">
+          <div className="border-t border-slate-200 mt-3 pt-3">
             <Link href="/clinical/dashboard">
-              <div className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors text-cyan-300 hover:bg-white/10 hover:text-cyan-200 cursor-pointer">
+              <div className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors text-cyan-600 hover:bg-cyan-50 hover:text-cyan-700 cursor-pointer">
                 <HeartPulse className="w-5 h-5 flex-shrink-0" />
                 {sidebarOpen && <span>Clinical Platform</span>}
               </div>
             </Link>
           </div>
         </nav>
-        <div className="p-4 border-t border-slate-600/30">
+        <div className="p-4 border-t border-slate-200">
           {sidebarOpen && (
             <div className="mb-3">
-              <p className="text-sm font-medium truncate">{user.name}</p>
-              <p className="text-xs text-slate-400 truncate">{user.email}</p>
+              <p className="text-sm font-medium text-slate-900 truncate">{user.name}</p>
+              <p className="text-xs text-slate-500 truncate">{user.email}</p>
             </div>
           )}
-          <Button variant="ghost" size="sm" className="w-full text-slate-400 hover:text-white hover:bg-white/10 justify-start gap-2"
+          <Button variant="ghost" size="sm" className="w-full text-slate-500 hover:text-slate-900 hover:bg-slate-100 justify-start gap-2"
                   onClick={handleLogout}>
             <LogOut className="w-4 h-4" />
             {sidebarOpen && "Sign Out"}
