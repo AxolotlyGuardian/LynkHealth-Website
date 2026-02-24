@@ -986,6 +986,10 @@ export const calendarEvents = pgTable("calendar_events", {
 export const insertCalendarEventSchema = createInsertSchema(calendarEvents).omit({
   id: true,
   createdAt: true,
+}).extend({
+  startTime: z.coerce.date(),
+  endTime: z.coerce.date().optional().nullable(),
+  nextCallDate: z.coerce.date().optional().nullable(),
 });
 
 export type InsertCalendarEvent = z.infer<typeof insertCalendarEventSchema>;
