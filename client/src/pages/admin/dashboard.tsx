@@ -725,6 +725,11 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
   const practiceStaffList = Array.from(staffMap.values()).sort((a, b) => b.revenueCents - a.revenueCents);
   const practiceTotalMinutes = practiceStaffList.reduce((sum, s) => sum + s.totalMinutes, 0);
   const practiceTotalHours = Math.round(practiceTotalMinutes / 60 * 10) / 10;
+  const practiceBillableMinutes = practiceStaffList.reduce((sum, s) => sum + Math.min(s.estimatedClaims * 20, s.totalMinutes), 0);
+  const practiceBillableHours = Math.round(practiceBillableMinutes / 60 * 10) / 10;
+  const practiceNonBillableMinutes = practiceTotalMinutes - practiceBillableMinutes;
+  const practiceNonBillableHours = Math.round(practiceNonBillableMinutes / 60 * 10) / 10;
+  const practiceBillablePct = practiceTotalMinutes > 0 ? Math.round((practiceBillableMinutes / practiceTotalMinutes) * 100) : 0;
   const practiceTotalFTE = Math.round(practiceTotalHours / FTE_HOURS * 100) / 100;
   const practiceTotalLogs = practiceStaffList.reduce((sum, s) => sum + s.logCount, 0);
   const practiceTotalRevenue = practiceStaffList.reduce((sum, s) => sum + s.revenueCents, 0);
@@ -893,7 +898,7 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                 <p className="text-sm text-slate-500 text-center py-6">No staffing data for {MONTH_DISPLAY[staffMonth]} {staffYear}.</p>
               ) : (
                 <>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 mb-4">
                     <div className="bg-green-50 rounded-lg p-3 text-center">
                       <p className="text-xs text-slate-500">Revenue</p>
                       <p className="text-xl font-bold text-green-700">${(practiceTotalRevenue / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</p>
@@ -909,6 +914,14 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                     <div className="bg-blue-50 rounded-lg p-3 text-center">
                       <p className="text-xs text-slate-500">Total Hours</p>
                       <p className="text-xl font-bold text-blue-700">{practiceTotalHours.toLocaleString()}</p>
+                    </div>
+                    <div className="bg-emerald-50 rounded-lg p-3 text-center">
+                      <p className="text-xs text-slate-500">Billable Hours</p>
+                      <p className="text-xl font-bold text-emerald-700">{practiceBillableHours.toLocaleString()}</p>
+                    </div>
+                    <div className="bg-amber-50 rounded-lg p-3 text-center">
+                      <p className="text-xs text-slate-500">Non-Billable</p>
+                      <p className="text-xl font-bold text-amber-700">{practiceNonBillableHours.toLocaleString()}</p>
                     </div>
                     <div className="bg-teal-50 rounded-lg p-3 text-center">
                       <p className="text-xs text-slate-500">Encounters</p>
@@ -932,6 +945,9 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                           <th className="text-right py-2 px-3 font-medium">Revenue</th>
                           <th className="text-right py-2 px-3 font-medium">Claims</th>
                           <th className="text-right py-2 px-3 font-medium">Hours</th>
+                          <th className="text-right py-2 px-3 font-medium text-emerald-700">Billable</th>
+                          <th className="text-right py-2 px-3 font-medium text-amber-700">Non-Billable</th>
+                          <th className="text-center py-2 px-3 font-medium">Billable %</th>
                           <th className="text-right py-2 px-3 font-medium">Encounters</th>
                           <th className="text-left py-2 px-3 font-medium">Programs</th>
                         </tr>
@@ -939,6 +955,10 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                       <tbody>
                         {practiceStaffList.map((s) => {
                           const hrs = Math.round(s.totalMinutes / 60 * 10) / 10;
+                          const billableMins = Math.min(s.estimatedClaims * 20, s.totalMinutes);
+                          const billableHrs = Math.round(billableMins / 60 * 10) / 10;
+                          const nonBillableHrs = Math.round((s.totalMinutes - billableMins) / 60 * 10) / 10;
+                          const billablePct = s.totalMinutes > 0 ? Math.round((billableMins / s.totalMinutes) * 100) : 0;
                           const rev = s.revenueCents / 100;
                           const deptBreakdowns = Array.from(s.deptBreakdown.values()).sort((a, b) => b.revenueCents - a.revenueCents);
                           const hasDepts = isLynkPractice && deptBreakdowns.length > 1;
@@ -958,6 +978,16 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                                 <td className="py-2 px-3 text-right tabular-nums font-medium text-green-700">${rev.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</td>
                                 <td className="py-2 px-3 text-right tabular-nums">{s.estimatedClaims.toLocaleString()}</td>
                                 <td className="py-2 px-3 text-right tabular-nums">{hrs.toLocaleString()}</td>
+                                <td className="py-2 px-3 text-right tabular-nums text-emerald-700">{billableHrs.toLocaleString()}</td>
+                                <td className="py-2 px-3 text-right tabular-nums text-amber-700">{nonBillableHrs.toLocaleString()}</td>
+                                <td className="py-2 px-3 text-center">
+                                  <div className="flex items-center gap-1.5 justify-center">
+                                    <div className="w-12 h-2 bg-slate-200 rounded-full overflow-hidden">
+                                      <div className={`h-full rounded-full ${billablePct >= 70 ? "bg-emerald-500" : billablePct >= 50 ? "bg-amber-500" : "bg-red-400"}`} style={{ width: `${Math.min(100, billablePct)}%` }} />
+                                    </div>
+                                    <span className={`text-xs font-medium ${billablePct >= 70 ? "text-emerald-700" : billablePct >= 50 ? "text-amber-700" : "text-red-600"}`}>{billablePct}%</span>
+                                  </div>
+                                </td>
                                 <td className="py-2 px-3 text-right tabular-nums">{s.logCount.toLocaleString()}</td>
                                 <td className="py-2 px-3">
                                   <div className="flex flex-wrap gap-1">
@@ -972,6 +1002,10 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                               {isOpen && deptBreakdowns.map((db, j) => {
                                 const dbHrs = Math.round(db.minutes / 60 * 10) / 10;
                                 const dbRev = db.revenueCents / 100;
+                                const dbBillableMins = Math.min(db.claims * 20, db.minutes);
+                                const dbBillableHrs = Math.round(dbBillableMins / 60 * 10) / 10;
+                                const dbNonBillableHrs = Math.round((db.minutes - dbBillableMins) / 60 * 10) / 10;
+                                const dbBillablePct = db.minutes > 0 ? Math.round((dbBillableMins / db.minutes) * 100) : 0;
                                 return (
                                   <tr key={`dept-${j}`} className="border-b bg-slate-50/80">
                                     <td className="py-1.5 px-3 pl-10">
@@ -980,6 +1014,9 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                                     <td className="py-1.5 px-3 text-right tabular-nums text-xs text-green-600">${dbRev.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</td>
                                     <td className="py-1.5 px-3 text-right tabular-nums text-xs text-slate-600">{db.claims.toLocaleString()}</td>
                                     <td className="py-1.5 px-3 text-right tabular-nums text-xs text-slate-600">{dbHrs.toLocaleString()}</td>
+                                    <td className="py-1.5 px-3 text-right tabular-nums text-xs text-emerald-600">{dbBillableHrs.toLocaleString()}</td>
+                                    <td className="py-1.5 px-3 text-right tabular-nums text-xs text-amber-600">{dbNonBillableHrs.toLocaleString()}</td>
+                                    <td className="py-1.5 px-3 text-center text-xs text-slate-500">{dbBillablePct}%</td>
                                     <td className="py-1.5 px-3 text-right tabular-nums text-xs text-slate-600">{db.encounters.toLocaleString()}</td>
                                     <td className="py-1.5 px-3">
                                       <div className="flex flex-wrap gap-1">
@@ -1003,6 +1040,11 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                           <td className="py-2 px-3 text-right text-green-700">${(practiceTotalRevenue / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</td>
                           <td className="py-2 px-3 text-right">{practiceTotalClaims.toLocaleString()}</td>
                           <td className="py-2 px-3 text-right">{practiceTotalHours.toLocaleString()}</td>
+                          <td className="py-2 px-3 text-right text-emerald-700">{practiceBillableHours.toLocaleString()}</td>
+                          <td className="py-2 px-3 text-right text-amber-700">{practiceNonBillableHours.toLocaleString()}</td>
+                          <td className="py-2 px-3 text-center">
+                            <span className={`text-xs font-medium ${practiceBillablePct >= 70 ? "text-emerald-700" : practiceBillablePct >= 50 ? "text-amber-700" : "text-red-600"}`}>{practiceBillablePct}%</span>
+                          </td>
                           <td className="py-2 px-3 text-right">{practiceTotalLogs.toLocaleString()}</td>
                           <td className="py-2 px-3"></td>
                         </tr>
@@ -2269,6 +2311,11 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
 
   const totalMinutes = staffList.reduce((sum, s) => sum + s.totalMinutes, 0);
   const totalHours = Math.round(totalMinutes / 60 * 10) / 10;
+  const totalBillableMinutes = staffList.reduce((sum, s) => sum + Math.min(s.estimatedClaims * 20, s.totalMinutes), 0);
+  const totalBillableHours = Math.round(totalBillableMinutes / 60 * 10) / 10;
+  const totalNonBillableMinutes = totalMinutes - totalBillableMinutes;
+  const totalNonBillableHours = Math.round(totalNonBillableMinutes / 60 * 10) / 10;
+  const totalBillablePct = totalMinutes > 0 ? Math.round((totalBillableMinutes / totalMinutes) * 100) : 0;
   const totalFTE = Math.round(totalHours / FTE_HOURS * 100) / 100;
   const totalLogs = staffList.reduce((sum, s) => sum + s.logCount, 0);
   const totalRevenue = staffList.reduce((sum, s) => sum + s.revenueCents, 0);
@@ -2281,16 +2328,20 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
   const roleSummary = Array.from(roleMap.entries()).sort((a, b) => b[1] - a[1]);
 
   const exportCSV = () => {
-    const header = "Staff Name,Role,Revenue,Claims,Total Hours,FTE,Encounters,Practices,Programs\n";
+    const header = "Staff Name,Role,Revenue,Claims,Total Hours,Billable Hours,Non-Billable Hours,Billable %,FTE,Encounters,Practices,Programs\n";
     const csvRows = staffList.map(s => {
       const hours = Math.round(s.totalMinutes / 60 * 10) / 10;
+      const sBillableMins = Math.min(s.estimatedClaims * 20, s.totalMinutes);
+      const billableHrs = Math.round(sBillableMins / 60 * 10) / 10;
+      const nonBillableHrs = Math.round((s.totalMinutes - sBillableMins) / 60 * 10) / 10;
+      const billPct = s.totalMinutes > 0 ? Math.round((sBillableMins / s.totalMinutes) * 100) : 0;
       const fte = Math.round(hours / FTE_HOURS * 100) / 100;
       const rev = (s.revenueCents / 100).toFixed(2);
       const programs = Object.entries(s.programs).map(([k, v]) => `${k}: ${Math.round(v / 60 * 10) / 10}h`).join("; ");
       const nonLynk = Array.from(s.practiceIds).filter(id => id !== lynkPracticeId).map(id => practiceNameMap.get(id) || "").filter(Boolean);
       const depts = Array.from(s.departments);
       const allPracticeNames = [...nonLynk, ...depts].join("; ");
-      return `"${s.name}","${s.role}",${rev},${s.estimatedClaims},${hours},${fte},${s.logCount},"${allPracticeNames}","${programs}"`;
+      return `"${s.name}","${s.role}",${rev},${s.estimatedClaims},${hours},${billableHrs},${nonBillableHrs},${billPct}%,${fte},${s.logCount},"${allPracticeNames}","${programs}"`;
     });
     const blob = new Blob([header + csvRows.join("\n")], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
@@ -2372,7 +2423,7 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
         </Card>
       ) : (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3">
+          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-9 gap-3">
             <Card className="bg-green-50 border-green-200">
               <CardContent className="pt-4 pb-3">
                 <p className="text-xs text-green-600 uppercase tracking-wide">Total Revenue</p>
@@ -2395,6 +2446,18 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
               <CardContent className="pt-4 pb-3">
                 <p className="text-xs text-slate-500 uppercase tracking-wide">Total Hours</p>
                 <p className="text-2xl font-bold mt-1">{totalHours.toLocaleString()}</p>
+              </CardContent>
+            </Card>
+            <Card className="bg-emerald-50 border-emerald-200">
+              <CardContent className="pt-4 pb-3">
+                <p className="text-xs text-emerald-600 uppercase tracking-wide">Billable Hours</p>
+                <p className="text-2xl font-bold mt-1 text-emerald-700">{totalBillableHours.toLocaleString()}</p>
+              </CardContent>
+            </Card>
+            <Card className="bg-amber-50 border-amber-200">
+              <CardContent className="pt-4 pb-3">
+                <p className="text-xs text-amber-600 uppercase tracking-wide">Non-Billable</p>
+                <p className="text-2xl font-bold mt-1 text-amber-700">{totalNonBillableHours.toLocaleString()}</p>
               </CardContent>
             </Card>
             <Card>
@@ -2431,6 +2494,9 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
                       <th className="text-right py-2 px-3 font-medium">Revenue</th>
                       <th className="text-right py-2 px-3 font-medium">Claims</th>
                       <th className="text-right py-2 px-3 font-medium">Hours</th>
+                      <th className="text-right py-2 px-3 font-medium text-emerald-700">Billable</th>
+                      <th className="text-right py-2 px-3 font-medium text-amber-700">Non-Billable</th>
+                      <th className="text-center py-2 px-3 font-medium">Billable %</th>
                       <th className="text-center py-2 px-3 font-medium">FTE</th>
                       <th className="text-right py-2 px-3 font-medium">Encounters</th>
                       <th className="text-right py-2 px-3 font-medium">New Enrollments</th>
@@ -2441,6 +2507,10 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
                   <tbody>
                     {staffList.map((s, i) => {
                       const hours = Math.round(s.totalMinutes / 60 * 10) / 10;
+                      const sBillableMins = Math.min(s.estimatedClaims * 20, s.totalMinutes);
+                      const sBillableHrs = Math.round(sBillableMins / 60 * 10) / 10;
+                      const sNonBillableHrs = Math.round((s.totalMinutes - sBillableMins) / 60 * 10) / 10;
+                      const sBillablePct = s.totalMinutes > 0 ? Math.round((sBillableMins / s.totalMinutes) * 100) : 0;
                       const fte = Math.round(hours / FTE_HOURS * 100) / 100;
                       const rev = s.revenueCents / 100;
                       const nonLynkPractices = Array.from(s.practiceIds).filter(id => id !== lynkPracticeId).map(id => practiceNameMap.get(id) || "").filter(Boolean);
@@ -2485,6 +2555,16 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
                           <td className="py-2 px-3 text-right tabular-nums font-medium text-green-700">${rev.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</td>
                           <td className="py-2 px-3 text-right tabular-nums">{s.estimatedClaims.toLocaleString()}</td>
                           <td className="py-2 px-3 text-right tabular-nums">{hours.toLocaleString()}</td>
+                          <td className="py-2 px-3 text-right tabular-nums text-emerald-700">{sBillableHrs.toLocaleString()}</td>
+                          <td className="py-2 px-3 text-right tabular-nums text-amber-700">{sNonBillableHrs.toLocaleString()}</td>
+                          <td className="py-2 px-3 text-center">
+                            <div className="flex items-center gap-1.5 justify-center">
+                              <div className="w-12 h-2 bg-slate-200 rounded-full overflow-hidden">
+                                <div className={`h-full rounded-full ${sBillablePct >= 70 ? "bg-emerald-500" : sBillablePct >= 50 ? "bg-amber-500" : "bg-red-400"}`} style={{ width: `${Math.min(100, sBillablePct)}%` }} />
+                              </div>
+                              <span className={`text-xs font-medium ${sBillablePct >= 70 ? "text-emerald-700" : sBillablePct >= 50 ? "text-amber-700" : "text-red-600"}`}>{sBillablePct}%</span>
+                            </div>
+                          </td>
                           <td className="py-2 px-3 text-center">
                             <span className={`px-2 py-0.5 rounded text-xs font-medium ${
                               fte >= 1 ? "bg-green-100 text-green-700" : fte >= 0.5 ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-600"
@@ -2516,6 +2596,10 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
                         {isExpanded && breakdowns.map((pb, j) => {
                           const pbHours = Math.round(pb.minutes / 60 * 10) / 10;
                           const pbRev = pb.revenueCents / 100;
+                          const pbBillableMins = Math.min(pb.claims * 20, pb.minutes);
+                          const pbBillableHrs = Math.round(pbBillableMins / 60 * 10) / 10;
+                          const pbNonBillableHrs = Math.round((pb.minutes - pbBillableMins) / 60 * 10) / 10;
+                          const pbBillablePct = pb.minutes > 0 ? Math.round((pbBillableMins / pb.minutes) * 100) : 0;
                           const pbEnrollments = s.role === "Enrollment Specialist" && enrollmentData?.deltas
                             ? enrollmentData.deltas.filter((d: any) => d.practiceName === pb.name && d.newEnrollments > 0).reduce((sum: number, d: any) => sum + d.newEnrollments, 0)
                             : 0;
@@ -2527,6 +2611,9 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
                               <td className="py-1.5 px-3 text-right tabular-nums text-xs text-green-600">${pbRev.toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</td>
                               <td className="py-1.5 px-3 text-right tabular-nums text-xs text-slate-600">{pb.claims.toLocaleString()}</td>
                               <td className="py-1.5 px-3 text-right tabular-nums text-xs text-slate-600">{pbHours.toLocaleString()}</td>
+                              <td className="py-1.5 px-3 text-right tabular-nums text-xs text-emerald-600">{pbBillableHrs.toLocaleString()}</td>
+                              <td className="py-1.5 px-3 text-right tabular-nums text-xs text-amber-600">{pbNonBillableHrs.toLocaleString()}</td>
+                              <td className="py-1.5 px-3 text-center text-xs text-slate-500">{pbBillablePct}%</td>
                               <td className="py-1.5 px-3 text-center text-xs text-slate-400">—</td>
                               <td className="py-1.5 px-3 text-right tabular-nums text-xs text-slate-600">{pb.encounters.toLocaleString()}</td>
                               <td className="py-1.5 px-3 text-right">
@@ -2557,6 +2644,11 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
                       <td className="py-2 px-3 text-right text-green-700">${(totalRevenue / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</td>
                       <td className="py-2 px-3 text-right">{totalClaims.toLocaleString()}</td>
                       <td className="py-2 px-3 text-right">{totalHours.toLocaleString()}</td>
+                      <td className="py-2 px-3 text-right text-emerald-700">{totalBillableHours.toLocaleString()}</td>
+                      <td className="py-2 px-3 text-right text-amber-700">{totalNonBillableHours.toLocaleString()}</td>
+                      <td className="py-2 px-3 text-center">
+                        <span className={`text-xs font-medium ${totalBillablePct >= 70 ? "text-emerald-700" : totalBillablePct >= 50 ? "text-amber-700" : "text-red-600"}`}>{totalBillablePct}%</span>
+                      </td>
                       <td className="py-2 px-3 text-center">{totalFTE.toFixed(2)}</td>
                       <td className="py-2 px-3 text-right">{totalLogs.toLocaleString()}</td>
                       <td className="py-2 px-3 text-right">
