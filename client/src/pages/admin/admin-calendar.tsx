@@ -614,17 +614,24 @@ export default function AdminCalendar({ practices }: { practices: Practice[] }) 
           </SelectContent>
         </Select>
 
-        <div className="flex items-center gap-1 ml-auto">
-          <Button variant={sourceFilter === "all" ? "default" : "outline"} size="sm" className="h-6 text-[11px] px-2" onClick={() => setSourceFilter("all")}>
-            All ({events.length})
-          </Button>
-          <Button variant={sourceFilter === "local" ? "default" : "outline"} size="sm" className="h-6 text-[11px] px-2" onClick={() => setSourceFilter("local")}>
-            Local ({localCount})
-          </Button>
-          <Button variant={sourceFilter === "thoroughcare" ? "default" : "outline"} size="sm" className="h-6 text-[11px] px-2 gap-1" onClick={() => setSourceFilter("thoroughcare")}>
-            <ExternalLink className="w-3 h-3" />
-            TC ({tcCount})
-          </Button>
+        <div className="flex items-center gap-2 ml-auto flex-wrap justify-end">
+          {staffFilter !== "all" && (
+            <span className="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-0.5">
+              TC appointments hidden — ThoroughCare does not include staff assignment on calls
+            </span>
+          )}
+          <div className="flex items-center gap-1">
+            <Button variant={sourceFilter === "all" ? "default" : "outline"} size="sm" className="h-6 text-[11px] px-2" onClick={() => setSourceFilter("all")}>
+              All ({events.length})
+            </Button>
+            <Button variant={sourceFilter === "local" ? "default" : "outline"} size="sm" className="h-6 text-[11px] px-2" onClick={() => setSourceFilter("local")}>
+              Local ({localCount})
+            </Button>
+            <Button variant={sourceFilter === "thoroughcare" ? "default" : "outline"} size="sm" className="h-6 text-[11px] px-2 gap-1" onClick={() => setSourceFilter("thoroughcare")}>
+              <ExternalLink className="w-3 h-3" />
+              TC ({tcCount})
+            </Button>
+          </div>
         </div>
       </div>
 

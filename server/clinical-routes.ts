@@ -1262,39 +1262,10 @@ export function registerClinicalRoutes(app: Express) {
       // When filtering by staff, find patients they have time logs for in ThoroughCare
       if (userFilter) {
         const filterUserName = userMap[userFilter]?.name?.toLowerCase().trim();
-        if (filterUserName) {
-          // Find patients where this staff member has time log entries in the same
-          // month(s) covered by the calendar view. This avoids showing appointments
-          // for patients the staff worked with historically but not this period.
-          const likePattern = `%${filterUserName}%`;
-          const viewStart = startDate ?? new Date();
-          const viewEnd = endDate ?? new Date();
-          const startMonth = viewStart.getMonth() + 1;
-          const startYear = viewStart.getFullYear();
-          const endMonth = viewEnd.getMonth() + 1;
-          const endYear = viewEnd.getFullYear();
-
-          const patientRows = await db.execute(sql`
-            SELECT DISTINCT p.id
-            FROM patients p
-            INNER JOIN tc_staff_time_logs tl
-              ON p.thoroughcare_id = tl.patient_tc_id
-            WHERE tl.patient_tc_id IS NOT NULL
-              AND LOWER(tl.staff_name) LIKE ${likePattern}
-              AND (
-                (tl.year = ${startYear} AND tl.month = ${startMonth})
-                OR (tl.year = ${endYear} AND tl.month = ${endMonth})
-              )
-          `);
-          if (patientRows.rows.length > 0) {
-            const patientIds = new Set((patientRows.rows as any[]).map(r => Number(r.id)));
-            tcEvents = tcEvents.filter(e => e.patientId != null && patientIds.has(e.patientId));
-          } else {
-            tcEvents = [];
-          }
-        } else {
-          tcEvents = [];
-        }
+        // ThoroughCare appointments do not include staff assignment data — the participant
+        // field is null in all records. There is no reliable way to determine which staff
+        // member a TC appointment belongs to, so TC events are excluded when filtering by staff.
+        tcEvents = [];
       }
 
       res.json([...localEvents, ...tcEvents]);
