@@ -1259,15 +1259,30 @@ export function registerClinicalRoutes(app: Express) {
         source: "thoroughcare" as const,
       }));
 
-      // When filtering by staff, match TC appointments by participantName
+      // When filtering by staff, find patients they have time logs for in ThoroughCare
       if (userFilter) {
         const filterUserName = userMap[userFilter]?.name?.toLowerCase().trim();
         if (filterUserName) {
-          tcEvents = tcEvents.filter(e => {
-            const p = e.participantName?.toLowerCase().trim();
-            if (!p) return false;
-            return p === filterUserName || p.includes(filterUserName) || filterUserName.includes(p);
-          });
+          // tc_staff_time_logs has staff_name; match by containment to handle variants like "Christina Sapp (TurnerCare)"
+          const timeLogRows = await db.execute(sql`
+            SELECT DISTINCT patient_tc_id
+            FROM tc_staff_time_logs
+            WHERE patient_tc_id IS NOT NULL
+              AND LOWER(staff_name) LIKE ${'%' + filterUserName + '%'}
+          `);
+          const tcPatientIds = new Set((timeLogRows.rows as any[]).map(r => String(r.patient_tc_id)));
+
+          if (tcPatientIds.size > 0) {
+            // Map TC patient IDs to internal patient IDs
+            const patientRows = await db.execute(sql`
+              SELECT id FROM patients WHERE thoroughcare_id = ANY(${Array.from(tcPatientIds)})
+            `);
+            const patientIds = new Set((patientRows.rows as any[]).map(r => Number(r.id)));
+            tcEvents = tcEvents.filter(e => e.patientId != null && patientIds.has(e.patientId));
+          } else {
+            // Staff member has no time log entries — no TC appointments to show
+            tcEvents = [];
+          }
         } else {
           tcEvents = [];
         }
