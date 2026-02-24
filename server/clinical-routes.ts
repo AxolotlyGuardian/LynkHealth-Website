@@ -1239,7 +1239,7 @@ export function registerClinicalRoutes(app: Express) {
         localEvents = localEvents.filter(e => !e.practiceId || e.practiceId === practiceFilter);
       }
 
-      const tcEvents = tcAppts.map(appt => ({
+      let tcEvents = tcAppts.map(appt => ({
         id: `tc-${appt.id}`,
         title: appt.description || appt.serviceType || "TC Appointment",
         eventType: "tc_appointment",
@@ -1258,6 +1258,19 @@ export function registerClinicalRoutes(app: Express) {
         createdAt: appt.createdAt,
         source: "thoroughcare" as const,
       }));
+
+      // When filtering by staff, match TC appointments by participantName
+      if (userFilter) {
+        const filterUserName = userMap[userFilter]?.name?.toLowerCase().trim();
+        if (filterUserName) {
+          tcEvents = tcEvents.filter(e => {
+            const p = e.participantName?.toLowerCase().trim() || "";
+            return p === filterUserName || p.includes(filterUserName) || filterUserName.includes(p);
+          });
+        } else {
+          tcEvents = [];
+        }
+      }
 
       res.json([...localEvents, ...tcEvents]);
     } catch (error) {
