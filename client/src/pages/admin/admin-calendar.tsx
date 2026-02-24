@@ -96,7 +96,7 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
   other: "Other",
 };
 
-const HOUR_HEIGHT = 56;
+const HOUR_HEIGHT = 80;
 const START_HOUR = 5;
 const END_HOUR = 22;
 const TOTAL_HOURS = END_HOUR - START_HOUR;
@@ -106,6 +106,67 @@ function formatHourLabel(h: number): string {
   if (h === 0 || h === 24) return "12 AM";
   if (h === 12) return "12 PM";
   return h < 12 ? `${h} AM` : `${h - 12} PM`;
+}
+
+function getEventEnd(event: AdminCalendarEvent): number {
+  if (event.endTime) return new Date(event.endTime).getTime();
+  return new Date(event.startTime).getTime() + 30 * 60 * 1000;
+}
+
+interface LayoutEvent extends AdminCalendarEvent {
+  col: number;
+  numCols: number;
+}
+
+function layoutDayEvents(events: AdminCalendarEvent[]): LayoutEvent[] {
+  if (!events.length) return [];
+  const sorted = [...events].sort(
+    (a, b) => new Date(a.startTime).getTime() - new Date(b.startTime).getTime()
+  );
+
+  // Group events that overlap into clusters
+  const groups: AdminCalendarEvent[][] = [];
+  let currentGroup: AdminCalendarEvent[] = [];
+  let groupEnd = 0;
+  for (const event of sorted) {
+    const start = new Date(event.startTime).getTime();
+    if (currentGroup.length === 0 || start < groupEnd) {
+      currentGroup.push(event);
+      groupEnd = Math.max(groupEnd, getEventEnd(event));
+    } else {
+      groups.push(currentGroup);
+      currentGroup = [event];
+      groupEnd = getEventEnd(event);
+    }
+  }
+  if (currentGroup.length > 0) groups.push(currentGroup);
+
+  const result: LayoutEvent[] = [];
+  for (const group of groups) {
+    const colEnds: number[] = [];
+    const groupAssigned: { event: AdminCalendarEvent; col: number }[] = [];
+    for (const event of group) {
+      const start = new Date(event.startTime).getTime();
+      let placed = false;
+      for (let c = 0; c < colEnds.length; c++) {
+        if (colEnds[c] <= start) {
+          groupAssigned.push({ event, col: c });
+          colEnds[c] = getEventEnd(event);
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) {
+        groupAssigned.push({ event, col: colEnds.length });
+        colEnds.push(getEventEnd(event));
+      }
+    }
+    const numCols = colEnds.length;
+    for (const { event, col } of groupAssigned) {
+      result.push({ ...event, col, numCols });
+    }
+  }
+  return result;
 }
 
 function getEventPosition(event: AdminCalendarEvent): { top: number; height: number } {
@@ -118,7 +179,7 @@ function getEventPosition(event: AdminCalendarEvent): { top: number; height: num
     durationHours = Math.max(endHours - startHours, 0.25);
   }
   const top = Math.max(0, (startHours - START_HOUR) * HOUR_HEIGHT);
-  const height = Math.max(durationHours * HOUR_HEIGHT, 26);
+  const height = Math.max(durationHours * HOUR_HEIGHT, 28);
   return { top, height };
 }
 
@@ -605,36 +666,47 @@ export default function AdminCalendar({ practices }: { practices: Practice[] }) 
               </div>
               {/* Day columns */}
               {weekDays.map((day) => {
-                const dayEvents = getEventsForDay(day);
+                const rawEvents = getEventsForDay(day);
+                const dayEvents = layoutDayEvents(rawEvents);
                 const isToday = isSameDay(day, today);
                 return (
                   <div key={day.toISOString()} className={`relative border-r border-slate-200 last:border-r-0 ${isToday ? "bg-blue-50/30" : "bg-white"}`}>
                     {/* Hour lines */}
                     {HOURS.map((h) => (
-                      <div key={h} className="absolute w-full border-t border-slate-100" style={{ top: `${(h - START_HOUR) * HOUR_HEIGHT}px` }} />
+                      <div key={h} className="absolute w-full border-t border-slate-200" style={{ top: `${(h - START_HOUR) * HOUR_HEIGHT}px` }} />
                     ))}
                     {/* Half-hour lines */}
                     {HOURS.slice(0, -1).map((h) => (
-                      <div key={`${h}-half`} className="absolute w-full border-t border-slate-50" style={{ top: `${(h - START_HOUR + 0.5) * HOUR_HEIGHT}px` }} />
+                      <div key={`${h}-half`} className="absolute w-full border-t border-slate-100 border-dashed" style={{ top: `${(h - START_HOUR + 0.5) * HOUR_HEIGHT}px` }} />
                     ))}
                     {/* Events */}
                     {dayEvents.map((event) => {
                       const { top, height } = getEventPosition(event);
                       const isTc = event.source === "thoroughcare";
+                      const colW = 100 / event.numCols;
+                      const GAP = 2;
+                      const leftPct = event.col * colW;
                       return (
                         <div
                           key={event.id}
-                          className={`absolute rounded overflow-hidden border cursor-pointer hover:shadow-md hover:z-20 transition-shadow ${EVENT_TYPE_COLORS[event.eventType] || EVENT_TYPE_COLORS.other} ${isTc ? "border-l-[3px] border-l-teal-500" : ""}`}
-                          style={{ top: `${top}px`, height: `${height}px`, left: "2px", right: "2px", zIndex: 10 }}
+                          className={`absolute rounded overflow-hidden border cursor-pointer hover:shadow-lg hover:z-20 transition-shadow ${EVENT_TYPE_COLORS[event.eventType] || EVENT_TYPE_COLORS.other} ${isTc ? "border-l-[3px] border-l-teal-500" : ""}`}
+                          style={{
+                            top: `${top}px`,
+                            height: `${height}px`,
+                            left: `calc(${leftPct}% + ${GAP}px)`,
+                            width: `calc(${colW}% - ${GAP * 2}px)`,
+                            zIndex: 10,
+                          }}
                           onClick={() => openEvent(event)}
                           title={`${event.title}${event.patientName ? ` — ${event.patientName}` : ""}${event.userName ? ` (${event.userName})` : ""}`}
                         >
-                          <div className="px-1.5 py-0.5 h-full flex flex-col overflow-hidden">
-                            <p className="text-[10px] font-semibold truncate leading-tight">{formatTime(event.startTime)} {event.title}</p>
-                            {height > 36 && event.patientName && (
+                          <div className="px-1.5 py-1 h-full flex flex-col overflow-hidden gap-0.5">
+                            <p className="text-[10px] font-bold truncate leading-tight">{formatTime(event.startTime)}</p>
+                            <p className="text-[10px] font-semibold truncate leading-tight">{event.title}</p>
+                            {height > 48 && event.patientName && (
                               <p className="text-[9px] truncate opacity-75 leading-tight">{event.patientName}</p>
                             )}
-                            {height > 52 && event.userName && (
+                            {height > 64 && event.userName && (
                               <p className="text-[9px] truncate opacity-60 leading-tight">{event.userName}</p>
                             )}
                           </div>
