@@ -96,6 +96,32 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
   other: "Other",
 };
 
+const HOUR_HEIGHT = 56;
+const START_HOUR = 5;
+const END_HOUR = 22;
+const TOTAL_HOURS = END_HOUR - START_HOUR;
+const HOURS = Array.from({ length: TOTAL_HOURS + 1 }, (_, i) => i + START_HOUR);
+
+function formatHourLabel(h: number): string {
+  if (h === 0 || h === 24) return "12 AM";
+  if (h === 12) return "12 PM";
+  return h < 12 ? `${h} AM` : `${h - 12} PM`;
+}
+
+function getEventPosition(event: AdminCalendarEvent): { top: number; height: number } {
+  const start = new Date(event.startTime);
+  const startHours = start.getHours() + start.getMinutes() / 60;
+  let durationHours = 0.5;
+  if (event.endTime) {
+    const end = new Date(event.endTime);
+    const endHours = end.getHours() + end.getMinutes() / 60;
+    durationHours = Math.max(endHours - startHours, 0.25);
+  }
+  const top = Math.max(0, (startHours - START_HOUR) * HOUR_HEIGHT);
+  const height = Math.max(durationHours * HOUR_HEIGHT, 26);
+  return { top, height };
+}
+
 function getMonday(date: Date): Date {
   const d = new Date(date);
   const day = d.getDay();
@@ -546,38 +572,80 @@ export default function AdminCalendar({ practices }: { practices: Practice[] }) 
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600" />
         </div>
       ) : viewMode === "week" ? (
-        <div className="grid grid-cols-7 gap-2">
-          {weekDays.map((day) => {
-            const dayEvents = getEventsForDay(day);
-            const isToday = isSameDay(day, today);
-            return (
-              <div key={day.toISOString()} className="min-h-[240px]">
-                <div
-                  className={`text-center py-2 rounded-t-lg border-b-2 ${
-                    isToday
-                      ? "bg-blue-600 text-white border-blue-600"
-                      : "bg-slate-50 text-slate-700 border-slate-200"
-                  }`}
-                >
-                  <div className="text-xs font-medium uppercase tracking-wide">
+        <div className="overflow-hidden rounded-lg border border-slate-200">
+          {/* Day headers */}
+          <div className="grid border-b border-slate-200 bg-slate-50" style={{ gridTemplateColumns: "52px repeat(7, 1fr)" }}>
+            <div className="border-r border-slate-200" />
+            {weekDays.map((day) => {
+              const isToday = isSameDay(day, today);
+              return (
+                <div key={day.toISOString()} className={`text-center py-2 border-r border-slate-200 last:border-r-0 ${isToday ? "bg-blue-600" : ""}`}>
+                  <div className={`text-xs font-medium uppercase tracking-wide ${isToday ? "text-blue-100" : "text-slate-500"}`}>
                     {formatDayName(day)}
                   </div>
                   <div className={`text-lg font-bold ${isToday ? "text-white" : "text-slate-900"}`}>
                     {day.getDate()}
                   </div>
                 </div>
-                <div className="space-y-1.5 pt-2 min-h-[180px]">
-                  {dayEvents.length === 0 ? (
-                    <p className="text-xs text-slate-400 text-center pt-4">No events</p>
-                  ) : (
-                    dayEvents.map((event) => (
-                      <AdminEventCard key={event.id} event={event} practiceMap={practiceMap} onClick={() => openEvent(event)} onDelete={event.source === "local" ? () => deleteMutation.mutate(event.id) : undefined} compact={false} />
-                    ))
-                  )}
-                </div>
+              );
+            })}
+          </div>
+          {/* Scrollable time grid */}
+          <div className="overflow-y-auto" style={{ maxHeight: "620px" }}>
+            <div className="relative" style={{ display: "grid", gridTemplateColumns: "52px repeat(7, 1fr)", height: `${TOTAL_HOURS * HOUR_HEIGHT}px` }}>
+              {/* Time gutter */}
+              <div className="relative border-r border-slate-200 bg-white">
+                {HOURS.map((h) => (
+                  <div key={h} className="absolute w-full flex justify-end pr-2" style={{ top: `${(h - START_HOUR) * HOUR_HEIGHT}px` }}>
+                    <span className="text-[10px] text-slate-400 leading-none -translate-y-[9px]">
+                      {formatHourLabel(h)}
+                    </span>
+                  </div>
+                ))}
               </div>
-            );
-          })}
+              {/* Day columns */}
+              {weekDays.map((day) => {
+                const dayEvents = getEventsForDay(day);
+                const isToday = isSameDay(day, today);
+                return (
+                  <div key={day.toISOString()} className={`relative border-r border-slate-200 last:border-r-0 ${isToday ? "bg-blue-50/30" : "bg-white"}`}>
+                    {/* Hour lines */}
+                    {HOURS.map((h) => (
+                      <div key={h} className="absolute w-full border-t border-slate-100" style={{ top: `${(h - START_HOUR) * HOUR_HEIGHT}px` }} />
+                    ))}
+                    {/* Half-hour lines */}
+                    {HOURS.slice(0, -1).map((h) => (
+                      <div key={`${h}-half`} className="absolute w-full border-t border-slate-50" style={{ top: `${(h - START_HOUR + 0.5) * HOUR_HEIGHT}px` }} />
+                    ))}
+                    {/* Events */}
+                    {dayEvents.map((event) => {
+                      const { top, height } = getEventPosition(event);
+                      const isTc = event.source === "thoroughcare";
+                      return (
+                        <div
+                          key={event.id}
+                          className={`absolute rounded overflow-hidden border cursor-pointer hover:shadow-md hover:z-20 transition-shadow ${EVENT_TYPE_COLORS[event.eventType] || EVENT_TYPE_COLORS.other} ${isTc ? "border-l-[3px] border-l-teal-500" : ""}`}
+                          style={{ top: `${top}px`, height: `${height}px`, left: "2px", right: "2px", zIndex: 10 }}
+                          onClick={() => openEvent(event)}
+                          title={`${event.title}${event.patientName ? ` — ${event.patientName}` : ""}${event.userName ? ` (${event.userName})` : ""}`}
+                        >
+                          <div className="px-1.5 py-0.5 h-full flex flex-col overflow-hidden">
+                            <p className="text-[10px] font-semibold truncate leading-tight">{formatTime(event.startTime)} {event.title}</p>
+                            {height > 36 && event.patientName && (
+                              <p className="text-[9px] truncate opacity-75 leading-tight">{event.patientName}</p>
+                            )}
+                            {height > 52 && event.userName && (
+                              <p className="text-[9px] truncate opacity-60 leading-tight">{event.userName}</p>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
         </div>
       ) : (
         <div>
