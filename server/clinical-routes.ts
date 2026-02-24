@@ -1270,26 +1270,32 @@ export function registerClinicalRoutes(app: Express) {
     try {
       console.log("[TC Calendar Sync] Starting per-patient appointment sync from ThoroughCare...");
 
-      const allPatients = await db.select({
+      const activePatients = await db.select({
         id: patients.id,
         thoroughcareId: patients.thoroughcareId,
         practiceId: patients.practiceId,
-      }).from(patients).where(sql`${patients.thoroughcareId} IS NOT NULL`);
+      }).from(patients).where(
+        and(
+          sql`${patients.thoroughcareId} IS NOT NULL`,
+          eq(patients.status, "active")
+        )
+      );
 
-      if (allPatients.length === 0) {
-        return res.json({ synced: 0, patientsProcessed: 0, total: 0, message: "No patients with ThoroughCare IDs found" });
+      if (activePatients.length === 0) {
+        return res.json({ synced: 0, patientsProcessed: 0, total: 0, message: "No active patients with ThoroughCare IDs found" });
       }
 
-      console.log(`[TC Calendar Sync] Fetching appointments for ${allPatients.length} patients...`);
+      console.log(`[TC Calendar Sync] Fetching appointments for ${activePatients.length} active patients...`);
 
       let totalFetched = 0;
       let synced = 0;
       let errors = 0;
       const allRecords: any[] = [];
 
-      const CONCURRENCY = 5;
-      for (let i = 0; i < allPatients.length; i += CONCURRENCY) {
-        const batch = allPatients.slice(i, i + CONCURRENCY);
+      const CONCURRENCY = 2;
+      const DELAY_BETWEEN_BATCHES = 500;
+      for (let i = 0; i < activePatients.length; i += CONCURRENCY) {
+        const batch = activePatients.slice(i, i + CONCURRENCY);
         const results = await Promise.allSettled(
           batch.map(async (p) => {
             const appts = await fetchAppointmentsForPatient(p.thoroughcareId!);
@@ -1320,9 +1326,17 @@ export function registerClinicalRoutes(app: Express) {
             errors++;
           }
         }
+
+        if (i + CONCURRENCY < activePatients.length) {
+          await new Promise(resolve => setTimeout(resolve, DELAY_BETWEEN_BATCHES));
+        }
+
+        if ((i + CONCURRENCY) % 50 === 0) {
+          console.log(`[TC Calendar Sync] Progress: ${Math.min(i + CONCURRENCY, activePatients.length)}/${activePatients.length} patients processed, ${totalFetched} appointments found`);
+        }
       }
 
-      if (totalFetched === 0 && errors === allPatients.length) {
+      if (totalFetched === 0 && errors === activePatients.length) {
         console.error("[TC Calendar Sync] All patient fetches failed - preserving existing data");
         return res.status(502).json({ error: "Failed to fetch appointments from ThoroughCare. Existing data preserved." });
       }
@@ -1336,8 +1350,8 @@ export function registerClinicalRoutes(app: Express) {
         synced += insertBatch.length;
       }
 
-      console.log(`[TC Calendar Sync] Complete: ${synced} appointments synced from ${allPatients.length} patients (${errors} patient fetch errors)`);
-      res.json({ synced, patientsProcessed: allPatients.length, errors, total: totalFetched });
+      console.log(`[TC Calendar Sync] Complete: ${synced} appointments synced from ${activePatients.length} active patients (${errors} errors)`);
+      res.json({ synced, patientsProcessed: activePatients.length, errors, total: totalFetched });
     } catch (error: any) {
       console.error("[TC Calendar Sync] Error:", error.message);
       res.status(500).json({ error: "Failed to sync calendar from ThoroughCare" });
