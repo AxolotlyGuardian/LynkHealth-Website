@@ -1714,4 +1714,348 @@ export function registerClinicalRoutes(app: Express) {
     }
   });
 
+  // ============================================================
+  // Analytics & Reporting Endpoints
+  // ============================================================
+
+  app.get("/api/admin/analytics/staff-productivity", adminAuth, async (req, res) => {
+    try {
+      const { month, year, practiceId, department } = req.query;
+      const m = (month as string) || "JAN";
+      const y = parseInt(year as string) || new Date().getFullYear();
+      const conditions: any[] = [sql`month = ${m}`, sql`year = ${y}`];
+      if (practiceId && practiceId !== "all") conditions.push(sql`practice_id = ${parseInt(practiceId as string)}`);
+      if (department && department !== "all") conditions.push(sql`department = ${department}`);
+      const where = sql.join(conditions, sql` AND `);
+
+      const [programResult, staffResult, totalResult] = await Promise.all([
+        db.execute(sql`
+          SELECT 
+            staff_tc_id,
+            staff_name,
+            staff_role,
+            program_type,
+            SUM(minutes) as total_minutes,
+            COUNT(DISTINCT patient_tc_id) as patient_count,
+            COUNT(*) as log_count
+          FROM tc_staff_time_logs
+          WHERE ${where}
+          GROUP BY staff_tc_id, staff_name, staff_role, program_type
+          ORDER BY total_minutes DESC
+        `),
+        db.execute(sql`
+          SELECT 
+            staff_tc_id,
+            COUNT(DISTINCT patient_tc_id) as distinct_patient_count
+          FROM tc_staff_time_logs
+          WHERE ${where}
+          GROUP BY staff_tc_id
+        `),
+        db.execute(sql`
+          SELECT COUNT(DISTINCT patient_tc_id) as total_unique_patients
+          FROM tc_staff_time_logs
+          WHERE ${where}
+        `),
+      ]);
+      const staffPatients = new Map<string, number>();
+      for (const row of staffResult.rows as any[]) {
+        staffPatients.set(row.staff_tc_id, Number(row.distinct_patient_count));
+      }
+      const totalUniquePatients = Number((totalResult.rows as any[])[0]?.total_unique_patients || 0);
+      res.json({ programRows: programResult.rows, staffPatients: Object.fromEntries(staffPatients), totalUniquePatients });
+    } catch (error) {
+      console.error("[Analytics] Staff productivity error:", error);
+      res.status(500).json({ error: "Failed to get staff productivity" });
+    }
+  });
+
+  app.get("/api/admin/analytics/staff-trends", adminAuth, async (req, res) => {
+    try {
+      const months = parseInt(req.query.months as string) || 6;
+      const { practiceId, department } = req.query;
+      const conditions: any[] = [];
+      if (practiceId && practiceId !== "all") conditions.push(sql`practice_id = ${parseInt(practiceId as string)}`);
+      if (department && department !== "all") conditions.push(sql`department = ${department}`);
+
+      const now = new Date();
+      const MONTHS_ARR = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+      const monthFilters: any[] = [];
+      for (let i = 0; i < months; i++) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        monthFilters.push(sql`(month = ${MONTHS_ARR[d.getMonth()]} AND year = ${d.getFullYear()})`);
+      }
+      if (monthFilters.length > 0) conditions.push(sql`(${sql.join(monthFilters, sql` OR `)})`);
+      const where = conditions.length > 0 ? sql.join(conditions, sql` AND `) : sql`1=1`;
+
+      const result = await db.execute(sql`
+        SELECT 
+          staff_name,
+          month,
+          year,
+          SUM(minutes) as total_minutes,
+          COUNT(DISTINCT patient_tc_id) as patient_count,
+          COUNT(DISTINCT program_type) as program_count
+        FROM tc_staff_time_logs
+        WHERE ${where}
+        GROUP BY staff_name, month, year
+        ORDER BY year, month
+      `);
+      res.json(result.rows);
+    } catch (error) {
+      console.error("[Analytics] Staff trends error:", error);
+      res.status(500).json({ error: "Failed to get staff trends" });
+    }
+  });
+
+  app.get("/api/admin/analytics/patient-engagement", adminAuth, async (req, res) => {
+    try {
+      const { month, year, practiceId, department } = req.query;
+      const m = (month as string) || "JAN";
+      const y = parseInt(year as string) || new Date().getFullYear();
+      const conditions: any[] = [sql`t.month = ${m}`, sql`t.year = ${y}`];
+      if (practiceId && practiceId !== "all") conditions.push(sql`t.practice_id = ${parseInt(practiceId as string)}`);
+      if (department && department !== "all") conditions.push(sql`t.department = ${department}`);
+      const where = sql.join(conditions, sql` AND `);
+
+      const result = await db.execute(sql`
+        SELECT 
+          t.patient_tc_id,
+          t.program_type,
+          SUM(t.minutes) as total_minutes,
+          COUNT(*) as log_count,
+          COUNT(DISTINCT t.staff_tc_id) as staff_count
+        FROM tc_staff_time_logs t
+        WHERE ${where} AND t.patient_tc_id IS NOT NULL
+        GROUP BY t.patient_tc_id, t.program_type
+        ORDER BY total_minutes DESC
+      `);
+
+      const patientPrograms = result.rows as any[];
+      const thresholdMap: Record<string, number> = { CCM: 20, RPM: 20, BHI: 20, PCM: 30, RTM: 20 };
+      let meetingThreshold = 0;
+      let belowThreshold = 0;
+      let totalMinutes = 0;
+      const patientTotals = new Map<string, number>();
+
+      for (const row of patientPrograms) {
+        const mins = Number(row.total_minutes);
+        totalMinutes += mins;
+        const threshold = thresholdMap[row.program_type] || 20;
+        if (mins >= threshold) meetingThreshold++;
+        else belowThreshold++;
+        const existing = patientTotals.get(row.patient_tc_id) || 0;
+        patientTotals.set(row.patient_tc_id, existing + mins);
+      }
+
+      const uniquePatients = patientTotals.size;
+      const avgMinutesPerPatient = uniquePatients > 0 ? Math.round(totalMinutes / uniquePatients) : 0;
+
+      const minutesBuckets = { under10: 0, ten_to_20: 0, twenty_to_40: 0, forty_to_60: 0, over60: 0 };
+      for (const [, mins] of patientTotals) {
+        if (mins < 10) minutesBuckets.under10++;
+        else if (mins < 20) minutesBuckets.ten_to_20++;
+        else if (mins < 40) minutesBuckets.twenty_to_40++;
+        else if (mins < 60) minutesBuckets.forty_to_60++;
+        else minutesBuckets.over60++;
+      }
+
+      const topPatients = Array.from(patientTotals.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 10)
+        .map(([id, mins]) => ({ patientTcId: id, totalMinutes: mins }));
+
+      res.json({
+        uniquePatients,
+        totalMinutes,
+        avgMinutesPerPatient,
+        meetingThreshold,
+        belowThreshold,
+        minutesBuckets,
+        topPatients,
+        programBreakdown: patientPrograms.slice(0, 500),
+      });
+    } catch (error) {
+      console.error("[Analytics] Patient engagement error:", error);
+      res.status(500).json({ error: "Failed to get patient engagement" });
+    }
+  });
+
+  app.get("/api/admin/analytics/program-performance", adminAuth, async (req, res) => {
+    try {
+      const months = parseInt(req.query.months as string) || 6;
+      const { practiceId, department } = req.query;
+      const conditions: any[] = [];
+      if (practiceId && practiceId !== "all") conditions.push(sql`practice_id = ${parseInt(practiceId as string)}`);
+      if (department && department !== "all") conditions.push(sql`department = ${department}`);
+
+      const now = new Date();
+      const MONTHS_ARR = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+      const monthFilters: any[] = [];
+      for (let i = 0; i < months; i++) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        monthFilters.push(sql`(month = ${MONTHS_ARR[d.getMonth()]} AND year = ${d.getFullYear()})`);
+      }
+      if (monthFilters.length > 0) conditions.push(sql`(${sql.join(monthFilters, sql` OR `)})`);
+      const where = conditions.length > 0 ? sql.join(conditions, sql` AND `) : sql`1=1`;
+
+      const result = await db.execute(sql`
+        SELECT 
+          program_type,
+          month,
+          year,
+          SUM(minutes) as total_minutes,
+          COUNT(DISTINCT patient_tc_id) as patient_count,
+          COUNT(DISTINCT staff_tc_id) as staff_count,
+          COUNT(*) as log_count
+        FROM tc_staff_time_logs
+        WHERE ${where}
+        GROUP BY program_type, month, year
+        ORDER BY program_type, year, month
+      `);
+      res.json(result.rows);
+    } catch (error) {
+      console.error("[Analytics] Program performance error:", error);
+      res.status(500).json({ error: "Failed to get program performance" });
+    }
+  });
+
+  app.get("/api/admin/analytics/practice-deep-dive", adminAuth, async (req, res) => {
+    try {
+      const { month, year } = req.query;
+      const m = (month as string) || "JAN";
+      const y = parseInt(year as string) || new Date().getFullYear();
+
+      const result = await db.execute(sql`
+        SELECT 
+          t.practice_id,
+          p.name as practice_name,
+          SUM(t.minutes) as total_minutes,
+          COUNT(DISTINCT t.patient_tc_id) as patient_count,
+          COUNT(DISTINCT t.staff_tc_id) as staff_count,
+          COUNT(DISTINCT t.program_type) as program_count,
+          COUNT(*) as log_count
+        FROM tc_staff_time_logs t
+        LEFT JOIN practices p ON t.practice_id = p.id
+        WHERE t.month = ${m} AND t.year = ${y}
+        GROUP BY t.practice_id, p.name
+        ORDER BY total_minutes DESC
+      `);
+
+      const programResult = await db.execute(sql`
+        SELECT 
+          practice_id,
+          program_type,
+          SUM(minutes) as total_minutes,
+          COUNT(DISTINCT patient_tc_id) as patient_count
+        FROM tc_staff_time_logs
+        WHERE month = ${m} AND year = ${y}
+        GROUP BY practice_id, program_type
+      `);
+
+      const programsByPractice = new Map<number, any[]>();
+      for (const row of programResult.rows as any[]) {
+        const pid = row.practice_id;
+        if (!programsByPractice.has(pid)) programsByPractice.set(pid, []);
+        programsByPractice.get(pid)!.push({
+          program: row.program_type,
+          minutes: Number(row.total_minutes),
+          patients: Number(row.patient_count),
+        });
+      }
+
+      const practices = (result.rows as any[]).map(r => ({
+        practiceId: r.practice_id,
+        practiceName: r.practice_name || "Unknown",
+        totalMinutes: Number(r.total_minutes),
+        patientCount: Number(r.patient_count),
+        staffCount: Number(r.staff_count),
+        programCount: Number(r.program_count),
+        logCount: Number(r.log_count),
+        avgMinutesPerPatient: Number(r.patient_count) > 0 ? Math.round(Number(r.total_minutes) / Number(r.patient_count)) : 0,
+        programs: programsByPractice.get(r.practice_id) || [],
+      }));
+
+      res.json(practices);
+    } catch (error) {
+      console.error("[Analytics] Practice deep dive error:", error);
+      res.status(500).json({ error: "Failed to get practice deep dive" });
+    }
+  });
+
+  app.get("/api/admin/analytics/time-distribution", adminAuth, async (req, res) => {
+    try {
+      const { month, year, practiceId, department } = req.query;
+      const m = (month as string) || "JAN";
+      const y = parseInt(year as string) || new Date().getFullYear();
+      const conditions: any[] = [sql`month = ${m}`, sql`year = ${y}`];
+      if (practiceId && practiceId !== "all") conditions.push(sql`practice_id = ${parseInt(practiceId as string)}`);
+      if (department && department !== "all") conditions.push(sql`department = ${department}`);
+      const where = sql.join(conditions, sql` AND `);
+
+      const dayResult = await db.execute(sql`
+        SELECT 
+          EXTRACT(DOW FROM log_date::date) as day_of_week,
+          SUM(minutes) as total_minutes,
+          COUNT(*) as log_count,
+          COUNT(DISTINCT patient_tc_id) as patient_count
+        FROM tc_staff_time_logs
+        WHERE ${where} AND log_date IS NOT NULL
+        GROUP BY day_of_week
+        ORDER BY day_of_week
+      `);
+
+      const programMixResult = await db.execute(sql`
+        SELECT 
+          program_type,
+          SUM(minutes) as total_minutes,
+          COUNT(DISTINCT patient_tc_id) as patient_count,
+          COUNT(DISTINCT staff_tc_id) as staff_count
+        FROM tc_staff_time_logs
+        WHERE ${where}
+        GROUP BY program_type
+        ORDER BY total_minutes DESC
+      `);
+
+      const roleResult = await db.execute(sql`
+        SELECT 
+          COALESCE(staff_role, 'Unknown') as role,
+          SUM(minutes) as total_minutes,
+          COUNT(DISTINCT staff_tc_id) as staff_count,
+          COUNT(DISTINCT patient_tc_id) as patient_count
+        FROM tc_staff_time_logs
+        WHERE ${where}
+        GROUP BY staff_role
+        ORDER BY total_minutes DESC
+      `);
+
+      const dayNames = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+      const byDayOfWeek = (dayResult.rows as any[]).map(r => ({
+        day: dayNames[Number(r.day_of_week)] || "Unknown",
+        dayNum: Number(r.day_of_week),
+        totalMinutes: Number(r.total_minutes),
+        logCount: Number(r.log_count),
+        patientCount: Number(r.patient_count),
+      }));
+
+      const byProgram = (programMixResult.rows as any[]).map(r => ({
+        program: r.program_type,
+        totalMinutes: Number(r.total_minutes),
+        patientCount: Number(r.patient_count),
+        staffCount: Number(r.staff_count),
+      }));
+
+      const byRole = (roleResult.rows as any[]).map(r => ({
+        role: r.role,
+        totalMinutes: Number(r.total_minutes),
+        staffCount: Number(r.staff_count),
+        patientCount: Number(r.patient_count),
+      }));
+
+      res.json({ byDayOfWeek, byProgram, byRole });
+    } catch (error) {
+      console.error("[Analytics] Time distribution error:", error);
+      res.status(500).json({ error: "Failed to get time distribution" });
+    }
+  });
+
 }

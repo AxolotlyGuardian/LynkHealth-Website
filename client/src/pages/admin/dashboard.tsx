@@ -3441,6 +3441,48 @@ function BillingCodesTab() {
 }
 
 function AnalyticsTab({ selectedMonth, currentYear, selectedPractice, selectedDepartment = "all" }: { selectedMonth: string; currentYear: number; selectedPractice: string; selectedDepartment?: string | "all" }) {
+  const [reportTab, setReportTab] = useState<"revenue" | "staff" | "patients" | "programs" | "practices" | "time">("revenue");
+
+  const reportTabs = [
+    { id: "revenue" as const, label: "Revenue", icon: DollarSign },
+    { id: "staff" as const, label: "Staff", icon: Users },
+    { id: "patients" as const, label: "Patients", icon: Heart },
+    { id: "programs" as const, label: "Programs", icon: Activity },
+    { id: "practices" as const, label: "Practices", icon: Building2 },
+    { id: "time" as const, label: "Time Analysis", icon: Clock },
+  ];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap bg-slate-100 rounded-lg p-1 gap-1">
+        {reportTabs.map(tab => {
+          const Icon = tab.icon;
+          return (
+            <button
+              key={tab.id}
+              onClick={() => setReportTab(tab.id)}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                reportTab === tab.id ? "bg-blue-600 text-white shadow-sm" : "text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              <Icon className="w-4 h-4" />
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {reportTab === "revenue" && <RevenueReport selectedMonth={selectedMonth} currentYear={currentYear} selectedPractice={selectedPractice} selectedDepartment={selectedDepartment} />}
+      {reportTab === "staff" && <StaffProductivityReport selectedMonth={selectedMonth} currentYear={currentYear} selectedPractice={selectedPractice} selectedDepartment={selectedDepartment} />}
+      {reportTab === "patients" && <PatientEngagementReport selectedMonth={selectedMonth} currentYear={currentYear} selectedPractice={selectedPractice} selectedDepartment={selectedDepartment} />}
+      {reportTab === "programs" && <ProgramPerformanceReport selectedPractice={selectedPractice} selectedDepartment={selectedDepartment} />}
+      {reportTab === "practices" && <PracticeDeepDiveReport selectedMonth={selectedMonth} currentYear={currentYear} />}
+      {reportTab === "time" && <TimeDistributionReport selectedMonth={selectedMonth} currentYear={currentYear} selectedPractice={selectedPractice} selectedDepartment={selectedDepartment} />}
+    </div>
+  );
+}
+
+function RevenueReport({ selectedMonth, currentYear, selectedPractice, selectedDepartment }: { selectedMonth: string; currentYear: number; selectedPractice: string; selectedDepartment: string }) {
   const [trendMonths, setTrendMonths] = useState(6);
   const [revenueTrends, setRevenueTrends] = useState<any[]>([]);
   const [enrollmentTrends, setEnrollmentTrends] = useState<any[]>([]);
@@ -3471,9 +3513,8 @@ function AnalyticsTab({ selectedMonth, currentYear, selectedPractice, selectedDe
   }, [trendMonths, selectedPractice, selectedDepartment, selectedMonth, currentYear]);
 
   const handleExport = async (type: string) => {
-    const url = `/api/admin/export/${type}?month=${selectedMonth}&year=${currentYear}`;
     try {
-      const res = await adminFetch(url);
+      const res = await adminFetch(`/api/admin/export/${type}?month=${selectedMonth}&year=${currentYear}`);
       if (!res.ok) throw new Error("Export failed");
       const blob = await res.blob();
       const a = document.createElement("a");
@@ -3485,12 +3526,6 @@ function AnalyticsTab({ selectedMonth, currentYear, selectedPractice, selectedDe
   };
 
   const formatRevenue = (cents: number) => `$${(cents / 100).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
-  const formatRevenueShort = (cents: number) => {
-    const dollars = cents / 100;
-    if (dollars >= 1000000) return `$${(dollars / 1000000).toFixed(1)}M`;
-    if (dollars >= 1000) return `$${(dollars / 1000).toFixed(0)}K`;
-    return `$${dollars.toFixed(0)}`;
-  };
 
   const chartData = revenueTrends.map((r, i) => ({
     label: `${r.month} '${String(r.year).slice(2)}`,
@@ -3514,232 +3549,677 @@ function AnalyticsTab({ selectedMonth, currentYear, selectedPractice, selectedDe
   const totalClaims = revenueTrends.reduce((s, r) => s + r.totalClaims, 0);
   const totalEnrolled = enrollmentTrends.length > 0 ? enrollmentTrends[enrollmentTrends.length - 1]?.enrolled || 0 : 0;
   const totalInactive = enrollmentTrends.length > 0 ? enrollmentTrends[enrollmentTrends.length - 1]?.inactive || 0 : 0;
-
   const avgRevenuePerMonth = revenueTrends.length > 0 ? totalRevenue / revenueTrends.length : 0;
   const latestRevenue = revenueTrends.length > 0 ? revenueTrends[revenueTrends.length - 1]?.totalRevenue || 0 : 0;
   const previousRevenue = revenueTrends.length > 1 ? revenueTrends[revenueTrends.length - 2]?.totalRevenue || 0 : 0;
   const revenueChange = previousRevenue > 0 ? ((latestRevenue - previousRevenue) / previousRevenue * 100).toFixed(1) : "0";
 
-  const PROGRAM_COLORS: Record<string, string> = {
-    CCM: "#2563eb", RPM: "#7c3aed", BHI: "#059669", PCM: "#d97706", RTM: "#dc2626", APCM: "#0891b2",
-  };
+  const PROGRAM_COLORS: Record<string, string> = { CCM: "#2563eb", RPM: "#7c3aed", BHI: "#059669", PCM: "#d97706", RTM: "#dc2626", APCM: "#0891b2" };
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between flex-wrap gap-2">
         <div className="flex gap-2">
           {[1, 3, 6, 12].map((m) => (
-            <Button key={m} variant={trendMonths === m ? "default" : "outline"} size="sm" onClick={() => setTrendMonths(m)}>
-              {m} Month{m > 1 ? "s" : ""}
-            </Button>
+            <Button key={m} variant={trendMonths === m ? "default" : "outline"} size="sm" onClick={() => setTrendMonths(m)}>{m} Month{m > 1 ? "s" : ""}</Button>
           ))}
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => handleExport("revenue")}>
-            <Download className="w-4 h-4 mr-1" /> Revenue CSV
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => handleExport("enrollments")}>
-            <Download className="w-4 h-4 mr-1" /> Enrollment CSV
-          </Button>
+          <Button variant="outline" size="sm" onClick={() => handleExport("revenue")}><Download className="w-4 h-4 mr-1" /> Revenue CSV</Button>
+          <Button variant="outline" size="sm" onClick={() => handleExport("enrollments")}><Download className="w-4 h-4 mr-1" /> Enrollment CSV</Button>
         </div>
       </div>
-
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card>
-          <CardContent className="pt-4">
-            <div className="flex items-center gap-2 mb-1">
-              <DollarSign className="w-4 h-4 text-green-600" />
-              <p className="text-sm text-slate-500">Total Revenue ({trendMonths}mo)</p>
-            </div>
-            <p className="text-2xl font-bold text-green-600">{formatRevenue(totalRevenue)}</p>
-            <p className="text-xs text-slate-400 mt-1">Avg {formatRevenue(avgRevenuePerMonth)}/mo</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-4">
-            <div className="flex items-center gap-2 mb-1">
-              <TrendingUp className="w-4 h-4 text-blue-600" />
-              <p className="text-sm text-slate-500">Month-over-Month</p>
-            </div>
-            <p className={`text-2xl font-bold ${Number(revenueChange) >= 0 ? "text-green-600" : "text-red-600"}`}>
-              {Number(revenueChange) >= 0 ? "+" : ""}{revenueChange}%
-            </p>
-            <p className="text-xs text-slate-400 mt-1">Latest: {formatRevenue(latestRevenue)}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-4">
-            <div className="flex items-center gap-2 mb-1">
-              <Receipt className="w-4 h-4 text-blue-600" />
-              <p className="text-sm text-slate-500">Total Claims ({trendMonths}mo)</p>
-            </div>
-            <p className="text-2xl font-bold text-blue-600">{totalClaims.toLocaleString()}</p>
-            <p className="text-xs text-slate-400 mt-1">Avg {Math.round(totalClaims / (trendMonths || 1)).toLocaleString()}/mo</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-4">
-            <div className="flex items-center gap-2 mb-1">
-              <Activity className="w-4 h-4 text-purple-600" />
-              <p className="text-sm text-slate-500">Current Enrolled</p>
-            </div>
-            <p className="text-2xl font-bold text-purple-600">{totalEnrolled.toLocaleString()}</p>
-            <p className="text-xs text-slate-400 mt-1">{totalInactive.toLocaleString()} inactive</p>
-          </CardContent>
-        </Card>
+        <Card><CardContent className="pt-4"><div className="flex items-center gap-2 mb-1"><DollarSign className="w-4 h-4 text-green-600" /><p className="text-sm text-slate-500">Total Revenue ({trendMonths}mo)</p></div><p className="text-2xl font-bold text-green-600">{formatRevenue(totalRevenue)}</p><p className="text-xs text-slate-400 mt-1">Avg {formatRevenue(avgRevenuePerMonth)}/mo</p></CardContent></Card>
+        <Card><CardContent className="pt-4"><div className="flex items-center gap-2 mb-1"><TrendingUp className="w-4 h-4 text-blue-600" /><p className="text-sm text-slate-500">Month-over-Month</p></div><p className={`text-2xl font-bold ${Number(revenueChange) >= 0 ? "text-green-600" : "text-red-600"}`}>{Number(revenueChange) >= 0 ? "+" : ""}{revenueChange}%</p><p className="text-xs text-slate-400 mt-1">Latest: {formatRevenue(latestRevenue)}</p></CardContent></Card>
+        <Card><CardContent className="pt-4"><div className="flex items-center gap-2 mb-1"><Receipt className="w-4 h-4 text-blue-600" /><p className="text-sm text-slate-500">Total Claims ({trendMonths}mo)</p></div><p className="text-2xl font-bold text-blue-600">{totalClaims.toLocaleString()}</p><p className="text-xs text-slate-400 mt-1">Avg {Math.round(totalClaims / (trendMonths || 1)).toLocaleString()}/mo</p></CardContent></Card>
+        <Card><CardContent className="pt-4"><div className="flex items-center gap-2 mb-1"><Activity className="w-4 h-4 text-purple-600" /><p className="text-sm text-slate-500">Current Enrolled</p></div><p className="text-2xl font-bold text-purple-600">{totalEnrolled.toLocaleString()}</p><p className="text-xs text-slate-400 mt-1">{totalInactive.toLocaleString()} inactive</p></CardContent></Card>
       </div>
-
-      {trendsLoading ? (
-        <div className="flex items-center justify-center py-12 text-slate-500">
-          <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading analytics...
-        </div>
-      ) : (
+      {trendsLoading ? (<div className="flex items-center justify-center py-12 text-slate-500"><Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading analytics...</div>) : (
         <>
-          <Card>
-            <CardHeader><CardTitle className="text-base">Revenue Trend</CardTitle></CardHeader>
-            <CardContent>
-              {chartData.length === 0 ? (
-                <p className="text-sm text-slate-500 py-8 text-center">No revenue data available. Run a ThoroughCare sync first.</p>
-              ) : (
-                <ResponsiveContainer width="100%" height={300}>
-                  <BarChart data={chartData}>
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="label" fontSize={12} />
-                    <YAxis fontSize={12} tickFormatter={(v) => `$${v >= 1000 ? `${(v/1000).toFixed(0)}K` : v}`} />
-                    <Tooltip formatter={(v: number) => [`$${v.toLocaleString()}`, "Revenue"]} />
-                    <Bar dataKey="revenue" fill="#2563eb" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader><CardTitle className="text-base">Revenue by Program</CardTitle></CardHeader>
-            <CardContent>
-              {programChartData.length === 0 ? (
-                <p className="text-sm text-slate-500 py-8 text-center">No program data available.</p>
-              ) : (
-                <ResponsiveContainer width="100%" height={350}>
-                  <BarChart data={programChartData}>
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="label" fontSize={12} />
-                    <YAxis fontSize={12} tickFormatter={(v) => `$${v >= 1000 ? `${(v/1000).toFixed(0)}K` : v}`} />
-                    <Tooltip formatter={(v: number) => [`$${v.toLocaleString()}`, ""]} />
-                    <Legend />
-                    <Bar dataKey="CCM" stackId="a" fill={PROGRAM_COLORS.CCM} name="CCM" />
-                    <Bar dataKey="RPM" stackId="a" fill={PROGRAM_COLORS.RPM} name="RPM" />
-                    <Bar dataKey="BHI" stackId="a" fill={PROGRAM_COLORS.BHI} name="BHI" />
-                    <Bar dataKey="PCM" stackId="a" fill={PROGRAM_COLORS.PCM} name="PCM" />
-                    <Bar dataKey="RTM" stackId="a" fill={PROGRAM_COLORS.RTM} name="RTM" />
-                    <Bar dataKey="APCM" stackId="a" fill={PROGRAM_COLORS.APCM} name="APCM" />
-                  </BarChart>
-                </ResponsiveContainer>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader><CardTitle className="text-base">Enrollment Trend</CardTitle></CardHeader>
-            <CardContent>
-              {chartData.length === 0 ? (
-                <p className="text-sm text-slate-500 py-8 text-center">No enrollment data available. Run a ThoroughCare sync first.</p>
-              ) : (
-                <ResponsiveContainer width="100%" height={300}>
-                  <LineChart data={chartData}>
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="label" fontSize={12} />
-                    <YAxis fontSize={12} />
-                    <Tooltip />
-                    <Legend />
-                    <Line type="monotone" dataKey="enrolled" stroke="#7c3aed" strokeWidth={2} dot={{ r: 3 }} name="Enrolled" />
-                    <Line type="monotone" dataKey="inactive" stroke="#ef4444" strokeWidth={2} dot={{ r: 3 }} name="Inactive" />
-                  </LineChart>
-                </ResponsiveContainer>
-              )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader><CardTitle className="text-base">Claims Volume</CardTitle></CardHeader>
-            <CardContent>
-              {chartData.length === 0 ? (
-                <p className="text-sm text-slate-500 py-8 text-center">No claims data available.</p>
-              ) : (
-                <ResponsiveContainer width="100%" height={250}>
-                  <BarChart data={chartData}>
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="label" fontSize={12} />
-                    <YAxis fontSize={12} />
-                    <Tooltip />
-                    <Bar dataKey="claims" fill="#10b981" radius={[4, 4, 0, 0]} name="Claims" />
-                  </BarChart>
-                </ResponsiveContainer>
-              )}
-            </CardContent>
-          </Card>
-
+          <Card><CardHeader><CardTitle className="text-base">Revenue Trend</CardTitle></CardHeader><CardContent>{chartData.length === 0 ? <p className="text-sm text-slate-500 py-8 text-center">No revenue data available.</p> : (<ResponsiveContainer width="100%" height={300}><BarChart data={chartData}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="label" fontSize={12} /><YAxis fontSize={12} tickFormatter={(v) => `$${v >= 1000 ? `${(v/1000).toFixed(0)}K` : v}`} /><Tooltip formatter={(v: number) => [`$${v.toLocaleString()}`, "Revenue"]} /><Bar dataKey="revenue" fill="#2563eb" radius={[4, 4, 0, 0]} /></BarChart></ResponsiveContainer>)}</CardContent></Card>
+          <Card><CardHeader><CardTitle className="text-base">Revenue by Program</CardTitle></CardHeader><CardContent>{programChartData.length === 0 ? <p className="text-sm text-slate-500 py-8 text-center">No program data available.</p> : (<ResponsiveContainer width="100%" height={350}><BarChart data={programChartData}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="label" fontSize={12} /><YAxis fontSize={12} tickFormatter={(v) => `$${v >= 1000 ? `${(v/1000).toFixed(0)}K` : v}`} /><Tooltip formatter={(v: number) => [`$${v.toLocaleString()}`, ""]} /><Legend />{Object.entries(PROGRAM_COLORS).map(([key, color]) => <Bar key={key} dataKey={key} stackId="a" fill={color} name={key} />)}</BarChart></ResponsiveContainer>)}</CardContent></Card>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <Card><CardHeader><CardTitle className="text-base">Enrollment Trend</CardTitle></CardHeader><CardContent>{chartData.length === 0 ? <p className="text-sm text-slate-500 py-8 text-center">No enrollment data available.</p> : (<ResponsiveContainer width="100%" height={250}><LineChart data={chartData}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="label" fontSize={12} /><YAxis fontSize={12} /><Tooltip /><Legend /><Line type="monotone" dataKey="enrolled" stroke="#7c3aed" strokeWidth={2} dot={{ r: 3 }} name="Enrolled" /><Line type="monotone" dataKey="inactive" stroke="#ef4444" strokeWidth={2} dot={{ r: 3 }} name="Inactive" /></LineChart></ResponsiveContainer>)}</CardContent></Card>
+            <Card><CardHeader><CardTitle className="text-base">Claims Volume</CardTitle></CardHeader><CardContent>{chartData.length === 0 ? <p className="text-sm text-slate-500 py-8 text-center">No claims data available.</p> : (<ResponsiveContainer width="100%" height={250}><BarChart data={chartData}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="label" fontSize={12} /><YAxis fontSize={12} /><Tooltip /><Bar dataKey="claims" fill="#10b981" radius={[4, 4, 0, 0]} name="Claims" /></BarChart></ResponsiveContainer>)}</CardContent></Card>
+          </div>
           {selectedPractice === "all" && practiceComparison.length > 0 && (
-            <Card>
-              <CardHeader><CardTitle className="text-base">Practice Comparison ({MONTH_NAMES[selectedMonth]} {currentYear})</CardTitle></CardHeader>
-              <CardContent>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-sm">
-                    <thead>
-                      <tr className="border-b">
-                        <th className="text-left py-2 px-3 font-medium text-slate-600">Practice</th>
-                        <th className="text-right py-2 px-3 font-medium text-slate-600">Revenue</th>
-                        <th className="text-right py-2 px-3 font-medium text-slate-600">Claims</th>
-                        <th className="text-right py-2 px-3 font-medium text-slate-600">Enrolled</th>
-                        <th className="text-right py-2 px-3 font-medium text-slate-600">Rev/Patient</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {practiceComparison.map((p: any) => (
-                        <tr key={p.practiceId} className="border-b hover:bg-slate-50">
-                          <td className="py-2 px-3 font-medium">{p.name}</td>
-                          <td className="py-2 px-3 text-right text-green-600 font-medium">{formatRevenue(p.revenue)}</td>
-                          <td className="py-2 px-3 text-right">{p.claims.toLocaleString()}</td>
-                          <td className="py-2 px-3 text-right">{p.enrolled.toLocaleString()}</td>
-                          <td className="py-2 px-3 text-right text-blue-600">{p.enrolled > 0 ? formatRevenue(Math.round(p.revenue / p.enrolled)) : "-"}</td>
-                        </tr>
-                      ))}
-                      <tr className="bg-slate-50 font-bold">
-                        <td className="py-2 px-3">Total</td>
-                        <td className="py-2 px-3 text-right text-green-600">{formatRevenue(practiceComparison.reduce((s: number, p: any) => s + p.revenue, 0))}</td>
-                        <td className="py-2 px-3 text-right">{practiceComparison.reduce((s: number, p: any) => s + p.claims, 0).toLocaleString()}</td>
-                        <td className="py-2 px-3 text-right">{practiceComparison.reduce((s: number, p: any) => s + p.enrolled, 0).toLocaleString()}</td>
-                        <td className="py-2 px-3 text-right text-blue-600">
-                          {practiceComparison.reduce((s: number, p: any) => s + p.enrolled, 0) > 0
-                            ? formatRevenue(Math.round(practiceComparison.reduce((s: number, p: any) => s + p.revenue, 0) / practiceComparison.reduce((s: number, p: any) => s + p.enrolled, 0)))
-                            : "-"}
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </CardContent>
-            </Card>
-          )}
-
-          {selectedPractice === "all" && practiceComparison.length > 0 && (
-            <Card>
-              <CardHeader><CardTitle className="text-base">Revenue by Practice ({MONTH_NAMES[selectedMonth]} {currentYear})</CardTitle></CardHeader>
-              <CardContent>
-                <ResponsiveContainer width="100%" height={Math.max(200, practiceComparison.length * 50)}>
-                  <BarChart data={practiceComparison.map((p: any) => ({ name: p.name.length > 25 ? p.name.slice(0, 25) + "..." : p.name, revenue: Math.round(p.revenue / 100) }))} layout="vertical">
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis type="number" fontSize={12} tickFormatter={(v) => `$${v >= 1000 ? `${(v/1000).toFixed(0)}K` : v}`} />
-                    <YAxis type="category" dataKey="name" fontSize={11} width={180} />
-                    <Tooltip formatter={(v: number) => [`$${v.toLocaleString()}`, "Revenue"]} />
-                    <Bar dataKey="revenue" fill="#2563eb" radius={[0, 4, 4, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </CardContent>
-            </Card>
+            <Card><CardHeader><CardTitle className="text-base">Practice Comparison ({MONTH_NAMES[selectedMonth]} {currentYear})</CardTitle></CardHeader><CardContent><div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="border-b"><th className="text-left py-2 px-3 font-medium text-slate-600">Practice</th><th className="text-right py-2 px-3 font-medium text-slate-600">Revenue</th><th className="text-right py-2 px-3 font-medium text-slate-600">Claims</th><th className="text-right py-2 px-3 font-medium text-slate-600">Enrolled</th><th className="text-right py-2 px-3 font-medium text-slate-600">Rev/Patient</th></tr></thead><tbody>{practiceComparison.map((p: any) => (<tr key={p.practiceId} className="border-b hover:bg-slate-50"><td className="py-2 px-3 font-medium">{p.name}</td><td className="py-2 px-3 text-right text-green-600 font-medium">{formatRevenue(p.revenue)}</td><td className="py-2 px-3 text-right">{p.claims.toLocaleString()}</td><td className="py-2 px-3 text-right">{p.enrolled.toLocaleString()}</td><td className="py-2 px-3 text-right text-blue-600">{p.enrolled > 0 ? formatRevenue(Math.round(p.revenue / p.enrolled)) : "-"}</td></tr>))}<tr className="bg-slate-50 font-bold"><td className="py-2 px-3">Total</td><td className="py-2 px-3 text-right text-green-600">{formatRevenue(practiceComparison.reduce((s: number, p: any) => s + p.revenue, 0))}</td><td className="py-2 px-3 text-right">{practiceComparison.reduce((s: number, p: any) => s + p.claims, 0).toLocaleString()}</td><td className="py-2 px-3 text-right">{practiceComparison.reduce((s: number, p: any) => s + p.enrolled, 0).toLocaleString()}</td><td className="py-2 px-3 text-right text-blue-600">{practiceComparison.reduce((s: number, p: any) => s + p.enrolled, 0) > 0 ? formatRevenue(Math.round(practiceComparison.reduce((s: number, p: any) => s + p.revenue, 0) / practiceComparison.reduce((s: number, p: any) => s + p.enrolled, 0))) : "-"}</td></tr></tbody></table></div></CardContent></Card>
           )}
         </>
       )}
+    </div>
+  );
+}
+
+function StaffProductivityReport({ selectedMonth, currentYear, selectedPractice, selectedDepartment }: { selectedMonth: string; currentYear: number; selectedPractice: string; selectedDepartment: string }) {
+  const [data, setData] = useState<any>({ programRows: [], staffPatients: {} });
+  const [trendData, setTrendData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [trendMonths, setTrendMonths] = useState(6);
+
+  useEffect(() => {
+    const load = async () => {
+      setLoading(true);
+      try {
+        const practiceParam = selectedPractice !== "all" ? `&practiceId=${selectedPractice}` : "";
+        const deptParam = selectedDepartment !== "all" ? `&department=${encodeURIComponent(selectedDepartment)}` : "";
+        const [prodRes, trendRes] = await Promise.all([
+          adminFetch(`/api/admin/analytics/staff-productivity?month=${selectedMonth}&year=${currentYear}${practiceParam}${deptParam}`),
+          adminFetch(`/api/admin/analytics/staff-trends?months=${trendMonths}${practiceParam}${deptParam}`),
+        ]);
+        if (prodRes.ok) setData(await prodRes.json());
+        if (trendRes.ok) setTrendData(await trendRes.json());
+      } catch {}
+      setLoading(false);
+    };
+    load();
+  }, [selectedMonth, currentYear, selectedPractice, selectedDepartment, trendMonths]);
+
+  const programRows = data.programRows || [];
+  const staffPatientsMap: Record<string, number> = data.staffPatients || {};
+
+  const staffMap = new Map<string, { name: string; role: string; tcId: string; totalMinutes: number; patientCount: number; logCount: number; programs: Record<string, number> }>();
+  for (const row of programRows) {
+    const key = row.staff_name || "Unknown";
+    if (!staffMap.has(key)) staffMap.set(key, { name: key, role: row.staff_role || "Unknown", tcId: row.staff_tc_id, totalMinutes: 0, patientCount: 0, logCount: 0, programs: {} });
+    const s = staffMap.get(key)!;
+    s.totalMinutes += Number(row.total_minutes);
+    s.logCount += Number(row.log_count);
+    s.programs[row.program_type] = (s.programs[row.program_type] || 0) + Number(row.total_minutes);
+  }
+  for (const [, staff] of staffMap) {
+    staff.patientCount = staffPatientsMap[staff.tcId] || 0;
+  }
+  const staffList = Array.from(staffMap.values()).sort((a, b) => b.totalMinutes - a.totalMinutes);
+  const totalMinutes = staffList.reduce((s, st) => s + st.totalMinutes, 0);
+  const totalPatients = data.totalUniquePatients || 0;
+
+  const MONTH_ORDER = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+  const trendByMonth = new Map<string, Map<string, number>>();
+  for (const row of trendData) {
+    const key = `${row.month} '${String(row.year).slice(2)}`;
+    if (!trendByMonth.has(key)) trendByMonth.set(key, new Map());
+    trendByMonth.get(key)!.set(row.staff_name, Number(row.total_minutes));
+  }
+  const topStaffNames = staffList.slice(0, 8).map(s => s.name);
+  const monthKeys = Array.from(trendByMonth.keys()).sort((a, b) => {
+    const [am, ay] = a.split(" '"); const [bm, by] = b.split(" '");
+    return (parseInt(ay) - parseInt(by)) || (MONTH_ORDER.indexOf(am) - MONTH_ORDER.indexOf(bm));
+  });
+  const trendChartData = monthKeys.map(mk => {
+    const monthData: any = { label: mk };
+    for (const name of topStaffNames) monthData[name] = Math.round((trendByMonth.get(mk)?.get(name) || 0) / 60 * 10) / 10;
+    return monthData;
+  });
+  const staffColors = ["#2563eb", "#7c3aed", "#059669", "#d97706", "#dc2626", "#0891b2", "#ec4899", "#84cc16"];
+
+  const PROG_COLORS: Record<string, string> = { CCM: "#2563eb", RPM: "#7c3aed", BHI: "#059669", PCM: "#d97706", RTM: "#dc2626", APCM: "#0891b2" };
+
+  if (loading) return <div className="flex items-center justify-center py-12 text-slate-500"><Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading staff report...</div>;
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card><CardContent className="pt-4"><div className="flex items-center gap-2 mb-1"><Users className="w-4 h-4 text-blue-600" /><p className="text-sm text-slate-500">Active Staff</p></div><p className="text-2xl font-bold text-blue-600">{staffList.length}</p></CardContent></Card>
+        <Card><CardContent className="pt-4"><div className="flex items-center gap-2 mb-1"><Clock className="w-4 h-4 text-emerald-600" /><p className="text-sm text-slate-500">Total Hours</p></div><p className="text-2xl font-bold text-emerald-600">{Math.round(totalMinutes / 60).toLocaleString()}</p><p className="text-xs text-slate-400 mt-1">Avg {staffList.length > 0 ? Math.round(totalMinutes / 60 / staffList.length) : 0}h per staff</p></CardContent></Card>
+        <Card><CardContent className="pt-4"><div className="flex items-center gap-2 mb-1"><Heart className="w-4 h-4 text-purple-600" /><p className="text-sm text-slate-500">Patients Served</p></div><p className="text-2xl font-bold text-purple-600">{totalPatients.toLocaleString()}</p></CardContent></Card>
+        <Card><CardContent className="pt-4"><div className="flex items-center gap-2 mb-1"><Activity className="w-4 h-4 text-amber-600" /><p className="text-sm text-slate-500">Avg Min/Patient</p></div><p className="text-2xl font-bold text-amber-600">{totalPatients > 0 ? Math.round(totalMinutes / totalPatients) : 0}</p></CardContent></Card>
+      </div>
+
+      <Card>
+        <CardHeader><CardTitle className="text-base">Staff Hours by Person ({MONTH_NAMES[selectedMonth]} {currentYear})</CardTitle></CardHeader>
+        <CardContent>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="border-b bg-slate-50">
+                <th className="text-left py-2 px-3 font-medium">Staff Member</th>
+                <th className="text-left py-2 px-3 font-medium">Role</th>
+                <th className="text-right py-2 px-3 font-medium">Hours</th>
+                <th className="text-right py-2 px-3 font-medium">Patients</th>
+                <th className="text-right py-2 px-3 font-medium">Min/Patient</th>
+                <th className="text-right py-2 px-3 font-medium">Entries</th>
+                <th className="text-left py-2 px-3 font-medium">Program Mix</th>
+              </tr></thead>
+              <tbody>
+                {staffList.map((s, i) => {
+                  const hours = Math.round(s.totalMinutes / 60 * 10) / 10;
+                  const minPerPatient = s.patientCount > 0 ? Math.round(s.totalMinutes / s.patientCount) : 0;
+                  return (
+                    <tr key={i} className="border-b hover:bg-slate-50">
+                      <td className="py-2 px-3 font-medium">{s.name}</td>
+                      <td className="py-2 px-3 text-slate-500 text-xs">{s.role}</td>
+                      <td className="py-2 px-3 text-right tabular-nums font-medium">{hours.toLocaleString()}</td>
+                      <td className="py-2 px-3 text-right tabular-nums">{s.patientCount.toLocaleString()}</td>
+                      <td className="py-2 px-3 text-right tabular-nums">{minPerPatient}</td>
+                      <td className="py-2 px-3 text-right tabular-nums text-slate-500">{s.logCount.toLocaleString()}</td>
+                      <td className="py-2 px-3">
+                        <div className="flex gap-1 flex-wrap">
+                          {Object.entries(s.programs).sort((a, b) => b[1] - a[1]).map(([prog, mins]) => (
+                            <span key={prog} className="px-1.5 py-0.5 rounded text-[10px] font-medium" style={{ backgroundColor: `${PROG_COLORS[prog] || "#64748b"}15`, color: PROG_COLORS[prog] || "#64748b" }}>
+                              {prog}: {Math.round(mins / 60 * 10) / 10}h
+                            </span>
+                          ))}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot><tr className="bg-slate-100 font-bold">
+                <td className="py-2 px-3">Total ({staffList.length})</td>
+                <td className="py-2 px-3"></td>
+                <td className="py-2 px-3 text-right">{Math.round(totalMinutes / 60 * 10) / 10}</td>
+                <td className="py-2 px-3 text-right">{totalPatients.toLocaleString()}</td>
+                <td className="py-2 px-3 text-right">{totalPatients > 0 ? Math.round(totalMinutes / totalPatients) : 0}</td>
+                <td className="py-2 px-3 text-right">{staffList.reduce((s, st) => s + st.logCount, 0).toLocaleString()}</td>
+                <td className="py-2 px-3"></td>
+              </tr></tfoot>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-base">Staff Hours Trend (Top 8)</CardTitle>
+            <div className="flex gap-1">{[3, 6, 12].map(m => <Button key={m} variant={trendMonths === m ? "default" : "outline"} size="sm" onClick={() => setTrendMonths(m)}>{m}mo</Button>)}</div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          {trendChartData.length === 0 ? <p className="text-sm text-slate-500 py-8 text-center">No trend data available.</p> : (
+            <ResponsiveContainer width="100%" height={350}>
+              <LineChart data={trendChartData}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="label" fontSize={11} />
+                <YAxis fontSize={11} label={{ value: "Hours", angle: -90, position: "insideLeft", style: { fontSize: 11 } }} />
+                <Tooltip />
+                <Legend wrapperStyle={{ fontSize: 11 }} />
+                {topStaffNames.map((name, i) => <Line key={name} type="monotone" dataKey={name} stroke={staffColors[i % staffColors.length]} strokeWidth={2} dot={{ r: 2 }} />)}
+              </LineChart>
+            </ResponsiveContainer>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function PatientEngagementReport({ selectedMonth, currentYear, selectedPractice, selectedDepartment }: { selectedMonth: string; currentYear: number; selectedPractice: string; selectedDepartment: string }) {
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const load = async () => {
+      setLoading(true);
+      try {
+        const practiceParam = selectedPractice !== "all" ? `&practiceId=${selectedPractice}` : "";
+        const deptParam = selectedDepartment !== "all" ? `&department=${encodeURIComponent(selectedDepartment)}` : "";
+        const res = await adminFetch(`/api/admin/analytics/patient-engagement?month=${selectedMonth}&year=${currentYear}${practiceParam}${deptParam}`);
+        if (res.ok) setData(await res.json());
+      } catch {}
+      setLoading(false);
+    };
+    load();
+  }, [selectedMonth, currentYear, selectedPractice, selectedDepartment]);
+
+  if (loading) return <div className="flex items-center justify-center py-12 text-slate-500"><Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading patient engagement...</div>;
+  if (!data) return <p className="text-sm text-slate-500 py-8 text-center">No data available.</p>;
+
+  const { uniquePatients, totalMinutes, avgMinutesPerPatient, meetingThreshold, belowThreshold, minutesBuckets, topPatients } = data;
+  const thresholdPct = (meetingThreshold + belowThreshold) > 0 ? Math.round((meetingThreshold / (meetingThreshold + belowThreshold)) * 100) : 0;
+
+  const bucketData = [
+    { range: "< 10 min", count: minutesBuckets.under10, color: "#ef4444" },
+    { range: "10-19 min", count: minutesBuckets.ten_to_20, color: "#f59e0b" },
+    { range: "20-39 min", count: minutesBuckets.twenty_to_40, color: "#10b981" },
+    { range: "40-59 min", count: minutesBuckets.forty_to_60, color: "#2563eb" },
+    { range: "60+ min", count: minutesBuckets.over60, color: "#7c3aed" },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card><CardContent className="pt-4"><div className="flex items-center gap-2 mb-1"><Heart className="w-4 h-4 text-purple-600" /><p className="text-sm text-slate-500">Patients with Activity</p></div><p className="text-2xl font-bold text-purple-600">{uniquePatients.toLocaleString()}</p></CardContent></Card>
+        <Card><CardContent className="pt-4"><div className="flex items-center gap-2 mb-1"><Clock className="w-4 h-4 text-blue-600" /><p className="text-sm text-slate-500">Avg Minutes/Patient</p></div><p className="text-2xl font-bold text-blue-600">{avgMinutesPerPatient}</p></CardContent></Card>
+        <Card><CardContent className="pt-4"><div className="flex items-center gap-2 mb-1"><CheckCircle2 className="w-4 h-4 text-emerald-600" /><p className="text-sm text-slate-500">Meeting Threshold</p></div><p className="text-2xl font-bold text-emerald-600">{meetingThreshold.toLocaleString()}</p><p className="text-xs text-slate-400 mt-1">{thresholdPct}% of enrollments</p></CardContent></Card>
+        <Card><CardContent className="pt-4"><div className="flex items-center gap-2 mb-1"><AlertCircle className="w-4 h-4 text-amber-600" /><p className="text-sm text-slate-500">Below Threshold</p></div><p className="text-2xl font-bold text-amber-600">{belowThreshold.toLocaleString()}</p><p className="text-xs text-slate-400 mt-1">{100 - thresholdPct}% need more time</p></CardContent></Card>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Card>
+          <CardHeader><CardTitle className="text-base">Time Distribution per Patient</CardTitle></CardHeader>
+          <CardContent>
+            <ResponsiveContainer width="100%" height={250}>
+              <BarChart data={bucketData}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="range" fontSize={11} />
+                <YAxis fontSize={11} />
+                <Tooltip />
+                <Bar dataKey="count" name="Patients">
+                  {bucketData.map((entry, i) => (
+                    <rect key={i} fill={entry.color} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+            <div className="flex gap-2 flex-wrap mt-3">
+              {bucketData.map(b => (
+                <div key={b.range} className="flex items-center gap-1.5 text-xs">
+                  <div className="w-3 h-3 rounded" style={{ backgroundColor: b.color }} />
+                  <span className="text-slate-600">{b.range}: {b.count}</span>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle className="text-base">Threshold Compliance</CardTitle></CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              <div className="flex items-center gap-4">
+                <div className="flex-1">
+                  <div className="flex justify-between text-sm mb-1">
+                    <span className="text-emerald-700 font-medium">Meeting Threshold (20+ min)</span>
+                    <span className="font-bold">{thresholdPct}%</span>
+                  </div>
+                  <div className="w-full h-4 bg-slate-200 rounded-full overflow-hidden">
+                    <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${thresholdPct}%` }} />
+                  </div>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3 mt-4">
+                <div className="bg-emerald-50 rounded-lg p-3 text-center">
+                  <p className="text-2xl font-bold text-emerald-700">{meetingThreshold}</p>
+                  <p className="text-xs text-emerald-600">Billable enrollments</p>
+                </div>
+                <div className="bg-amber-50 rounded-lg p-3 text-center">
+                  <p className="text-2xl font-bold text-amber-700">{belowThreshold}</p>
+                  <p className="text-xs text-amber-600">Below minimum</p>
+                </div>
+              </div>
+              <p className="text-xs text-slate-500 mt-2">Based on CMS minimum thresholds: CCM/RPM/BHI/RTM = 20 min, PCM = 30 min</p>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader><CardTitle className="text-base">Top 10 Patients by Time ({MONTH_NAMES[selectedMonth]} {currentYear})</CardTitle></CardHeader>
+        <CardContent>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="border-b bg-slate-50">
+                <th className="text-left py-2 px-3 font-medium">#</th>
+                <th className="text-left py-2 px-3 font-medium">Patient ID</th>
+                <th className="text-right py-2 px-3 font-medium">Total Minutes</th>
+                <th className="text-right py-2 px-3 font-medium">Hours</th>
+                <th className="text-left py-2 px-3 font-medium">Status</th>
+              </tr></thead>
+              <tbody>
+                {topPatients.map((p: any, i: number) => (
+                  <tr key={i} className="border-b hover:bg-slate-50">
+                    <td className="py-2 px-3 text-slate-400">{i + 1}</td>
+                    <td className="py-2 px-3 font-mono text-xs">{p.patientTcId}</td>
+                    <td className="py-2 px-3 text-right tabular-nums font-medium">{p.totalMinutes}</td>
+                    <td className="py-2 px-3 text-right tabular-nums">{Math.round(p.totalMinutes / 60 * 10) / 10}</td>
+                    <td className="py-2 px-3">
+                      <span className={`px-2 py-0.5 rounded text-xs font-medium ${p.totalMinutes >= 20 ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"}`}>
+                        {p.totalMinutes >= 20 ? "Billable" : "Below Threshold"}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function ProgramPerformanceReport({ selectedPractice, selectedDepartment }: { selectedPractice: string; selectedDepartment: string }) {
+  const [data, setData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [trendMonths, setTrendMonths] = useState(6);
+
+  useEffect(() => {
+    const load = async () => {
+      setLoading(true);
+      try {
+        const practiceParam = selectedPractice !== "all" ? `&practiceId=${selectedPractice}` : "";
+        const deptParam = selectedDepartment !== "all" ? `&department=${encodeURIComponent(selectedDepartment)}` : "";
+        const res = await adminFetch(`/api/admin/analytics/program-performance?months=${trendMonths}${practiceParam}${deptParam}`);
+        if (res.ok) setData(await res.json());
+      } catch {}
+      setLoading(false);
+    };
+    load();
+  }, [selectedPractice, selectedDepartment, trendMonths]);
+
+  const PROG_COLORS: Record<string, string> = { CCM: "#2563eb", RPM: "#7c3aed", BHI: "#059669", PCM: "#d97706", RTM: "#dc2626", APCM: "#0891b2" };
+  const MONTH_ORDER = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+
+  const programTotals = new Map<string, { minutes: number; patients: number; staff: number; logs: number }>();
+  for (const row of data) {
+    const prog = row.program_type;
+    if (!programTotals.has(prog)) programTotals.set(prog, { minutes: 0, patients: 0, staff: 0, logs: 0 });
+    const p = programTotals.get(prog)!;
+    p.minutes += Number(row.total_minutes);
+    p.patients = Math.max(p.patients, Number(row.patient_count));
+    p.staff = Math.max(p.staff, Number(row.staff_count));
+    p.logs += Number(row.log_count);
+  }
+  const programs = Array.from(programTotals.entries()).sort((a, b) => b[1].minutes - a[1].minutes);
+
+  const monthMap = new Map<string, Record<string, number>>();
+  for (const row of data) {
+    const key = `${row.month} '${String(row.year).slice(2)}`;
+    if (!monthMap.has(key)) monthMap.set(key, {});
+    monthMap.get(key)![row.program_type] = (monthMap.get(key)![row.program_type] || 0) + Math.round(Number(row.total_minutes) / 60);
+  }
+  const sortedMonths = Array.from(monthMap.keys()).sort((a, b) => {
+    const [am, ay] = a.split(" '"); const [bm, by] = b.split(" '");
+    return (parseInt(ay) - parseInt(by)) || (MONTH_ORDER.indexOf(am) - MONTH_ORDER.indexOf(bm));
+  });
+  const programTrendData = sortedMonths.map(mk => ({ label: mk, ...monthMap.get(mk) }));
+  const allPrograms = Array.from(new Set(data.map((r: any) => r.program_type)));
+
+  if (loading) return <div className="flex items-center justify-center py-12 text-slate-500"><Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading program report...</div>;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex gap-2 justify-end">
+        {[3, 6, 12].map(m => <Button key={m} variant={trendMonths === m ? "default" : "outline"} size="sm" onClick={() => setTrendMonths(m)}>{m} Months</Button>)}
+      </div>
+
+      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-4">
+        {programs.map(([prog, totals]) => (
+          <Card key={prog}>
+            <CardContent className="pt-4">
+              <div className="flex items-center gap-2 mb-2">
+                <div className="w-3 h-3 rounded-full" style={{ backgroundColor: PROG_COLORS[prog] || "#64748b" }} />
+                <p className="text-sm font-bold">{prog}</p>
+              </div>
+              <p className="text-xl font-bold">{Math.round(totals.minutes / 60).toLocaleString()}h</p>
+              <div className="mt-2 space-y-1 text-xs text-slate-500">
+                <p>{totals.patients.toLocaleString()} patients (peak)</p>
+                <p>{totals.staff.toLocaleString()} staff (peak)</p>
+                <p>{totals.patients > 0 ? Math.round(totals.minutes / totals.patients) : 0} avg min/patient</p>
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+
+      <Card>
+        <CardHeader><CardTitle className="text-base">Hours by Program (Trend)</CardTitle></CardHeader>
+        <CardContent>
+          {programTrendData.length === 0 ? <p className="text-sm text-slate-500 py-8 text-center">No data available.</p> : (
+            <ResponsiveContainer width="100%" height={350}>
+              <BarChart data={programTrendData}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="label" fontSize={11} />
+                <YAxis fontSize={11} label={{ value: "Hours", angle: -90, position: "insideLeft", style: { fontSize: 11 } }} />
+                <Tooltip />
+                <Legend />
+                {allPrograms.map(prog => <Bar key={prog} dataKey={prog} stackId="a" fill={PROG_COLORS[prog] || "#64748b"} name={prog} />)}
+              </BarChart>
+            </ResponsiveContainer>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function PracticeDeepDiveReport({ selectedMonth, currentYear }: { selectedMonth: string; currentYear: number }) {
+  const [data, setData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const load = async () => {
+      setLoading(true);
+      try {
+        const res = await adminFetch(`/api/admin/analytics/practice-deep-dive?month=${selectedMonth}&year=${currentYear}`);
+        if (res.ok) setData(await res.json());
+      } catch {}
+      setLoading(false);
+    };
+    load();
+  }, [selectedMonth, currentYear]);
+
+  const PROG_COLORS: Record<string, string> = { CCM: "#2563eb", RPM: "#7c3aed", BHI: "#059669", PCM: "#d97706", RTM: "#dc2626", APCM: "#0891b2" };
+  const totalMinutes = data.reduce((s, p) => s + p.totalMinutes, 0);
+  const totalPatients = data.reduce((s, p) => s + p.patientCount, 0);
+  const totalStaff = data.reduce((s, p) => s + p.staffCount, 0);
+
+  const chartData = data.map(p => ({ name: p.practiceName.length > 20 ? p.practiceName.slice(0, 20) + "..." : p.practiceName, hours: Math.round(p.totalMinutes / 60), patients: p.patientCount, staff: p.staffCount }));
+
+  if (loading) return <div className="flex items-center justify-center py-12 text-slate-500"><Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading practice report...</div>;
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <Card><CardContent className="pt-4"><div className="flex items-center gap-2 mb-1"><Building2 className="w-4 h-4 text-blue-600" /><p className="text-sm text-slate-500">Active Practices</p></div><p className="text-2xl font-bold text-blue-600">{data.length}</p></CardContent></Card>
+        <Card><CardContent className="pt-4"><div className="flex items-center gap-2 mb-1"><Clock className="w-4 h-4 text-emerald-600" /><p className="text-sm text-slate-500">Total Hours</p></div><p className="text-2xl font-bold text-emerald-600">{Math.round(totalMinutes / 60).toLocaleString()}</p></CardContent></Card>
+        <Card><CardContent className="pt-4"><div className="flex items-center gap-2 mb-1"><Heart className="w-4 h-4 text-purple-600" /><p className="text-sm text-slate-500">Total Patients</p></div><p className="text-2xl font-bold text-purple-600">{totalPatients.toLocaleString()}</p></CardContent></Card>
+        <Card><CardContent className="pt-4"><div className="flex items-center gap-2 mb-1"><Users className="w-4 h-4 text-amber-600" /><p className="text-sm text-slate-500">Total Staff</p></div><p className="text-2xl font-bold text-amber-600">{totalStaff}</p></CardContent></Card>
+      </div>
+
+      <Card>
+        <CardHeader><CardTitle className="text-base">Hours by Practice ({MONTH_NAMES[selectedMonth]} {currentYear})</CardTitle></CardHeader>
+        <CardContent>
+          {chartData.length === 0 ? <p className="text-sm text-slate-500 py-8 text-center">No data available.</p> : (
+            <ResponsiveContainer width="100%" height={Math.max(250, data.length * 45)}>
+              <BarChart data={chartData} layout="vertical">
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis type="number" fontSize={11} />
+                <YAxis type="category" dataKey="name" fontSize={11} width={160} />
+                <Tooltip />
+                <Bar dataKey="hours" fill="#2563eb" radius={[0, 4, 4, 0]} name="Hours" />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle className="text-base">Practice Detail Comparison</CardTitle></CardHeader>
+        <CardContent>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="border-b bg-slate-50">
+                <th className="text-left py-2 px-3 font-medium">Practice</th>
+                <th className="text-right py-2 px-3 font-medium">Hours</th>
+                <th className="text-right py-2 px-3 font-medium">Patients</th>
+                <th className="text-right py-2 px-3 font-medium">Staff</th>
+                <th className="text-right py-2 px-3 font-medium">Avg Min/Patient</th>
+                <th className="text-right py-2 px-3 font-medium">Entries</th>
+                <th className="text-left py-2 px-3 font-medium">Programs</th>
+              </tr></thead>
+              <tbody>
+                {data.map((p, i) => (
+                  <tr key={i} className="border-b hover:bg-slate-50">
+                    <td className="py-2 px-3 font-medium">{p.practiceName}</td>
+                    <td className="py-2 px-3 text-right tabular-nums">{Math.round(p.totalMinutes / 60).toLocaleString()}</td>
+                    <td className="py-2 px-3 text-right tabular-nums">{p.patientCount.toLocaleString()}</td>
+                    <td className="py-2 px-3 text-right tabular-nums">{p.staffCount}</td>
+                    <td className="py-2 px-3 text-right tabular-nums">{p.avgMinutesPerPatient}</td>
+                    <td className="py-2 px-3 text-right tabular-nums text-slate-500">{p.logCount.toLocaleString()}</td>
+                    <td className="py-2 px-3">
+                      <div className="flex gap-1 flex-wrap">
+                        {p.programs.map((pr: any) => (
+                          <span key={pr.program} className="px-1.5 py-0.5 rounded text-[10px] font-medium" style={{ backgroundColor: `${PROG_COLORS[pr.program] || "#64748b"}15`, color: PROG_COLORS[pr.program] || "#64748b" }}>
+                            {pr.program}: {Math.round(pr.minutes / 60)}h / {pr.patients}pts
+                          </span>
+                        ))}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot><tr className="bg-slate-100 font-bold">
+                <td className="py-2 px-3">Total ({data.length})</td>
+                <td className="py-2 px-3 text-right">{Math.round(totalMinutes / 60).toLocaleString()}</td>
+                <td className="py-2 px-3 text-right">{totalPatients.toLocaleString()}</td>
+                <td className="py-2 px-3 text-right">{totalStaff}</td>
+                <td className="py-2 px-3 text-right">{totalPatients > 0 ? Math.round(totalMinutes / totalPatients) : 0}</td>
+                <td className="py-2 px-3 text-right">{data.reduce((s, p) => s + p.logCount, 0).toLocaleString()}</td>
+                <td className="py-2 px-3"></td>
+              </tr></tfoot>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function TimeDistributionReport({ selectedMonth, currentYear, selectedPractice, selectedDepartment }: { selectedMonth: string; currentYear: number; selectedPractice: string; selectedDepartment: string }) {
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const load = async () => {
+      setLoading(true);
+      try {
+        const practiceParam = selectedPractice !== "all" ? `&practiceId=${selectedPractice}` : "";
+        const deptParam = selectedDepartment !== "all" ? `&department=${encodeURIComponent(selectedDepartment)}` : "";
+        const res = await adminFetch(`/api/admin/analytics/time-distribution?month=${selectedMonth}&year=${currentYear}${practiceParam}${deptParam}`);
+        if (res.ok) setData(await res.json());
+      } catch {}
+      setLoading(false);
+    };
+    load();
+  }, [selectedMonth, currentYear, selectedPractice, selectedDepartment]);
+
+  const PROG_COLORS: Record<string, string> = { CCM: "#2563eb", RPM: "#7c3aed", BHI: "#059669", PCM: "#d97706", RTM: "#dc2626", APCM: "#0891b2" };
+
+  if (loading) return <div className="flex items-center justify-center py-12 text-slate-500"><Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading time analysis...</div>;
+  if (!data) return <p className="text-sm text-slate-500 py-8 text-center">No data available.</p>;
+
+  const { byDayOfWeek, byProgram, byRole } = data;
+  const dayChartData = (byDayOfWeek || []).map((d: any) => ({ ...d, hours: Math.round(d.totalMinutes / 60) }));
+  const totalMinutes = (byProgram || []).reduce((s: number, p: any) => s + p.totalMinutes, 0);
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Card>
+          <CardHeader><CardTitle className="text-base">Hours by Day of Week</CardTitle></CardHeader>
+          <CardContent>
+            {dayChartData.length === 0 ? <p className="text-sm text-slate-500 py-8 text-center">No day-of-week data.</p> : (
+              <ResponsiveContainer width="100%" height={250}>
+                <BarChart data={dayChartData}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis dataKey="day" fontSize={11} />
+                  <YAxis fontSize={11} />
+                  <Tooltip formatter={(v: number) => [`${v} hours`, "Hours"]} />
+                  <Bar dataKey="hours" fill="#2563eb" radius={[4, 4, 0, 0]} name="Hours" />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle className="text-base">Program Mix</CardTitle></CardHeader>
+          <CardContent>
+            <div className="space-y-3">
+              {(byProgram || []).map((p: any) => {
+                const pct = totalMinutes > 0 ? Math.round((p.totalMinutes / totalMinutes) * 100) : 0;
+                return (
+                  <div key={p.program}>
+                    <div className="flex justify-between text-sm mb-1">
+                      <span className="font-medium" style={{ color: PROG_COLORS[p.program] || "#64748b" }}>{p.program}</span>
+                      <span className="text-slate-600">{Math.round(p.totalMinutes / 60)}h ({pct}%)</span>
+                    </div>
+                    <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden">
+                      <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, backgroundColor: PROG_COLORS[p.program] || "#64748b" }} />
+                    </div>
+                    <div className="flex justify-between text-xs text-slate-400 mt-0.5">
+                      <span>{p.patientCount} patients</span>
+                      <span>{p.staffCount} staff</span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card>
+        <CardHeader><CardTitle className="text-base">Hours by Role</CardTitle></CardHeader>
+        <CardContent>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="border-b bg-slate-50">
+                <th className="text-left py-2 px-3 font-medium">Role</th>
+                <th className="text-right py-2 px-3 font-medium">Hours</th>
+                <th className="text-right py-2 px-3 font-medium">% of Total</th>
+                <th className="text-right py-2 px-3 font-medium">Staff</th>
+                <th className="text-right py-2 px-3 font-medium">Patients</th>
+                <th className="text-right py-2 px-3 font-medium">Avg Hours/Staff</th>
+              </tr></thead>
+              <tbody>
+                {(byRole || []).map((r: any, i: number) => {
+                  const hours = Math.round(r.totalMinutes / 60);
+                  const pct = totalMinutes > 0 ? Math.round((r.totalMinutes / totalMinutes) * 100) : 0;
+                  const avgHrs = r.staffCount > 0 ? Math.round(r.totalMinutes / 60 / r.staffCount) : 0;
+                  return (
+                    <tr key={i} className="border-b hover:bg-slate-50">
+                      <td className="py-2 px-3 font-medium">{r.role}</td>
+                      <td className="py-2 px-3 text-right tabular-nums">{hours.toLocaleString()}</td>
+                      <td className="py-2 px-3 text-right">
+                        <div className="flex items-center gap-1.5 justify-end">
+                          <div className="w-12 h-2 bg-slate-200 rounded-full overflow-hidden"><div className="h-full rounded-full bg-blue-500" style={{ width: `${pct}%` }} /></div>
+                          <span className="text-xs">{pct}%</span>
+                        </div>
+                      </td>
+                      <td className="py-2 px-3 text-right tabular-nums">{r.staffCount}</td>
+                      <td className="py-2 px-3 text-right tabular-nums">{r.patientCount.toLocaleString()}</td>
+                      <td className="py-2 px-3 text-right tabular-nums">{avgHrs}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle className="text-base">Day-of-Week Activity Detail</CardTitle></CardHeader>
+        <CardContent>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="border-b bg-slate-50">
+                <th className="text-left py-2 px-3 font-medium">Day</th>
+                <th className="text-right py-2 px-3 font-medium">Hours</th>
+                <th className="text-right py-2 px-3 font-medium">Log Entries</th>
+                <th className="text-right py-2 px-3 font-medium">Patients</th>
+                <th className="text-right py-2 px-3 font-medium">Avg Min/Entry</th>
+              </tr></thead>
+              <tbody>
+                {dayChartData.map((d: any, i: number) => (
+                  <tr key={i} className="border-b hover:bg-slate-50">
+                    <td className="py-2 px-3 font-medium">{d.day}</td>
+                    <td className="py-2 px-3 text-right tabular-nums">{d.hours.toLocaleString()}</td>
+                    <td className="py-2 px-3 text-right tabular-nums">{d.logCount.toLocaleString()}</td>
+                    <td className="py-2 px-3 text-right tabular-nums">{d.patientCount.toLocaleString()}</td>
+                    <td className="py-2 px-3 text-right tabular-nums">{d.logCount > 0 ? Math.round(d.totalMinutes / d.logCount) : 0}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }
