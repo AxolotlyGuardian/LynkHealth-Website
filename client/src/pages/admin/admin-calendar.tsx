@@ -17,6 +17,7 @@ import {
   Filter,
   Building2,
   Users,
+  RefreshCw,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -321,6 +322,21 @@ export default function AdminCalendar({ practices }: { practices: Practice[] }) 
     },
   });
 
+  const syncTcMutation = useMutation({
+    mutationFn: async () => {
+      const res = await adminFetch('/api/clinical/admin/calendar/sync-tc', { method: 'POST' });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json() as Promise<{ synced: number; skipped: number; total: number }>;
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/clinical/admin/calendar'] });
+      toast({ title: "Calendar synced", description: `${data.synced} appointments synced from ThoroughCare` });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Sync failed", description: error.message, variant: "destructive" });
+    },
+  });
+
   function closeDialog() {
     setDialogOpen(false);
     setEditingEvent(null);
@@ -449,10 +465,16 @@ export default function AdminCalendar({ practices }: { practices: Practice[] }) 
             </Button>
           </div>
         </div>
-        <Button className="gap-2 h-8 text-xs" onClick={openCreate}>
-          <Plus className="w-4 h-4" />
-          New Event
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" className="gap-2 h-8 text-xs" onClick={() => syncTcMutation.mutate()} disabled={syncTcMutation.isPending}>
+            <RefreshCw className={`w-4 h-4 ${syncTcMutation.isPending ? "animate-spin" : ""}`} />
+            {syncTcMutation.isPending ? "Syncing..." : "Sync TC Calendar"}
+          </Button>
+          <Button className="gap-2 h-8 text-xs" onClick={openCreate}>
+            <Plus className="w-4 h-4" />
+            New Event
+          </Button>
+        </div>
       </div>
 
       <div className="flex items-center gap-3 flex-wrap bg-slate-50 rounded-lg p-3 border">

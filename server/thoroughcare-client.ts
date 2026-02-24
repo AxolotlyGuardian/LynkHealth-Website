@@ -997,6 +997,33 @@ export async function fetchCareTeamsForPatient(tcPatientId: string): Promise<any
   }
 }
 
+export async function fetchAllAppointments(
+  onProgress?: (page: number, total: number) => void
+): Promise<any[]> {
+  const resources = await fetchAllPages("/v1/Appointment", {}, onProgress, 5000);
+  const results: any[] = [];
+  for (const resource of resources) {
+    if (resource.resourceType !== "Appointment") continue;
+    const patientRef = resource.participant?.find((p: any) => p.actor?.reference?.startsWith("Patient/"))?.actor?.reference || "";
+    const tcPatientId = patientRef.replace("Patient/", "");
+    const participant = resource.participant?.find((p: any) => !p.actor?.reference?.startsWith("Patient/"));
+    results.push({
+      tcPatientId,
+      id: String(resource.id),
+      status: resource.status || "unknown",
+      serviceType: resource.serviceType?.coding?.[0]?.code || resource.serviceType?.coding?.[0]?.display || null,
+      startDate: resource.start || null,
+      description: resource.description || null,
+      comment: resource.comment || null,
+      participantName: participant?.actor?.display || participant?.actor?.text || null,
+      participantRole: participant?.type?.[0]?.coding?.[0]?.code || null,
+      lastUpdated: resource.meta?.lastUpdated || null,
+    });
+  }
+  console.log(`[TC Appointments] Fetched ${results.length} appointments from ${resources.length} resources`);
+  return results;
+}
+
 export async function fetchAppointmentsForPatient(tcPatientId: string): Promise<any[]> {
   try {
     let allEntries: any[] = [];
