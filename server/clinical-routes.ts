@@ -27,7 +27,7 @@ import {
 import { z } from "zod";
 import { db } from "./db";
 import { eq, and, sql } from "drizzle-orm";
-import { fetchAllAppointments } from "./thoroughcare-client";
+import { fetchAppointmentsForPatient } from "./thoroughcare-client";
 
 function getRequestPracticeId(req: any): number | undefined {
   if (req.allPracticeAccess && !req.practiceId) return undefined;
@@ -1268,22 +1268,7 @@ export function registerClinicalRoutes(app: Express) {
 
   app.post("/api/clinical/admin/calendar/sync-tc", adminAuth, async (req: any, res) => {
     try {
-      console.log("[TC Calendar Sync] Starting bulk appointment sync from ThoroughCare...");
-
-      let allTcAppts: any[];
-      try {
-        allTcAppts = await fetchAllAppointments();
-      } catch (fetchErr: any) {
-        console.error("[TC Calendar Sync] Failed to fetch from TC:", fetchErr.message);
-        return res.status(502).json({ error: "Failed to fetch appointments from ThoroughCare. Existing data preserved." });
-      }
-
-      if (allTcAppts.length === 0) {
-        console.warn("[TC Calendar Sync] TC returned zero appointments - preserving existing data");
-        return res.json({ synced: 0, skipped: 0, total: 0, message: "No appointments returned from ThoroughCare" });
-      }
-
-      console.log(`[TC Calendar Sync] Fetched ${allTcAppts.length} appointments from TC`);
+      console.log("[TC Calendar Sync] Starting per-patient appointment sync from ThoroughCare...");
 
       const allPatients = await db.select({
         id: patients.id,
@@ -1291,50 +1276,68 @@ export function registerClinicalRoutes(app: Express) {
         practiceId: patients.practiceId,
       }).from(patients).where(sql`${patients.thoroughcareId} IS NOT NULL`);
 
-      const tcToPatient = new Map<string, { dbId: number; practiceId: number }>();
-      for (const p of allPatients) {
-        if (p.thoroughcareId) tcToPatient.set(p.thoroughcareId, { dbId: p.id, practiceId: p.practiceId });
+      if (allPatients.length === 0) {
+        return res.json({ synced: 0, patientsProcessed: 0, total: 0, message: "No patients with ThoroughCare IDs found" });
+      }
+
+      console.log(`[TC Calendar Sync] Fetching appointments for ${allPatients.length} patients...`);
+
+      let totalFetched = 0;
+      let synced = 0;
+      let errors = 0;
+      const allRecords: any[] = [];
+
+      const CONCURRENCY = 5;
+      for (let i = 0; i < allPatients.length; i += CONCURRENCY) {
+        const batch = allPatients.slice(i, i + CONCURRENCY);
+        const results = await Promise.allSettled(
+          batch.map(async (p) => {
+            const appts = await fetchAppointmentsForPatient(p.thoroughcareId!);
+            return { patient: p, appts };
+          })
+        );
+
+        for (const result of results) {
+          if (result.status === "fulfilled") {
+            const { patient, appts } = result.value;
+            totalFetched += appts.length;
+            for (const appt of appts) {
+              allRecords.push({
+                patientId: patient.id,
+                practiceId: patient.practiceId,
+                tcAppointmentId: appt.id,
+                status: appt.status,
+                serviceType: appt.serviceType,
+                startDate: appt.startDate,
+                description: appt.description,
+                comment: appt.comment,
+                participantName: appt.participantName,
+                participantRole: appt.participantRole,
+                lastUpdated: appt.lastUpdated,
+              });
+            }
+          } else {
+            errors++;
+          }
+        }
+      }
+
+      if (totalFetched === 0 && errors === allPatients.length) {
+        console.error("[TC Calendar Sync] All patient fetches failed - preserving existing data");
+        return res.status(502).json({ error: "Failed to fetch appointments from ThoroughCare. Existing data preserved." });
       }
 
       await db.delete(tcAppointments);
 
-      let synced = 0;
-      let skipped = 0;
-      const BATCH_SIZE = 100;
-      const batch: any[] = [];
-
-      for (const appt of allTcAppts) {
-        const patient = tcToPatient.get(appt.tcPatientId);
-        if (!patient) { skipped++; continue; }
-
-        batch.push({
-          patientId: patient.dbId,
-          practiceId: patient.practiceId,
-          tcAppointmentId: appt.id,
-          status: appt.status,
-          serviceType: appt.serviceType,
-          startDate: appt.startDate,
-          description: appt.description,
-          comment: appt.comment,
-          participantName: appt.participantName,
-          participantRole: appt.participantRole,
-          lastUpdated: appt.lastUpdated,
-        });
-
-        if (batch.length >= BATCH_SIZE) {
-          await db.insert(tcAppointments).values(batch);
-          synced += batch.length;
-          batch.length = 0;
-        }
+      const INSERT_BATCH = 100;
+      for (let i = 0; i < allRecords.length; i += INSERT_BATCH) {
+        const insertBatch = allRecords.slice(i, i + INSERT_BATCH);
+        await db.insert(tcAppointments).values(insertBatch);
+        synced += insertBatch.length;
       }
 
-      if (batch.length > 0) {
-        await db.insert(tcAppointments).values(batch);
-        synced += batch.length;
-      }
-
-      console.log(`[TC Calendar Sync] Complete: ${synced} synced, ${skipped} skipped (no patient match)`);
-      res.json({ synced, skipped, total: allTcAppts.length });
+      console.log(`[TC Calendar Sync] Complete: ${synced} appointments synced from ${allPatients.length} patients (${errors} patient fetch errors)`);
+      res.json({ synced, patientsProcessed: allPatients.length, errors, total: totalFetched });
     } catch (error: any) {
       console.error("[TC Calendar Sync] Error:", error.message);
       res.status(500).json({ error: "Failed to sync calendar from ThoroughCare" });

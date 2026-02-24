@@ -325,12 +325,15 @@ export default function AdminCalendar({ practices }: { practices: Practice[] }) 
   const syncTcMutation = useMutation({
     mutationFn: async () => {
       const res = await adminFetch('/api/clinical/admin/calendar/sync-tc', { method: 'POST' });
-      if (!res.ok) throw new Error(await res.text());
-      return res.json() as Promise<{ synced: number; skipped: number; total: number }>;
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({ error: "Sync failed" }));
+        throw new Error(errData.error || "Sync failed");
+      }
+      return res.json() as Promise<{ synced: number; patientsProcessed: number; errors: number; total: number }>;
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['/api/clinical/admin/calendar'] });
-      toast({ title: "Calendar synced", description: `${data.synced} appointments synced from ThoroughCare` });
+      toast({ title: "Calendar synced", description: `${data.synced} appointments synced from ${data.patientsProcessed} patients` });
     },
     onError: (error: Error) => {
       toast({ title: "Sync failed", description: error.message, variant: "destructive" });
