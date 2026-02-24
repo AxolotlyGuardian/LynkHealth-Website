@@ -701,12 +701,13 @@ export default function AdminCalendar({ practices }: { practices: Practice[] }) 
                           title={`${event.title}${event.patientName ? ` — ${event.patientName}` : ""}${event.userName ? ` (${event.userName})` : ""}`}
                         >
                           <div className="px-1.5 py-1 h-full flex flex-col overflow-hidden gap-0.5">
-                            <p className="text-[10px] font-bold truncate leading-tight">{formatTime(event.startTime)}</p>
-                            <p className="text-[10px] font-semibold truncate leading-tight">{event.title}</p>
-                            {height > 48 && event.patientName && (
-                              <p className="text-[9px] truncate opacity-75 leading-tight">{event.patientName}</p>
-                            )}
-                            {height > 64 && event.userName && (
+                            <p className="text-[10px] font-bold truncate leading-tight">
+                              {formatTime(event.startTime)}{event.patientName ? ` · ${event.patientName}` : ""}
+                            </p>
+                            <p className="text-[9px] font-medium truncate leading-tight opacity-85">
+                              {event.title}
+                            </p>
+                            {height > 52 && event.userName && (
                               <p className="text-[9px] truncate opacity-60 leading-tight">{event.userName}</p>
                             )}
                           </div>

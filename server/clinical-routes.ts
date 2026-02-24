@@ -1263,24 +1263,21 @@ export function registerClinicalRoutes(app: Express) {
       if (userFilter) {
         const filterUserName = userMap[userFilter]?.name?.toLowerCase().trim();
         if (filterUserName) {
-          // tc_staff_time_logs has staff_name; match by containment to handle variants like "Christina Sapp (TurnerCare)"
-          const timeLogRows = await db.execute(sql`
-            SELECT DISTINCT patient_tc_id
-            FROM tc_staff_time_logs
-            WHERE patient_tc_id IS NOT NULL
-              AND LOWER(staff_name) LIKE ${'%' + filterUserName + '%'}
+          // Join patients to tc_staff_time_logs via thoroughcare_id to find patients this staff member works with.
+          // Match staff_name by containment to handle variants like "Christina Sapp (TurnerCare)".
+          const likePattern = `%${filterUserName}%`;
+          const patientRows = await db.execute(sql`
+            SELECT DISTINCT p.id
+            FROM patients p
+            INNER JOIN tc_staff_time_logs tl
+              ON p.thoroughcare_id = tl.patient_tc_id
+            WHERE tl.patient_tc_id IS NOT NULL
+              AND LOWER(tl.staff_name) LIKE ${likePattern}
           `);
-          const tcPatientIds = new Set((timeLogRows.rows as any[]).map(r => String(r.patient_tc_id)));
-
-          if (tcPatientIds.size > 0) {
-            // Map TC patient IDs to internal patient IDs
-            const patientRows = await db.execute(sql`
-              SELECT id FROM patients WHERE thoroughcare_id = ANY(${Array.from(tcPatientIds)})
-            `);
+          if (patientRows.rows.length > 0) {
             const patientIds = new Set((patientRows.rows as any[]).map(r => Number(r.id)));
             tcEvents = tcEvents.filter(e => e.patientId != null && patientIds.has(e.patientId));
           } else {
-            // Staff member has no time log entries — no TC appointments to show
             tcEvents = [];
           }
         } else {
