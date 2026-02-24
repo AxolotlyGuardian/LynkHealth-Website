@@ -23,6 +23,7 @@ import {
   Bell, BellOff, Settings, Save, AlertCircle, BarChart3, Trash2, Syringe, FlaskConical, ClipboardList,
 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
+import { getApplicableCareGaps as getApplicableCareGapsUtil, categorizeCareGaps, CATEGORY_LABELS, type MIPSCareGap } from "@shared/mips-care-gaps";
 
 interface PatientChartProps {
   practiceId: number;
@@ -300,7 +301,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
 
         <PatientInfoTab enrollments={enrollments} procedures={procedures} insurance={insurance} patient={patient} statusBadge={statusBadge} careTeams={careTeams} flags={flags} riskAssessments={riskAssessments} />
         <SummaryOfCareTab conditions={conditions} medications={medications} allergies={allergies} vitals={vitals} enrollments={enrollments} />
-        <CareManagementTab carePlans={carePlans} statusBadge={statusBadge} setSelectedCarePlan={setSelectedCarePlan} conditions={conditions} vitals={vitals} timeLogs={timeLogs} encounters={encounters} enrollments={enrollments} carePlanNotes={carePlanNotes} clinicalImpressions={clinicalImpressions} />
+        <CareManagementTab carePlans={carePlans} statusBadge={statusBadge} setSelectedCarePlan={setSelectedCarePlan} conditions={conditions} vitals={vitals} timeLogs={timeLogs} encounters={encounters} enrollments={enrollments} carePlanNotes={carePlanNotes} clinicalImpressions={clinicalImpressions} patient={patient} />
         <ClinicalDataTab conditions={conditions} medications={medications} allergies={allergies} vitals={vitals} clinicalImpressions={clinicalImpressions} patientId={patientId} practiceId={practiceId} immunizations={immunizations} labResults={labResults} screenings={screenings} />
         <EncountersTab encounters={encounters} appointments={appointments} />
         <BillingTab enrollments={enrollments} tcClaims={tcClaims} patient={patient} />
@@ -705,7 +706,7 @@ function SummaryOfCareTab({ conditions, medications, allergies, vitals, enrollme
   );
 }
 
-function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan, conditions, vitals, timeLogs, encounters, enrollments, carePlanNotes, clinicalImpressions }: any) {
+function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan, conditions, vitals, timeLogs, encounters, enrollments, carePlanNotes, clinicalImpressions, patient }: any) {
   const [cmSubTab, setCmSubTab] = useState("problems");
   const [expandedConditions, setExpandedConditions] = useState<Record<string, boolean>>({});
 
@@ -774,11 +775,37 @@ function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan, condit
     return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   };
 
+  const patientAge = useMemo(() => {
+    if (!patient?.dateOfBirth) return 0;
+    const dob = new Date(patient.dateOfBirth);
+    const today = new Date();
+    let age = today.getFullYear() - dob.getFullYear();
+    const m = today.getMonth() - dob.getMonth();
+    if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) age--;
+    return age;
+  }, [patient?.dateOfBirth]);
+
+  const patientConditionNames = useMemo(() => {
+    if (!conditions?.length) return [];
+    return conditions
+      .filter((c: any) => {
+        const status = c.status?.toLowerCase() || c.clinicalStatus?.toLowerCase() || "";
+        return !["resolved", "inactive", "remission", "recurrence"].includes(status);
+      })
+      .map((c: any) => c.name || c.conditionName || "")
+      .filter(Boolean);
+  }, [conditions]);
+
+  const applicableCareGaps = useMemo(() => {
+    return getApplicableCareGapsUtil(patientConditionNames, patientAge, patient?.gender);
+  }, [patientConditionNames, patientAge, patient?.gender]);
+
   const subtabs = [
     { value: "problems", label: "Problems" },
     { value: "goals", label: `Goals (${allGoals.length})` },
     { value: "barriers", label: `Barriers (${allBarriers.length})` },
     { value: "interventions", label: `Interventions (${allInterventions.length})` },
+    { value: "care-gaps", label: `Care Gaps (${applicableCareGaps.length})` },
     { value: "clinical-review", label: "Clinical Review" },
     { value: "provider-review", label: "Provider Review" },
     { value: "patient-vitals", label: "Patient Vitals" },
@@ -789,7 +816,7 @@ function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan, condit
   return (
     <TabsContent value="care-management" className="mt-4 space-y-4">
       <div className="border rounded-lg bg-white p-1">
-        <div className="grid grid-cols-9 gap-0">
+        <div className="grid grid-cols-10 gap-0">
           {subtabs.map((tab) => (
             <button
               key={tab.value}
@@ -1407,6 +1434,134 @@ function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan, condit
           )}
         </div>
       )}
+
+      {cmSubTab === "care-gaps" && (() => {
+        const categorized = categorizeCareGaps(applicableCareGaps);
+        const conditionSpecific = applicableCareGaps.filter((g: MIPSCareGap) => !g.conditions.includes("*"));
+        const universal = applicableCareGaps.filter((g: MIPSCareGap) => g.conditions.includes("*"));
+
+        return (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-700">MIPS Care Gap Analysis</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {applicableCareGaps.length} applicable measures for {patient?.firstName} {patient?.lastName} (Age {patientAge}, {patient?.gender || "Unknown"})
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <Badge variant="outline" className="text-[10px] bg-amber-50 text-amber-700 border-amber-200">
+                  {conditionSpecific.length} Condition-Specific
+                </Badge>
+                <Badge variant="outline" className="text-[10px] bg-blue-50 text-blue-700 border-blue-200">
+                  {universal.length} Universal
+                </Badge>
+              </div>
+            </div>
+
+            {patientConditionNames.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                <span className="text-xs text-slate-500 py-0.5">Active Conditions:</span>
+                {patientConditionNames.map((name: string, i: number) => (
+                  <Badge key={i} variant="outline" className="text-[10px] bg-slate-50 text-slate-600 border-slate-200">
+                    {name}
+                  </Badge>
+                ))}
+              </div>
+            )}
+
+            {Object.entries(categorized).map(([category, gaps]) => {
+              if (gaps.length === 0) return null;
+              const catInfo = CATEGORY_LABELS[category];
+              return (
+                <Card key={category} className={`border ${catInfo.borderColor}`}>
+                  <CardHeader className={`pb-2 pt-3 px-4 ${catInfo.bgColor}`}>
+                    <div className="flex items-center justify-between">
+                      <h4 className={`text-xs font-semibold ${catInfo.color}`}>
+                        {catInfo.label}
+                      </h4>
+                      <Badge variant="outline" className={`text-[10px] ${catInfo.color} ${catInfo.bgColor} ${catInfo.borderColor}`}>
+                        {gaps.length} {gaps.length === 1 ? "measure" : "measures"}
+                      </Badge>
+                    </div>
+                  </CardHeader>
+                  <CardContent className="pt-2 pb-3 px-4 space-y-2">
+                    {gaps.map((gap: MIPSCareGap) => {
+                      const isUniversal = gap.conditions.includes("*");
+                      const matchedConditions = isUniversal
+                        ? []
+                        : patientConditionNames.filter((pc: string) =>
+                            gap.conditions.some((gc: string) =>
+                              pc.toLowerCase().includes(gc.toLowerCase()) || gc.toLowerCase().includes(pc.toLowerCase())
+                            )
+                          );
+                      return (
+                        <div key={gap.measureId} className="border rounded-lg p-3 bg-white hover:bg-slate-50/50 transition-colors">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-2 mb-1">
+                                <span className="text-[10px] font-mono font-medium text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">{gap.measureId}</span>
+                                {gap.ageMin !== undefined && (
+                                  <span className="text-[10px] text-slate-400">
+                                    Ages {gap.ageMin}{gap.ageMax ? `–${gap.ageMax}` : "+"}
+                                  </span>
+                                )}
+                                {gap.gender && (
+                                  <span className="text-[10px] text-slate-400 capitalize">{gap.gender} only</span>
+                                )}
+                              </div>
+                              <h5 className="text-xs font-semibold text-slate-800 leading-snug">{gap.title}</h5>
+                              <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">{gap.description}</p>
+
+                              {matchedConditions.length > 0 && (
+                                <div className="flex flex-wrap gap-1 mt-1.5">
+                                  <span className="text-[10px] text-slate-400">Matched:</span>
+                                  {matchedConditions.map((mc: string, i: number) => (
+                                    <Badge key={i} variant="outline" className="text-[9px] bg-amber-50 text-amber-600 border-amber-200 py-0 h-4">
+                                      {mc}
+                                    </Badge>
+                                  ))}
+                                </div>
+                              )}
+
+                              <div className="mt-2 flex items-center gap-1.5">
+                                <Clock className="w-3 h-3 text-slate-400" />
+                                <span className="text-[10px] text-slate-500">{gap.frequency}</span>
+                              </div>
+
+                              <div className="mt-2">
+                                <p className="text-[10px] font-medium text-slate-500 mb-1">Recommended Actions:</p>
+                                <ul className="space-y-0.5">
+                                  {gap.actions.map((action, i) => (
+                                    <li key={i} className="flex items-start gap-1.5">
+                                      <CheckCircle2 className="w-3 h-3 text-slate-300 mt-0.5 shrink-0" />
+                                      <span className="text-[11px] text-slate-600">{action}</span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </CardContent>
+                </Card>
+              );
+            })}
+
+            {applicableCareGaps.length === 0 && (
+              <Card className="bg-green-50/50 border-green-200">
+                <CardContent className="pt-6 text-center">
+                  <CheckCircle2 className="w-8 h-8 text-green-400 mx-auto mb-2" />
+                  <p className="text-sm text-green-700 font-medium">No care gaps identified</p>
+                  <p className="text-xs text-green-600 mt-1">Based on patient age, gender, and conditions, no MIPS care gaps apply.</p>
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        );
+      })()}
 
       {cmSubTab === "notes" && (() => {
         const allNotes = (carePlanNotes || []).sort((a: any, b: any) => {

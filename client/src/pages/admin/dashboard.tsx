@@ -56,7 +56,7 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [statusTab, setStatusTab] = useState<string>("active");
+  const [statusTab, setStatusTab] = useState<string>("all");
   const [unenrolledReasonFilter, setUnenrolledReasonFilter] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [showReassign, setShowReassign] = useState(false);
@@ -77,7 +77,8 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
     queryKey: ["/api/admin/practices", practiceId, "patients", debouncedSearch, page, statusTab, unenrolledReasonFilter],
     queryFn: async () => {
       if (!practiceId) return null;
-      const params = new URLSearchParams({ page: String(page), limit: String(limit), status: statusTab });
+      const params = new URLSearchParams({ page: String(page), limit: String(limit) });
+      if (statusTab && statusTab !== "all") params.set("status", statusTab);
       if (debouncedSearch) params.set("search", debouncedSearch);
       if (statusTab === "unenrolled" && unenrolledReasonFilter) params.set("unenrolledReason", unenrolledReasonFilter);
       const res = await adminFetch(`/api/admin/practices/${practiceId}/patients?${params}`);
@@ -182,6 +183,7 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
         )}
         <div className="flex items-center gap-1 mt-2 border-b">
           {[
+            { value: "all", label: "All Patients" },
             { value: "active", label: "Active" },
             { value: "eligible", label: "Eligible" },
             { value: "inactive", label: "Inactive (PRN)" },
@@ -192,7 +194,7 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
               onClick={() => handleTabChange(tab.value)}
               className={`px-3 py-1.5 text-sm font-medium border-b-2 transition-colors ${statusTab === tab.value ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500 hover:text-slate-700"}`}
             >
-              {tab.label} <span className="ml-1 text-xs text-slate-400">({statusCounts[tab.value] || 0})</span>
+              {tab.label} <span className="ml-1 text-xs text-slate-400">({tab.value === "all" ? allCount : (statusCounts[tab.value] || 0)})</span>
             </button>
           ))}
         </div>
@@ -3628,9 +3630,9 @@ function StaffProductivityReport({ selectedMonth, currentYear, selectedPractice,
     s.logCount += Number(row.log_count);
     s.programs[row.program_type] = (s.programs[row.program_type] || 0) + Number(row.total_minutes);
   }
-  for (const [, staff] of staffMap) {
+  Array.from(staffMap.values()).forEach(staff => {
     staff.patientCount = staffPatientsMap[staff.tcId] || 0;
-  }
+  });
   const staffList = Array.from(staffMap.values()).sort((a, b) => b.totalMinutes - a.totalMinutes);
   const totalMinutes = staffList.reduce((s, st) => s + st.totalMinutes, 0);
   const totalPatients = data.totalUniquePatients || 0;
