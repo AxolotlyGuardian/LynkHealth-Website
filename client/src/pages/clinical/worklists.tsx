@@ -41,6 +41,7 @@ interface WorklistItem {
     dateOfBirth: string;
     mrn: string;
     riskLevel: string;
+    riskScore?: number | null;
     phone: string;
     careManagerName?: string;
   };
@@ -241,7 +242,14 @@ export default function Worklists() {
                     <TableCell className="text-slate-600 font-mono text-sm">{item.patient.mrn || "—"}</TableCell>
                     <TableCell><Badge variant="outline">{item.enrollment.programType}</Badge></TableCell>
                     <TableCell>{getStatusBadge(item.enrollment.status)}</TableCell>
-                    <TableCell>{getRiskBadge(item.patient.riskLevel)}</TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-1.5">
+                        {getRiskBadge(item.patient.riskLevel)}
+                        {item.patient.riskScore != null && (
+                          <span className="text-[10px] font-mono text-slate-400">{item.patient.riskScore}/10</span>
+                        )}
+                      </div>
+                    </TableCell>
                     <TableCell>{getMinuteBadge(item.enrollment.minutesThisMonth)}</TableCell>
                     <TableCell>{getCompletionBadge(item.enrollment.minutesThisMonth)}</TableCell>
                     <TableCell className="text-sm text-slate-500">

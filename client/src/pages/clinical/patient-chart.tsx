@@ -7,7 +7,7 @@ import { z } from "zod";
 import { queryClient } from "@/lib/queryClient";
 import { adminFetch } from "@/lib/admin-auth";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, Heart, Pill, AlertTriangle, Activity, Shield, ClipboardList, Clock, FileText, Plus, Trash2, Edit, Home, Truck, Zap, ShieldAlert, Apple, CheckCircle2, XCircle, HelpCircle, MinusCircle, Save } from "lucide-react";
+import { ArrowLeft, Heart, Pill, AlertTriangle, Activity, Shield, ClipboardList, Clock, FileText, Plus, Trash2, Edit, Home, Truck, Zap, ShieldAlert, Apple, CheckCircle2, XCircle, HelpCircle, MinusCircle, Save, RefreshCw, ClipboardCheck } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -407,54 +407,154 @@ function InsuranceTab({ id }: { id: string }) {
   );
 }
 
+function ConsentBadge({ obtained, date }: { obtained: number | null; date: string | null }) {
+  if (obtained) {
+    return (
+      <Badge className="bg-green-100 text-green-800 border-green-200 gap-1 text-[11px]">
+        <ClipboardCheck className="w-3 h-3" /> Obtained{date ? ` · ${new Date(date).toLocaleDateString()}` : ""}
+      </Badge>
+    );
+  }
+  return <Badge variant="outline" className="text-amber-700 border-amber-300 text-[11px]">Pending</Badge>;
+}
+
 function EnrollmentsTab({ id, patient }: { id: string; patient: Patient }) {
   const { toast } = useToast();
-  const [open, setOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const [consentEnrollment, setConsentEnrollment] = useState<ProgramEnrollment | null>(null);
+  const [consentDate, setConsentDate] = useState("");
+  const [consentObtained, setConsentObtained] = useState(false);
+
   const { data: enrollments, isLoading } = useQuery<ProgramEnrollment[]>({
     queryKey: ['/api/clinical/patients', id, 'enrollments'],
     queryFn: async () => { const res = await adminFetch(`/api/clinical/patients/${id}/enrollments`); return res.json(); },
   });
+
   const form = useForm({ defaultValues: { programType: "CCM" } });
+
   const addMut = useMutation({
-    mutationFn: async (vals: any) => { const res = await adminFetch(`/api/clinical/enrollments`, { method: 'POST', body: JSON.stringify({ patientId: parseInt(id), practiceId: patient.practiceId, programType: vals.programType }) }); if (!res.ok) throw new Error(await res.text()); },
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'enrollments'] }); toast({ title: "Enrollment added" }); setOpen(false); form.reset(); },
+    mutationFn: async (vals: any) => {
+      const res = await adminFetch(`/api/clinical/enrollments`, { method: 'POST', body: JSON.stringify({ patientId: parseInt(id), practiceId: patient.practiceId, programType: vals.programType }) });
+      if (!res.ok) throw new Error(await res.text());
+    },
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'enrollments'] }); toast({ title: "Enrollment added" }); setAddOpen(false); form.reset(); },
     onError: (e: Error) => { toast({ title: "Error", description: e.message, variant: "destructive" }); },
   });
+
+  const consentMut = useMutation({
+    mutationFn: async () => {
+      if (!consentEnrollment) return;
+      const res = await adminFetch(`/api/clinical/enrollments/${consentEnrollment.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ consentObtained: consentObtained ? 1 : 0, consentDate: consentDate || null }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'enrollments'] });
+      toast({ title: "Consent recorded" });
+      setConsentEnrollment(null);
+    },
+    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+  });
+
+  function openConsent(e: ProgramEnrollment) {
+    setConsentEnrollment(e);
+    setConsentObtained(!!e.consentObtained);
+    setConsentDate(e.consentDate || "");
+  }
 
   if (isLoading) return <p>Loading...</p>;
   return (
     <div className="space-y-4">
       <div className="flex justify-between items-center">
         <h3 className="font-semibold">Program Enrollments</h3>
-        <Dialog open={open} onOpenChange={setOpen}>
+        <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogTrigger asChild><Button size="sm"><Plus className="w-4 h-4 mr-1" />Add Enrollment</Button></DialogTrigger>
           <DialogContent>
             <DialogHeader><DialogTitle>Enroll in Program</DialogTitle></DialogHeader>
             <Form {...form}>
               <form onSubmit={form.handleSubmit((v) => addMut.mutate(v))} className="space-y-3">
-                <FormField control={form.control} name="programType" render={({ field }) => (<FormItem><FormLabel>Program</FormLabel><Select onValueChange={field.onChange} value={field.value}><FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl><SelectContent>{["CCM","PCM","BHI","RPM","RTM","TCM","APCM","AWV"].map(p => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent></Select><FormMessage /></FormItem>)} />
+                <FormField control={form.control} name="programType" render={({ field }) => (
+                  <FormItem><FormLabel>Program</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
+                      <SelectContent>{["CCM","PCM","BHI","RPM","RTM","TCM","APCM","AWV"].map(p => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent>
+                    </Select><FormMessage />
+                  </FormItem>
+                )} />
                 <Button type="submit" disabled={addMut.isPending} className="w-full">{addMut.isPending ? "Enrolling..." : "Enroll"}</Button>
               </form>
             </Form>
           </DialogContent>
         </Dialog>
       </div>
+
       {!enrollments?.length ? <p className="text-slate-500 text-sm py-8 text-center">No program enrollments yet.</p> : (
         <Table>
-          <TableHeader><TableRow><TableHead>Program</TableHead><TableHead>Status</TableHead><TableHead>Enrolled At</TableHead><TableHead>Consent</TableHead><TableHead>Care Manager ID</TableHead></TableRow></TableHeader>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Program</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Enrolled At</TableHead>
+              <TableHead>Consent</TableHead>
+              <TableHead>Care Manager</TableHead>
+              <TableHead></TableHead>
+            </TableRow>
+          </TableHeader>
           <TableBody>
             {enrollments.map((e) => (
               <TableRow key={e.id}>
                 <TableCell className="font-medium">{e.programType}</TableCell>
                 <TableCell><Badge variant={e.status === 'enrolled' ? 'default' : 'secondary'}>{e.status}</Badge></TableCell>
-                <TableCell>{e.enrolledAt ? new Date(e.enrolledAt).toLocaleDateString() : "—"}</TableCell>
-                <TableCell>{e.consentObtained ? "Yes" : "No"}</TableCell>
-                <TableCell>{e.assignedCareManagerId || "—"}</TableCell>
+                <TableCell className="text-sm text-slate-500">{e.enrolledAt ? new Date(e.enrolledAt).toLocaleDateString() : "—"}</TableCell>
+                <TableCell><ConsentBadge obtained={e.consentObtained} date={e.consentDate} /></TableCell>
+                <TableCell className="text-sm text-slate-500">{e.assignedCareManagerId || "—"}</TableCell>
+                <TableCell>
+                  <Button size="sm" variant="outline" onClick={() => openConsent(e)} className="h-7 text-xs gap-1">
+                    <ClipboardCheck className="w-3 h-3" /> Record Consent
+                  </Button>
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
       )}
+
+      {/* Consent Dialog */}
+      <Dialog open={!!consentEnrollment} onOpenChange={(o) => { if (!o) setConsentEnrollment(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Record Consent — {consentEnrollment?.programType}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 pt-2">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setConsentObtained(!consentObtained)}
+                className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-colors ${
+                  consentObtained
+                    ? "bg-green-50 border-green-400 text-green-800"
+                    : "bg-slate-50 border-slate-200 text-slate-600"
+                }`}
+              >
+                <ClipboardCheck className={`w-4 h-4 ${consentObtained ? "text-green-600" : "text-slate-400"}`} />
+                {consentObtained ? "Consent Obtained" : "Consent Not Yet Obtained"}
+              </button>
+            </div>
+            <div>
+              <label className="text-sm font-medium text-slate-700 block mb-1.5">Consent Date</label>
+              <Input type="date" value={consentDate} onChange={e => setConsentDate(e.target.value)} />
+            </div>
+            <div className="flex gap-3 pt-1">
+              <Button onClick={() => consentMut.mutate()} disabled={consentMut.isPending} className="gap-1">
+                <Save className="w-4 h-4" />{consentMut.isPending ? "Saving..." : "Save"}
+              </Button>
+              <Button variant="outline" onClick={() => setConsentEnrollment(null)}>Cancel</Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -546,6 +646,7 @@ function TimeLogsTab({ id }: { id: string }) {
 export default function PatientChart() {
   const [, params] = useRoute("/clinical/patients/:id");
   const id = params?.id || "";
+  const { toast } = useToast();
 
   const { data: patient, isLoading } = useQuery<Patient>({
     queryKey: ['/api/clinical/patients', id],
@@ -554,6 +655,19 @@ export default function PatientChart() {
       return res.json();
     },
     enabled: !!id,
+  });
+
+  const computeRiskMut = useMutation({
+    mutationFn: async () => {
+      const res = await adminFetch(`/api/clinical/patients/${id}/compute-risk`, { method: "POST" });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id] });
+      toast({ title: `Risk score updated: ${data.riskScore}/10 (${data.riskLevel})` });
+    },
+    onError: (e: Error) => toast({ title: "Error computing risk", description: e.message, variant: "destructive" }),
   });
 
   if (isLoading) return <div className="p-6"><p>Loading...</p></div>;
@@ -574,11 +688,24 @@ export default function PatientChart() {
               </span>
             )}
           </div>
-          <div className="flex items-center gap-3 mt-1">
+          <div className="flex items-center gap-3 mt-1 flex-wrap">
             {patient.mrn && <span className="text-sm text-slate-500">MRN: {patient.mrn}</span>}
             {patient.dateOfBirth && <span className="text-sm text-slate-500">DOB: {patient.dateOfBirth}</span>}
             <Badge variant={patient.status === "active" ? "default" : "secondary"}>{patient.status}</Badge>
             {getRiskBadge(patient.riskLevel)}
+            {(patient as any).riskScore != null && (
+              <span className="text-xs font-mono text-slate-500">Score: {(patient as any).riskScore}/10</span>
+            )}
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => computeRiskMut.mutate()}
+              disabled={computeRiskMut.isPending}
+              className="h-6 text-xs gap-1 ml-1"
+            >
+              <RefreshCw className={`w-3 h-3 ${computeRiskMut.isPending ? "animate-spin" : ""}`} />
+              {computeRiskMut.isPending ? "Computing..." : "Compute Risk"}
+            </Button>
           </div>
         </div>
       </div>

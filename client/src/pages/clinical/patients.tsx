@@ -471,7 +471,14 @@ export default function PatientsPage() {
                       <TableCell>
                         {getStatusBadge(patient.status, (patient as any).unenrolledReason)}
                       </TableCell>
-                      <TableCell>{getRiskBadge(patient.riskLevel)}</TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-1.5">
+                          {getRiskBadge(patient.riskLevel)}
+                          {(patient as any).riskScore != null && (
+                            <span className="text-[10px] font-mono text-slate-400">{(patient as any).riskScore}/10</span>
+                          )}
+                        </div>
+                      </TableCell>
                       <TableCell>{getConsentBadge(patient.consentStatus)}</TableCell>
                       <TableCell>
                         <Button

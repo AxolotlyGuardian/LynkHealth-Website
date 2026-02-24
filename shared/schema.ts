@@ -579,6 +579,7 @@ export const patients = pgTable("patients", {
   careManagerName: text("care_manager_name"),
   location: text("location"),
   riskLevel: text("risk_level").default("low"),
+  riskScore: integer("risk_score"),
   status: text("status").notNull().default("active"),
   inactiveReason: text("inactive_reason"),
   inactiveReasonDetail: text("inactive_reason_detail"),

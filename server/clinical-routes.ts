@@ -1734,6 +1734,55 @@ export function registerClinicalRoutes(app: Express) {
     }
   });
 
+  // ─── Risk Stratification ────────────────────────────────────────────────────
+  app.post("/api/clinical/patients/:id/compute-risk", ...clinicalAuth, async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+
+      // Gather clinical data in parallel
+      const [conditions, medications, sdohList, timeLogs] = await Promise.all([
+        storage.getPatientConditions(patientId),
+        storage.getPatientMedications(patientId),
+        storage.getSdohAssessments(patientId),
+        storage.getTimeLogs(patientId),
+      ]);
+
+      // Scoring algorithm
+      let score = 1;
+
+      // Chronic conditions: +1 each, max +5
+      score += Math.min(conditions.length, 5);
+
+      // Active medications: +0.5 each, max +3
+      score += Math.min(medications.length * 0.5, 3);
+
+      // SDOH needs intervention: +2
+      const latestSdoh = sdohList[0];
+      if (latestSdoh?.overallStatus === "needs_intervention") score += 2;
+      // No SDOH screening on record: +1
+      if (!latestSdoh) score += 1;
+
+      // Minutes logged this month — < 20 min = +1
+      const now = new Date();
+      const monthPrefix = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+      const minutesThisMonth = timeLogs
+        .filter(t => t.serviceDate?.startsWith(monthPrefix))
+        .reduce((sum, t) => sum + (t.duration || 0), 0);
+      if (minutesThisMonth < 20) score += 1;
+
+      // Clamp to 1-10
+      const finalScore = Math.min(10, Math.max(1, Math.round(score)));
+      const riskLevel = finalScore >= 7 ? "high" : finalScore >= 4 ? "medium" : "low";
+
+      const updated = await storage.updatePatient(patientId, { riskLevel, riskScore: finalScore });
+      res.json({ riskScore: finalScore, riskLevel, patient: updated });
+    } catch (error) {
+      console.error("Error computing risk score:", error);
+      res.status(500).json({ error: "Failed to compute risk score" });
+    }
+  });
+
   app.get("/api/clinical/threshold-alerts", ...clinicalAuth, async (req, res) => {
     try {
       const practiceId = getRequestPracticeId(req);
