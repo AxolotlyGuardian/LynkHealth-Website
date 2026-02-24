@@ -1,3 +1,5 @@
+export type ProgramBillingType = "time_based" | "flat_monthly" | "episode";
+
 export interface CptBillingTier {
   code: string;
   description: string;
@@ -9,8 +11,10 @@ export interface CptBillingTier {
 
 export interface ProgramBillingRules {
   program: string;
+  billingType: ProgramBillingType;
   minimumMinutes: number;
   tiers: CptBillingTier[];
+  notes?: string;
 }
 
 export interface BillingResult {
@@ -33,6 +37,7 @@ export interface BillingClaim {
 export const CMS_BILLING_RULES: Record<string, ProgramBillingRules> = {
   CCM: {
     program: "CCM",
+    billingType: "time_based",
     minimumMinutes: 20,
     tiers: [
       {
@@ -55,6 +60,7 @@ export const CMS_BILLING_RULES: Record<string, ProgramBillingRules> = {
   },
   RPM: {
     program: "RPM",
+    billingType: "time_based",
     minimumMinutes: 20,
     tiers: [
       {
@@ -77,6 +83,7 @@ export const CMS_BILLING_RULES: Record<string, ProgramBillingRules> = {
   },
   BHI: {
     program: "BHI",
+    billingType: "time_based",
     minimumMinutes: 20,
     tiers: [
       {
@@ -91,6 +98,7 @@ export const CMS_BILLING_RULES: Record<string, ProgramBillingRules> = {
   },
   PCM: {
     program: "PCM",
+    billingType: "time_based",
     minimumMinutes: 30,
     tiers: [
       {
@@ -113,6 +121,7 @@ export const CMS_BILLING_RULES: Record<string, ProgramBillingRules> = {
   },
   RTM: {
     program: "RTM",
+    billingType: "time_based",
     minimumMinutes: 20,
     tiers: [
       {
@@ -133,6 +142,27 @@ export const CMS_BILLING_RULES: Record<string, ProgramBillingRules> = {
       },
     ],
   },
+  APCM: {
+    program: "APCM",
+    billingType: "flat_monthly",
+    minimumMinutes: 0,
+    notes: "Non-time-based. Flat monthly rate based on patient complexity (condition count + QMB status). Cannot be billed concurrently with CCM, PCM, or TCM. Use calculateAPCMBilling() instead.",
+    tiers: [
+      { code: "G0556", description: "APCM - Low complexity (1 chronic condition)", minuteThreshold: 0, isAddOn: false, maxPerMonth: 1, incrementMinutes: 0 },
+      { code: "G0557", description: "APCM - Moderate complexity (2+ chronic conditions)", minuteThreshold: 0, isAddOn: false, maxPerMonth: 1, incrementMinutes: 0 },
+      { code: "G0558", description: "APCM - High complexity (2+ conditions + QMB)", minuteThreshold: 0, isAddOn: false, maxPerMonth: 1, incrementMinutes: 0 },
+    ],
+  },
+  TCM: {
+    program: "TCM",
+    billingType: "episode",
+    minimumMinutes: 0,
+    notes: "Episode-based billing per hospital discharge. One claim per 30-day post-discharge episode. Use calculateTCMBilling() instead.",
+    tiers: [
+      { code: "99495", description: "TCM - Moderate complexity (14-day follow-up)", minuteThreshold: 0, isAddOn: false, maxPerMonth: 1, incrementMinutes: 0 },
+      { code: "99496", description: "TCM - High complexity (7-day follow-up)", minuteThreshold: 0, isAddOn: false, maxPerMonth: 1, incrementMinutes: 0 },
+    ],
+  },
 };
 
 export function calculatePatientBilling(
@@ -141,7 +171,20 @@ export function calculatePatientBilling(
 ): BillingResult {
   const rules = CMS_BILLING_RULES[program];
 
-  if (!rules || totalMinutes < (rules?.minimumMinutes ?? 20)) {
+  // Non-time-based programs (APCM, TCM) cannot be calculated from minutes
+  if (!rules || rules.billingType === "flat_monthly" || rules.billingType === "episode") {
+    return {
+      program,
+      totalMinutes,
+      billableMinutes: 0,
+      unbilledMinutes: 0,
+      claims: [],
+      totalClaimCount: 0,
+      isBelowThreshold: false,
+    };
+  }
+
+  if (totalMinutes < (rules?.minimumMinutes ?? 20)) {
     return {
       program,
       totalMinutes,
@@ -318,4 +361,79 @@ export function aggregateStaffBilling(
   }
 
   return results;
+}
+
+// ─── APCM: Flat Monthly Billing ─────────────────────────────────────────────
+// APCM is non-time-based. The applicable G-code is determined by the patient's
+// number of chronic conditions and QMB (Qualified Medicare Beneficiary) status.
+export function calculateAPCMBilling(
+  conditionCount: number,
+  isQMB: boolean
+): BillingResult {
+  let code: string;
+  let description: string;
+  let rateCents: number;
+
+  if (isQMB && conditionCount >= 2) {
+    code = "G0558";
+    description = "APCM - High complexity (2+ conditions + QMB)";
+    rateCents = 10280;
+  } else if (conditionCount >= 2) {
+    code = "G0557";
+    description = "APCM - Moderate complexity (2+ chronic conditions)";
+    rateCents = 4719;
+  } else {
+    code = "G0556";
+    description = "APCM - Low complexity (1 chronic condition)";
+    rateCents = 1441;
+  }
+
+  return {
+    program: "APCM",
+    totalMinutes: 0,
+    billableMinutes: 0,
+    unbilledMinutes: 0,
+    claims: [{ cptCode: code, description, minutesCovered: 0, count: 1 }],
+    totalClaimCount: 1,
+    isBelowThreshold: false,
+  };
+}
+
+// ─── TCM: Episode-Based Billing ─────────────────────────────────────────────
+// TCM is billed once per 30-day post-discharge episode.
+// 99495 = moderate complexity (contact within 2 biz days, face-to-face within 14)
+// 99496 = high complexity (contact within 2 biz days, face-to-face within 7)
+export function calculateTCMBilling(
+  complexity: "moderate" | "high"
+): BillingResult {
+  const code = complexity === "high" ? "99496" : "99495";
+  const description =
+    complexity === "high"
+      ? "TCM - High complexity (7-day face-to-face)"
+      : "TCM - Moderate complexity (14-day face-to-face)";
+
+  return {
+    program: "TCM",
+    totalMinutes: 0,
+    billableMinutes: 0,
+    unbilledMinutes: 0,
+    claims: [{ cptCode: code, description, minutesCovered: 0, count: 1 }],
+    totalClaimCount: 1,
+    isBelowThreshold: false,
+  };
+}
+
+// Programs that use time-based billing (minutes tracked in worklists)
+export const TIME_BASED_PROGRAMS = ["CCM", "RPM", "BHI", "PCM", "RTM"] as const;
+export const FLAT_MONTHLY_PROGRAMS = ["APCM"] as const;
+export const EPISODE_PROGRAMS = ["TCM"] as const;
+
+export function isTimeBased(program: string): boolean {
+  return CMS_BILLING_RULES[program]?.billingType === "time_based";
+}
+export function isFlatMonthly(program: string): boolean {
+  return CMS_BILLING_RULES[program]?.billingType === "flat_monthly";
+}
+export function isEpisodeBased(program: string): boolean {
+  return CMS_BILLING_RULES[program]?.billingType === "episode";
 }

@@ -7,17 +7,18 @@ import { z } from "zod";
 import { queryClient } from "@/lib/queryClient";
 import { adminFetch } from "@/lib/admin-auth";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, Heart, Pill, AlertTriangle, Activity, Shield, ClipboardList, Clock, FileText, Plus, Trash2, Edit } from "lucide-react";
+import { ArrowLeft, Heart, Pill, AlertTriangle, Activity, Shield, ClipboardList, Clock, FileText, Plus, Trash2, Edit, Home, Truck, Zap, ShieldAlert, Apple, CheckCircle2, XCircle, HelpCircle, MinusCircle, Save } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import type { Patient, PatientCondition, PatientMedication, PatientAllergy, PatientVital, PatientInsurance, ProgramEnrollment, CarePlan, TimeLog } from "@shared/schema";
+import type { Patient, PatientCondition, PatientMedication, PatientAllergy, PatientVital, PatientInsurance, ProgramEnrollment, CarePlan, TimeLog, SdohAssessment } from "@shared/schema";
 import { insertPatientConditionSchema, insertPatientMedicationSchema, insertPatientAllergySchema, insertPatientVitalSchema, insertPatientInsuranceSchema, insertProgramEnrollmentSchema, insertTimeLogSchema } from "@shared/schema";
 
 function getRiskBadge(level: string | null) {
@@ -593,6 +594,7 @@ export default function PatientChart() {
           <TabsTrigger value="enrollments"><ClipboardList className="w-3.5 h-3.5 mr-1" />Enrollments</TabsTrigger>
           <TabsTrigger value="care-plans"><FileText className="w-3.5 h-3.5 mr-1" />Care Plans</TabsTrigger>
           <TabsTrigger value="time-logs"><Clock className="w-3.5 h-3.5 mr-1" />Time Logs</TabsTrigger>
+          <TabsTrigger value="sdoh"><Home className="w-3.5 h-3.5 mr-1" />SDOH</TabsTrigger>
         </TabsList>
         <TabsContent value="overview"><OverviewTab patient={patient} id={id} /></TabsContent>
         <TabsContent value="conditions"><ConditionsTab id={id} /></TabsContent>
@@ -603,7 +605,364 @@ export default function PatientChart() {
         <TabsContent value="enrollments"><EnrollmentsTab id={id} patient={patient} /></TabsContent>
         <TabsContent value="care-plans"><CarePlansTab id={id} /></TabsContent>
         <TabsContent value="time-logs"><TimeLogsTab id={id} /></TabsContent>
+        <TabsContent value="sdoh"><SDOHTab id={id} /></TabsContent>
       </Tabs>
+    </div>
+  );
+}
+
+// ─── SDOH Screening Tab ──────────────────────────────────────────────────────
+
+const SDOH_DOMAINS = [
+  {
+    key: "foodInsecurity" as const,
+    notesKey: "foodNotes" as const,
+    label: "Food Insecurity",
+    question: "Within the past 12 months, did you worry that your food would run out before you could get more?",
+    zCode: "Z59.41",
+    zLabel: "Food insecurity",
+    icon: Apple,
+    color: "orange",
+  },
+  {
+    key: "housingInsecurity" as const,
+    notesKey: "housingNotes" as const,
+    label: "Housing Instability",
+    question: "Do you have concerns about your housing situation (eviction, unsafe conditions, homelessness)?",
+    zCode: "Z59.10",
+    zLabel: "Inadequate housing",
+    icon: Home,
+    color: "amber",
+  },
+  {
+    key: "transportationNeeds" as const,
+    notesKey: "transportationNotes" as const,
+    label: "Transportation",
+    question: "Do you have reliable transportation to medical appointments and essential errands?",
+    zCode: "Z59.82",
+    zLabel: "Transportation insecurity",
+    icon: Truck,
+    color: "blue",
+  },
+  {
+    key: "utilityDifficulties" as const,
+    notesKey: "utilityNotes" as const,
+    label: "Utility Difficulties",
+    question: "In the past 12 months, have you had trouble paying for utilities (heat, electricity, phone)?",
+    zCode: "Z59.89",
+    zLabel: "Utility insecurity",
+    icon: Zap,
+    color: "yellow",
+  },
+  {
+    key: "interpersonalSafety" as const,
+    notesKey: "safetyNotes" as const,
+    label: "Interpersonal Safety",
+    question: "Do you feel safe in your current living situation and relationships?",
+    zCode: "Z63.0",
+    zLabel: "Problems in relationship with spouse or partner",
+    icon: ShieldAlert,
+    color: "red",
+  },
+] as const;
+
+type DomainResponse = "yes" | "no" | "unsure" | "declined" | "";
+
+interface SdohFormState {
+  foodInsecurity: DomainResponse;
+  foodNotes: string;
+  housingInsecurity: DomainResponse;
+  housingNotes: string;
+  transportationNeeds: DomainResponse;
+  transportationNotes: string;
+  utilityDifficulties: DomainResponse;
+  utilityNotes: string;
+  interpersonalSafety: DomainResponse;
+  safetyNotes: string;
+  interventions: string;
+}
+
+const EMPTY_SDOH_FORM: SdohFormState = {
+  foodInsecurity: "", foodNotes: "",
+  housingInsecurity: "", housingNotes: "",
+  transportationNeeds: "", transportationNotes: "",
+  utilityDifficulties: "", utilityNotes: "",
+  interpersonalSafety: "", safetyNotes: "",
+  interventions: "",
+};
+
+function computeZCodes(form: SdohFormState): string {
+  const codes: string[] = [];
+  if (form.foodInsecurity === "yes") codes.push("Z59.41");
+  if (form.housingInsecurity === "yes") codes.push("Z59.10");
+  if (form.transportationNeeds === "yes") codes.push("Z59.82");
+  if (form.utilityDifficulties === "yes") codes.push("Z59.89");
+  if (form.interpersonalSafety === "yes") codes.push("Z63.0");
+  return codes.join(", ");
+}
+
+function computeOverallStatus(form: SdohFormState): string {
+  const responses = [form.foodInsecurity, form.housingInsecurity, form.transportationNeeds, form.utilityDifficulties, form.interpersonalSafety];
+  if (responses.every(r => r === "")) return "pending";
+  if (responses.some(r => r === "yes")) return "needs_intervention";
+  if (responses.every(r => r === "declined")) return "declined";
+  if (responses.some(r => r === "" || r === "unsure")) return "pending";
+  return "no_concerns";
+}
+
+function sdohToForm(a: SdohAssessment): SdohFormState {
+  return {
+    foodInsecurity: (a.foodInsecurity as DomainResponse) || "",
+    foodNotes: a.foodNotes || "",
+    housingInsecurity: (a.housingInsecurity as DomainResponse) || "",
+    housingNotes: a.housingNotes || "",
+    transportationNeeds: (a.transportationNeeds as DomainResponse) || "",
+    transportationNotes: a.transportationNotes || "",
+    utilityDifficulties: (a.utilityDifficulties as DomainResponse) || "",
+    utilityNotes: a.utilityNotes || "",
+    interpersonalSafety: (a.interpersonalSafety as DomainResponse) || "",
+    safetyNotes: a.safetyNotes || "",
+    interventions: a.interventions || "",
+  };
+}
+
+const STATUS_BADGE: Record<string, string> = {
+  no_concerns: "bg-green-100 text-green-800 border-green-200",
+  needs_intervention: "bg-red-100 text-red-800 border-red-200",
+  pending: "bg-yellow-100 text-yellow-800 border-yellow-200",
+  declined: "bg-slate-100 text-slate-700 border-slate-200",
+};
+const STATUS_LABEL: Record<string, string> = {
+  no_concerns: "No Concerns",
+  needs_intervention: "Needs Intervention",
+  pending: "Screening Pending",
+  declined: "Declined",
+};
+
+const RESP_BTN = (val: DomainResponse, current: DomainResponse, onClick: () => void) => {
+  const active = val === current;
+  const styles: Record<DomainResponse, string> = {
+    yes: active ? "bg-red-500 text-white border-red-500" : "border-slate-200 text-slate-600 hover:bg-red-50",
+    no: active ? "bg-green-500 text-white border-green-500" : "border-slate-200 text-slate-600 hover:bg-green-50",
+    unsure: active ? "bg-amber-400 text-white border-amber-400" : "border-slate-200 text-slate-600 hover:bg-amber-50",
+    declined: active ? "bg-slate-500 text-white border-slate-500" : "border-slate-200 text-slate-600 hover:bg-slate-50",
+    "": "border-slate-200 text-slate-600",
+  };
+  const icons: Record<DomainResponse, typeof CheckCircle2> = {
+    yes: XCircle,
+    no: CheckCircle2,
+    unsure: HelpCircle,
+    declined: MinusCircle,
+    "": HelpCircle,
+  };
+  const labels: Record<DomainResponse, string> = { yes: "Yes", no: "No", unsure: "Unsure", declined: "Declined", "": "" };
+  const Icon = icons[val];
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex items-center gap-1 px-3 py-1.5 rounded-md border text-xs font-medium transition-colors ${styles[val]}`}
+    >
+      <Icon className="w-3.5 h-3.5" />{labels[val]}
+    </button>
+  );
+};
+
+function SDOHTab({ id }: { id: string }) {
+  const { toast } = useToast();
+  const [editing, setEditing] = useState(false);
+  const [form, setForm] = useState<SdohFormState>(EMPTY_SDOH_FORM);
+  const [editingId, setEditingId] = useState<number | null>(null);
+
+  const { data: assessments = [], isLoading } = useQuery<SdohAssessment[]>({
+    queryKey: ["/api/clinical/patients", id, "sdoh"],
+    queryFn: async () => {
+      const res = await adminFetch(`/api/clinical/patients/${id}/sdoh`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+  });
+
+  const latest = assessments[0] || null;
+
+  const saveMutation = useMutation({
+    mutationFn: async () => {
+      const payload = {
+        ...form,
+        zCodes: computeZCodes(form),
+        overallStatus: computeOverallStatus(form),
+      };
+      if (editingId) {
+        const res = await adminFetch(`/api/clinical/sdoh/${editingId}`, { method: "PUT", body: JSON.stringify(payload) });
+        if (!res.ok) throw new Error(await res.text());
+        return res.json();
+      } else {
+        const res = await adminFetch(`/api/clinical/patients/${id}/sdoh`, { method: "POST", body: JSON.stringify(payload) });
+        if (!res.ok) throw new Error(await res.text());
+        return res.json();
+      }
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/clinical/patients", id, "sdoh"] });
+      toast({ title: "SDOH assessment saved" });
+      setEditing(false);
+      setEditingId(null);
+    },
+    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+  });
+
+  function startNew() {
+    setForm(EMPTY_SDOH_FORM);
+    setEditingId(null);
+    setEditing(true);
+  }
+
+  function startEdit(a: SdohAssessment) {
+    setForm(sdohToForm(a));
+    setEditingId(a.id);
+    setEditing(true);
+  }
+
+  function setDomain(key: keyof SdohFormState, val: string) {
+    setForm(prev => ({ ...prev, [key]: val }));
+  }
+
+  if (isLoading) return <div className="p-6 text-slate-500 text-sm">Loading SDOH data...</div>;
+
+  return (
+    <div className="space-y-4 mt-4">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h3 className="font-semibold text-slate-900">Social Determinants of Health Screening</h3>
+          <p className="text-xs text-slate-500 mt-0.5">CMS-mandated 5-domain screening · Effective January 2025</p>
+        </div>
+        {!editing && (
+          <Button size="sm" onClick={startNew} className="gap-1">
+            <Plus className="w-4 h-4" /> New Assessment
+          </Button>
+        )}
+      </div>
+
+      {/* Current Status Banner */}
+      {!editing && latest && (
+        <div className={`flex items-center gap-3 px-4 py-2.5 rounded-lg border ${STATUS_BADGE[latest.overallStatus || "pending"]}`}>
+          <span className="text-sm font-semibold">{STATUS_LABEL[latest.overallStatus || "pending"]}</span>
+          {latest.zCodes && (
+            <span className="text-xs font-mono opacity-75">Z-codes: {latest.zCodes}</span>
+          )}
+          <span className="ml-auto text-xs opacity-60">
+            Last screened: {latest.assessedAt ? new Date(latest.assessedAt).toLocaleDateString() : "—"}
+          </span>
+          <Button size="sm" variant="outline" onClick={() => startEdit(latest)} className="gap-1 h-7 text-xs border-current">
+            <Edit className="w-3 h-3" /> Edit
+          </Button>
+        </div>
+      )}
+
+      {/* No assessment yet */}
+      {!editing && !latest && (
+        <Card className="border-dashed border-amber-300 bg-amber-50">
+          <CardContent className="p-5 text-center">
+            <ShieldAlert className="w-8 h-8 text-amber-500 mx-auto mb-2" />
+            <p className="text-sm font-medium text-amber-800">No SDOH screening on record</p>
+            <p className="text-xs text-amber-600 mt-1">CMS requires screening across 5 domains for all Medicare/Medicaid patients. Click "New Assessment" to begin.</p>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Assessment Form */}
+      {editing && (
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">{editingId ? "Edit Assessment" : "New SDOH Screening"}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            {SDOH_DOMAINS.map(domain => {
+              const Icon = domain.icon;
+              const val = form[domain.key] as DomainResponse;
+              const notes = form[domain.notesKey] as string;
+              return (
+                <div key={domain.key} className="border border-slate-200 rounded-lg p-4 space-y-3">
+                  <div className="flex items-start gap-3">
+                    <Icon className="w-4 h-4 text-slate-500 mt-0.5 shrink-0" />
+                    <div className="flex-1">
+                      <p className="text-sm font-medium text-slate-800">{domain.label}</p>
+                      <p className="text-xs text-slate-500 mt-0.5">{domain.question}</p>
+                    </div>
+                    {val === "yes" && (
+                      <Badge className="text-[10px] bg-red-100 text-red-700 border-red-200 shrink-0">
+                        {domain.zCode} · {domain.zLabel}
+                      </Badge>
+                    )}
+                  </div>
+                  <div className="flex gap-2 flex-wrap">
+                    {(["yes", "no", "unsure", "declined"] as DomainResponse[]).map(r =>
+                      RESP_BTN(r, val, () => setDomain(domain.key, r))
+                    )}
+                  </div>
+                  {(val === "yes" || val === "unsure") && (
+                    <Textarea
+                      placeholder={`Notes for ${domain.label.toLowerCase()}...`}
+                      rows={2}
+                      value={notes}
+                      className="text-xs"
+                      onChange={e => setDomain(domain.notesKey, e.target.value)}
+                    />
+                  )}
+                </div>
+              );
+            })}
+
+            {/* Z-codes preview */}
+            {computeZCodes(form) && (
+              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3">
+                <p className="text-xs font-medium text-slate-600 mb-1">Auto-generated ICD-10 Z-codes</p>
+                <p className="text-xs font-mono text-slate-800">{computeZCodes(form)}</p>
+              </div>
+            )}
+
+            {/* Interventions */}
+            <div>
+              <label className="text-sm font-medium text-slate-700 block mb-1.5">Interventions / Referrals</label>
+              <Textarea
+                placeholder="Document interventions, community referrals, resources provided..."
+                rows={3}
+                value={form.interventions}
+                onChange={e => setDomain("interventions", e.target.value)}
+              />
+            </div>
+
+            <div className="flex gap-3 pt-2">
+              <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending} className="gap-1">
+                <Save className="w-4 h-4" />{saveMutation.isPending ? "Saving..." : "Save Assessment"}
+              </Button>
+              <Button variant="outline" onClick={() => { setEditing(false); setEditingId(null); }}>Cancel</Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Assessment History */}
+      {assessments.length > 1 && (
+        <div>
+          <h4 className="text-sm font-medium text-slate-700 mb-2">Previous Assessments</h4>
+          <div className="space-y-2">
+            {assessments.slice(1).map(a => (
+              <div key={a.id} className="flex items-center gap-3 px-3 py-2 border border-slate-200 rounded-lg text-xs text-slate-600">
+                <span className={`px-2 py-0.5 rounded-full border font-medium ${STATUS_BADGE[a.overallStatus || "pending"]}`}>
+                  {STATUS_LABEL[a.overallStatus || "pending"]}
+                </span>
+                <span>{a.assessedAt ? new Date(a.assessedAt).toLocaleDateString() : "—"}</span>
+                {a.zCodes && <span className="font-mono text-slate-400">{a.zCodes}</span>}
+                <Button size="sm" variant="ghost" onClick={() => startEdit(a)} className="ml-auto h-6 text-xs gap-1">
+                  <Edit className="w-3 h-3" /> View
+                </Button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

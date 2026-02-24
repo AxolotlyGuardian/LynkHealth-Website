@@ -16,6 +16,7 @@ import {
   insertBillingEvaluationFormSchema,
   insertCallLogSchema,
   insertThresholdAlertSchema,
+  insertSdohAssessmentSchema,
   callLogs,
   thresholdAlerts,
   patients,
@@ -1693,6 +1694,43 @@ export function registerClinicalRoutes(app: Express) {
     } catch (error) {
       console.error("Error creating call log:", error);
       res.status(500).json({ error: "Failed to create call log" });
+    }
+  });
+
+  // ─── SDOH Assessment Routes ─────────────────────────────────────────────────
+  app.get("/api/clinical/patients/:id/sdoh", ...clinicalAuth, async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const assessments = await storage.getSdohAssessments(patientId);
+      res.json(assessments);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to get SDOH assessments" });
+    }
+  });
+
+  app.post("/api/clinical/patients/:id/sdoh", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const assessedBy = req.adminUser?.id;
+      const data = insertSdohAssessmentSchema.parse({ ...req.body, patientId, assessedBy });
+      const assessment = await storage.createSdohAssessment(data);
+      res.status(201).json(assessment);
+    } catch (error) {
+      if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
+      res.status(500).json({ error: "Failed to create SDOH assessment" });
+    }
+  });
+
+  app.put("/api/clinical/sdoh/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const updated = await storage.updateSdohAssessment(id, req.body);
+      if (!updated) return res.status(404).json({ error: "Assessment not found" });
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update SDOH assessment" });
     }
   });
 

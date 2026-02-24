@@ -995,6 +995,38 @@ export const insertCalendarEventSchema = createInsertSchema(calendarEvents).omit
 export type InsertCalendarEvent = z.infer<typeof insertCalendarEventSchema>;
 export type CalendarEvent = typeof calendarEvents.$inferSelect;
 
+// ─── SDOH Assessments ────────────────────────────────────────────────────────
+// CMS-mandated 5-domain Social Determinants of Health screening (effective Jan 2025)
+// Responses: "yes" | "no" | "unsure" | "declined"
+// Z-codes auto-generated on positive screens
+export const sdohAssessments = pgTable("sdoh_assessments", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  assessedBy: integer("assessed_by"),
+  assessedAt: timestamp("assessed_at").defaultNow(),
+  foodInsecurity: text("food_insecurity"),
+  foodNotes: text("food_notes"),
+  housingInsecurity: text("housing_insecurity"),
+  housingNotes: text("housing_notes"),
+  transportationNeeds: text("transportation_needs"),
+  transportationNotes: text("transportation_notes"),
+  utilityDifficulties: text("utility_difficulties"),
+  utilityNotes: text("utility_notes"),
+  interpersonalSafety: text("interpersonal_safety"),
+  safetyNotes: text("safety_notes"),
+  zCodes: text("z_codes"),
+  overallStatus: text("overall_status").default("pending"),
+  interventions: text("interventions"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertSdohAssessmentSchema = createInsertSchema(sdohAssessments).omit({
+  id: true,
+  createdAt: true,
+});
+export type InsertSdohAssessment = z.infer<typeof insertSdohAssessmentSchema>;
+export type SdohAssessment = typeof sdohAssessments.$inferSelect;
+
 export const claims = pgTable("claims", {
   id: serial("id").primaryKey(),
   patientId: integer("patient_id").notNull(),
