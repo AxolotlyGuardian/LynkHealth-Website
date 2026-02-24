@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
 import { adminFetch } from "@/lib/admin-auth";
@@ -18,6 +18,12 @@ import {
   Building2,
   Users,
   RefreshCw,
+  Phone,
+  Mail,
+  Search,
+  PhoneOutgoing,
+  PhoneIncoming,
+  Check,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -43,13 +49,18 @@ interface AdminCalendarEvent {
   id: string;
   title: string;
   eventType: string;
+  purpose: string | null;
+  programs: string | null;
   startTime: string;
   endTime: string;
   status: string;
   outcome: string | null;
   notes: string | null;
+  nextCallDate: string | null;
   patientId: number | null;
   patientName: string | null;
+  patientPhone: string | null;
+  patientEmail: string | null;
   practiceId: number | null;
   participantName: string | null;
   userId: number | null;
@@ -59,18 +70,32 @@ interface AdminCalendarEvent {
   source: "local" | "thoroughcare";
 }
 
+interface PatientSearchResult {
+  id: number;
+  name: string;
+  phone: string;
+  email: string;
+}
+
 interface EventFormData {
   title: string;
   eventType: string;
+  purpose: string;
+  programs: string[];
   startTime: string;
   endTime: string;
   patientId: string;
+  assignedUserId: string;
   notes: string;
   status: string;
+  outcome: string;
+  nextCallDate: string;
 }
 
 const EVENT_TYPE_COLORS: Record<string, string> = {
   call: "bg-blue-100 border-blue-300 text-blue-800",
+  outbound_call: "bg-blue-100 border-blue-300 text-blue-800",
+  inbound_call: "bg-sky-100 border-sky-300 text-sky-800",
   follow_up: "bg-green-100 border-green-300 text-green-800",
   assessment: "bg-purple-100 border-purple-300 text-purple-800",
   appointment: "bg-amber-100 border-amber-300 text-amber-800",
@@ -80,6 +105,8 @@ const EVENT_TYPE_COLORS: Record<string, string> = {
 
 const EVENT_TYPE_BADGE: Record<string, string> = {
   call: "bg-blue-500 hover:bg-blue-600 text-white",
+  outbound_call: "bg-blue-500 hover:bg-blue-600 text-white",
+  inbound_call: "bg-sky-500 hover:bg-sky-600 text-white",
   follow_up: "bg-green-500 hover:bg-green-600 text-white",
   assessment: "bg-purple-500 hover:bg-purple-600 text-white",
   appointment: "bg-amber-500 hover:bg-amber-600 text-white",
@@ -89,12 +116,32 @@ const EVENT_TYPE_BADGE: Record<string, string> = {
 
 const EVENT_TYPE_LABELS: Record<string, string> = {
   call: "Call",
+  outbound_call: "Outbound Call",
+  inbound_call: "Inbound Call",
   follow_up: "Follow Up",
   assessment: "Assessment",
   appointment: "Appointment",
   tc_appointment: "TC Appt",
   other: "Other",
 };
+
+const PURPOSE_LABELS: Record<string, string> = {
+  rpm_call: "RPM Call",
+  ccm_call: "CCM Call",
+  bhi_call: "BHI Call",
+  intake: "Intake",
+  other: "Other",
+};
+
+const OUTCOME_LABELS: Record<string, string> = {
+  reached: "Reached",
+  not_reached: "Not Reached",
+  left_voicemail: "Left Voicemail",
+  no_answer: "No Answer",
+  completed: "Completed",
+};
+
+const PROGRAM_OPTIONS = ["CCM", "RPM", "BHI"];
 
 const HOUR_HEIGHT = 80;
 const START_HOUR = 5;
@@ -228,12 +275,17 @@ function isSameDay(d1: Date, d2: Date): boolean {
 
 const defaultFormData: EventFormData = {
   title: "",
-  eventType: "call",
+  eventType: "outbound_call",
+  purpose: "",
+  programs: [],
   startTime: "",
   endTime: "",
   patientId: "",
+  assignedUserId: "",
   notes: "",
   status: "scheduled",
+  outcome: "",
+  nextCallDate: "",
 };
 
 type ViewMode = "week" | "month";
@@ -256,7 +308,17 @@ export default function AdminCalendar({ practices }: { practices: Practice[] }) 
   const [detailEvent, setDetailEvent] = useState<AdminCalendarEvent | null>(null);
   const [editingEvent, setEditingEvent] = useState<AdminCalendarEvent | null>(null);
   const [formData, setFormData] = useState<EventFormData>(defaultFormData);
+  const [patientSearch, setPatientSearch] = useState("");
+  const [debouncedPatientSearch, setDebouncedPatientSearch] = useState("");
+  const [patientDropdownOpen, setPatientDropdownOpen] = useState(false);
+  const [selectedPatient, setSelectedPatient] = useState<PatientSearchResult | null>(null);
+  const patientSearchRef = useRef<HTMLDivElement>(null);
   const { toast } = useToast();
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedPatientSearch(patientSearch), 300);
+    return () => clearTimeout(t);
+  }, [patientSearch]);
 
   const weekDays = useMemo(() => {
     return Array.from({ length: 7 }, (_, i) => {
@@ -313,6 +375,18 @@ export default function AdminCalendar({ practices }: { practices: Practice[] }) 
     },
   });
 
+  const { data: patientSearchResults = [] } = useQuery({
+    queryKey: ['/api/admin/patients/search', debouncedPatientSearch],
+    queryFn: async () => {
+      if (!debouncedPatientSearch || debouncedPatientSearch.length < 2) return [];
+      const res = await adminFetch(`/api/admin/patients/search?q=${encodeURIComponent(debouncedPatientSearch)}`);
+      if (!res.ok) return [];
+      const data = await res.json();
+      return data.patients as PatientSearchResult[];
+    },
+    enabled: debouncedPatientSearch.length >= 2,
+  });
+
   const staffOptions = useMemo(() => {
     const careRoles = ["care_coordinator", "enrollment_specialist", "practice_admin"];
     return adminUsers
@@ -338,20 +412,35 @@ export default function AdminCalendar({ practices }: { practices: Practice[] }) 
   const tcCount = useMemo(() => events.filter(e => e.source === "thoroughcare").length, [events]);
   const localCount = useMemo(() => events.filter(e => e.source === "local").length, [events]);
 
+  function buildEventBody(data: EventFormData) {
+    return {
+      title: data.title || buildAutoTitle(data),
+      eventType: data.eventType,
+      purpose: data.purpose || null,
+      programs: data.programs.length > 0 ? data.programs.join(",") : null,
+      startTime: new Date(data.startTime).toISOString(),
+      endTime: new Date(data.endTime).toISOString(),
+      patientId: data.patientId ? parseInt(data.patientId) : null,
+      assignedUserId: data.assignedUserId ? parseInt(data.assignedUserId) : undefined,
+      notes: data.notes || null,
+      status: data.status,
+      outcome: data.outcome || null,
+      nextCallDate: data.nextCallDate ? new Date(data.nextCallDate).toISOString() : null,
+    };
+  }
+
+  function buildAutoTitle(data: EventFormData): string {
+    const parts: string[] = [];
+    if (data.eventType) parts.push(EVENT_TYPE_LABELS[data.eventType] || data.eventType);
+    if (data.purpose) parts.push(PURPOSE_LABELS[data.purpose] || data.purpose);
+    return parts.join(" - ") || "New Event";
+  }
+
   const createMutation = useMutation({
     mutationFn: async (data: EventFormData) => {
-      const body = {
-        title: data.title,
-        eventType: data.eventType,
-        startTime: new Date(data.startTime).toISOString(),
-        endTime: new Date(data.endTime).toISOString(),
-        patientId: data.patientId ? parseInt(data.patientId) : null,
-        notes: data.notes || null,
-        status: data.status,
-      };
       const res = await adminFetch('/api/clinical/events', {
         method: 'POST',
-        body: JSON.stringify(body),
+        body: JSON.stringify(buildEventBody(data)),
       });
       if (!res.ok) throw new Error(await res.text());
       return res.json();
@@ -368,18 +457,9 @@ export default function AdminCalendar({ practices }: { practices: Practice[] }) 
 
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }: { id: string; data: EventFormData }) => {
-      const body = {
-        title: data.title,
-        eventType: data.eventType,
-        startTime: new Date(data.startTime).toISOString(),
-        endTime: new Date(data.endTime).toISOString(),
-        patientId: data.patientId ? parseInt(data.patientId) : null,
-        notes: data.notes || null,
-        status: data.status,
-      };
       const res = await adminFetch(`/api/clinical/events/${id}`, {
         method: 'PUT',
-        body: JSON.stringify(body),
+        body: JSON.stringify(buildEventBody(data)),
       });
       if (!res.ok) throw new Error(await res.text());
       return res.json();
@@ -432,11 +512,17 @@ export default function AdminCalendar({ practices }: { practices: Practice[] }) 
     setEditingEvent(null);
     setDetailEvent(null);
     setFormData(defaultFormData);
+    setPatientSearch("");
+    setDebouncedPatientSearch("");
+    setSelectedPatient(null);
+    setPatientDropdownOpen(false);
   }
 
   function openCreate() {
     setEditingEvent(null);
     setDetailEvent(null);
+    setSelectedPatient(null);
+    setPatientSearch("");
     const now = new Date();
     const start = new Date(now);
     start.setMinutes(Math.ceil(start.getMinutes() / 15) * 15, 0, 0);
@@ -458,14 +544,31 @@ export default function AdminCalendar({ practices }: { practices: Practice[] }) 
     } else {
       setDetailEvent(null);
       setEditingEvent(event);
+      if (event.patientName) {
+        setSelectedPatient({
+          id: event.patientId!,
+          name: event.patientName,
+          phone: event.patientPhone || "",
+          email: event.patientEmail || "",
+        });
+        setPatientSearch(event.patientName);
+      } else {
+        setSelectedPatient(null);
+        setPatientSearch("");
+      }
       setFormData({
         title: event.title,
         eventType: event.eventType,
+        purpose: event.purpose || "",
+        programs: event.programs ? event.programs.split(",").map(p => p.trim()) : [],
         startTime: toLocalDatetimeString(new Date(event.startTime)),
         endTime: toLocalDatetimeString(new Date(event.endTime)),
         patientId: event.patientId ? String(event.patientId) : "",
+        assignedUserId: event.userId ? String(event.userId) : "",
         notes: event.notes || "",
         status: event.status,
+        outcome: event.outcome || "",
+        nextCallDate: event.nextCallDate ? toLocalDatetimeString(new Date(event.nextCallDate)) : "",
       });
       setDialogOpen(true);
     }
@@ -473,12 +576,8 @@ export default function AdminCalendar({ practices }: { practices: Practice[] }) 
 
   function handleSubmit(e: { preventDefault: () => void }) {
     e.preventDefault();
-    if (!formData.title.trim()) {
-      toast({ title: "Validation Error", description: "Title is required.", variant: "destructive" });
-      return;
-    }
-    if (!formData.startTime || !formData.endTime) {
-      toast({ title: "Validation Error", description: "Start and end times are required.", variant: "destructive" });
+    if (!formData.startTime) {
+      toast({ title: "Validation Error", description: "Start time is required.", variant: "destructive" });
       return;
     }
     if (editingEvent) {
@@ -486,6 +585,15 @@ export default function AdminCalendar({ practices }: { practices: Practice[] }) 
     } else {
       createMutation.mutate(formData);
     }
+  }
+
+  function toggleProgram(program: string) {
+    setFormData(prev => ({
+      ...prev,
+      programs: prev.programs.includes(program)
+        ? prev.programs.filter(p => p !== program)
+        : [...prev.programs, program],
+    }));
   }
 
   function navigate(direction: -1 | 1) {
@@ -838,22 +946,158 @@ export default function AdminCalendar({ practices }: { practices: Practice[] }) 
                   )}
                 </DialogTitle>
               </DialogHeader>
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <form onSubmit={handleSubmit} className="space-y-4 max-h-[70vh] overflow-y-auto pr-1">
+                {/* Patient Search */}
                 <div>
-                  <Label htmlFor="admin-title">Title *</Label>
-                  <Input id="admin-title" placeholder="Event title" value={formData.title} onChange={(e) => setFormData({ ...formData, title: e.target.value })} required />
+                  <Label>Patient</Label>
+                  <div className="relative" ref={patientSearchRef}>
+                    <div className="relative">
+                      <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400 pointer-events-none" />
+                      <Input
+                        className="pl-8"
+                        placeholder="Search patient by name..."
+                        value={patientSearch}
+                        onChange={(e) => {
+                          setPatientSearch(e.target.value);
+                          setPatientDropdownOpen(true);
+                          if (!e.target.value) {
+                            setSelectedPatient(null);
+                            setFormData(prev => ({ ...prev, patientId: "" }));
+                          }
+                        }}
+                        onFocus={() => patientSearch.length >= 2 && setPatientDropdownOpen(true)}
+                      />
+                    </div>
+                    {patientDropdownOpen && patientSearchResults.length > 0 && (
+                      <div className="absolute z-50 w-full mt-1 bg-white border border-slate-200 rounded-md shadow-lg max-h-48 overflow-y-auto">
+                        {patientSearchResults.map((p) => (
+                          <button
+                            key={p.id}
+                            type="button"
+                            className="w-full text-left px-3 py-2 hover:bg-slate-50 border-b border-slate-100 last:border-0"
+                            onClick={() => {
+                              setSelectedPatient(p);
+                              setPatientSearch(p.name);
+                              setFormData(prev => ({ ...prev, patientId: String(p.id) }));
+                              setPatientDropdownOpen(false);
+                            }}
+                          >
+                            <div className="font-medium text-sm">{p.name}</div>
+                            <div className="flex gap-3 mt-0.5">
+                              {p.phone && <span className="text-xs text-slate-500 flex items-center gap-1"><Phone className="w-3 h-3" />{p.phone}</span>}
+                              {p.email && <span className="text-xs text-slate-500 flex items-center gap-1"><Mail className="w-3 h-3" />{p.email}</span>}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  {selectedPatient && (
+                    <div className="mt-1.5 flex items-center gap-3 px-2.5 py-1.5 bg-blue-50 border border-blue-100 rounded text-xs text-slate-600">
+                      <User className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                      <span className="font-medium text-blue-700">{selectedPatient.name}</span>
+                      {selectedPatient.phone && <span className="flex items-center gap-1"><Phone className="w-3 h-3" />{selectedPatient.phone}</span>}
+                      {selectedPatient.email && <span className="flex items-center gap-1 truncate"><Mail className="w-3 h-3" />{selectedPatient.email}</span>}
+                      <button type="button" className="ml-auto text-slate-400 hover:text-red-500" onClick={() => { setSelectedPatient(null); setPatientSearch(""); setFormData(prev => ({ ...prev, patientId: "" })); }}>
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  )}
                 </div>
+
+                {/* Assigned To */}
+                <div>
+                  <Label>Assigned To</Label>
+                  <Select value={formData.assignedUserId} onValueChange={(val) => setFormData({ ...formData, assignedUserId: val })}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="Select staff member..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {staffOptions.map(u => (
+                        <SelectItem key={u.id} value={String(u.id)}>{u.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* Call Type + Purpose */}
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <Label>Event Type</Label>
-                    <Select value={formData.eventType} onValueChange={(val) => setFormData({ ...formData, eventType: val })}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
+                    <Label>Call Type</Label>
+                    <div className="flex gap-2 mt-1">
+                      <button
+                        type="button"
+                        onClick={() => setFormData({ ...formData, eventType: "outbound_call" })}
+                        className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-md border text-sm font-medium transition-colors ${formData.eventType === "outbound_call" ? "bg-blue-600 text-white border-blue-600" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}
+                      >
+                        <PhoneOutgoing className="w-3.5 h-3.5" /> Outbound
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setFormData({ ...formData, eventType: "inbound_call" })}
+                        className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-md border text-sm font-medium transition-colors ${formData.eventType === "inbound_call" ? "bg-sky-600 text-white border-sky-600" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}
+                      >
+                        <PhoneIncoming className="w-3.5 h-3.5" /> Inbound
+                      </button>
+                    </div>
+                  </div>
+                  <div>
+                    <Label>Purpose</Label>
+                    <Select value={formData.purpose} onValueChange={(val) => setFormData({ ...formData, purpose: val })}>
+                      <SelectTrigger><SelectValue placeholder="Select purpose..." /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="call">Call</SelectItem>
-                        <SelectItem value="follow_up">Follow Up</SelectItem>
-                        <SelectItem value="assessment">Assessment</SelectItem>
-                        <SelectItem value="appointment">Appointment</SelectItem>
+                        <SelectItem value="ccm_call">CCM Call</SelectItem>
+                        <SelectItem value="rpm_call">RPM Call</SelectItem>
+                        <SelectItem value="bhi_call">BHI Call</SelectItem>
+                        <SelectItem value="intake">Intake</SelectItem>
                         <SelectItem value="other">Other</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                {/* Programs */}
+                <div>
+                  <Label>Programs</Label>
+                  <div className="flex gap-2 mt-1">
+                    {PROGRAM_OPTIONS.map(prog => (
+                      <button
+                        key={prog}
+                        type="button"
+                        onClick={() => toggleProgram(prog)}
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-sm font-medium transition-colors ${formData.programs.includes(prog) ? "bg-amber-500 text-white border-amber-500" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}
+                      >
+                        {formData.programs.includes(prog) && <Check className="w-3 h-3" />}
+                        {prog}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Start / End Time */}
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label htmlFor="admin-startTime">Start Time *</Label>
+                    <Input id="admin-startTime" type="datetime-local" value={formData.startTime} onChange={(e) => setFormData({ ...formData, startTime: e.target.value })} required />
+                  </div>
+                  <div>
+                    <Label htmlFor="admin-endTime">End Time</Label>
+                    <Input id="admin-endTime" type="datetime-local" value={formData.endTime} onChange={(e) => setFormData({ ...formData, endTime: e.target.value })} />
+                  </div>
+                </div>
+
+                {/* Outcome + Status */}
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label>Outcome</Label>
+                    <Select value={formData.outcome} onValueChange={(val) => setFormData({ ...formData, outcome: val })}>
+                      <SelectTrigger><SelectValue placeholder="Select outcome..." /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="reached">Reached</SelectItem>
+                        <SelectItem value="not_reached">Not Reached</SelectItem>
+                        <SelectItem value="left_voicemail">Left Voicemail</SelectItem>
+                        <SelectItem value="no_answer">No Answer</SelectItem>
+                        <SelectItem value="completed">Completed</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
@@ -870,25 +1114,21 @@ export default function AdminCalendar({ practices }: { practices: Practice[] }) 
                     </Select>
                   </div>
                 </div>
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <Label htmlFor="admin-startTime">Start Time *</Label>
-                    <Input id="admin-startTime" type="datetime-local" value={formData.startTime} onChange={(e) => setFormData({ ...formData, startTime: e.target.value })} required />
-                  </div>
-                  <div>
-                    <Label htmlFor="admin-endTime">End Time *</Label>
-                    <Input id="admin-endTime" type="datetime-local" value={formData.endTime} onChange={(e) => setFormData({ ...formData, endTime: e.target.value })} required />
-                  </div>
-                </div>
-                <div>
-                  <Label htmlFor="admin-patientId">Patient ID (optional)</Label>
-                  <Input id="admin-patientId" type="number" placeholder="Patient ID" value={formData.patientId} onChange={(e) => setFormData({ ...formData, patientId: e.target.value })} />
-                </div>
+
+                {/* Notes */}
                 <div>
                   <Label htmlFor="admin-notes">Notes</Label>
-                  <Textarea id="admin-notes" placeholder="Additional notes..." rows={3} value={formData.notes} onChange={(e) => setFormData({ ...formData, notes: e.target.value })} />
+                  <Textarea id="admin-notes" placeholder="Add notes about this call..." rows={3} value={formData.notes} onChange={(e) => setFormData({ ...formData, notes: e.target.value })} />
                 </div>
-                <div className="flex justify-between pt-2">
+
+                {/* Next Call Date */}
+                <div>
+                  <Label htmlFor="admin-nextCallDate">Next Call Date / Time</Label>
+                  <Input id="admin-nextCallDate" type="datetime-local" value={formData.nextCallDate} onChange={(e) => setFormData({ ...formData, nextCallDate: e.target.value })} />
+                </div>
+
+                {/* Actions */}
+                <div className="flex justify-between pt-2 border-t">
                   {editingEvent ? (
                     <Button type="button" variant="destructive" size="sm" className="gap-1" onClick={() => { deleteMutation.mutate(editingEvent.id); closeDialog(); }}>
                       <Trash2 className="w-4 h-4" /> Delete

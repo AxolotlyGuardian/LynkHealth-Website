@@ -972,11 +972,14 @@ export const calendarEvents = pgTable("calendar_events", {
   userId: integer("user_id").notNull(),
   title: text("title").notNull(),
   eventType: text("event_type").notNull().default("call"),
+  purpose: text("purpose"),
+  programs: text("programs"),
   startTime: timestamp("start_time").notNull(),
   endTime: timestamp("end_time"),
   status: text("status").notNull().default("scheduled"),
   outcome: text("outcome"),
   notes: text("notes"),
+  nextCallDate: timestamp("next_call_date"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

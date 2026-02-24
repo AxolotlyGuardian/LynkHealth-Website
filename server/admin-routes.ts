@@ -825,6 +825,23 @@ export async function registerAdminRoutes(app: Express) {
     }
   });
 
+  app.get("/api/admin/patients/search", adminAuth, async (req, res) => {
+    try {
+      const q = (req.query.q as string) || "";
+      if (!q || q.length < 2) return res.json({ patients: [] });
+      const result = await storage.listPatients(undefined, q, 1, 20);
+      res.json({ patients: result.patients.map(p => ({
+        id: p.id,
+        name: `${p.firstName || ""} ${p.lastName || ""}`.trim(),
+        phone: p.phone || "",
+        email: p.email || "",
+        practiceId: p.practiceId,
+      }))});
+    } catch (error) {
+      res.status(500).json({ patients: [] });
+    }
+  });
+
   app.get("/api/admin/practices/:id/patients", adminAuth, requirePermission(Permission.VIEW_PRACTICES), async (req, res) => {
     try {
       const practiceId = parseInt(req.params.id);

@@ -1155,7 +1155,11 @@ export function registerClinicalRoutes(app: Express) {
 
   app.post("/api/clinical/events", ...clinicalAuth, async (req: any, res) => {
     try {
-      const data = insertCalendarEventSchema.parse({ ...req.body, userId: req.adminUser?.id || req.body.userId });
+      // Admin users can assign to any staff member via assignedUserId; otherwise default to self
+      const userId = req.body.assignedUserId
+        ? parseInt(req.body.assignedUserId)
+        : (req.adminUser?.id || req.body.userId);
+      const data = insertCalendarEventSchema.parse({ ...req.body, userId });
       const event = await storage.createEvent(data);
       res.status(201).json(event);
     } catch (error) {
@@ -1216,11 +1220,15 @@ export function registerClinicalRoutes(app: Express) {
       const allPatientIds = Array.from(new Set(allPatientIdsList));
       const patientNames: Record<number, string> = {};
       const patientPractice: Record<number, number> = {};
+      const patientPhone: Record<number, string> = {};
+      const patientEmail: Record<number, string> = {};
       for (const pid of allPatientIds) {
         const patient = await storage.getPatient(pid);
         if (patient) {
           patientNames[pid] = `${patient.firstName || ""} ${patient.lastName || ""}`.trim();
           patientPractice[pid] = patient.practiceId;
+          if (patient.phone) patientPhone[pid] = patient.phone;
+          if (patient.email) patientEmail[pid] = patient.email;
         }
       }
 
@@ -1228,6 +1236,8 @@ export function registerClinicalRoutes(app: Express) {
         ...e,
         id: String(e.id),
         patientName: e.patientId ? patientNames[e.patientId] || null : null,
+        patientPhone: e.patientId ? patientPhone[e.patientId] || null : null,
+        patientEmail: e.patientId ? patientEmail[e.patientId] || null : null,
         practiceId: e.patientId ? patientPractice[e.patientId] || null : null,
         participantName: null as string | null,
         userName: e.userId ? userMap[e.userId]?.name || null : null,
@@ -1243,13 +1253,18 @@ export function registerClinicalRoutes(app: Express) {
         id: `tc-${appt.id}`,
         title: appt.description || appt.serviceType || "TC Appointment",
         eventType: "tc_appointment",
+        purpose: null as string | null,
+        programs: null as string | null,
         startTime: appt.startDate || "",
         endTime: appt.startDate || "",
         status: appt.status || "scheduled",
-        outcome: null,
+        outcome: null as string | null,
         notes: appt.comment || null,
+        nextCallDate: null as string | null,
         patientId: appt.patientId,
         patientName: patientNames[appt.patientId] || null,
+        patientPhone: patientPhone[appt.patientId] || null,
+        patientEmail: patientEmail[appt.patientId] || null,
         practiceId: appt.practiceId,
         participantName: appt.participantName || null,
         userId: null,
