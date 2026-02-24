@@ -1264,7 +1264,8 @@ export function registerClinicalRoutes(app: Express) {
         const filterUserName = userMap[userFilter]?.name?.toLowerCase().trim();
         if (filterUserName) {
           tcEvents = tcEvents.filter(e => {
-            const p = e.participantName?.toLowerCase().trim() || "";
+            const p = e.participantName?.toLowerCase().trim();
+            if (!p) return false;
             return p === filterUserName || p.includes(filterUserName) || filterUserName.includes(p);
           });
         } else {
