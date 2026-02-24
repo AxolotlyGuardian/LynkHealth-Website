@@ -547,13 +547,9 @@ export async function fetchConditionsForPatient(tcPatientId: string): Promise<Ar
     } catch { return null; }
   };
 
-  try {
-    const data = await tryFetch({ patient: tcPatientId })
-      || await tryFetch({ patient_id: tcPatientId })
-      || await tryFetch({ patient: `Patient/${tcPatientId}` });
+  const parseEntries = (entries: any[]): Array<{ description: string; icdCode?: string; status: string; onsetDate?: string; isCurrent?: boolean; isPatientReported?: boolean; isAssessment?: boolean }> => {
     const results: Array<{ description: string; icdCode?: string; status: string; onsetDate?: string; isCurrent?: boolean; isPatientReported?: boolean; isAssessment?: boolean }> = [];
-    if (!data?.entry) return results;
-    for (const entry of data.entry) {
+    for (const entry of entries) {
       const resource = entry.resource;
       if (!resource || resource.resourceType !== "Condition") continue;
       const desc = resource.code?.text || resource.code?.coding?.[0]?.display || "";
@@ -568,6 +564,16 @@ export async function fetchConditionsForPatient(tcPatientId: string): Promise<Ar
       const isAssessment = verificationStatus === "confirmed" || categories.includes("encounter-diagnosis") || categories.includes("assessment") || false;
       results.push({ description: desc, icdCode, status, onsetDate, isCurrent, isPatientReported, isAssessment });
     }
+    return results;
+  };
+
+  try {
+    const data = await tryFetch({ patient: tcPatientId })
+      || await tryFetch({ patient_id: tcPatientId })
+      || await tryFetch({ patient: `Patient/${tcPatientId}` });
+    if (!data?.entry) return [];
+    const results = parseEntries(data.entry);
+    console.log(`[TC API] Conditions for patient ${tcPatientId}: ${results.length} (active: ${results.filter(c => c.status === "active").length}, other: ${results.filter(c => c.status !== "active").length})`);
     return results;
   } catch (err: any) {
     console.error(`[TC API] Error fetching conditions for patient ${tcPatientId}: ${err.message}`);
