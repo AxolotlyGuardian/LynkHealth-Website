@@ -1709,3 +1709,30 @@ export const insertRpmThresholdAlertSchema = createInsertSchema(rpmThresholdAler
 
 export type InsertRpmThresholdAlert = z.infer<typeof insertRpmThresholdAlertSchema>;
 export type RpmThresholdAlert = typeof rpmThresholdAlerts.$inferSelect;
+
+// ─── Outreach Rules ────────────────────────────────────────────────────────────
+
+export const outreachRules = pgTable("outreach_rules", {
+  id: serial("id").primaryKey(),
+  practiceId: integer("practice_id"),
+  name: text("name").notNull(),
+  description: text("description"),
+  conditionEngagementBelow: integer("condition_engagement_below"),
+  conditionDaysSinceContact: integer("condition_days_since_contact"),
+  conditionRiskLevel: text("condition_risk_level"),
+  taskTitle: text("task_title").notNull(),
+  taskPriority: text("task_priority").notNull().default("normal"),
+  taskDueDays: integer("task_due_days").notNull().default(3),
+  isActive: boolean("is_active").notNull().default(true),
+  lastEvaluatedAt: timestamp("last_evaluated_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertOutreachRuleSchema = createInsertSchema(outreachRules).omit({
+  id: true,
+  lastEvaluatedAt: true,
+  createdAt: true,
+});
+
+export type InsertOutreachRule = z.infer<typeof insertOutreachRuleSchema>;
+export type OutreachRule = typeof outreachRules.$inferSelect;

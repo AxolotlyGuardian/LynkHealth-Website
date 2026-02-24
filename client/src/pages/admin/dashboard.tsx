@@ -1231,6 +1231,7 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
         </TabsContent>
 
         <TabsContent value="billing" className="mt-4 space-y-4">
+          <BillingExportCard />
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-base flex items-center gap-2">
@@ -2829,6 +2830,63 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
           )}
         </>
       )}
+    </div>
+  );
+}
+
+function BillingExportCard() {
+  const now = new Date();
+  const [exportMonth, setExportMonth] = useState(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`);
+  const [exporting, setExporting] = useState(false);
+
+  async function handleExport() {
+    setExporting(true);
+    try {
+      const res = await adminFetch(`/api/clinical/billing-export?month=${exportMonth}`);
+      if (!res.ok) throw new Error(await res.text());
+      const data = await res.json();
+      const rows = data.rows as any[];
+      if (rows.length === 0) { alert("No billable patients found for this month."); return; }
+
+      const headers = ["Patient Name", "MRN", "Program", "Month", "Minutes Logged", "CPT Code", "Description", "Claim Rate ($)", "Invoice Rate ($)"];
+      const csvRows = [headers.join(","), ...rows.map((r: any) =>
+        [r.patientName, r.mrn, r.program, r.month, r.minutesLogged, r.cptCode, `"${r.description}"`, r.claimRate, r.invoiceRate].join(",")
+      )];
+      const blob = new Blob([csvRows.join("\n")], { type: "text/csv" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `billing-export-${exportMonth}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e: any) {
+      alert("Export failed: " + e.message);
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  return (
+    <div className="flex items-center gap-3 p-3 bg-slate-50 border border-slate-200 rounded-lg">
+      <div>
+        <p className="text-xs font-medium text-slate-600 mb-0.5">Monthly Billing Export</p>
+        <p className="text-[11px] text-slate-400">Download per-patient CPT code and revenue summary as CSV</p>
+      </div>
+      <div className="ml-auto flex items-center gap-2 shrink-0">
+        <input
+          type="month"
+          value={exportMonth}
+          onChange={e => setExportMonth(e.target.value)}
+          className="border rounded px-2 py-1 text-sm text-slate-700"
+        />
+        <button
+          onClick={handleExport}
+          disabled={exporting}
+          className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-sm rounded font-medium disabled:opacity-50"
+        >
+          {exporting ? "Exporting..." : "Export CSV"}
+        </button>
+      </div>
     </div>
   );
 }

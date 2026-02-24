@@ -17,9 +17,11 @@ import {
   insertCallLogSchema,
   insertThresholdAlertSchema,
   insertSdohAssessmentSchema,
+  insertOutreachRuleSchema,
   callLogs,
   thresholdAlerts,
   acpRecords,
+  outreachRules,
   patients,
   adminUsers,
   userPracticeAssignments,
@@ -2325,6 +2327,236 @@ export function registerClinicalRoutes(app: Express) {
     } catch (error) {
       console.error("[Analytics] Time distribution error:", error);
       res.status(500).json({ error: "Failed to get time distribution" });
+    }
+  });
+
+  // ─── Billing Export ─────────────────────────────────────────────────────────
+
+  app.get("/api/clinical/billing-export", ...clinicalAuth, async (req, res) => {
+    try {
+      const practiceId = getRequestPracticeId(req);
+      const month = (req.query.month as string) || new Date().toISOString().slice(0, 7);
+
+      const allEnrollments = await storage.getEnrollments();
+      let enrollments = allEnrollments.filter((e: any) => e.status === "active");
+      if (practiceId) enrollments = enrollments.filter((e: any) => e.practiceId === practiceId);
+
+      const billingCodes = await storage.getCptBillingCodes(practiceId || undefined);
+      const codeMap: Record<string, any> = {};
+      for (const c of billingCodes) codeMap[c.cptCode] = c;
+
+      const rows: any[] = [];
+      for (const enrollment of enrollments) {
+        const patient = await storage.getPatient(enrollment.patientId);
+        if (!patient) continue;
+
+        const timeLogs = await storage.getPatientTimeLogs(enrollment.patientId);
+        const monthLogs = timeLogs.filter((t: any) => {
+          const logDate = (t.serviceDate || t.createdAt || "").toString().slice(0, 7);
+          return logDate === month && t.programType === enrollment.programType;
+        });
+        const totalMinutes = monthLogs.reduce((sum: number, t: any) => sum + (t.duration || 0), 0);
+
+        // Determine CPT code based on program and minutes
+        let cptCode = "";
+        let description = "";
+        const prog = enrollment.programType;
+        if (prog === "CCM") {
+          if (totalMinutes >= 60) { cptCode = "99491"; description = "CCM ≥60 min"; }
+          else if (totalMinutes >= 20) { cptCode = "99490"; description = "CCM 20–59 min"; }
+        } else if (prog === "RPM") {
+          if (totalMinutes >= 20) { cptCode = "99457"; description = "RPM ≥20 min"; }
+        } else if (prog === "BHI") {
+          if (totalMinutes >= 20) { cptCode = "99484"; description = "BHI ≥20 min"; }
+        } else if (prog === "TCM") {
+          cptCode = "99495"; description = "TCM Moderate";
+        } else if (prog === "APCM") {
+          cptCode = "G0511"; description = "APCM";
+        }
+
+        if (!cptCode) continue;
+
+        const codeInfo = codeMap[cptCode];
+        const claimRate = codeInfo?.claimRate || 0;
+        const invoiceRate = codeInfo?.invoiceRate || codeInfo?.customRate || 0;
+
+        rows.push({
+          patientName: `${patient.lastName}, ${patient.firstName}`,
+          mrn: patient.mrn || "",
+          program: prog,
+          month,
+          minutesLogged: totalMinutes,
+          cptCode,
+          description,
+          claimRate: claimRate.toFixed(2),
+          invoiceRate: invoiceRate.toFixed(2),
+        });
+      }
+
+      res.json({ month, rows, totalRows: rows.length });
+    } catch (error) {
+      console.error("Billing export error:", error);
+      res.status(500).json({ error: "Failed to generate billing export" });
+    }
+  });
+
+  // ─── Care Gap Closure Stats ─────────────────────────────────────────────────
+
+  app.get("/api/clinical/care-gap-stats", ...clinicalAuth, async (req, res) => {
+    try {
+      const practiceId = getRequestPracticeId(req);
+
+      // Get patient IDs for practice scope
+      const practicePatients = await storage.getPatients(practiceId);
+      const practicePatientIds = new Set(practicePatients.map((p: any) => p.id));
+
+      // Fetch all tasks, filter by practice patient IDs and care_gap source
+      const allTasks = await storage.getTasks();
+      const gapTasks = allTasks.filter((t: any) =>
+        t.source === "care_gap" && t.careGapMeasureId &&
+        (!practiceId || (t.patientId && practicePatientIds.has(t.patientId)))
+      );
+
+      // Group by measureId
+      const byMeasure: Record<string, { measureId: string; pending: number; inProgress: number; completed: number; total: number }> = {};
+      for (const t of gapTasks) {
+        const mid = t.careGapMeasureId as string;
+        if (!byMeasure[mid]) byMeasure[mid] = { measureId: mid, pending: 0, inProgress: 0, completed: 0, total: 0 };
+        byMeasure[mid].total++;
+        if (t.status === "completed") byMeasure[mid].completed++;
+        else if (t.status === "in_progress") byMeasure[mid].inProgress++;
+        else byMeasure[mid].pending++;
+      }
+
+      const measures = Object.values(byMeasure).sort((a, b) => b.total - a.total);
+      const totalTasks = gapTasks.length;
+      const totalCompleted = gapTasks.filter((t: any) => t.status === "completed").length;
+      const overallClosureRate = totalTasks > 0 ? Math.round((totalCompleted / totalTasks) * 100) : 0;
+
+      res.json({ measures, totalTasks, totalCompleted, overallClosureRate });
+    } catch (error) {
+      console.error("Care gap stats error:", error);
+      res.status(500).json({ error: "Failed to get care gap stats" });
+    }
+  });
+
+  // ─── Outreach Rules ──────────────────────────────────────────────────────────
+
+  app.get("/api/clinical/outreach-rules", ...clinicalAuth, async (req, res) => {
+    try {
+      const practiceId = getRequestPracticeId(req);
+      const rules = await storage.getOutreachRules(practiceId);
+      res.json(rules);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to get outreach rules" });
+    }
+  });
+
+  app.post("/api/clinical/outreach-rules", ...clinicalAuth, async (req, res) => {
+    try {
+      const practiceId = getRequestPracticeId(req);
+      const data = insertOutreachRuleSchema.parse({ ...req.body, practiceId });
+      const rule = await storage.createOutreachRule(data);
+      res.status(201).json(rule);
+    } catch (error: any) {
+      res.status(400).json({ error: error.message });
+    }
+  });
+
+  app.patch("/api/clinical/outreach-rules/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const rule = await storage.updateOutreachRule(id, req.body);
+      res.json(rule);
+    } catch (error: any) {
+      res.status(400).json({ error: error.message });
+    }
+  });
+
+  app.delete("/api/clinical/outreach-rules/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      await storage.deleteOutreachRule(parseInt(req.params.id));
+      res.json({ success: true });
+    } catch (error: any) {
+      res.status(400).json({ error: error.message });
+    }
+  });
+
+  app.post("/api/clinical/outreach-rules/evaluate", ...clinicalAuth, async (req, res) => {
+    try {
+      const practiceId = getRequestPracticeId(req);
+      const user = (req as any).adminUser;
+      const rules = await storage.getOutreachRules(practiceId);
+      const activeRules = rules.filter((r: any) => r.isActive);
+
+      if (activeRules.length === 0) {
+        return res.json({ tasksCreated: 0, patientsMatched: 0, results: [] });
+      }
+
+      const allPatients = await storage.getPatients(practiceId);
+      const activePatients = allPatients.filter((p: any) => p.status === "active");
+
+      const now = new Date();
+      const results: any[] = [];
+      let totalTasksCreated = 0;
+      const matchedPatientIds = new Set<number>();
+
+      for (const rule of activeRules) {
+        const matched: any[] = [];
+        for (const patient of activePatients) {
+          let qualifies = true;
+
+          // Engagement score condition
+          if (rule.conditionEngagementBelow != null) {
+            const score = (patient as any).engagementScore;
+            if (score == null || score >= rule.conditionEngagementBelow) qualifies = false;
+          }
+
+          // Days since contact condition
+          if (qualifies && rule.conditionDaysSinceContact != null) {
+            const lastContact = (patient as any).lastContactDate;
+            if (lastContact) {
+              const daysSince = Math.floor((now.getTime() - new Date(lastContact).getTime()) / 86400000);
+              if (daysSince < rule.conditionDaysSinceContact) qualifies = false;
+            }
+          }
+
+          // Risk level condition
+          if (qualifies && rule.conditionRiskLevel) {
+            if ((patient as any).riskLevel !== rule.conditionRiskLevel) qualifies = false;
+          }
+
+          if (qualifies) matched.push(patient);
+        }
+
+        // Create tasks for matched patients (avoid duplicates)
+        let tasksCreated = 0;
+        for (const patient of matched) {
+          matchedPatientIds.add(patient.id);
+          const dueDate = new Date(now.getTime() + (rule.taskDueDays || 3) * 86400000);
+          await storage.createTask({
+            patientId: patient.id,
+            title: rule.taskTitle,
+            description: `Auto-generated by outreach rule: "${rule.name}"`,
+            priority: rule.taskPriority as any || "normal",
+            status: "pending",
+            dueDate: dueDate.toISOString().split("T")[0],
+            source: "manual",
+            assignedTo: user?.id || undefined,
+            createdBy: user?.id || 1,
+          });
+          tasksCreated++;
+          totalTasksCreated++;
+        }
+
+        await storage.markOutreachRuleEvaluated(rule.id);
+        results.push({ ruleId: rule.id, ruleName: rule.name, patientsMatched: matched.length, tasksCreated });
+      }
+
+      res.json({ tasksCreated: totalTasksCreated, patientsMatched: matchedPatientIds.size, results });
+    } catch (error) {
+      console.error("Outreach evaluate error:", error);
+      res.status(500).json({ error: "Failed to evaluate outreach rules" });
     }
   });
 

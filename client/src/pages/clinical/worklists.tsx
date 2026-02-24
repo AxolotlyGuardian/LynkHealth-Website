@@ -8,7 +8,55 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Search, Users, Clock, ChevronLeft, ChevronRight, Filter, CheckCircle2, AlertCircle } from "lucide-react";
+import { Search, Users, Clock, ChevronLeft, ChevronRight, Filter, CheckCircle2, AlertCircle, Phone, CalendarCheck } from "lucide-react";
+
+// TCM episode day helpers
+function tcmEpisodeDay(enrolledAt: string): number {
+  return Math.floor((Date.now() - new Date(enrolledAt).getTime()) / 86400000);
+}
+
+function tcmContactStatus(enrolledAt: string, lastContactDate?: string) {
+  const day = tcmEpisodeDay(enrolledAt);
+  const contacted = !!lastContactDate &&
+    new Date(lastContactDate).getTime() >= new Date(enrolledAt).getTime();
+  return { day, contacted };
+}
+
+function TcmCountdownCell({ enrolledAt, lastContactDate }: { enrolledAt: string; lastContactDate?: string }) {
+  const { day, contacted } = tcmContactStatus(enrolledAt, lastContactDate);
+  const twoDayMet = contacted && day <= 2;
+  const sevenDayMet = day <= 7;
+
+  return (
+    <div className="space-y-1">
+      <div className="flex items-center gap-1">
+        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+          day > 30 ? "bg-slate-100 text-slate-400" :
+          day > 7 ? "bg-purple-100 text-purple-700" :
+          "bg-blue-100 text-blue-700"
+        }`}>Day {day}</span>
+      </div>
+      <div className="flex items-center gap-1.5">
+        <Phone className="w-3 h-3" />
+        {twoDayMet ? (
+          <span className="text-[10px] text-green-600 font-medium">2-day ✓</span>
+        ) : day <= 2 ? (
+          <span className="text-[10px] text-red-600 font-bold animate-pulse">2-day DUE</span>
+        ) : (
+          <span className="text-[10px] text-slate-400">{contacted ? "2-day late" : "No contact"}</span>
+        )}
+      </div>
+      <div className="flex items-center gap-1.5">
+        <CalendarCheck className="w-3 h-3" />
+        {sevenDayMet ? (
+          <span className="text-[10px] text-amber-600 font-medium">{7 - day}d left</span>
+        ) : (
+          <span className="text-[10px] text-red-500 font-medium">7-day overdue</span>
+        )}
+      </div>
+    </div>
+  );
+}
 
 const PROGRAMS = [
   { value: "all", label: "All Programs" },
@@ -218,6 +266,7 @@ export default function Worklists() {
                   <TableHead>Completion</TableHead>
                   <TableHead>Last Contact</TableHead>
                   <TableHead>Enrolled</TableHead>
+                  {programFilter === "TCM" && <TableHead>TCM Timeline</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -273,6 +322,14 @@ export default function Worklists() {
                     <TableCell className="text-sm text-slate-500">
                       {new Date(item.enrollment.enrolledAt).toLocaleDateString()}
                     </TableCell>
+                    {programFilter === "TCM" && (
+                      <TableCell>
+                        <TcmCountdownCell
+                          enrolledAt={item.enrollment.enrolledAt}
+                          lastContactDate={item.enrollment.lastContactDate}
+                        />
+                      </TableCell>
+                    )}
                   </TableRow>
                 ))}
               </TableBody>
