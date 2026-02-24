@@ -690,18 +690,35 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
     },
   });
 
+  const billingAnalysisQuery = useQuery({
+    queryKey: ["/api/admin/staff-billing-analysis", "practice-detail", practice.id, staffMonth, staffYear],
+    queryFn: async () => {
+      const res = await adminFetch(`/api/admin/staff-billing-analysis?month=${staffMonth}&year=${staffYear}&practiceId=${practice.id}`);
+      if (!res.ok) throw new Error("Failed to fetch billing analysis");
+      return res.json();
+    },
+  });
+  const billingData = billingAnalysisQuery.data?.data;
+  const staffBillingMap = new Map<string, any>();
+  if (billingData?.staffBilling) {
+    for (const sb of billingData.staffBilling) {
+      staffBillingMap.set(sb.staffTcId, sb);
+    }
+  }
+
   const staffRows = staffingQuery.data?.data || [];
   type DeptBreakdown = { name: string; minutes: number; encounters: number; programs: Record<string, number>; revenueCents: number; claims: number };
   const normalizeStaffName = (name: string) => name.replace(/\s*\([^)]*\)\s*$/, "").trim();
-  const staffMap = new Map<string, { id: string; name: string; role: string; totalMinutes: number; logCount: number; programs: Record<string, number>; revenueCents: number; estimatedClaims: number; deptBreakdown: Map<string, DeptBreakdown> }>();
+  const staffMap = new Map<string, { id: string; name: string; role: string; totalMinutes: number; logCount: number; programs: Record<string, number>; revenueCents: number; estimatedClaims: number; deptBreakdown: Map<string, DeptBreakdown>; staffTcIds: Set<string> }>();
   for (const r of staffRows) {
     const rawName = r.staffName || "Unknown";
     const cleanName = normalizeStaffName(rawName);
     const key = cleanName.toLowerCase();
     if (!staffMap.has(key)) {
-      staffMap.set(key, { id: r.staffTcId || key, name: cleanName, role: r.staffRole || "Unknown", totalMinutes: 0, logCount: 0, programs: {}, revenueCents: 0, estimatedClaims: 0, deptBreakdown: new Map() });
+      staffMap.set(key, { id: r.staffTcId || key, name: cleanName, role: r.staffRole || "Unknown", totalMinutes: 0, logCount: 0, programs: {}, revenueCents: 0, estimatedClaims: 0, deptBreakdown: new Map(), staffTcIds: new Set() });
     }
     const entry = staffMap.get(key)!;
+    if (r.staffTcId) entry.staffTcIds.add(r.staffTcId);
     const mins = Number(r.totalMinutes) || 0;
     const logs = Number(r.logCount) || 0;
     const rev = Number(r.estimatedRevenueCents) || 0;
@@ -723,12 +740,36 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
     }
   }
   const practiceStaffList = Array.from(staffMap.values()).sort((a, b) => b.revenueCents - a.revenueCents);
+  const getStaffBilling = (s: typeof practiceStaffList[0]) => {
+    let totalBillable = 0;
+    let totalUnbilled = 0;
+    let totalBelowThreshold = 0;
+    let found = false;
+    for (const tcId of Array.from(s.staffTcIds)) {
+      const sb = staffBillingMap.get(tcId);
+      if (sb) {
+        totalBillable += sb.billableMinutes;
+        totalUnbilled += sb.unbilledMinutes;
+        totalBelowThreshold += (sb.belowThresholdMinutes || 0);
+        found = true;
+      }
+    }
+    if (!found) return null;
+    return { billableMinutes: totalBillable, unbilledMinutes: totalUnbilled, belowThresholdMinutes: totalBelowThreshold };
+  };
   const practiceTotalMinutes = practiceStaffList.reduce((sum, s) => sum + s.totalMinutes, 0);
   const practiceTotalHours = Math.round(practiceTotalMinutes / 60 * 10) / 10;
-  const practiceBillableMinutes = practiceStaffList.reduce((sum, s) => sum + Math.min(s.estimatedClaims * 20, s.totalMinutes), 0);
+  const practiceBillableMinutes = practiceStaffList.reduce((sum, s) => {
+    const sb = getStaffBilling(s);
+    return sum + (sb ? sb.billableMinutes : Math.min(s.estimatedClaims * 20, s.totalMinutes));
+  }, 0);
   const practiceBillableHours = Math.round(practiceBillableMinutes / 60 * 10) / 10;
-  const practiceNonBillableMinutes = practiceTotalMinutes - practiceBillableMinutes;
-  const practiceNonBillableHours = Math.round(practiceNonBillableMinutes / 60 * 10) / 10;
+  const practiceUnbilledMinutes = practiceTotalMinutes - practiceBillableMinutes;
+  const practiceUnbilledHours = Math.round(practiceUnbilledMinutes / 60 * 10) / 10;
+  const practiceBelowThresholdMinutes = practiceStaffList.reduce((sum, s) => {
+    const sb = getStaffBilling(s);
+    return sum + (sb ? sb.belowThresholdMinutes : 0);
+  }, 0);
   const practiceBillablePct = practiceTotalMinutes > 0 ? Math.round((practiceBillableMinutes / practiceTotalMinutes) * 100) : 0;
   const practiceTotalFTE = Math.round(practiceTotalHours / FTE_HOURS * 100) / 100;
   const practiceTotalLogs = practiceStaffList.reduce((sum, s) => sum + s.logCount, 0);
@@ -920,8 +961,8 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                       <p className="text-xl font-bold text-emerald-700">{practiceBillableHours.toLocaleString()}</p>
                     </div>
                     <div className="bg-amber-50 rounded-lg p-3 text-center">
-                      <p className="text-xs text-slate-500">Non-Billable</p>
-                      <p className="text-xl font-bold text-amber-700">{practiceNonBillableHours.toLocaleString()}</p>
+                      <p className="text-xs text-slate-500">Unbilled</p>
+                      <p className="text-xl font-bold text-amber-700">{practiceUnbilledHours.toLocaleString()}</p>
                     </div>
                     <div className="bg-teal-50 rounded-lg p-3 text-center">
                       <p className="text-xs text-slate-500">Encounters</p>
@@ -946,7 +987,7 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                           <th className="text-right py-2 px-3 font-medium">Claims</th>
                           <th className="text-right py-2 px-3 font-medium">Hours</th>
                           <th className="text-right py-2 px-3 font-medium text-emerald-700">Billable</th>
-                          <th className="text-right py-2 px-3 font-medium text-amber-700">Non-Billable</th>
+                          <th className="text-right py-2 px-3 font-medium text-amber-700">Unbilled</th>
                           <th className="text-center py-2 px-3 font-medium">Billable %</th>
                           <th className="text-right py-2 px-3 font-medium">Encounters</th>
                           <th className="text-left py-2 px-3 font-medium">Programs</th>
@@ -955,9 +996,10 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                       <tbody>
                         {practiceStaffList.map((s) => {
                           const hrs = Math.round(s.totalMinutes / 60 * 10) / 10;
-                          const billableMins = Math.min(s.estimatedClaims * 20, s.totalMinutes);
+                          const sb = getStaffBilling(s);
+                          const billableMins = sb ? sb.billableMinutes : Math.min(s.estimatedClaims * 20, s.totalMinutes);
                           const billableHrs = Math.round(billableMins / 60 * 10) / 10;
-                          const nonBillableHrs = Math.round((s.totalMinutes - billableMins) / 60 * 10) / 10;
+                          const unbilledHrs = Math.round((s.totalMinutes - billableMins) / 60 * 10) / 10;
                           const billablePct = s.totalMinutes > 0 ? Math.round((billableMins / s.totalMinutes) * 100) : 0;
                           const rev = s.revenueCents / 100;
                           const deptBreakdowns = Array.from(s.deptBreakdown.values()).sort((a, b) => b.revenueCents - a.revenueCents);
@@ -979,7 +1021,7 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                                 <td className="py-2 px-3 text-right tabular-nums">{s.estimatedClaims.toLocaleString()}</td>
                                 <td className="py-2 px-3 text-right tabular-nums">{hrs.toLocaleString()}</td>
                                 <td className="py-2 px-3 text-right tabular-nums text-emerald-700">{billableHrs.toLocaleString()}</td>
-                                <td className="py-2 px-3 text-right tabular-nums text-amber-700">{nonBillableHrs.toLocaleString()}</td>
+                                <td className="py-2 px-3 text-right tabular-nums text-amber-700">{unbilledHrs.toLocaleString()}</td>
                                 <td className="py-2 px-3 text-center">
                                   <div className="flex items-center gap-1.5 justify-center">
                                     <div className="w-12 h-2 bg-slate-200 rounded-full overflow-hidden">
@@ -1004,7 +1046,7 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                                 const dbRev = db.revenueCents / 100;
                                 const dbBillableMins = Math.min(db.claims * 20, db.minutes);
                                 const dbBillableHrs = Math.round(dbBillableMins / 60 * 10) / 10;
-                                const dbNonBillableHrs = Math.round((db.minutes - dbBillableMins) / 60 * 10) / 10;
+                                const dbUnbilledHrs = Math.round((db.minutes - dbBillableMins) / 60 * 10) / 10;
                                 const dbBillablePct = db.minutes > 0 ? Math.round((dbBillableMins / db.minutes) * 100) : 0;
                                 return (
                                   <tr key={`dept-${j}`} className="border-b bg-slate-50/80">
@@ -1015,7 +1057,7 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                                     <td className="py-1.5 px-3 text-right tabular-nums text-xs text-slate-600">{db.claims.toLocaleString()}</td>
                                     <td className="py-1.5 px-3 text-right tabular-nums text-xs text-slate-600">{dbHrs.toLocaleString()}</td>
                                     <td className="py-1.5 px-3 text-right tabular-nums text-xs text-emerald-600">{dbBillableHrs.toLocaleString()}</td>
-                                    <td className="py-1.5 px-3 text-right tabular-nums text-xs text-amber-600">{dbNonBillableHrs.toLocaleString()}</td>
+                                    <td className="py-1.5 px-3 text-right tabular-nums text-xs text-amber-600">{dbUnbilledHrs.toLocaleString()}</td>
                                     <td className="py-1.5 px-3 text-center text-xs text-slate-500">{dbBillablePct}%</td>
                                     <td className="py-1.5 px-3 text-right tabular-nums text-xs text-slate-600">{db.encounters.toLocaleString()}</td>
                                     <td className="py-1.5 px-3">
@@ -1041,7 +1083,7 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
                           <td className="py-2 px-3 text-right">{practiceTotalClaims.toLocaleString()}</td>
                           <td className="py-2 px-3 text-right">{practiceTotalHours.toLocaleString()}</td>
                           <td className="py-2 px-3 text-right text-emerald-700">{practiceBillableHours.toLocaleString()}</td>
-                          <td className="py-2 px-3 text-right text-amber-700">{practiceNonBillableHours.toLocaleString()}</td>
+                          <td className="py-2 px-3 text-right text-amber-700">{practiceUnbilledHours.toLocaleString()}</td>
                           <td className="py-2 px-3 text-center">
                             <span className={`text-xs font-medium ${practiceBillablePct >= 70 ? "text-emerald-700" : practiceBillablePct >= 50 ? "text-amber-700" : "text-red-600"}`}>{practiceBillablePct}%</span>
                           </td>
@@ -2245,6 +2287,10 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
     }
   }
 
+  const billingQueryParams = selectedPractice !== "all" && !selectedPractice.startsWith("dept:")
+    ? `month=${selectedMonth}&year=${selectedYear}&practiceId=${selectedPractice}`
+    : `month=${selectedMonth}&year=${selectedYear}`;
+
   const { data, isLoading } = useQuery({
     queryKey: ["/api/admin/staff-revenue", selectedMonth, selectedYear, selectedPractice],
     queryFn: async () => {
@@ -2253,6 +2299,22 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
       return res.json();
     },
   });
+
+  const overallBillingQuery = useQuery({
+    queryKey: ["/api/admin/staff-billing-analysis", "overall", selectedMonth, selectedYear, selectedPractice],
+    queryFn: async () => {
+      const res = await adminFetch(`/api/admin/staff-billing-analysis?${billingQueryParams}`);
+      if (!res.ok) throw new Error("Failed to fetch billing analysis");
+      return res.json();
+    },
+  });
+  const overallBillingData = overallBillingQuery.data?.data;
+  const overallStaffBillingMap = new Map<string, any>();
+  if (overallBillingData?.staffBilling) {
+    for (const sb of overallBillingData.staffBilling) {
+      overallStaffBillingMap.set(sb.staffTcId, sb);
+    }
+  }
 
   const rows = data?.data || [];
 
@@ -2265,15 +2327,16 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
 
   type PracticeBreakdown = { name: string; minutes: number; encounters: number; programs: Record<string, number>; revenueCents: number; claims: number };
   const normalizeStaffName = (name: string) => name.replace(/\s*\([^)]*\)\s*$/, "").trim();
-  const staffMap = new Map<string, { id: string; name: string; role: string; totalMinutes: number; logCount: number; programs: Record<string, number>; revenueCents: number; estimatedClaims: number; practiceIds: Set<number>; departments: Set<string>; practiceBreakdown: Map<string, PracticeBreakdown> }>();
+  const staffMap = new Map<string, { id: string; name: string; role: string; totalMinutes: number; logCount: number; programs: Record<string, number>; revenueCents: number; estimatedClaims: number; practiceIds: Set<number>; departments: Set<string>; practiceBreakdown: Map<string, PracticeBreakdown>; staffTcIds: Set<string> }>();
   for (const r of rows) {
     const rawName = r.staffName || "Unknown";
     const cleanName = normalizeStaffName(rawName);
     const key = cleanName.toLowerCase();
     if (!staffMap.has(key)) {
-      staffMap.set(key, { id: r.staffTcId || key, name: cleanName, role: r.staffRole || "Unknown", totalMinutes: 0, logCount: 0, programs: {}, revenueCents: 0, estimatedClaims: 0, practiceIds: new Set(), departments: new Set(), practiceBreakdown: new Map() });
+      staffMap.set(key, { id: r.staffTcId || key, name: cleanName, role: r.staffRole || "Unknown", totalMinutes: 0, logCount: 0, programs: {}, revenueCents: 0, estimatedClaims: 0, practiceIds: new Set(), departments: new Set(), practiceBreakdown: new Map(), staffTcIds: new Set() });
     }
     const entry = staffMap.get(key)!;
+    if (r.staffTcId) entry.staffTcIds.add(r.staffTcId);
     const mins = Number(r.totalMinutes) || 0;
     const logs = Number(r.logCount) || 0;
     const rev = Number(r.estimatedRevenueCents) || 0;
@@ -2309,12 +2372,30 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
     });
   };
 
+  const getOverallStaffBilling = (s: typeof staffList[0]) => {
+    let totalBillable = 0;
+    let totalUnbilled = 0;
+    let found = false;
+    for (const tcId of Array.from(s.staffTcIds)) {
+      const sb = overallStaffBillingMap.get(tcId);
+      if (sb) {
+        totalBillable += sb.billableMinutes;
+        totalUnbilled += sb.unbilledMinutes;
+        found = true;
+      }
+    }
+    if (!found) return null;
+    return { billableMinutes: totalBillable, unbilledMinutes: totalUnbilled };
+  };
   const totalMinutes = staffList.reduce((sum, s) => sum + s.totalMinutes, 0);
   const totalHours = Math.round(totalMinutes / 60 * 10) / 10;
-  const totalBillableMinutes = staffList.reduce((sum, s) => sum + Math.min(s.estimatedClaims * 20, s.totalMinutes), 0);
+  const totalBillableMinutes = staffList.reduce((sum, s) => {
+    const sb = getOverallStaffBilling(s);
+    return sum + (sb ? sb.billableMinutes : Math.min(s.estimatedClaims * 20, s.totalMinutes));
+  }, 0);
   const totalBillableHours = Math.round(totalBillableMinutes / 60 * 10) / 10;
-  const totalNonBillableMinutes = totalMinutes - totalBillableMinutes;
-  const totalNonBillableHours = Math.round(totalNonBillableMinutes / 60 * 10) / 10;
+  const totalUnbilledMinutes = totalMinutes - totalBillableMinutes;
+  const totalUnbilledHours = Math.round(totalUnbilledMinutes / 60 * 10) / 10;
   const totalBillablePct = totalMinutes > 0 ? Math.round((totalBillableMinutes / totalMinutes) * 100) : 0;
   const totalFTE = Math.round(totalHours / FTE_HOURS * 100) / 100;
   const totalLogs = staffList.reduce((sum, s) => sum + s.logCount, 0);
@@ -2328,12 +2409,13 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
   const roleSummary = Array.from(roleMap.entries()).sort((a, b) => b[1] - a[1]);
 
   const exportCSV = () => {
-    const header = "Staff Name,Role,Revenue,Claims,Total Hours,Billable Hours,Non-Billable Hours,Billable %,FTE,Encounters,Practices,Programs\n";
+    const header = "Staff Name,Role,Revenue,Claims,Total Hours,Billable Hours,Unbilled Hours,Billable %,FTE,Encounters,Practices,Programs\n";
     const csvRows = staffList.map(s => {
       const hours = Math.round(s.totalMinutes / 60 * 10) / 10;
-      const sBillableMins = Math.min(s.estimatedClaims * 20, s.totalMinutes);
+      const sb = getOverallStaffBilling(s);
+      const sBillableMins = sb ? sb.billableMinutes : Math.min(s.estimatedClaims * 20, s.totalMinutes);
       const billableHrs = Math.round(sBillableMins / 60 * 10) / 10;
-      const nonBillableHrs = Math.round((s.totalMinutes - sBillableMins) / 60 * 10) / 10;
+      const unbilledHrs = Math.round((s.totalMinutes - sBillableMins) / 60 * 10) / 10;
       const billPct = s.totalMinutes > 0 ? Math.round((sBillableMins / s.totalMinutes) * 100) : 0;
       const fte = Math.round(hours / FTE_HOURS * 100) / 100;
       const rev = (s.revenueCents / 100).toFixed(2);
@@ -2341,7 +2423,7 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
       const nonLynk = Array.from(s.practiceIds).filter(id => id !== lynkPracticeId).map(id => practiceNameMap.get(id) || "").filter(Boolean);
       const depts = Array.from(s.departments);
       const allPracticeNames = [...nonLynk, ...depts].join("; ");
-      return `"${s.name}","${s.role}",${rev},${s.estimatedClaims},${hours},${billableHrs},${nonBillableHrs},${billPct}%,${fte},${s.logCount},"${allPracticeNames}","${programs}"`;
+      return `"${s.name}","${s.role}",${rev},${s.estimatedClaims},${hours},${billableHrs},${unbilledHrs},${billPct}%,${fte},${s.logCount},"${allPracticeNames}","${programs}"`;
     });
     const blob = new Blob([header + csvRows.join("\n")], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
@@ -2456,8 +2538,8 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
             </Card>
             <Card className="bg-amber-50 border-amber-200">
               <CardContent className="pt-4 pb-3">
-                <p className="text-xs text-amber-600 uppercase tracking-wide">Non-Billable</p>
-                <p className="text-2xl font-bold mt-1 text-amber-700">{totalNonBillableHours.toLocaleString()}</p>
+                <p className="text-xs text-amber-600 uppercase tracking-wide">Unbilled</p>
+                <p className="text-2xl font-bold mt-1 text-amber-700">{totalUnbilledHours.toLocaleString()}</p>
               </CardContent>
             </Card>
             <Card>
@@ -2495,7 +2577,7 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
                       <th className="text-right py-2 px-3 font-medium">Claims</th>
                       <th className="text-right py-2 px-3 font-medium">Hours</th>
                       <th className="text-right py-2 px-3 font-medium text-emerald-700">Billable</th>
-                      <th className="text-right py-2 px-3 font-medium text-amber-700">Non-Billable</th>
+                      <th className="text-right py-2 px-3 font-medium text-amber-700">Unbilled</th>
                       <th className="text-center py-2 px-3 font-medium">Billable %</th>
                       <th className="text-center py-2 px-3 font-medium">FTE</th>
                       <th className="text-right py-2 px-3 font-medium">Encounters</th>
@@ -2507,9 +2589,10 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
                   <tbody>
                     {staffList.map((s, i) => {
                       const hours = Math.round(s.totalMinutes / 60 * 10) / 10;
-                      const sBillableMins = Math.min(s.estimatedClaims * 20, s.totalMinutes);
+                      const sSb = getOverallStaffBilling(s);
+                      const sBillableMins = sSb ? sSb.billableMinutes : Math.min(s.estimatedClaims * 20, s.totalMinutes);
                       const sBillableHrs = Math.round(sBillableMins / 60 * 10) / 10;
-                      const sNonBillableHrs = Math.round((s.totalMinutes - sBillableMins) / 60 * 10) / 10;
+                      const sUnbilledHrs = Math.round((s.totalMinutes - sBillableMins) / 60 * 10) / 10;
                       const sBillablePct = s.totalMinutes > 0 ? Math.round((sBillableMins / s.totalMinutes) * 100) : 0;
                       const fte = Math.round(hours / FTE_HOURS * 100) / 100;
                       const rev = s.revenueCents / 100;
@@ -2556,7 +2639,7 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
                           <td className="py-2 px-3 text-right tabular-nums">{s.estimatedClaims.toLocaleString()}</td>
                           <td className="py-2 px-3 text-right tabular-nums">{hours.toLocaleString()}</td>
                           <td className="py-2 px-3 text-right tabular-nums text-emerald-700">{sBillableHrs.toLocaleString()}</td>
-                          <td className="py-2 px-3 text-right tabular-nums text-amber-700">{sNonBillableHrs.toLocaleString()}</td>
+                          <td className="py-2 px-3 text-right tabular-nums text-amber-700">{sUnbilledHrs.toLocaleString()}</td>
                           <td className="py-2 px-3 text-center">
                             <div className="flex items-center gap-1.5 justify-center">
                               <div className="w-12 h-2 bg-slate-200 rounded-full overflow-hidden">
@@ -2598,7 +2681,7 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
                           const pbRev = pb.revenueCents / 100;
                           const pbBillableMins = Math.min(pb.claims * 20, pb.minutes);
                           const pbBillableHrs = Math.round(pbBillableMins / 60 * 10) / 10;
-                          const pbNonBillableHrs = Math.round((pb.minutes - pbBillableMins) / 60 * 10) / 10;
+                          const pbUnbilledHrs = Math.round((pb.minutes - pbBillableMins) / 60 * 10) / 10;
                           const pbBillablePct = pb.minutes > 0 ? Math.round((pbBillableMins / pb.minutes) * 100) : 0;
                           const pbEnrollments = s.role === "Enrollment Specialist" && enrollmentData?.deltas
                             ? enrollmentData.deltas.filter((d: any) => d.practiceName === pb.name && d.newEnrollments > 0).reduce((sum: number, d: any) => sum + d.newEnrollments, 0)
@@ -2612,7 +2695,7 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
                               <td className="py-1.5 px-3 text-right tabular-nums text-xs text-slate-600">{pb.claims.toLocaleString()}</td>
                               <td className="py-1.5 px-3 text-right tabular-nums text-xs text-slate-600">{pbHours.toLocaleString()}</td>
                               <td className="py-1.5 px-3 text-right tabular-nums text-xs text-emerald-600">{pbBillableHrs.toLocaleString()}</td>
-                              <td className="py-1.5 px-3 text-right tabular-nums text-xs text-amber-600">{pbNonBillableHrs.toLocaleString()}</td>
+                              <td className="py-1.5 px-3 text-right tabular-nums text-xs text-amber-600">{pbUnbilledHrs.toLocaleString()}</td>
                               <td className="py-1.5 px-3 text-center text-xs text-slate-500">{pbBillablePct}%</td>
                               <td className="py-1.5 px-3 text-center text-xs text-slate-400">—</td>
                               <td className="py-1.5 px-3 text-right tabular-nums text-xs text-slate-600">{pb.encounters.toLocaleString()}</td>
@@ -2645,7 +2728,7 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
                       <td className="py-2 px-3 text-right">{totalClaims.toLocaleString()}</td>
                       <td className="py-2 px-3 text-right">{totalHours.toLocaleString()}</td>
                       <td className="py-2 px-3 text-right text-emerald-700">{totalBillableHours.toLocaleString()}</td>
-                      <td className="py-2 px-3 text-right text-amber-700">{totalNonBillableHours.toLocaleString()}</td>
+                      <td className="py-2 px-3 text-right text-amber-700">{totalUnbilledHours.toLocaleString()}</td>
                       <td className="py-2 px-3 text-center">
                         <span className={`text-xs font-medium ${totalBillablePct >= 70 ? "text-emerald-700" : totalBillablePct >= 50 ? "text-amber-700" : "text-red-600"}`}>{totalBillablePct}%</span>
                       </td>

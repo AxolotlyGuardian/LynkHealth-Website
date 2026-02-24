@@ -1296,6 +1296,67 @@ export async function registerAdminRoutes(app: Express) {
     }
   });
 
+  app.get("/api/admin/staff-billing-analysis", adminAuth, async (req, res) => {
+    try {
+      const month = req.query.month as string;
+      const year = parseInt(req.query.year as string);
+      const practiceId = req.query.practiceId ? parseInt(req.query.practiceId as string) : undefined;
+      if (!month || !year) {
+        return res.status(400).json({ success: false, message: "month and year are required" });
+      }
+      const { aggregateStaffBilling, calculatePatientBilling, CMS_BILLING_RULES } = await import("@shared/cms-billing-rules");
+      const patientRows = await storage.getStaffPatientBillingData(month, year, practiceId);
+      const staffBilling = aggregateStaffBilling(patientRows);
+
+      const programSummary: Record<string, {
+        totalMinutes: number;
+        billableMinutes: number;
+        unbilledMinutes: number;
+        belowThresholdMinutes: number;
+        patientCount: number;
+        belowThresholdPatients: number;
+        totalClaims: number;
+        claimsByCode: Record<string, number>;
+      }> = {};
+
+      for (const row of patientRows) {
+        const billing = calculatePatientBilling(row.programType, Number(row.totalMinutes));
+        if (!programSummary[row.programType]) {
+          programSummary[row.programType] = {
+            totalMinutes: 0, billableMinutes: 0, unbilledMinutes: 0,
+            belowThresholdMinutes: 0, patientCount: 0, belowThresholdPatients: 0,
+            totalClaims: 0, claimsByCode: {},
+          };
+        }
+        const ps = programSummary[row.programType];
+        ps.totalMinutes += billing.totalMinutes;
+        ps.billableMinutes += billing.billableMinutes;
+        ps.unbilledMinutes += billing.unbilledMinutes;
+        ps.patientCount += 1;
+        ps.totalClaims += billing.totalClaimCount;
+        if (billing.isBelowThreshold) {
+          ps.belowThresholdMinutes += billing.totalMinutes;
+          ps.belowThresholdPatients += 1;
+        }
+        for (const claim of billing.claims) {
+          ps.claimsByCode[claim.cptCode] = (ps.claimsByCode[claim.cptCode] || 0) + claim.count;
+        }
+      }
+
+      res.json({
+        success: true,
+        data: {
+          staffBilling,
+          programSummary,
+          billingRules: CMS_BILLING_RULES,
+        },
+      });
+    } catch (error) {
+      console.error("Staff billing analysis error:", error);
+      res.status(500).json({ success: false, message: "Failed to fetch billing analysis" });
+    }
+  });
+
   app.get("/api/admin/new-enrollments", adminAuth, async (req: Request, res: Response) => {
     try {
       const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];

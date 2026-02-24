@@ -1885,6 +1885,36 @@ export class DatabaseStorage implements IStorage {
     return result;
   }
 
+  async getStaffPatientBillingData(month: string, year: number, practiceId?: number): Promise<any[]> {
+    const conditions = [
+      eq(tcStaffTimeLogs.month, month),
+      eq(tcStaffTimeLogs.year, year),
+    ];
+    if (practiceId) conditions.push(eq(tcStaffTimeLogs.practiceId, practiceId));
+
+    const rows = await db.select({
+      staffTcId: tcStaffTimeLogs.staffTcId,
+      staffName: tcStaffTimeLogs.staffName,
+      programType: tcStaffTimeLogs.programType,
+      patientTcId: tcStaffTimeLogs.patientTcId,
+      practiceId: tcStaffTimeLogs.practiceId,
+      department: tcStaffTimeLogs.department,
+      totalMinutes: sql<number>`COALESCE(SUM(${tcStaffTimeLogs.minutes}), 0)`.as("total_minutes"),
+    })
+      .from(tcStaffTimeLogs)
+      .where(and(...conditions))
+      .groupBy(
+        tcStaffTimeLogs.staffTcId,
+        tcStaffTimeLogs.staffName,
+        tcStaffTimeLogs.programType,
+        tcStaffTimeLogs.patientTcId,
+        tcStaffTimeLogs.practiceId,
+        tcStaffTimeLogs.department
+      );
+
+    return rows;
+  }
+
   async clearStaffTimeLogs(month: string, year: number): Promise<void> {
     await db.delete(tcStaffTimeLogs)
       .where(and(eq(tcStaffTimeLogs.month, month), eq(tcStaffTimeLogs.year, year)));
