@@ -6,7 +6,7 @@ import { useToast } from "@/hooks/use-toast";
 import {
   Mic, MicOff, Upload, Plus, ChevronLeft, Clock, FileText,
   AlertTriangle, CheckCircle2, Activity, Shield, Clipboard,
-  Heart, Loader2, Eye, RotateCcw, X, CircleDot,
+  Heart, Loader2, Eye, RotateCcw, X, CircleDot, Sparkles, PlusCircle, Check,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -73,6 +73,18 @@ interface EncounterSummary {
     details: string[];
   };
   followupTasks: { description: string; priority: string; category: string }[];
+}
+
+interface SoapNote {
+  id: number;
+  callSessionId: number;
+  subjective: string | null;
+  objective: string | null;
+  assessment: string | null;
+  plan: string | null;
+  aiModel: string | null;
+  aiConfidence: string | null;
+  status: string | null;
 }
 
 interface PatientOption {
@@ -608,13 +620,23 @@ function EncounterReviewPanel({
   const { toast } = useToast();
   const [editedSummary, setEditedSummary] = useState("");
   const [approved, setApproved] = useState(session.rnApproved === 1);
+  const [showTimeLogDialog, setShowTimeLogDialog] = useState(false);
+  const [createdTaskIndices, setCreatedTaskIndices] = useState<Set<number>>(new Set());
+  const [soapEdits, setSoapEdits] = useState<{ subjective: string; objective: string; assessment: string; plan: string } | null>(null);
+  const [editingSoap, setEditingSoap] = useState(false);
 
-  const { data: sessionDetail } = useQuery<{ success: boolean; session: CallSession; transcript: { content: string; segments: string } | null }>({
+  const { data: sessionDetail } = useQuery<{
+    success: boolean;
+    session: CallSession;
+    transcript: { content: string; segments: string } | null;
+    soapNote: SoapNote | null;
+  }>({
     queryKey: ["/api/admin/calls", session.id],
     queryFn: () => adminFetch(`/api/admin/calls/${session.id}`).then(r => r.json()),
   });
 
   const transcriptText = sessionDetail?.transcript?.content || "";
+  const soapNote = sessionDetail?.soapNote ?? null;
 
   const summary = safeJsonParse<EncounterSummary | null>(session.aiSummary, null);
   const riskFlags = summary?.riskFlags || safeJsonParse<EncounterSummary["riskFlags"] | null>(session.riskFlags, null);
@@ -657,9 +679,105 @@ function EncounterReviewPanel({
       setApproved(true);
       toast({ title: "Encounter approved", description: "The encounter has been signed and approved." });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/calls"] });
+      if (summary?.timeLog?.billableMinutes) {
+        setShowTimeLogDialog(true);
+      }
     },
     onError: (err: Error) => {
       toast({ title: "Approval failed", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const generateSoapMutation = useMutation({
+    mutationFn: async () => {
+      const res = await adminFetch(`/api/admin/calls/${session.id}/generate-soap`, { method: "POST" });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({ title: "SOAP note generated", description: "Review and edit the note before signing." });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/calls", session.id] });
+    },
+    onError: (err: Error) => {
+      toast({ title: "SOAP generation failed", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const saveSoapMutation = useMutation({
+    mutationFn: async (edits: { subjective: string; objective: string; assessment: string; plan: string }) => {
+      const res = await adminFetch(`/api/admin/calls/${session.id}/soap`, {
+        method: "PUT",
+        body: JSON.stringify(edits),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({ title: "SOAP note saved", description: "Your edits have been saved." });
+      setEditingSoap(false);
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/calls", session.id] });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Save failed", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const createTaskMutation = useMutation({
+    mutationFn: async ({ task, idx }: { task: { description: string; priority: string; category: string }; idx: number }) => {
+      const token = getAdminToken();
+      const user = getAdminUser();
+      const res = await fetch("/api/clinical/tasks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          patientId: session.patientId,
+          title: task.description,
+          description: task.category ? `Category: ${task.category}` : undefined,
+          priority: task.priority || "normal",
+          status: "pending",
+          source: "encounter",
+          createdBy: user?.id ?? 1,
+        }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      return { result: await res.json(), idx };
+    },
+    onSuccess: ({ idx }) => {
+      setCreatedTaskIndices(prev => new Set(prev).add(idx));
+      toast({ title: "Task created", description: "Follow-up task added to the patient's task list." });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Task creation failed", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const createTimeLogMutation = useMutation({
+    mutationFn: async (minutes: number) => {
+      const token = getAdminToken();
+      const user = getAdminUser();
+      const today = new Date().toISOString().split("T")[0];
+      const res = await fetch("/api/clinical/time-logs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          patientId: session.patientId,
+          userId: user?.id ?? 1,
+          programType: session.programType || "CCM",
+          durationSeconds: minutes * 60,
+          activityType: "care_coordination",
+          description: `Auto-logged from encounter on ${formatDate(session.callStartedAt)}`,
+          logDate: today,
+        }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Time log created", description: "Billable time has been recorded." });
+      setShowTimeLogDialog(false);
+    },
+    onError: (err: Error) => {
+      toast({ title: "Time log failed", description: err.message, variant: "destructive" });
     },
   });
 
@@ -698,6 +816,28 @@ function EncounterReviewPanel({
           <p className="text-slate-500 mt-2">This encounter has been reviewed, signed, and approved.</p>
           <Button onClick={onBack} className="mt-6">Return to Encounters</Button>
         </div>
+
+        <Dialog open={showTimeLogDialog} onOpenChange={setShowTimeLogDialog}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Log Billable Time?</DialogTitle>
+            </DialogHeader>
+            <p className="text-sm text-slate-600">
+              The AI detected <span className="font-semibold">{summary?.timeLog?.billableMinutes} billable minutes</span> for this {session.programType || "CCM"} encounter. Would you like to create a time log entry now?
+            </p>
+            <div className="flex gap-3 mt-4 justify-end">
+              <Button variant="outline" onClick={() => setShowTimeLogDialog(false)}>Skip</Button>
+              <Button
+                onClick={() => createTimeLogMutation.mutate(summary?.timeLog?.billableMinutes ?? 20)}
+                disabled={createTimeLogMutation.isPending}
+                className="gap-2"
+              >
+                {createTimeLogMutation.isPending && <Loader2 className="w-4 h-4 animate-spin" />}
+                Create Time Log
+              </Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
     );
   }
@@ -777,6 +917,116 @@ function EncounterReviewPanel({
                   className="resize-none text-sm"
                   placeholder="Clinical summary will appear here..."
                 />
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-3">
+                <div className="flex items-center justify-between">
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <Sparkles className="w-4 h-4 text-violet-600" />
+                    SOAP Note
+                  </CardTitle>
+                  <div className="flex gap-2">
+                    {soapNote && !editingSoap && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setSoapEdits({
+                            subjective: soapNote.subjective || "",
+                            objective: soapNote.objective || "",
+                            assessment: soapNote.assessment || "",
+                            plan: soapNote.plan || "",
+                          });
+                          setEditingSoap(true);
+                        }}
+                      >
+                        Edit
+                      </Button>
+                    )}
+                    {editingSoap && soapEdits && (
+                      <>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setEditingSoap(false)}
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          size="sm"
+                          onClick={() => saveSoapMutation.mutate(soapEdits)}
+                          disabled={saveSoapMutation.isPending}
+                          className="gap-1"
+                        >
+                          {saveSoapMutation.isPending && <Loader2 className="w-3 h-3 animate-spin" />}
+                          Save
+                        </Button>
+                      </>
+                    )}
+                    {!soapNote && (
+                      <Button
+                        size="sm"
+                        onClick={() => generateSoapMutation.mutate()}
+                        disabled={generateSoapMutation.isPending || !transcriptText}
+                        className="gap-1"
+                      >
+                        {generateSoapMutation.isPending ? (
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                        ) : (
+                          <Sparkles className="w-3 h-3" />
+                        )}
+                        Generate SOAP
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {!soapNote && !generateSoapMutation.isPending && (
+                  <div className="text-center py-6 text-slate-400">
+                    <Sparkles className="w-8 h-8 mx-auto mb-2 opacity-40" />
+                    <p className="text-sm">
+                      {transcriptText ? "No SOAP note yet — click Generate SOAP to create one." : "A transcript is required to generate a SOAP note."}
+                    </p>
+                  </div>
+                )}
+                {generateSoapMutation.isPending && (
+                  <div className="flex items-center gap-2 py-6 justify-center text-violet-600">
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                    <span className="text-sm">Generating SOAP note with AI…</span>
+                  </div>
+                )}
+                {soapNote && (
+                  <div className="space-y-3 text-sm">
+                    {(["subjective", "objective", "assessment", "plan"] as const).map((section) => (
+                      <div key={section}>
+                        <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">
+                          {section === "subjective" ? "S — Subjective" :
+                           section === "objective" ? "O — Objective" :
+                           section === "assessment" ? "A — Assessment" :
+                           "P — Plan"}
+                        </p>
+                        {editingSoap && soapEdits ? (
+                          <Textarea
+                            value={soapEdits[section]}
+                            onChange={(e) => setSoapEdits({ ...soapEdits, [section]: e.target.value })}
+                            rows={3}
+                            className="resize-none text-sm"
+                          />
+                        ) : (
+                          <p className="text-slate-700 whitespace-pre-wrap bg-slate-50 rounded p-2 border">
+                            {soapNote[section] || <span className="text-slate-400 italic">Not documented</span>}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                    {soapNote.aiConfidence && (
+                      <p className="text-xs text-slate-400 mt-1">AI confidence: {soapNote.aiConfidence} · Model: {soapNote.aiModel}</p>
+                    )}
+                  </div>
+                )}
               </CardContent>
             </Card>
 
@@ -920,7 +1170,6 @@ function EncounterReviewPanel({
                   <div className="space-y-2">
                     {followups.map((task: any, i: number) => (
                       <div key={i} className="flex items-start gap-3 p-2 rounded-lg border border-slate-100">
-                        <Checkbox className="mt-0.5" />
                         <div className="flex-1">
                           <p className="text-sm text-slate-700">{task.description}</p>
                           <div className="flex items-center gap-2 mt-1">
@@ -941,6 +1190,21 @@ function EncounterReviewPanel({
                             )}
                           </div>
                         </div>
+                        {session.patientId && (
+                          <Button
+                            size="sm"
+                            variant={createdTaskIndices.has(i) ? "outline" : "default"}
+                            className={`shrink-0 gap-1 text-xs h-7 ${createdTaskIndices.has(i) ? "text-green-700 border-green-300" : ""}`}
+                            disabled={createdTaskIndices.has(i) || createTaskMutation.isPending}
+                            onClick={() => createTaskMutation.mutate({ task, idx: i })}
+                          >
+                            {createdTaskIndices.has(i) ? (
+                              <><Check className="w-3 h-3" /> Created</>
+                            ) : (
+                              <><PlusCircle className="w-3 h-3" /> Create Task</>
+                            )}
+                          </Button>
+                        )}
                       </div>
                     ))}
                   </div>
