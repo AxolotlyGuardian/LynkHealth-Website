@@ -4678,8 +4678,8 @@ export default function AdminDashboard() {
       <aside className={`fixed lg:sticky top-0 left-0 h-screen bg-white border-r border-slate-200 z-50 transition-all duration-300 flex flex-col
         ${mobileSidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}
         ${sidebarOpen ? "w-64" : "w-16"}`}>
-        <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-          {sidebarOpen && <img src={lynkHealthLogo} alt="Lynk Health" className="h-8 w-auto" />}
+        <div className="h-16 px-4 border-b border-slate-200 flex items-center justify-between">
+          {sidebarOpen && <img src={lynkHealthLogo} alt="Lynk Health" className="h-11 w-auto" />}
           <Button variant="ghost" size="sm" className="text-slate-600 hover:bg-slate-100 hidden lg:flex"
                   onClick={() => setSidebarOpen(!sidebarOpen)}>
             <Menu className="w-5 h-5" />
@@ -4727,7 +4727,7 @@ export default function AdminDashboard() {
       </aside>
 
       <main className="flex-1 min-w-0">
-        <header className="bg-white border-b border-slate-200 px-4 lg:px-6 py-3 flex items-center justify-between sticky top-0 z-30">
+        <header className="bg-white border-b border-slate-200 px-4 lg:px-6 h-16 flex items-center justify-between sticky top-0 z-30">
           <div className="flex items-center gap-3">
             <Button variant="ghost" size="sm" className="lg:hidden" onClick={() => setMobileSidebarOpen(true)}>
               <Menu className="w-5 h-5" />
