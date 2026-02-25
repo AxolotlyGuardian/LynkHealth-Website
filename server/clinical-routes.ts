@@ -4,6 +4,7 @@ import { storage } from "./storage";
 import { adminAuth, requireRole } from "./admin-routes";
 import { requirePermission, Permission } from "./rbac";
 import { practiceContext } from "./practice-context";
+import { phiAuditMiddleware } from "./audit";
 import bcrypt from "bcryptjs";
 import {
   insertPatientSchema, insertPatientConditionSchema, insertPatientMedicationSchema,
@@ -55,6 +56,9 @@ async function verifyPatientPracticeAccess(req: any, patientId: number): Promise
 }
 
 export function registerClinicalRoutes(app: Express) {
+  // HIPAA: Audit log every clinical API request that touches PHI
+  app.use("/api/clinical", phiAuditMiddleware("clinical"));
+
   const clinicalAuth = [adminAuth, practiceContext()];
 
   // ============================================================

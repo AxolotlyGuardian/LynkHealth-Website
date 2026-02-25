@@ -64,7 +64,7 @@ async function addToMailchimp(email: string, firstName: string, lastName: string
       },
       tags: ["Website Contact Form"]
     });
-    console.log("Successfully added to Mailchimp:", email);
+    console.log("Successfully added to Mailchimp:", email.replace(/^(.{2}).*@/, "$1***@"));
     return response;
   } catch (error: any) {
     // If user already exists, try to update their info
@@ -82,7 +82,7 @@ async function addToMailchimp(email: string, firstName: string, lastName: string
             tags: ["Website Contact Form"]
           }
         );
-        console.log("Updated existing Mailchimp subscriber:", email);
+        console.log("Updated existing Mailchimp subscriber:", email.replace(/^(.{2}).*@/, "$1***@"));
         return updateResponse;
       } catch (updateError) {
         console.error("Error updating Mailchimp subscriber:", updateError);

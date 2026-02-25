@@ -1765,5 +1765,7 @@ export const patientPortalSessions = pgTable("patient_portal_sessions", {
   patientId: integer("patient_id").notNull(),
   token: text("token").notNull().unique(),
   expiresAt: timestamp("expires_at").notNull(),
+  ipAddress: text("ip_address"),
+  lastActivityAt: timestamp("last_activity_at").defaultNow(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });

@@ -944,14 +944,22 @@ export class DatabaseStorage implements IStorage {
   // ============================================================
 
   async getPatientConditions(patientId: number): Promise<PatientCondition[]> {
-    return await db.select().from(patientConditions)
+    const rows = await db.select().from(patientConditions)
       .where(eq(patientConditions.patientId, patientId))
       .orderBy(desc(patientConditions.createdAt));
+    return rows.map(r => ({
+      ...r,
+      description: decryptField(r.description),
+    }));
   }
 
   async createPatientCondition(condition: InsertPatientCondition): Promise<PatientCondition> {
-    const [result] = await db.insert(patientConditions).values(condition).returning();
-    return result;
+    const encrypted = {
+      ...condition,
+      description: encryptField(condition.description),
+    };
+    const [result] = await db.insert(patientConditions).values(encrypted).returning();
+    return { ...result, description: decryptField(result.description) };
   }
 
   async deletePatientCondition(id: number): Promise<void> {
@@ -963,22 +971,39 @@ export class DatabaseStorage implements IStorage {
   // ============================================================
 
   async getPatientMedications(patientId: number): Promise<PatientMedication[]> {
-    return await db.select().from(patientMedications)
+    const rows = await db.select().from(patientMedications)
       .where(eq(patientMedications.patientId, patientId))
       .orderBy(desc(patientMedications.createdAt));
+    return rows.map(r => ({
+      ...r,
+      name: decryptField(r.name),
+      dosage: r.dosage ? decryptField(r.dosage) : r.dosage,
+      frequency: r.frequency ? decryptField(r.frequency) : r.frequency,
+    }));
   }
 
   async createPatientMedication(medication: InsertPatientMedication): Promise<PatientMedication> {
-    const [result] = await db.insert(patientMedications).values(medication).returning();
-    return result;
+    const encrypted = {
+      ...medication,
+      name: encryptField(medication.name),
+      dosage: medication.dosage ? encryptField(medication.dosage) : null,
+      frequency: medication.frequency ? encryptField(medication.frequency) : null,
+    };
+    const [result] = await db.insert(patientMedications).values(encrypted).returning();
+    return { ...result, name: decryptField(result.name), dosage: result.dosage ? decryptField(result.dosage) : result.dosage, frequency: result.frequency ? decryptField(result.frequency) : result.frequency };
   }
 
   async updatePatientMedication(id: number, updates: Partial<InsertPatientMedication>): Promise<PatientMedication | undefined> {
+    const encrypted: any = { ...updates };
+    if (updates.name !== undefined) encrypted.name = updates.name ? encryptField(updates.name) : null;
+    if (updates.dosage !== undefined) encrypted.dosage = updates.dosage ? encryptField(updates.dosage) : null;
+    if (updates.frequency !== undefined) encrypted.frequency = updates.frequency ? encryptField(updates.frequency) : null;
     const [updated] = await db.update(patientMedications)
-      .set(updates)
+      .set(encrypted)
       .where(eq(patientMedications.id, id))
       .returning();
-    return updated || undefined;
+    if (!updated) return undefined;
+    return { ...updated, name: decryptField(updated.name), dosage: updated.dosage ? decryptField(updated.dosage) : updated.dosage, frequency: updated.frequency ? decryptField(updated.frequency) : updated.frequency };
   }
 
   async deletePatientMedication(id: number): Promise<void> {
@@ -990,14 +1015,24 @@ export class DatabaseStorage implements IStorage {
   // ============================================================
 
   async getPatientAllergies(patientId: number): Promise<PatientAllergy[]> {
-    return await db.select().from(patientAllergies)
+    const rows = await db.select().from(patientAllergies)
       .where(eq(patientAllergies.patientId, patientId))
       .orderBy(desc(patientAllergies.createdAt));
+    return rows.map(r => ({
+      ...r,
+      allergen: decryptField(r.allergen),
+      reaction: r.reaction ? decryptField(r.reaction) : r.reaction,
+    }));
   }
 
   async createPatientAllergy(allergy: InsertPatientAllergy): Promise<PatientAllergy> {
-    const [result] = await db.insert(patientAllergies).values(allergy).returning();
-    return result;
+    const encrypted = {
+      ...allergy,
+      allergen: encryptField(allergy.allergen),
+      reaction: allergy.reaction ? encryptField(allergy.reaction) : null,
+    };
+    const [result] = await db.insert(patientAllergies).values(encrypted).returning();
+    return { ...result, allergen: decryptField(result.allergen), reaction: result.reaction ? decryptField(result.reaction) : result.reaction };
   }
 
   async deletePatientAllergy(id: number): Promise<void> {
@@ -1013,15 +1048,20 @@ export class DatabaseStorage implements IStorage {
       .where(eq(patientVitals.patientId, patientId))
       .orderBy(desc(patientVitals.recordedAt));
 
-    if (limit) {
-      return await query.limit(limit);
-    }
-    return await query;
+    const rows = limit ? await query.limit(limit) : await query;
+    return rows.map(r => ({
+      ...r,
+      value: decryptField(r.value),
+    }));
   }
 
   async createPatientVital(vital: InsertPatientVital): Promise<PatientVital> {
-    const [result] = await db.insert(patientVitals).values(vital).returning();
-    return result;
+    const encrypted = {
+      ...vital,
+      value: encryptField(vital.value),
+    };
+    const [result] = await db.insert(patientVitals).values(encrypted).returning();
+    return { ...result, value: decryptField(result.value) };
   }
 
   // ============================================================
@@ -1029,22 +1069,39 @@ export class DatabaseStorage implements IStorage {
   // ============================================================
 
   async getPatientInsurance(patientId: number): Promise<PatientInsurance[]> {
-    return await db.select().from(patientInsurance)
+    const rows = await db.select().from(patientInsurance)
       .where(eq(patientInsurance.patientId, patientId))
       .orderBy(desc(patientInsurance.createdAt));
+    return rows.map(r => ({
+      ...r,
+      payerName: r.payerName ? decryptField(r.payerName) : r.payerName,
+      memberId: r.memberId ? decryptField(r.memberId) : r.memberId,
+      groupNumber: r.groupNumber ? decryptField(r.groupNumber) : r.groupNumber,
+    }));
   }
 
   async createPatientInsurance(insurance: InsertPatientInsurance): Promise<PatientInsurance> {
-    const [result] = await db.insert(patientInsurance).values(insurance).returning();
-    return result;
+    const encrypted = {
+      ...insurance,
+      payerName: insurance.payerName ? encryptField(insurance.payerName) : null,
+      memberId: insurance.memberId ? encryptField(insurance.memberId) : null,
+      groupNumber: insurance.groupNumber ? encryptField(insurance.groupNumber) : null,
+    };
+    const [result] = await db.insert(patientInsurance).values(encrypted).returning();
+    return { ...result, payerName: result.payerName ? decryptField(result.payerName) : result.payerName, memberId: result.memberId ? decryptField(result.memberId) : result.memberId, groupNumber: result.groupNumber ? decryptField(result.groupNumber) : result.groupNumber };
   }
 
   async updatePatientInsurance(id: number, updates: Partial<InsertPatientInsurance>): Promise<PatientInsurance | undefined> {
+    const encrypted: any = { ...updates };
+    if (updates.payerName !== undefined) encrypted.payerName = updates.payerName ? encryptField(updates.payerName) : null;
+    if (updates.memberId !== undefined) encrypted.memberId = updates.memberId ? encryptField(updates.memberId) : null;
+    if (updates.groupNumber !== undefined) encrypted.groupNumber = updates.groupNumber ? encryptField(updates.groupNumber) : null;
     const [updated] = await db.update(patientInsurance)
-      .set(updates)
+      .set(encrypted)
       .where(eq(patientInsurance.id, id))
       .returning();
-    return updated || undefined;
+    if (!updated) return undefined;
+    return { ...updated, payerName: updated.payerName ? decryptField(updated.payerName) : updated.payerName, memberId: updated.memberId ? decryptField(updated.memberId) : updated.memberId, groupNumber: updated.groupNumber ? decryptField(updated.groupNumber) : updated.groupNumber };
   }
 
   async deletePatientInsurance(id: number): Promise<void> {
@@ -1052,17 +1109,29 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getPatientProcedures(patientId: number): Promise<PatientProcedure[]> {
-    return await db.select().from(patientProcedures)
+    const rows = await db.select().from(patientProcedures)
       .where(eq(patientProcedures.patientId, patientId))
       .orderBy(desc(patientProcedures.createdAt));
+    return rows.map(r => ({
+      ...r,
+      description: decryptField(r.description),
+      performer: r.performer ? decryptField(r.performer) : r.performer,
+    }));
   }
 
   async getPatientEncounters(patientId: number, limit?: number): Promise<PatientEncounter[]> {
     const query = db.select().from(patientEncounters)
       .where(eq(patientEncounters.patientId, patientId))
       .orderBy(desc(patientEncounters.createdAt));
-    if (limit) return await query.limit(limit);
-    return await query;
+    const rows = limit ? await query.limit(limit) : await query;
+    return rows.map(r => ({
+      ...r,
+      description: r.description ? decryptField(r.description) : r.description,
+      summary: r.summary ? decryptField(r.summary) : r.summary,
+      provider: r.provider ? decryptField(r.provider) : r.provider,
+      location: r.location ? decryptField(r.location) : r.location,
+      reasonDisplay: r.reasonDisplay ? decryptField(r.reasonDisplay) : r.reasonDisplay,
+    }));
   }
 
   // ============================================================
