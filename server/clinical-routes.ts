@@ -28,10 +28,16 @@ import {
   userPracticeAssignments,
   tcStaffTimeLogs,
   tcAppointments,
+  programEnrollments,
+  carePlans,
+  carePlanItems,
+  timeLogs,
+  clinicalTasks,
+  sdohAssessments,
 } from "@shared/schema";
 import { z } from "zod";
 import { db } from "./db";
-import { eq, and, sql, gte, lt, lte, desc, isNull } from "drizzle-orm";
+import { eq, and, sql, gte, lt, lte, desc, isNull, ne, or, count, avg, sum, inArray } from "drizzle-orm";
 import { fetchAppointmentsForPatient } from "./thoroughcare-client";
 
 function getRequestPracticeId(req: any): number | undefined {
@@ -2723,6 +2729,220 @@ export function registerClinicalRoutes(app: Express) {
       res.json(msg);
     } catch (error) {
       res.status(500).json({ error: "Failed to pin message" });
+    }
+  });
+
+  // ─── Enhanced Analytics ───────────────────────────────────────────────────
+
+  app.get("/api/clinical/analytics/panel", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const practiceId = getRequestPracticeId(req);
+      const where = practiceId ? eq(patients.practiceId, practiceId) : sql`1=1`;
+
+      const statusRows = await db
+        .select({ status: patients.status, count: count() })
+        .from(patients)
+        .where(where)
+        .groupBy(patients.status);
+
+      const riskRows = await db
+        .select({ riskLevel: patients.riskLevel, count: count() })
+        .from(patients)
+        .where(and(where, eq(patients.status, "active")))
+        .groupBy(patients.riskLevel);
+
+      const programRows = await db
+        .select({ programType: programEnrollments.programType, count: count() })
+        .from(programEnrollments)
+        .innerJoin(patients, eq(programEnrollments.patientId, patients.id))
+        .where(and(
+          practiceId ? eq(patients.practiceId, practiceId) : sql`1=1`,
+          or(eq(programEnrollments.status, "active"), eq(programEnrollments.status, "enrolled"))
+        ))
+        .groupBy(programEnrollments.programType);
+
+      const avgScores = await db
+        .select({
+          avgRisk: avg(patients.riskScore),
+          avgEngagement: avg(patients.engagementScore),
+        })
+        .from(patients)
+        .where(and(where, eq(patients.status, "active")));
+
+      res.json({
+        statusDistribution: statusRows,
+        riskDistribution: riskRows,
+        programMix: programRows,
+        avgRiskScore: Number(avgScores[0]?.avgRisk ?? 0).toFixed(1),
+        avgEngagementScore: Number(avgScores[0]?.avgEngagement ?? 0).toFixed(1),
+      });
+    } catch (error) {
+      console.error("Analytics panel error:", error);
+      res.status(500).json({ error: "Failed to load panel analytics" });
+    }
+  });
+
+  app.get("/api/clinical/analytics/quality", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const practiceId = getRequestPracticeId(req);
+      const patientWhere = practiceId ? eq(patients.practiceId, practiceId) : sql`1=1`;
+
+      const activePatients = await db
+        .select({ id: patients.id, consentStatus: patients.consentStatus })
+        .from(patients)
+        .where(and(patientWhere, eq(patients.status, "active")));
+
+      const patientIds = activePatients.map(p => p.id);
+      const total = patientIds.length;
+
+      if (total === 0) {
+        return res.json({ consentRate: 0, sdohScreeningRate: 0, goalCompletionRate: 0, totalActivePatients: 0 });
+      }
+
+      const consented = activePatients.filter(p => p.consentStatus === "obtained").length;
+
+      const screenedRows = await db
+        .select({ patientId: sdohAssessments.patientId })
+        .from(sdohAssessments)
+        .where(inArray(sdohAssessments.patientId, patientIds));
+      const screened = new Set(screenedRows.map(r => r.patientId)).size;
+
+      const goalRows = await db
+        .select({ status: carePlanItems.status, count: count() })
+        .from(carePlanItems)
+        .innerJoin(carePlans, eq(carePlanItems.carePlanId, carePlans.id))
+        .innerJoin(patients, eq(carePlans.patientId, patients.id))
+        .where(patientWhere)
+        .groupBy(carePlanItems.status);
+
+      const totalGoals = goalRows.reduce((s, r) => s + Number(r.count), 0);
+      const metGoals = goalRows.find(r => r.status === "Met")?.count ?? 0;
+
+      res.json({
+        totalActivePatients: total,
+        consentRate: Math.round((consented / total) * 100),
+        sdohScreeningRate: Math.round((screened / total) * 100),
+        goalCompletionRate: totalGoals > 0 ? Math.round((Number(metGoals) / totalGoals) * 100) : 0,
+        totalGoals,
+        metGoals: Number(metGoals),
+      });
+    } catch (error) {
+      console.error("Analytics quality error:", error);
+      res.status(500).json({ error: "Failed to load quality metrics" });
+    }
+  });
+
+  app.get("/api/clinical/analytics/churn-risk", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const practiceId = getRequestPracticeId(req);
+      const where = practiceId
+        ? and(eq(patients.status, "active"), eq(patients.practiceId, practiceId))
+        : eq(patients.status, "active");
+
+      const atRisk = await db
+        .select({
+          id: patients.id,
+          firstName: patients.firstName,
+          lastName: patients.lastName,
+          mrn: patients.mrn,
+          riskScore: patients.riskScore,
+          riskLevel: patients.riskLevel,
+          engagementScore: patients.engagementScore,
+        })
+        .from(patients)
+        .where(and(
+          where,
+          or(
+            lte(patients.engagementScore, 3),
+            and(isNull(patients.engagementScore), lte(patients.riskScore, 3))
+          )
+        ))
+        .orderBy(patients.engagementScore)
+        .limit(20);
+
+      res.json(atRisk);
+    } catch (error) {
+      console.error("Analytics churn-risk error:", error);
+      res.status(500).json({ error: "Failed to load churn risk data" });
+    }
+  });
+
+  app.get("/api/clinical/analytics/staff", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const practiceId = getRequestPracticeId(req);
+      const now = new Date();
+      const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
+
+      const timeRows = await db
+        .select({
+          userId: timeLogs.userId,
+          totalSeconds: sum(timeLogs.durationSeconds),
+          logCount: count(),
+        })
+        .from(timeLogs)
+        .where(gte(timeLogs.logDate, startOfMonth))
+        .groupBy(timeLogs.userId)
+        .orderBy(desc(sum(timeLogs.durationSeconds)))
+        .limit(10);
+
+      const taskRows = await db
+        .select({
+          assignedTo: clinicalTasks.assignedTo,
+          completed: count(),
+        })
+        .from(clinicalTasks)
+        .where(eq(clinicalTasks.status, "completed"))
+        .groupBy(clinicalTasks.assignedTo);
+
+      const taskMap = Object.fromEntries(taskRows.map(r => [r.assignedTo, Number(r.completed)]));
+
+      const staffData = await Promise.all(
+        timeRows.map(async (row) => {
+          let name = `User ${row.userId}`;
+          try {
+            const user = await storage.getAdminUser(row.userId!);
+            if (user) name = `${user.firstName} ${user.lastName}`;
+          } catch {}
+          return {
+            userId: row.userId,
+            name,
+            minutesThisMonth: Math.round(Number(row.totalSeconds ?? 0) / 60),
+            sessionCount: Number(row.logCount),
+            tasksCompleted: taskMap[String(row.userId)] ?? 0,
+          };
+        })
+      );
+
+      res.json(staffData);
+    } catch (error) {
+      console.error("Analytics staff error:", error);
+      res.status(500).json({ error: "Failed to load staff analytics" });
+    }
+  });
+
+  app.get("/api/clinical/analytics/time-trend", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const practiceId = getRequestPracticeId(req);
+      const sixMonthsAgo = new Date();
+      sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
+      const startDate = sixMonthsAgo.toISOString().slice(0, 10);
+
+      const rows = await db
+        .select({
+          month: sql<string>`to_char(${timeLogs.logDate}::date, 'YYYY-MM')`,
+          totalMinutes: sql<number>`round(sum(${timeLogs.durationSeconds}) / 60.0)`,
+          sessionCount: count(),
+          uniquePatients: sql<number>`count(distinct ${timeLogs.patientId})`,
+        })
+        .from(timeLogs)
+        .where(gte(timeLogs.logDate, startDate))
+        .groupBy(sql`to_char(${timeLogs.logDate}::date, 'YYYY-MM')`)
+        .orderBy(sql`to_char(${timeLogs.logDate}::date, 'YYYY-MM')`);
+
+      res.json(rows);
+    } catch (error) {
+      console.error("Analytics time-trend error:", error);
+      res.status(500).json({ error: "Failed to load time trend" });
     }
   });
 
