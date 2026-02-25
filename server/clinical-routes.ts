@@ -18,6 +18,7 @@ import {
   insertThresholdAlertSchema,
   insertSdohAssessmentSchema,
   insertOutreachRuleSchema,
+  insertCareTeamMessageSchema,
   callLogs,
   thresholdAlerts,
   acpRecords,
@@ -30,7 +31,7 @@ import {
 } from "@shared/schema";
 import { z } from "zod";
 import { db } from "./db";
-import { eq, and, sql } from "drizzle-orm";
+import { eq, and, sql, gte, lt, lte, desc, isNull } from "drizzle-orm";
 import { fetchAppointmentsForPatient } from "./thoroughcare-client";
 
 function getRequestPracticeId(req: any): number | undefined {
@@ -2350,7 +2351,7 @@ export function registerClinicalRoutes(app: Express) {
         const patient = await storage.getPatient(enrollment.patientId);
         if (!patient) continue;
 
-        const timeLogs = await storage.getPatientTimeLogs(enrollment.patientId);
+        const timeLogs = await storage.getTimeLogs(enrollment.patientId);
         const monthLogs = timeLogs.filter((t: any) => {
           const logDate = (t.serviceDate || t.createdAt || "").toString().slice(0, 7);
           return logDate === month && t.programType === enrollment.programType;
@@ -2557,6 +2558,171 @@ export function registerClinicalRoutes(app: Express) {
     } catch (error) {
       console.error("Outreach evaluate error:", error);
       res.status(500).json({ error: "Failed to evaluate outreach rules" });
+    }
+  });
+
+  // ============================================================
+  // Smart Clinical Alerts
+  // ============================================================
+
+  app.get("/api/clinical/patients/:id/smart-alerts", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+
+      const [patient, timeLogs, tasks] = await Promise.all([
+        storage.getPatient(patientId),
+        storage.getTimeLogs(patientId),
+        storage.getTasks(undefined, patientId),
+      ]);
+
+      if (!patient) return res.status(404).json({ error: "Patient not found" });
+
+      const alerts: Array<{ type: string; severity: string; message: string }> = [];
+      const now = new Date();
+      const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+      const monthLogs = timeLogs.filter((t: any) => new Date(t.logDate || t.createdAt) >= startOfMonth);
+      const totalSecondsThisMonth = monthLogs.reduce((sum: number, t: any) => sum + (t.durationSeconds || 0), 0);
+      const minutesThisMonth = Math.floor(totalSecondsThisMonth / 60);
+
+      if (minutesThisMonth < 10) {
+        alerts.push({ type: "time", severity: "critical", message: `Only ${minutesThisMonth} min logged this month — below CCM threshold (20 min required)` });
+      } else if (minutesThisMonth < 20) {
+        alerts.push({ type: "time", severity: "warning", message: `${minutesThisMonth}/20 min logged this month — approaching billable threshold` });
+      }
+
+      const riskScore = (patient as any).riskScore;
+      if (riskScore != null && riskScore >= 8) {
+        alerts.push({ type: "risk", severity: "critical", message: `Risk score ${riskScore}/10 — patient flagged as high risk` });
+      } else if (riskScore != null && riskScore >= 6) {
+        alerts.push({ type: "risk", severity: "warning", message: `Risk score ${riskScore}/10 — elevated risk, review care plan` });
+      }
+
+      const today = now.toISOString().split("T")[0];
+      const overdueTasks = tasks.filter((t: any) => t.dueDate && t.dueDate < today && !["completed", "cancelled"].includes(t.status));
+      if (overdueTasks.length > 0) {
+        alerts.push({ type: "task", severity: overdueTasks.length >= 3 ? "critical" : "warning", message: `${overdueTasks.length} overdue task${overdueTasks.length > 1 ? "s" : ""} — action required` });
+      }
+
+      if ((patient as any).engagementScore != null && (patient as any).engagementScore <= 3) {
+        alerts.push({ type: "engagement", severity: "warning", message: `Low engagement score (${(patient as any).engagementScore}/10) — patient may be disengaging` });
+      }
+
+      res.json({ patientId, alerts, minutesThisMonth, riskScore, overdueTaskCount: overdueTasks.length });
+    } catch (error) {
+      console.error("Smart alerts error:", error);
+      res.status(500).json({ error: "Failed to compute smart alerts" });
+    }
+  });
+
+  app.get("/api/clinical/alerts", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const practiceId = getRequestPracticeId(req);
+      const patientsResult = await storage.listPatients(practiceId, undefined, 1, 500, "active");
+      const activePatients = patientsResult.patients;
+
+      const now = new Date();
+      const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+      const today = now.toISOString().split("T")[0];
+
+      const alertRows: Array<{
+        patientId: number; patientName: string; mrn: string | null;
+        alertType: string; severity: string; message: string;
+      }> = [];
+
+      await Promise.all(activePatients.map(async (p) => {
+        const [timeLogs, tasks] = await Promise.all([
+          storage.getTimeLogs(p.id),
+          storage.getTasks(undefined, p.id),
+        ]);
+
+        const name = `${p.lastName}, ${p.firstName}`;
+
+        const monthLogs = timeLogs.filter((t: any) => new Date(t.logDate || t.createdAt) >= startOfMonth);
+        const minutes = Math.floor(monthLogs.reduce((s: number, t: any) => s + (t.durationSeconds || 0), 0) / 60);
+        if (minutes < 20 && p.status === "active") {
+          alertRows.push({ patientId: p.id, patientName: name, mrn: p.mrn ?? null, alertType: "time", severity: minutes < 10 ? "critical" : "warning", message: `${minutes}/20 min this month` });
+        }
+
+        const riskScore = (p as any).riskScore;
+        if (riskScore != null && riskScore >= 6) {
+          alertRows.push({ patientId: p.id, patientName: name, mrn: p.mrn ?? null, alertType: "risk", severity: riskScore >= 8 ? "critical" : "warning", message: `Risk score ${riskScore}/10` });
+        }
+
+        const overdue = tasks.filter((t: any) => t.dueDate && t.dueDate < today && !["completed", "cancelled"].includes(t.status));
+        if (overdue.length > 0) {
+          alertRows.push({ patientId: p.id, patientName: name, mrn: p.mrn ?? null, alertType: "task", severity: overdue.length >= 3 ? "critical" : "warning", message: `${overdue.length} overdue task${overdue.length > 1 ? "s" : ""}` });
+        }
+      }));
+
+      const summary = {
+        total: alertRows.length,
+        critical: alertRows.filter(a => a.severity === "critical").length,
+        warning: alertRows.filter(a => a.severity === "warning").length,
+        byType: {
+          time: alertRows.filter(a => a.alertType === "time").length,
+          risk: alertRows.filter(a => a.alertType === "risk").length,
+          task: alertRows.filter(a => a.alertType === "task").length,
+        },
+      };
+
+      res.json({ alerts: alertRows, summary });
+    } catch (error) {
+      console.error("Alerts center error:", error);
+      res.status(500).json({ error: "Failed to load alerts" });
+    }
+  });
+
+  // ============================================================
+  // Care Team Messages (Handoff Notes)
+  // ============================================================
+
+  app.get("/api/clinical/patients/:id/messages", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const messages = await storage.getCareTeamMessages(patientId);
+      res.json(messages);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to get messages" });
+    }
+  });
+
+  app.post("/api/clinical/patients/:id/messages", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const user = req.adminUser;
+      const data = insertCareTeamMessageSchema.parse({
+        ...req.body,
+        patientId,
+        authorId: user?.id ?? 1,
+        authorName: user ? `${user.firstName || ""} ${user.lastName || ""}`.trim() || user.username : "Unknown",
+      });
+      const msg = await storage.createCareTeamMessage(data);
+      res.status(201).json(msg);
+    } catch (error) {
+      if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
+      res.status(500).json({ error: "Failed to create message" });
+    }
+  });
+
+  app.delete("/api/clinical/messages/:id", ...clinicalAuth, async (req: any, res) => {
+    try {
+      await storage.deleteCareTeamMessage(parseInt(req.params.id));
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete message" });
+    }
+  });
+
+  app.put("/api/clinical/messages/:id/pin", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const msg = await storage.pinCareTeamMessage(parseInt(req.params.id), req.body.isPinned ?? true);
+      res.json(msg);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to pin message" });
     }
   });
 

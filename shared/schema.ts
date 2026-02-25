@@ -1736,3 +1736,34 @@ export const insertOutreachRuleSchema = createInsertSchema(outreachRules).omit({
 
 export type InsertOutreachRule = z.infer<typeof insertOutreachRuleSchema>;
 export type OutreachRule = typeof outreachRules.$inferSelect;
+
+// ─── Care Team Messages ────────────────────────────────────────────────────────
+
+export const careTeamMessages = pgTable("care_team_messages", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  authorId: integer("author_id").notNull(),
+  authorName: text("author_name").notNull(),
+  message: text("message").notNull(),
+  messageType: text("message_type").notNull().default("note"),
+  isPinned: boolean("is_pinned").notNull().default(false),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertCareTeamMessageSchema = createInsertSchema(careTeamMessages).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertCareTeamMessage = z.infer<typeof insertCareTeamMessageSchema>;
+export type CareTeamMessage = typeof careTeamMessages.$inferSelect;
+
+// ─── Patient Portal Sessions ────────────────────────────────────────────────
+
+export const patientPortalSessions = pgTable("patient_portal_sessions", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  token: text("token").notNull().unique(),
+  expiresAt: timestamp("expires_at").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});

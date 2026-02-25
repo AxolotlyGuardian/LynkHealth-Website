@@ -48,6 +48,9 @@ import ClinicalEncounters from "@/pages/clinical/encounters";
 import PopulationHealth from "@/pages/clinical/population-health";
 import CareGapTracking from "@/pages/clinical/care-gap-tracking";
 import OutreachRules from "@/pages/clinical/outreach-rules";
+import AlertsCenter from "@/pages/clinical/alerts-center";
+import PortalLogin from "@/pages/portal/login";
+import PortalDashboard from "@/pages/portal/dashboard";
 
 
 function Router() {
@@ -55,6 +58,17 @@ function Router() {
   const [location] = useLocation();
   const isAdmin = location.startsWith("/admin");
   const isClinical = location.startsWith("/clinical");
+  const isPortal = location.startsWith("/portal");
+
+  if (isPortal) {
+    return (
+      <Switch>
+        <Route path="/portal" component={PortalLogin} />
+        <Route path="/portal/dashboard" component={PortalDashboard} />
+        <Route>{() => { window.location.href = "/portal"; return null; }}</Route>
+      </Switch>
+    );
+  }
 
   if (isClinical) {
     return (
@@ -74,6 +88,7 @@ function Router() {
           <Route path="/clinical/population-health" component={PopulationHealth} />
           <Route path="/clinical/care-gap-tracking" component={CareGapTracking} />
           <Route path="/clinical/outreach-rules" component={OutreachRules} />
+          <Route path="/clinical/alerts-center" component={AlertsCenter} />
 
           <Route path="/clinical/users" component={UserManagement} />
           <Route path="/clinical">{() => { window.location.href = "/clinical/dashboard"; return null; }}</Route>

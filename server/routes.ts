@@ -8,6 +8,7 @@ import mailchimp from "@mailchimp/mailchimp_marketing";
 import sgMail from "@sendgrid/mail";
 import { registerAdminRoutes, seedAdminUsers, seedBillingCodes } from "./admin-routes";
 import { registerClinicalRoutes } from "./clinical-routes";
+import { registerPortalRoutes } from "./portal-routes";
 import { writeAuditLog, AuditAction, getClientIp } from "./audit";
 
 // Initialize Mailchimp
@@ -301,6 +302,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   await registerAdminRoutes(app);
   registerClinicalRoutes(app);
+  registerPortalRoutes(app);
   await seedAdminUsers();
   await seedBillingCodes();
 

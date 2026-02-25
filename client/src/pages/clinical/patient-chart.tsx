@@ -7,7 +7,7 @@ import { z } from "zod";
 import { queryClient } from "@/lib/queryClient";
 import { adminFetch } from "@/lib/admin-auth";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, Heart, Pill, AlertTriangle, Activity, Shield, ClipboardList, Clock, FileText, Plus, Trash2, Edit, Home, Truck, Zap, ShieldAlert, Apple, CheckCircle2, XCircle, HelpCircle, MinusCircle, Save, RefreshCw, ClipboardCheck, ScrollText, UserCheck } from "lucide-react";
+import { ArrowLeft, Heart, Pill, AlertTriangle, Activity, Shield, ClipboardList, Clock, FileText, Plus, Trash2, Edit, Home, Truck, Zap, ShieldAlert, Apple, CheckCircle2, XCircle, HelpCircle, MinusCircle, Save, RefreshCw, ClipboardCheck, ScrollText, UserCheck, MessageSquare, Pin, Send, X } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -670,11 +670,44 @@ export default function PatientChart() {
     onError: (e: Error) => toast({ title: "Error computing risk", description: e.message, variant: "destructive" }),
   });
 
+  const { data: smartAlerts } = useQuery<{ alerts: Array<{ type: string; severity: string; message: string }> }>({
+    queryKey: ["/api/clinical/patients", id, "smart-alerts"],
+    queryFn: () => adminFetch(`/api/clinical/patients/${id}/smart-alerts`).then(r => r.json()),
+    enabled: !!id,
+    staleTime: 60000,
+  });
+  const [dismissedAlerts, setDismissedAlerts] = useState<Set<string>>(new Set());
+  const visibleAlerts = (smartAlerts?.alerts ?? []).filter(a => !dismissedAlerts.has(a.message));
+
   if (isLoading) return <div className="p-6"><p>Loading...</p></div>;
   if (!patient) return <div className="p-6"><p>Patient not found.</p></div>;
 
   return (
     <div className="space-y-6">
+      {visibleAlerts.length > 0 && (
+        <div className="space-y-2">
+          {visibleAlerts.map((alert) => (
+            <div
+              key={alert.message}
+              className={`flex items-center gap-3 px-4 py-2.5 rounded-lg border text-sm ${
+                alert.severity === "critical"
+                  ? "bg-red-50 border-red-200 text-red-800"
+                  : "bg-amber-50 border-amber-200 text-amber-800"
+              }`}
+            >
+              <AlertTriangle className={`w-4 h-4 shrink-0 ${alert.severity === "critical" ? "text-red-500" : "text-amber-500"}`} />
+              <span className="flex-1 font-medium">{alert.message}</span>
+              <button
+                onClick={() => setDismissedAlerts(prev => new Set(prev).add(alert.message))}
+                className="text-slate-400 hover:text-slate-600"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="flex items-center gap-4">
         <Link href="/clinical/patients">
           <Button variant="ghost" size="sm"><ArrowLeft className="w-4 h-4 mr-1" />Back</Button>
@@ -723,6 +756,7 @@ export default function PatientChart() {
           <TabsTrigger value="time-logs"><Clock className="w-3.5 h-3.5 mr-1" />Time Logs</TabsTrigger>
           <TabsTrigger value="sdoh"><Home className="w-3.5 h-3.5 mr-1" />SDOH</TabsTrigger>
           <TabsTrigger value="acp"><ScrollText className="w-3.5 h-3.5 mr-1" />ACP</TabsTrigger>
+          <TabsTrigger value="team-notes"><MessageSquare className="w-3.5 h-3.5 mr-1" />Team Notes</TabsTrigger>
         </TabsList>
         <TabsContent value="overview"><OverviewTab patient={patient} id={id} /></TabsContent>
         <TabsContent value="conditions"><ConditionsTab id={id} /></TabsContent>
@@ -735,6 +769,7 @@ export default function PatientChart() {
         <TabsContent value="time-logs"><TimeLogsTab id={id} /></TabsContent>
         <TabsContent value="sdoh"><SDOHTab id={id} /></TabsContent>
         <TabsContent value="acp"><ACPTab id={id} /></TabsContent>
+        <TabsContent value="team-notes"><TeamNotesTab id={id} /></TabsContent>
       </Tabs>
     </div>
   );
@@ -1365,6 +1400,223 @@ function ACPTab({ id }: { id: string }) {
             </div>
           </CardContent>
         </Card>
+      )}
+    </div>
+  );
+}
+
+// ─── Team Notes / Handoff Notes Tab ──────────────────────────────────────────
+
+interface CareTeamMessage {
+  id: number;
+  patientId: number;
+  authorId: number;
+  authorName: string;
+  message: string;
+  messageType: string;
+  isPinned: boolean;
+  createdAt: string;
+}
+
+const MESSAGE_TYPES = [
+  { value: "note", label: "Note", color: "bg-slate-100 text-slate-700" },
+  { value: "handoff", label: "Handoff", color: "bg-blue-100 text-blue-700" },
+  { value: "alert", label: "Alert", color: "bg-red-100 text-red-700" },
+  { value: "follow-up", label: "Follow-up", color: "bg-amber-100 text-amber-700" },
+];
+
+function TypeBadge({ type }: { type: string }) {
+  const t = MESSAGE_TYPES.find(m => m.value === type) ?? MESSAGE_TYPES[0];
+  return <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${t.color}`}>{t.label}</span>;
+}
+
+function TeamNotesTab({ id }: { id: string }) {
+  const { toast } = useToast();
+  const patientId = parseInt(id);
+  const [message, setMessage] = useState("");
+  const [messageType, setMessageType] = useState("note");
+
+  const { data: messages = [], isLoading } = useQuery<CareTeamMessage[]>({
+    queryKey: ["/api/clinical/patients", patientId, "messages"],
+    queryFn: () => adminFetch(`/api/clinical/patients/${patientId}/messages`).then(r => r.json()),
+  });
+
+  const postMutation = useMutation({
+    mutationFn: async () => {
+      const res = await adminFetch(`/api/clinical/patients/${patientId}/messages`, {
+        method: "POST",
+        body: JSON.stringify({ message: message.trim(), messageType }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    },
+    onSuccess: () => {
+      setMessage("");
+      queryClient.invalidateQueries({ queryKey: ["/api/clinical/patients", patientId, "messages"] });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Failed to post note", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (msgId: number) => {
+      const res = await adminFetch(`/api/clinical/messages/${msgId}`, { method: "DELETE" });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/clinical/patients", patientId, "messages"] });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Failed to delete note", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const pinMutation = useMutation({
+    mutationFn: async ({ msgId, isPinned }: { msgId: number; isPinned: boolean }) => {
+      const res = await adminFetch(`/api/clinical/messages/${msgId}/pin`, {
+        method: "PUT",
+        body: JSON.stringify({ isPinned }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/clinical/patients", patientId, "messages"] });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Failed to pin note", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const pinned = messages.filter(m => m.isPinned);
+  const unpinned = messages.filter(m => !m.isPinned);
+
+  function formatRelative(dateStr: string) {
+    const d = new Date(dateStr);
+    const now = new Date();
+    const diff = Math.floor((now.getTime() - d.getTime()) / 1000);
+    if (diff < 60) return "just now";
+    if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+    if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+    return d.toLocaleDateString();
+  }
+
+  function MessageCard({ msg }: { msg: CareTeamMessage }) {
+    return (
+      <div className={`p-3 rounded-lg border ${msg.isPinned ? "border-amber-200 bg-amber-50" : "border-slate-100 bg-white"}`}>
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-sm font-semibold text-slate-800">{msg.authorName}</span>
+            <TypeBadge type={msg.messageType} />
+            {msg.isPinned && <Pin className="w-3 h-3 text-amber-500 fill-amber-500" />}
+            <span className="text-xs text-slate-400">{formatRelative(msg.createdAt)}</span>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-6 w-6 p-0 text-slate-400 hover:text-amber-600"
+              onClick={() => pinMutation.mutate({ msgId: msg.id, isPinned: !msg.isPinned })}
+              title={msg.isPinned ? "Unpin" : "Pin"}
+            >
+              <Pin className={`w-3 h-3 ${msg.isPinned ? "fill-amber-500 text-amber-500" : ""}`} />
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-6 w-6 p-0 text-slate-400 hover:text-red-600"
+              onClick={() => deleteMutation.mutate(msg.id)}
+              title="Delete"
+            >
+              <X className="w-3 h-3" />
+            </Button>
+          </div>
+        </div>
+        <p className="text-sm text-slate-700 mt-2 whitespace-pre-wrap">{msg.message}</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4 py-4 max-w-2xl">
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base flex items-center gap-2">
+            <MessageSquare className="w-4 h-4 text-blue-600" />
+            Care Team Notes & Handoffs
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <div className="flex gap-2">
+            {MESSAGE_TYPES.map(t => (
+              <button
+                key={t.value}
+                onClick={() => setMessageType(t.value)}
+                className={`text-xs px-3 py-1 rounded-full border transition-colors ${
+                  messageType === t.value
+                    ? `${t.color} border-transparent font-semibold`
+                    : "border-slate-200 text-slate-500 hover:border-slate-300"
+                }`}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex gap-2">
+            <textarea
+              value={message}
+              onChange={e => setMessage(e.target.value)}
+              placeholder="Leave a handoff note, alert, or follow-up for the care team…"
+              rows={3}
+              className="flex-1 text-sm border border-slate-200 rounded-lg p-3 resize-none focus:outline-none focus:ring-2 focus:ring-blue-500"
+              onKeyDown={e => {
+                if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && message.trim()) {
+                  postMutation.mutate();
+                }
+              }}
+            />
+            <Button
+              onClick={() => postMutation.mutate()}
+              disabled={!message.trim() || postMutation.isPending}
+              className="self-end gap-1"
+            >
+              <Send className="w-4 h-4" />
+              Post
+            </Button>
+          </div>
+          <p className="text-xs text-slate-400">Cmd/Ctrl + Enter to post quickly</p>
+        </CardContent>
+      </Card>
+
+      {isLoading && (
+        <div className="text-center py-8 text-slate-400 text-sm">Loading notes…</div>
+      )}
+
+      {!isLoading && messages.length === 0 && (
+        <div className="text-center py-12 text-slate-400">
+          <MessageSquare className="w-10 h-10 mx-auto mb-2 opacity-30" />
+          <p className="text-sm">No team notes yet. Be the first to leave a handoff or note.</p>
+        </div>
+      )}
+
+      {pinned.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-xs font-semibold uppercase tracking-wider text-amber-600 flex items-center gap-1">
+            <Pin className="w-3 h-3" /> Pinned
+          </p>
+          {pinned.map(msg => <MessageCard key={msg.id} msg={msg} />)}
+        </div>
+      )}
+
+      {unpinned.length > 0 && (
+        <div className="space-y-2">
+          {pinned.length > 0 && (
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">All Notes</p>
+          )}
+          {unpinned.map(msg => <MessageCard key={msg.id} msg={msg} />)}
+        </div>
       )}
     </div>
   );
