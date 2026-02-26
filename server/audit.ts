@@ -8,7 +8,7 @@
  * This module is fire-and-forget: audit failures never block requests.
  */
 
-import type { Request } from "express";
+import type { Request, Response, NextFunction } from "express";
 import { db } from "./db";
 import { auditLogs } from "@shared/schema";
 import { desc, eq, and, gte, lte } from "drizzle-orm";
@@ -183,4 +183,62 @@ export async function getAuditLogs(filters: {
     .orderBy(desc(auditLogs.timestamp))
     .limit(limit)
     .offset(offset);
+}
+
+// ================================================================
+// Automatic PHI Audit Middleware
+// ================================================================
+
+const METHOD_TO_ACTION: Record<string, AuditAction> = {
+  GET: AuditAction.PHI_READ,
+  POST: AuditAction.PHI_CREATE,
+  PUT: AuditAction.PHI_UPDATE,
+  PATCH: AuditAction.PHI_UPDATE,
+  DELETE: AuditAction.PHI_DELETE,
+};
+
+/**
+ * Express middleware that automatically logs PHI access for every request.
+ * Attach after auth middleware so req.adminUser is populated.
+ * Logs asynchronously after the response is sent (fire-and-forget).
+ */
+export function phiAuditMiddleware(source: "clinical" | "portal") {
+  return (req: Request, _res: Response, next: NextFunction) => {
+    // Log after response is finished so we capture the status code
+    _res.on("finish", () => {
+      const action = METHOD_TO_ACTION[req.method] || AuditAction.PHI_READ;
+      const statusCode = _res.statusCode;
+      const outcome = statusCode >= 400 ? "failure" : "success";
+
+      // Extract resource info from the URL
+      const urlParts = req.path.split("/").filter(Boolean);
+      // e.g. /api/clinical/patients/123/conditions -> resourceType=patients, resourceId=123
+      const apiIdx = urlParts.indexOf(source === "clinical" ? "clinical" : "portal");
+      const resourceType = urlParts[apiIdx + 1] || "unknown";
+      const resourceId = urlParts[apiIdx + 2] || undefined;
+
+      const adminUser = (req as any).adminUser;
+      const portalPatientId = (req as any).portalPatientId;
+
+      writeAuditLog({
+        userId: adminUser?.id || portalPatientId || undefined,
+        userEmail: adminUser?.email || (portalPatientId ? `patient:${portalPatientId}` : undefined),
+        userRole: adminUser?.role || (portalPatientId ? "patient" : undefined),
+        action,
+        resourceType,
+        resourceId,
+        ipAddress: getClientIp(req),
+        userAgent: (req.headers["user-agent"] || "").substring(0, 500),
+        outcome,
+        phiAccessed: true,
+        details: {
+          source,
+          method: req.method,
+          path: req.path,
+          statusCode,
+        },
+      });
+    });
+    next();
+  };
 }

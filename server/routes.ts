@@ -64,7 +64,7 @@ async function addToMailchimp(email: string, firstName: string, lastName: string
       },
       tags: ["Website Contact Form"]
     });
-    console.log("Successfully added to Mailchimp:", email);
+    console.log("Successfully added to Mailchimp:", email.replace(/^(.{2}).*@/, "$1***@"));
     return response;
   } catch (error: any) {
     // If user already exists, try to update their info
@@ -82,7 +82,7 @@ async function addToMailchimp(email: string, firstName: string, lastName: string
             tags: ["Website Contact Form"]
           }
         );
-        console.log("Updated existing Mailchimp subscriber:", email);
+        console.log("Updated existing Mailchimp subscriber:", email.replace(/^(.{2}).*@/, "$1***@"));
         return updateResponse;
       } catch (updateError) {
         console.error("Error updating Mailchimp subscriber:", updateError);
@@ -286,19 +286,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get contact inquiries (for admin purposes)
-  app.get("/api/contact-inquiries", async (req, res) => {
-    try {
-      const inquiries = await storage.getContactInquiries();
-      res.json(inquiries);
-    } catch (error) {
-      console.error("Error fetching contact inquiries:", error);
-      res.status(500).json({ 
-        success: false, 
-        message: "Error fetching inquiries" 
-      });
-    }
-  });
+  // Contact inquiries accessed via authenticated /api/admin/inquiries endpoint only
 
   await registerAdminRoutes(app);
   registerClinicalRoutes(app);

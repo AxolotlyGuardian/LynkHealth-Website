@@ -35,6 +35,7 @@ import {
 import { db } from "./db";
 import { practices, programSnapshots, revenueSnapshots, revenueByCode, tcSyncLog, tcStaffTimeLogs, staffRoleOverrides, prnPatientStatus, patients, programEnrollments, carePlans, carePlanItems, patientConditions, patientMedications, patientAllergies, patientProcedures, patientEncounters, patientVitals, patientInsurance, tcCareTeams, tcAppointments, tcClinicalImpressions, tcDocumentReferences, tcPatientFlags, tcRiskAssessments, tcClaims, tcCarePlanNotes, patientFlagDefinitions, patientFlagAssignments, patientImmunizations, patientLabResults, patientScreenings } from "@shared/schema";
 import { eq, and, sql, desc } from "drizzle-orm";
+import { encryptField, decryptField } from "./encryption";
 import { storage } from "./storage";
 
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
@@ -923,7 +924,7 @@ async function syncConditionsAndCarePlanDetails(): Promise<void> {
       patientId: patientConditions.patientId,
       description: patientConditions.description,
     }).from(patientConditions);
-    const existingCondSet = new Set(existingConditions.map(c => `${c.patientId}:${c.description}`));
+    const existingCondSet = new Set(existingConditions.map(c => `${c.patientId}:${decryptField(c.description)}`));
 
     const condBatch: Array<{ patientId: number; icdCode: string; description: string; status: string; onsetDate?: string | null; isCurrent?: number; isPatientReported?: number; isAssessment?: number }> = [];
     for (const cond of allConditions) {
@@ -935,7 +936,7 @@ async function syncConditionsAndCarePlanDetails(): Promise<void> {
       condBatch.push({
         patientId: dbPatient.dbId,
         icdCode: cond.icdCode || "unknown",
-        description: cond.description,
+        description: encryptField(cond.description),
         status: cond.status,
         onsetDate: cond.onsetDate || null,
         isCurrent: cond.isCurrent ? 1 : 0,
@@ -1372,7 +1373,7 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     description: patientConditions.description,
   }).from(patientConditions).where(eq(patientConditions.patientId, dbPatientId));
   for (const c of existingConds) {
-    existingCondSet.add(c.description);
+    existingCondSet.add(decryptField(c.description));
   }
 
   for (const cond of tcConditions) {
@@ -1381,7 +1382,7 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
       await db.insert(patientConditions).values({
         patientId: dbPatientId,
         icdCode: cond.icdCode || "unknown",
-        description: cond.description,
+        description: encryptField(cond.description),
         status: cond.status,
         onsetDate: cond.onsetDate || null,
         isCurrent: cond.isCurrent ? 1 : 0,
@@ -1483,7 +1484,7 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
         await db.insert(patientConditions).values({
           patientId: dbPatientId,
           icdCode: cond.code || "unknown",
-          description: cond.description,
+          description: encryptField(cond.description),
           status: "active",
         });
         existingCondSet.add(cond.description);
@@ -1529,8 +1530,9 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
   }).from(patientMedications).where(eq(patientMedications.patientId, dbPatientId));
   const existingMedMap = new Map<string, { id: number; route: string | null; source: string | null; reasonTaken: string | null }>();
   for (const m of existingMedsData) {
-    existingMedSet.add(m.name.toLowerCase());
-    existingMedMap.set(m.name.toLowerCase(), { id: m.id, route: m.route, source: m.source, reasonTaken: m.reasonTaken });
+    const decryptedName = decryptField(m.name);
+    existingMedSet.add(decryptedName.toLowerCase());
+    existingMedMap.set(decryptedName.toLowerCase(), { id: m.id, route: m.route, source: m.source, reasonTaken: m.reasonTaken });
   }
 
   for (const med of tcMedications) {
@@ -1544,8 +1546,8 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
               route: med.route || existing.route,
               source: med.source || existing.source,
               reasonTaken: med.reasonTaken || existing.reasonTaken,
-              dosage: med.dosage || undefined,
-              frequency: med.frequency || undefined,
+              dosage: med.dosage ? encryptField(med.dosage) : undefined,
+              frequency: med.frequency ? encryptField(med.frequency) : undefined,
               prescribedBy: med.prescribedBy || undefined,
             })
             .where(eq(patientMedications.id, existing.id));
@@ -1559,9 +1561,9 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     try {
       await db.insert(patientMedications).values({
         patientId: dbPatientId,
-        name: med.name,
-        dosage: med.dosage || null,
-        frequency: med.frequency || null,
+        name: encryptField(med.name),
+        dosage: med.dosage ? encryptField(med.dosage) : null,
+        frequency: med.frequency ? encryptField(med.frequency) : null,
         prescribedBy: med.prescribedBy || null,
         startDate: med.startDate || null,
         route: med.route || null,
@@ -1582,7 +1584,7 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     allergen: patientAllergies.allergen,
   }).from(patientAllergies).where(eq(patientAllergies.patientId, dbPatientId));
   for (const a of existingAllergies) {
-    existingAllergySet.add(a.allergen.toLowerCase());
+    existingAllergySet.add(decryptField(a.allergen).toLowerCase());
   }
 
   for (const allergy of tcAllergies) {
@@ -1590,8 +1592,8 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     try {
       await db.insert(patientAllergies).values({
         patientId: dbPatientId,
-        allergen: allergy.allergen,
-        reaction: allergy.reaction || null,
+        allergen: encryptField(allergy.allergen),
+        reaction: allergy.reaction ? encryptField(allergy.reaction) : null,
         severity: allergy.severity || "moderate",
         status: allergy.status === "inactive" || allergy.status === "resolved" ? "inactive" : "active",
       });
@@ -1738,7 +1740,7 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     description: patientProcedures.description,
   }).from(patientProcedures).where(eq(patientProcedures.patientId, dbPatientId));
   for (const p of existingProcs) {
-    existingProcSet.add(p.description.toLowerCase());
+    existingProcSet.add(decryptField(p.description).toLowerCase());
   }
 
   for (const proc of tcProcedures) {
@@ -1746,12 +1748,12 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     try {
       await db.insert(patientProcedures).values({
         patientId: dbPatientId,
-        description: proc.description,
+        description: encryptField(proc.description),
         procedureCode: proc.code || null,
         codeSystem: proc.codeSystem || null,
         status: proc.status,
         performedDate: proc.performedDate || null,
-        performer: proc.performer || null,
+        performer: proc.performer ? encryptField(proc.performer) : null,
         category: proc.category || null,
       });
       existingProcSet.add(proc.description.toLowerCase());
@@ -1779,13 +1781,13 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
         patientId: dbPatientId,
         encounterType: enc.encounterType,
         status: enc.status,
-        description: enc.description || null,
+        description: enc.description ? encryptField(enc.description) : null,
         startDate: enc.startDate || null,
         endDate: enc.endDate || null,
-        provider: enc.provider || null,
-        location: enc.location || null,
+        provider: enc.provider ? encryptField(enc.provider) : null,
+        location: enc.location ? encryptField(enc.location) : null,
         reasonCode: enc.reasonCode || null,
-        reasonDisplay: enc.reasonDisplay || null,
+        reasonDisplay: enc.reasonDisplay ? encryptField(enc.reasonDisplay) : null,
       });
       existingEncSet.add(key);
       result.encounters.synced++;
@@ -1840,7 +1842,7 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
         await db.insert(patientVitals).values({
           patientId: dbPatientId,
           vitalType: obs.type,
-          value: obs.value,
+          value: encryptField(obs.value),
           unit: obs.unit || null,
           recordedAt,
           source: "thoroughcare",
@@ -1956,9 +1958,9 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
         await db.insert(patientInsurance).values({
           patientId: dbPatientId,
           insuranceType: cov.insuranceType,
-          payerName: cov.payerName,
-          memberId: cov.memberId || null,
-          groupNumber: cov.groupNumber || null,
+          payerName: cov.payerName ? encryptField(cov.payerName) : null,
+          memberId: cov.memberId ? encryptField(cov.memberId) : null,
+          groupNumber: cov.groupNumber ? encryptField(cov.groupNumber) : null,
           planName: cov.planName || null,
           effectiveDate: cov.effectiveDate || null,
           terminationDate: cov.terminationDate || null,
@@ -1974,7 +1976,6 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
   // Update patient demographics
   if (tcDemographics) {
     try {
-      const { encryptField } = await import("./encryption");
       const updates: Record<string, any> = {};
       if (tcDemographics.firstName?.trim()) updates.firstName = encryptField(tcDemographics.firstName.trim());
       if (tcDemographics.lastName?.trim()) updates.lastName = encryptField(tcDemographics.lastName.trim());

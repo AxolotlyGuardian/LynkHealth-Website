@@ -104,7 +104,7 @@ export default function ClinicalForms() {
   const [viewMode, setViewMode] = useState<ViewMode>("hub");
   const [reviewDialogOpen, setReviewDialogOpen] = useState(false);
   const [detailDialogOpen, setDetailDialogOpen] = useState(false);
-  const [selectedSubmission, setSelectedSubmission] = useState<any>(null);
+  const [selectedSubmission, setSelectedSubmission] = useState<Record<string, unknown> | null>(null);
   const [reviewNotes, setReviewNotes] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
 

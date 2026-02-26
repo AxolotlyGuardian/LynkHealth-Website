@@ -7,7 +7,7 @@ import { z } from "zod";
 import { queryClient } from "@/lib/queryClient";
 import { adminFetch } from "@/lib/admin-auth";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, Heart, Pill, AlertTriangle, Activity, Shield, ClipboardList, Clock, FileText, Plus, Trash2, Edit, Home, Truck, Zap, ShieldAlert, Apple, CheckCircle2, XCircle, HelpCircle, MinusCircle, Save, RefreshCw, ClipboardCheck, ScrollText, UserCheck, MessageSquare, Pin, Send, X } from "lucide-react";
+import { ArrowLeft, Heart, Pill, AlertTriangle, Activity, Shield, ClipboardList, Clock, FileText, Plus, Trash2, Edit, Home, Truck, Zap, ShieldAlert, Apple, CheckCircle2, XCircle, HelpCircle, MinusCircle, Save, RefreshCw, ClipboardCheck, ScrollText, UserCheck, MessageSquare, Pin, Send, X, Syringe, FlaskConical, Stethoscope, Scissors, Download } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -20,6 +20,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import type { Patient, PatientCondition, PatientMedication, PatientAllergy, PatientVital, PatientInsurance, ProgramEnrollment, CarePlan, TimeLog, SdohAssessment, AcpRecord } from "@shared/schema";
 import { insertPatientConditionSchema, insertPatientMedicationSchema, insertPatientAllergySchema, insertPatientVitalSchema, insertPatientInsuranceSchema, insertProgramEnrollmentSchema, insertTimeLogSchema } from "@shared/schema";
+import { ProceduresTab, ImmunizationsTab, LabResultsTab, ScreeningsTab, ReferralsTab, RpmTab } from "./chart-tabs";
 
 function getRiskBadge(level: string | null) {
   if (level === "high") return <Badge variant="destructive">High</Badge>;
@@ -110,14 +111,20 @@ function OverviewTab({ patient, id }: { patient: Patient; id: string }) {
 function ConditionsTab({ id }: { id: string }) {
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
+  const [editItem, setEditItem] = useState<PatientCondition | null>(null);
   const { data: conditions, isLoading } = useQuery<PatientCondition[]>({
     queryKey: ['/api/clinical/patients', id, 'conditions'],
     queryFn: async () => { const res = await adminFetch(`/api/clinical/patients/${id}/conditions`); return res.json(); },
   });
   const form = useForm({ resolver: zodResolver(insertPatientConditionSchema.omit({ patientId: true })), defaultValues: { icdCode: "", description: "", status: "active", onsetDate: "", isPrimary: 0 } });
   const addMut = useMutation({
-    mutationFn: async (vals: any) => { const res = await adminFetch(`/api/clinical/patients/${id}/conditions`, { method: 'POST', body: JSON.stringify(vals) }); if (!res.ok) throw new Error(await res.text()); },
+    mutationFn: async (vals: Record<string, string | number>) => { const res = await adminFetch(`/api/clinical/patients/${id}/conditions`, { method: 'POST', body: JSON.stringify(vals) }); if (!res.ok) throw new Error(await res.text()); },
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'conditions'] }); toast({ title: "Condition added" }); setOpen(false); form.reset(); },
+    onError: (e: Error) => { toast({ title: "Error", description: e.message, variant: "destructive" }); },
+  });
+  const editMut = useMutation({
+    mutationFn: async (vals: Record<string, string | number>) => { const res = await adminFetch(`/api/clinical/conditions/${editItem!.id}`, { method: 'PUT', body: JSON.stringify(vals) }); if (!res.ok) throw new Error(await res.text()); },
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'conditions'] }); toast({ title: "Condition updated" }); setEditItem(null); },
     onError: (e: Error) => { toast({ title: "Error", description: e.message, variant: "destructive" }); },
   });
   const delMut = useMutation({
@@ -126,26 +133,33 @@ function ConditionsTab({ id }: { id: string }) {
     onError: (e: Error) => { toast({ title: "Error", description: e.message, variant: "destructive" }); },
   });
 
+  function openEdit(c: PatientCondition) {
+    setEditItem(c);
+    form.reset({ icdCode: c.icdCode, description: c.description, status: c.status, onsetDate: c.onsetDate || "", isPrimary: c.isPrimary ?? 0 });
+  }
+
   if (isLoading) return <p>Loading...</p>;
+
+  const conditionForm = (
+    <Form {...form}>
+      <form onSubmit={form.handleSubmit((v) => editItem ? editMut.mutate(v) : addMut.mutate(v))} className="space-y-3">
+        <FormField control={form.control} name="icdCode" render={({ field }) => (<FormItem><FormLabel>ICD Code</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
+        <FormField control={form.control} name="description" render={({ field }) => (<FormItem><FormLabel>Description</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
+        <FormField control={form.control} name="status" render={({ field }) => (<FormItem><FormLabel>Status</FormLabel><Select onValueChange={field.onChange} value={field.value}><FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl><SelectContent><SelectItem value="active">Active</SelectItem><SelectItem value="resolved">Resolved</SelectItem><SelectItem value="inactive">Inactive</SelectItem></SelectContent></Select><FormMessage /></FormItem>)} />
+        <FormField control={form.control} name="onsetDate" render={({ field }) => (<FormItem><FormLabel>Onset Date</FormLabel><FormControl><Input type="date" {...field} value={field.value || ""} /></FormControl><FormMessage /></FormItem>)} />
+        <FormField control={form.control} name="isPrimary" render={({ field }) => (<FormItem><FormLabel>Primary Condition</FormLabel><Select onValueChange={(v) => field.onChange(parseInt(v))} value={String(field.value)}><FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl><SelectContent><SelectItem value="1">Yes</SelectItem><SelectItem value="0">No</SelectItem></SelectContent></Select><FormMessage /></FormItem>)} />
+        <Button type="submit" disabled={addMut.isPending || editMut.isPending} className="w-full">{editItem ? (editMut.isPending ? "Saving..." : "Save Changes") : (addMut.isPending ? "Adding..." : "Add Condition")}</Button>
+      </form>
+    </Form>
+  );
+
   return (
     <div className="space-y-4">
       <div className="flex justify-between items-center">
         <h3 className="font-semibold">Conditions</h3>
-        <Dialog open={open} onOpenChange={setOpen}>
+        <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) form.reset(); }}>
           <DialogTrigger asChild><Button size="sm"><Plus className="w-4 h-4 mr-1" />Add Condition</Button></DialogTrigger>
-          <DialogContent>
-            <DialogHeader><DialogTitle>Add Condition</DialogTitle></DialogHeader>
-            <Form {...form}>
-              <form onSubmit={form.handleSubmit((v) => addMut.mutate(v))} className="space-y-3">
-                <FormField control={form.control} name="icdCode" render={({ field }) => (<FormItem><FormLabel>ICD Code</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                <FormField control={form.control} name="description" render={({ field }) => (<FormItem><FormLabel>Description</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                <FormField control={form.control} name="status" render={({ field }) => (<FormItem><FormLabel>Status</FormLabel><Select onValueChange={field.onChange} value={field.value}><FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl><SelectContent><SelectItem value="active">Active</SelectItem><SelectItem value="resolved">Resolved</SelectItem><SelectItem value="inactive">Inactive</SelectItem></SelectContent></Select><FormMessage /></FormItem>)} />
-                <FormField control={form.control} name="onsetDate" render={({ field }) => (<FormItem><FormLabel>Onset Date</FormLabel><FormControl><Input type="date" {...field} value={field.value || ""} /></FormControl><FormMessage /></FormItem>)} />
-                <FormField control={form.control} name="isPrimary" render={({ field }) => (<FormItem><FormLabel>Primary Condition</FormLabel><Select onValueChange={(v) => field.onChange(parseInt(v))} value={String(field.value)}><FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl><SelectContent><SelectItem value="1">Yes</SelectItem><SelectItem value="0">No</SelectItem></SelectContent></Select><FormMessage /></FormItem>)} />
-                <Button type="submit" disabled={addMut.isPending} className="w-full">{addMut.isPending ? "Adding..." : "Add Condition"}</Button>
-              </form>
-            </Form>
-          </DialogContent>
+          <DialogContent><DialogHeader><DialogTitle>Add Condition</DialogTitle></DialogHeader>{conditionForm}</DialogContent>
         </Dialog>
       </div>
       {!conditions?.length ? <p className="text-slate-500 text-sm py-8 text-center">No conditions recorded yet.</p> : (
@@ -159,12 +173,18 @@ function ConditionsTab({ id }: { id: string }) {
                 <TableCell><Badge variant={c.status === 'active' ? 'default' : 'secondary'}>{c.status}</Badge></TableCell>
                 <TableCell>{c.onsetDate || "—"}</TableCell>
                 <TableCell>{c.isPrimary ? "Yes" : "No"}</TableCell>
-                <TableCell><Button variant="ghost" size="sm" onClick={() => delMut.mutate(c.id)}><Trash2 className="w-4 h-4 text-red-500" /></Button></TableCell>
+                <TableCell className="flex gap-1">
+                  <Button variant="ghost" size="sm" onClick={() => openEdit(c)} aria-label="Edit"><Edit className="w-4 h-4 text-blue-500" /></Button>
+                  <Button variant="ghost" size="sm" onClick={() => { if (confirm("Delete this item?")) delMut.mutate(c.id); }} aria-label="Delete"><Trash2 className="w-4 h-4 text-red-500" /></Button>
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
       )}
+      <Dialog open={!!editItem} onOpenChange={(o) => { if (!o) { setEditItem(null); form.reset(); } }}>
+        <DialogContent><DialogHeader><DialogTitle>Edit Condition</DialogTitle></DialogHeader>{conditionForm}</DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -172,14 +192,20 @@ function ConditionsTab({ id }: { id: string }) {
 function MedicationsTab({ id }: { id: string }) {
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
+  const [editItem, setEditItem] = useState<PatientMedication | null>(null);
   const { data: meds, isLoading } = useQuery<PatientMedication[]>({
     queryKey: ['/api/clinical/patients', id, 'medications'],
     queryFn: async () => { const res = await adminFetch(`/api/clinical/patients/${id}/medications`); return res.json(); },
   });
   const form = useForm({ defaultValues: { name: "", dosage: "", frequency: "", prescribedBy: "", status: "active" } });
   const addMut = useMutation({
-    mutationFn: async (vals: any) => { const res = await adminFetch(`/api/clinical/patients/${id}/medications`, { method: 'POST', body: JSON.stringify(vals) }); if (!res.ok) throw new Error(await res.text()); },
+    mutationFn: async (vals: Record<string, string | number>) => { const res = await adminFetch(`/api/clinical/patients/${id}/medications`, { method: 'POST', body: JSON.stringify(vals) }); if (!res.ok) throw new Error(await res.text()); },
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'medications'] }); toast({ title: "Medication added" }); setOpen(false); form.reset(); },
+    onError: (e: Error) => { toast({ title: "Error", description: e.message, variant: "destructive" }); },
+  });
+  const editMut = useMutation({
+    mutationFn: async (vals: Record<string, string | number>) => { const res = await adminFetch(`/api/clinical/medications/${editItem!.id}`, { method: 'PUT', body: JSON.stringify(vals) }); if (!res.ok) throw new Error(await res.text()); },
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'medications'] }); toast({ title: "Medication updated" }); setEditItem(null); },
     onError: (e: Error) => { toast({ title: "Error", description: e.message, variant: "destructive" }); },
   });
   const delMut = useMutation({
@@ -188,26 +214,74 @@ function MedicationsTab({ id }: { id: string }) {
     onError: (e: Error) => { toast({ title: "Error", description: e.message, variant: "destructive" }); },
   });
 
+  function openEdit(m: PatientMedication) {
+    setEditItem(m);
+    form.reset({ name: m.name, dosage: m.dosage || "", frequency: m.frequency || "", prescribedBy: m.prescribedBy || "", status: m.status || "active" });
+  }
+
   if (isLoading) return <p>Loading...</p>;
+
+  // Medication interaction checking - common known pairs
+  const INTERACTIONS: [string, string, string][] = [
+    ["warfarin", "aspirin", "Increased bleeding risk"],
+    ["warfarin", "ibuprofen", "Increased bleeding risk"],
+    ["warfarin", "nsaid", "Increased bleeding risk"],
+    ["metformin", "contrast", "Risk of lactic acidosis"],
+    ["lisinopril", "potassium", "Hyperkalemia risk"],
+    ["lisinopril", "spironolactone", "Hyperkalemia risk"],
+    ["simvastatin", "amiodarone", "Increased myopathy risk"],
+    ["simvastatin", "amlodipine", "Increased myopathy risk"],
+    ["methotrexate", "nsaid", "Methotrexate toxicity risk"],
+    ["methotrexate", "ibuprofen", "Methotrexate toxicity risk"],
+    ["digoxin", "amiodarone", "Digoxin toxicity risk"],
+    ["clopidogrel", "omeprazole", "Reduced clopidogrel efficacy"],
+    ["ssri", "tramadol", "Serotonin syndrome risk"],
+    ["fluoxetine", "tramadol", "Serotonin syndrome risk"],
+    ["sertraline", "tramadol", "Serotonin syndrome risk"],
+    ["lithium", "lisinopril", "Lithium toxicity risk"],
+    ["lithium", "ibuprofen", "Lithium toxicity risk"],
+  ];
+
+  const activeMeds = (meds || []).filter(m => m.status === "active").map(m => m.name.toLowerCase());
+  const interactions: string[] = [];
+  for (const [drug1, drug2, warning] of INTERACTIONS) {
+    const has1 = activeMeds.some(n => n.includes(drug1));
+    const has2 = activeMeds.some(n => n.includes(drug2));
+    if (has1 && has2) interactions.push(`${drug1} + ${drug2}: ${warning}`);
+  }
+
+  const medForm = (
+    <Form {...form}>
+      <form onSubmit={form.handleSubmit((v) => editItem ? editMut.mutate(v) : addMut.mutate(v))} className="space-y-3">
+        <FormField control={form.control} name="name" render={({ field }) => (<FormItem><FormLabel>Name</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
+        <FormField control={form.control} name="dosage" render={({ field }) => (<FormItem><FormLabel>Dosage</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
+        <FormField control={form.control} name="frequency" render={({ field }) => (<FormItem><FormLabel>Frequency</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
+        <FormField control={form.control} name="prescribedBy" render={({ field }) => (<FormItem><FormLabel>Prescribed By</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
+        <FormField control={form.control} name="status" render={({ field }) => (<FormItem><FormLabel>Status</FormLabel><Select onValueChange={field.onChange} value={field.value}><FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl><SelectContent><SelectItem value="active">Active</SelectItem><SelectItem value="discontinued">Discontinued</SelectItem></SelectContent></Select><FormMessage /></FormItem>)} />
+        <Button type="submit" disabled={addMut.isPending || editMut.isPending} className="w-full">{editItem ? (editMut.isPending ? "Saving..." : "Save Changes") : (addMut.isPending ? "Adding..." : "Add Medication")}</Button>
+      </form>
+    </Form>
+  );
+
   return (
     <div className="space-y-4">
+      {interactions.length > 0 && (
+        <div className="bg-red-50 border border-red-200 rounded-lg p-3" role="alert">
+          <div className="flex items-center gap-2 mb-1">
+            <AlertTriangle className="w-4 h-4 text-red-600" />
+            <span className="font-semibold text-sm text-red-700">Drug Interaction Warning</span>
+          </div>
+          <ul className="text-xs text-red-600 space-y-1 ml-6 list-disc">
+            {interactions.map((w, i) => <li key={i}>{w}</li>)}
+          </ul>
+          <p className="text-[10px] text-red-400 mt-2">Based on common known interactions. Always verify with clinical pharmacist.</p>
+        </div>
+      )}
       <div className="flex justify-between items-center">
         <h3 className="font-semibold">Medications</h3>
-        <Dialog open={open} onOpenChange={setOpen}>
+        <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) form.reset(); }}>
           <DialogTrigger asChild><Button size="sm"><Plus className="w-4 h-4 mr-1" />Add Medication</Button></DialogTrigger>
-          <DialogContent>
-            <DialogHeader><DialogTitle>Add Medication</DialogTitle></DialogHeader>
-            <Form {...form}>
-              <form onSubmit={form.handleSubmit((v) => addMut.mutate(v))} className="space-y-3">
-                <FormField control={form.control} name="name" render={({ field }) => (<FormItem><FormLabel>Name</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                <FormField control={form.control} name="dosage" render={({ field }) => (<FormItem><FormLabel>Dosage</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                <FormField control={form.control} name="frequency" render={({ field }) => (<FormItem><FormLabel>Frequency</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                <FormField control={form.control} name="prescribedBy" render={({ field }) => (<FormItem><FormLabel>Prescribed By</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                <FormField control={form.control} name="status" render={({ field }) => (<FormItem><FormLabel>Status</FormLabel><Select onValueChange={field.onChange} value={field.value}><FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl><SelectContent><SelectItem value="active">Active</SelectItem><SelectItem value="discontinued">Discontinued</SelectItem></SelectContent></Select><FormMessage /></FormItem>)} />
-                <Button type="submit" disabled={addMut.isPending} className="w-full">{addMut.isPending ? "Adding..." : "Add Medication"}</Button>
-              </form>
-            </Form>
-          </DialogContent>
+          <DialogContent><DialogHeader><DialogTitle>Add Medication</DialogTitle></DialogHeader>{medForm}</DialogContent>
         </Dialog>
       </div>
       {!meds?.length ? <p className="text-slate-500 text-sm py-8 text-center">No medications recorded yet.</p> : (
@@ -221,12 +295,18 @@ function MedicationsTab({ id }: { id: string }) {
                 <TableCell>{m.frequency || "—"}</TableCell>
                 <TableCell>{m.prescribedBy || "—"}</TableCell>
                 <TableCell><Badge variant={m.status === 'active' ? 'default' : 'secondary'}>{m.status}</Badge></TableCell>
-                <TableCell><Button variant="ghost" size="sm" onClick={() => delMut.mutate(m.id)}><Trash2 className="w-4 h-4 text-red-500" /></Button></TableCell>
+                <TableCell className="flex gap-1">
+                  <Button variant="ghost" size="sm" onClick={() => openEdit(m)} aria-label="Edit medication"><Edit className="w-4 h-4 text-blue-500" /></Button>
+                  <Button variant="ghost" size="sm" onClick={() => { if (confirm("Delete this medication?")) delMut.mutate(m.id); }} aria-label="Delete medication"><Trash2 className="w-4 h-4 text-red-500" /></Button>
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
       )}
+      <Dialog open={!!editItem} onOpenChange={(o) => { if (!o) { setEditItem(null); form.reset(); } }}>
+        <DialogContent><DialogHeader><DialogTitle>Edit Medication</DialogTitle></DialogHeader>{medForm}</DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -234,14 +314,20 @@ function MedicationsTab({ id }: { id: string }) {
 function AllergiesTab({ id }: { id: string }) {
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
+  const [editItem, setEditItem] = useState<PatientAllergy | null>(null);
   const { data: allergies, isLoading } = useQuery<PatientAllergy[]>({
     queryKey: ['/api/clinical/patients', id, 'allergies'],
     queryFn: async () => { const res = await adminFetch(`/api/clinical/patients/${id}/allergies`); return res.json(); },
   });
   const form = useForm({ defaultValues: { allergen: "", reaction: "", severity: "moderate", status: "active" } });
   const addMut = useMutation({
-    mutationFn: async (vals: any) => { const res = await adminFetch(`/api/clinical/patients/${id}/allergies`, { method: 'POST', body: JSON.stringify(vals) }); if (!res.ok) throw new Error(await res.text()); },
+    mutationFn: async (vals: Record<string, string | number>) => { const res = await adminFetch(`/api/clinical/patients/${id}/allergies`, { method: 'POST', body: JSON.stringify(vals) }); if (!res.ok) throw new Error(await res.text()); },
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'allergies'] }); toast({ title: "Allergy added" }); setOpen(false); form.reset(); },
+    onError: (e: Error) => { toast({ title: "Error", description: e.message, variant: "destructive" }); },
+  });
+  const editMut = useMutation({
+    mutationFn: async (vals: Record<string, string | number>) => { const res = await adminFetch(`/api/clinical/allergies/${editItem!.id}`, { method: 'PUT', body: JSON.stringify(vals) }); if (!res.ok) throw new Error(await res.text()); },
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'allergies'] }); toast({ title: "Allergy updated" }); setEditItem(null); },
     onError: (e: Error) => { toast({ title: "Error", description: e.message, variant: "destructive" }); },
   });
   const delMut = useMutation({
@@ -250,25 +336,32 @@ function AllergiesTab({ id }: { id: string }) {
     onError: (e: Error) => { toast({ title: "Error", description: e.message, variant: "destructive" }); },
   });
 
+  function openEdit(a: PatientAllergy) {
+    setEditItem(a);
+    form.reset({ allergen: a.allergen, reaction: a.reaction || "", severity: a.severity || "moderate", status: a.status || "active" });
+  }
+
   if (isLoading) return <p>Loading...</p>;
+
+  const allergyForm = (
+    <Form {...form}>
+      <form onSubmit={form.handleSubmit((v) => editItem ? editMut.mutate(v) : addMut.mutate(v))} className="space-y-3">
+        <FormField control={form.control} name="allergen" render={({ field }) => (<FormItem><FormLabel>Allergen</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
+        <FormField control={form.control} name="reaction" render={({ field }) => (<FormItem><FormLabel>Reaction</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
+        <FormField control={form.control} name="severity" render={({ field }) => (<FormItem><FormLabel>Severity</FormLabel><Select onValueChange={field.onChange} value={field.value}><FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl><SelectContent><SelectItem value="mild">Mild</SelectItem><SelectItem value="moderate">Moderate</SelectItem><SelectItem value="severe">Severe</SelectItem></SelectContent></Select><FormMessage /></FormItem>)} />
+        <FormField control={form.control} name="status" render={({ field }) => (<FormItem><FormLabel>Status</FormLabel><Select onValueChange={field.onChange} value={field.value}><FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl><SelectContent><SelectItem value="active">Active</SelectItem><SelectItem value="inactive">Inactive</SelectItem></SelectContent></Select><FormMessage /></FormItem>)} />
+        <Button type="submit" disabled={addMut.isPending || editMut.isPending} className="w-full">{editItem ? (editMut.isPending ? "Saving..." : "Save Changes") : (addMut.isPending ? "Adding..." : "Add Allergy")}</Button>
+      </form>
+    </Form>
+  );
+
   return (
     <div className="space-y-4">
       <div className="flex justify-between items-center">
         <h3 className="font-semibold">Allergies</h3>
-        <Dialog open={open} onOpenChange={setOpen}>
+        <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) form.reset(); }}>
           <DialogTrigger asChild><Button size="sm"><Plus className="w-4 h-4 mr-1" />Add Allergy</Button></DialogTrigger>
-          <DialogContent>
-            <DialogHeader><DialogTitle>Add Allergy</DialogTitle></DialogHeader>
-            <Form {...form}>
-              <form onSubmit={form.handleSubmit((v) => addMut.mutate(v))} className="space-y-3">
-                <FormField control={form.control} name="allergen" render={({ field }) => (<FormItem><FormLabel>Allergen</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                <FormField control={form.control} name="reaction" render={({ field }) => (<FormItem><FormLabel>Reaction</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                <FormField control={form.control} name="severity" render={({ field }) => (<FormItem><FormLabel>Severity</FormLabel><Select onValueChange={field.onChange} value={field.value}><FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl><SelectContent><SelectItem value="mild">Mild</SelectItem><SelectItem value="moderate">Moderate</SelectItem><SelectItem value="severe">Severe</SelectItem></SelectContent></Select><FormMessage /></FormItem>)} />
-                <FormField control={form.control} name="status" render={({ field }) => (<FormItem><FormLabel>Status</FormLabel><Select onValueChange={field.onChange} value={field.value}><FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl><SelectContent><SelectItem value="active">Active</SelectItem><SelectItem value="inactive">Inactive</SelectItem></SelectContent></Select><FormMessage /></FormItem>)} />
-                <Button type="submit" disabled={addMut.isPending} className="w-full">{addMut.isPending ? "Adding..." : "Add Allergy"}</Button>
-              </form>
-            </Form>
-          </DialogContent>
+          <DialogContent><DialogHeader><DialogTitle>Add Allergy</DialogTitle></DialogHeader>{allergyForm}</DialogContent>
         </Dialog>
       </div>
       {!allergies?.length ? <p className="text-slate-500 text-sm py-8 text-center">No allergies recorded yet.</p> : (
@@ -281,15 +374,37 @@ function AllergiesTab({ id }: { id: string }) {
                 <TableCell>{a.reaction || "—"}</TableCell>
                 <TableCell><Badge variant={a.severity === 'severe' ? 'destructive' : 'secondary'}>{a.severity}</Badge></TableCell>
                 <TableCell><Badge variant={a.status === 'active' ? 'default' : 'secondary'}>{a.status}</Badge></TableCell>
-                <TableCell><Button variant="ghost" size="sm" onClick={() => delMut.mutate(a.id)}><Trash2 className="w-4 h-4 text-red-500" /></Button></TableCell>
+                <TableCell className="flex gap-1">
+                  <Button variant="ghost" size="sm" onClick={() => openEdit(a)} aria-label="Edit allergy"><Edit className="w-4 h-4 text-blue-500" /></Button>
+                  <Button variant="ghost" size="sm" onClick={() => { if (confirm("Delete this allergy?")) delMut.mutate(a.id); }} aria-label="Delete allergy"><Trash2 className="w-4 h-4 text-red-500" /></Button>
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
       )}
+      <Dialog open={!!editItem} onOpenChange={(o) => { if (!o) { setEditItem(null); form.reset(); } }}>
+        <DialogContent><DialogHeader><DialogTitle>Edit Allergy</DialogTitle></DialogHeader>{allergyForm}</DialogContent>
+      </Dialog>
     </div>
   );
 }
+
+const VITAL_RANGES: Record<string, { normal: string; warn: (v: string) => boolean }> = {
+  blood_pressure: { normal: "< 120/80 mmHg", warn: (v) => { const m = v.match(/(\d+)\s*\/\s*(\d+)/); return m ? (parseInt(m[1]) >= 140 || parseInt(m[2]) >= 90) : false; } },
+  "Blood Pressure": { normal: "< 120/80 mmHg", warn: (v) => { const m = v.match(/(\d+)\s*\/?\s*(\d*)/); return m ? (parseInt(m[1]) >= 140 || (m[2] ? parseInt(m[2]) >= 90 : false)) : false; } },
+  heart_rate: { normal: "60-100 bpm", warn: (v) => { const n = parseFloat(v); return n < 50 || n > 110; } },
+  "Heart Rate": { normal: "60-100 bpm", warn: (v) => { const n = parseFloat(v); return n < 50 || n > 110; } },
+  temperature: { normal: "97.8-99.1 °F", warn: (v) => { const n = parseFloat(v); return n > 100.4 || n < 96; } },
+  weight: { normal: "—", warn: () => false },
+  "Weight": { normal: "—", warn: () => false },
+  blood_glucose: { normal: "70-140 mg/dL", warn: (v) => { const n = parseFloat(v); return n < 60 || n > 180; } },
+  "Blood Glucose": { normal: "70-140 mg/dL", warn: (v) => { const n = parseFloat(v); return n < 60 || n > 180; } },
+  oxygen_saturation: { normal: ">= 95%", warn: (v) => { const n = parseFloat(v); return n < 92; } },
+  "Oxygen Saturation": { normal: ">= 95%", warn: (v) => { const n = parseFloat(v); return n < 92; } },
+  respiratory_rate: { normal: "12-20 breaths/min", warn: (v) => { const n = parseFloat(v); return n < 10 || n > 24; } },
+  "Respiratory Rate": { normal: "12-20 breaths/min", warn: (v) => { const n = parseFloat(v); return n < 10 || n > 24; } },
+};
 
 function VitalsTab({ id }: { id: string }) {
   const { toast } = useToast();
@@ -300,7 +415,7 @@ function VitalsTab({ id }: { id: string }) {
   });
   const form = useForm({ defaultValues: { vitalType: "blood_pressure", value: "", unit: "" } });
   const addMut = useMutation({
-    mutationFn: async (vals: any) => { const res = await adminFetch(`/api/clinical/patients/${id}/vitals`, { method: 'POST', body: JSON.stringify(vals) }); if (!res.ok) throw new Error(await res.text()); },
+    mutationFn: async (vals: Record<string, string | number>) => { const res = await adminFetch(`/api/clinical/patients/${id}/vitals`, { method: 'POST', body: JSON.stringify(vals) }); if (!res.ok) throw new Error(await res.text()); },
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'vitals'] }); toast({ title: "Vital recorded" }); setOpen(false); form.reset(); },
     onError: (e: Error) => { toast({ title: "Error", description: e.message, variant: "destructive" }); },
   });
@@ -327,16 +442,24 @@ function VitalsTab({ id }: { id: string }) {
       </div>
       {!vitals?.length ? <p className="text-slate-500 text-sm py-8 text-center">No vitals recorded yet.</p> : (
         <Table>
-          <TableHeader><TableRow><TableHead>Type</TableHead><TableHead>Value</TableHead><TableHead>Unit</TableHead><TableHead>Recorded At</TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>Type</TableHead><TableHead>Value</TableHead><TableHead>Normal Range</TableHead><TableHead>Unit</TableHead><TableHead>Recorded At</TableHead></TableRow></TableHeader>
           <TableBody>
-            {vitals.map((v) => (
-              <TableRow key={v.id}>
-                <TableCell className="capitalize">{v.vitalType.replace(/_/g, ' ')}</TableCell>
-                <TableCell className="font-medium">{v.value}</TableCell>
-                <TableCell>{v.unit || "—"}</TableCell>
-                <TableCell>{v.recordedAt ? new Date(v.recordedAt).toLocaleString() : "—"}</TableCell>
-              </TableRow>
-            ))}
+            {vitals.map((v) => {
+              const range = VITAL_RANGES[v.vitalType];
+              const isAbnormal = range?.warn(v.value);
+              return (
+                <TableRow key={v.id} className={isAbnormal ? "bg-red-50" : ""}>
+                  <TableCell className="capitalize">{v.vitalType.replace(/_/g, ' ')}</TableCell>
+                  <TableCell className={`font-medium ${isAbnormal ? "text-red-700 font-bold" : ""}`}>
+                    {v.value}
+                    {isAbnormal && <AlertTriangle className="w-3.5 h-3.5 inline ml-1 text-red-500" />}
+                  </TableCell>
+                  <TableCell className="text-xs text-slate-500">{range?.normal || "—"}</TableCell>
+                  <TableCell>{v.unit || "—"}</TableCell>
+                  <TableCell>{v.recordedAt ? new Date(v.recordedAt).toLocaleString() : "—"}</TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
       )}
@@ -347,14 +470,20 @@ function VitalsTab({ id }: { id: string }) {
 function InsuranceTab({ id }: { id: string }) {
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
+  const [editItem, setEditItem] = useState<PatientInsurance | null>(null);
   const { data: insurance, isLoading } = useQuery<PatientInsurance[]>({
     queryKey: ['/api/clinical/patients', id, 'insurance'],
     queryFn: async () => { const res = await adminFetch(`/api/clinical/patients/${id}/insurance`); return res.json(); },
   });
   const form = useForm({ defaultValues: { payerName: "", memberId: "", groupNumber: "", planName: "", insuranceType: "primary", status: "active" } });
   const addMut = useMutation({
-    mutationFn: async (vals: any) => { const res = await adminFetch(`/api/clinical/patients/${id}/insurance`, { method: 'POST', body: JSON.stringify(vals) }); if (!res.ok) throw new Error(await res.text()); },
+    mutationFn: async (vals: Record<string, string | number>) => { const res = await adminFetch(`/api/clinical/patients/${id}/insurance`, { method: 'POST', body: JSON.stringify(vals) }); if (!res.ok) throw new Error(await res.text()); },
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'insurance'] }); toast({ title: "Insurance added" }); setOpen(false); form.reset(); },
+    onError: (e: Error) => { toast({ title: "Error", description: e.message, variant: "destructive" }); },
+  });
+  const editMut = useMutation({
+    mutationFn: async (vals: Record<string, string | number>) => { const res = await adminFetch(`/api/clinical/insurance/${editItem!.id}`, { method: 'PUT', body: JSON.stringify(vals) }); if (!res.ok) throw new Error(await res.text()); },
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'insurance'] }); toast({ title: "Insurance updated" }); setEditItem(null); },
     onError: (e: Error) => { toast({ title: "Error", description: e.message, variant: "destructive" }); },
   });
   const delMut = useMutation({
@@ -363,26 +492,33 @@ function InsuranceTab({ id }: { id: string }) {
     onError: (e: Error) => { toast({ title: "Error", description: e.message, variant: "destructive" }); },
   });
 
+  function openEdit(i: PatientInsurance) {
+    setEditItem(i);
+    form.reset({ payerName: i.payerName || "", memberId: i.memberId || "", groupNumber: i.groupNumber || "", planName: i.planName || "", insuranceType: i.insuranceType || "primary", status: i.status || "active" });
+  }
+
   if (isLoading) return <p>Loading...</p>;
+
+  const insForm = (
+    <Form {...form}>
+      <form onSubmit={form.handleSubmit((v) => editItem ? editMut.mutate(v) : addMut.mutate(v))} className="space-y-3">
+        <FormField control={form.control} name="payerName" render={({ field }) => (<FormItem><FormLabel>Payer Name</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
+        <FormField control={form.control} name="memberId" render={({ field }) => (<FormItem><FormLabel>Member ID</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
+        <FormField control={form.control} name="groupNumber" render={({ field }) => (<FormItem><FormLabel>Group Number</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
+        <FormField control={form.control} name="planName" render={({ field }) => (<FormItem><FormLabel>Plan Name</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
+        <FormField control={form.control} name="insuranceType" render={({ field }) => (<FormItem><FormLabel>Type</FormLabel><Select onValueChange={field.onChange} value={field.value}><FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl><SelectContent><SelectItem value="primary">Primary</SelectItem><SelectItem value="secondary">Secondary</SelectItem><SelectItem value="tertiary">Tertiary</SelectItem></SelectContent></Select><FormMessage /></FormItem>)} />
+        <Button type="submit" disabled={addMut.isPending || editMut.isPending} className="w-full">{editItem ? (editMut.isPending ? "Saving..." : "Save Changes") : (addMut.isPending ? "Adding..." : "Add Insurance")}</Button>
+      </form>
+    </Form>
+  );
+
   return (
     <div className="space-y-4">
       <div className="flex justify-between items-center">
         <h3 className="font-semibold">Insurance</h3>
-        <Dialog open={open} onOpenChange={setOpen}>
+        <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) form.reset(); }}>
           <DialogTrigger asChild><Button size="sm"><Plus className="w-4 h-4 mr-1" />Add Insurance</Button></DialogTrigger>
-          <DialogContent>
-            <DialogHeader><DialogTitle>Add Insurance</DialogTitle></DialogHeader>
-            <Form {...form}>
-              <form onSubmit={form.handleSubmit((v) => addMut.mutate(v))} className="space-y-3">
-                <FormField control={form.control} name="payerName" render={({ field }) => (<FormItem><FormLabel>Payer Name</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                <FormField control={form.control} name="memberId" render={({ field }) => (<FormItem><FormLabel>Member ID</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                <FormField control={form.control} name="groupNumber" render={({ field }) => (<FormItem><FormLabel>Group Number</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                <FormField control={form.control} name="planName" render={({ field }) => (<FormItem><FormLabel>Plan Name</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
-                <FormField control={form.control} name="insuranceType" render={({ field }) => (<FormItem><FormLabel>Type</FormLabel><Select onValueChange={field.onChange} value={field.value}><FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl><SelectContent><SelectItem value="primary">Primary</SelectItem><SelectItem value="secondary">Secondary</SelectItem><SelectItem value="tertiary">Tertiary</SelectItem></SelectContent></Select><FormMessage /></FormItem>)} />
-                <Button type="submit" disabled={addMut.isPending} className="w-full">{addMut.isPending ? "Adding..." : "Add Insurance"}</Button>
-              </form>
-            </Form>
-          </DialogContent>
+          <DialogContent><DialogHeader><DialogTitle>Add Insurance</DialogTitle></DialogHeader>{insForm}</DialogContent>
         </Dialog>
       </div>
       {!insurance?.length ? <p className="text-slate-500 text-sm py-8 text-center">No insurance records yet.</p> : (
@@ -397,12 +533,18 @@ function InsuranceTab({ id }: { id: string }) {
                 <TableCell>{i.planName || "—"}</TableCell>
                 <TableCell className="capitalize">{i.insuranceType}</TableCell>
                 <TableCell><Badge variant={i.status === 'active' ? 'default' : 'secondary'}>{i.status}</Badge></TableCell>
-                <TableCell><Button variant="ghost" size="sm" onClick={() => delMut.mutate(i.id)}><Trash2 className="w-4 h-4 text-red-500" /></Button></TableCell>
+                <TableCell className="flex gap-1">
+                  <Button variant="ghost" size="sm" onClick={() => openEdit(i)} aria-label="Edit insurance"><Edit className="w-4 h-4 text-blue-500" /></Button>
+                  <Button variant="ghost" size="sm" onClick={() => { if (confirm("Delete this insurance record?")) delMut.mutate(i.id); }} aria-label="Delete insurance"><Trash2 className="w-4 h-4 text-red-500" /></Button>
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
       )}
+      <Dialog open={!!editItem} onOpenChange={(o) => { if (!o) { setEditItem(null); form.reset(); } }}>
+        <DialogContent><DialogHeader><DialogTitle>Edit Insurance</DialogTitle></DialogHeader>{insForm}</DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -417,6 +559,9 @@ function ConsentBadge({ obtained, date }: { obtained: number | null; date: strin
   }
   return <Badge variant="outline" className="text-amber-700 border-amber-300 text-[11px]">Pending</Badge>;
 }
+
+/* ProceduresTab, ImmunizationsTab, LabResultsTab, ScreeningsTab, ReferralsTab, RpmTab → imported from chart-tabs/ */
+
 
 function EnrollmentsTab({ id, patient }: { id: string; patient: Patient }) {
   const { toast } = useToast();
@@ -433,11 +578,17 @@ function EnrollmentsTab({ id, patient }: { id: string; patient: Patient }) {
   const form = useForm({ defaultValues: { programType: "CCM" } });
 
   const addMut = useMutation({
-    mutationFn: async (vals: any) => {
+    mutationFn: async (vals: Record<string, string | number>) => {
       const res = await adminFetch(`/api/clinical/enrollments`, { method: 'POST', body: JSON.stringify({ patientId: parseInt(id), practiceId: patient.practiceId, programType: vals.programType }) });
       if (!res.ok) throw new Error(await res.text());
+      const enrollment = await res.json();
+      // Auto-create a care plan for the new enrollment
+      try {
+        await adminFetch(`/api/clinical/care-plans`, { method: 'POST', body: JSON.stringify({ patientId: parseInt(id), enrollmentId: enrollment.id, title: `${vals.programType} Care Plan`, status: "active" }) });
+      } catch { /* care plan creation is best-effort */ }
+      return enrollment;
     },
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'enrollments'] }); toast({ title: "Enrollment added" }); setAddOpen(false); form.reset(); },
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'enrollments'] }); queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'care-plans'] }); toast({ title: "Enrolled with care plan created" }); setAddOpen(false); form.reset(); },
     onError: (e: Error) => { toast({ title: "Error", description: e.message, variant: "destructive" }); },
   });
 
@@ -560,29 +711,116 @@ function EnrollmentsTab({ id, patient }: { id: string; patient: Patient }) {
 }
 
 function CarePlansTab({ id }: { id: string }) {
+  const { toast } = useToast();
+  const [addOpen, setAddOpen] = useState(false);
+  const [editPlan, setEditPlan] = useState<CarePlan | null>(null);
   const { data: plans, isLoading } = useQuery<CarePlan[]>({
     queryKey: ['/api/clinical/patients', id, 'care-plans'],
     queryFn: async () => { const res = await adminFetch(`/api/clinical/patients/${id}/care-plans`); return res.json(); },
   });
+  const { data: enrollments } = useQuery<ProgramEnrollment[]>({
+    queryKey: ['/api/clinical/patients', id, 'enrollments'],
+    queryFn: async () => { const res = await adminFetch(`/api/clinical/patients/${id}/enrollments`); return res.json(); },
+  });
+
+  const [cpTitle, setCpTitle] = useState("");
+  const [cpEnrollmentId, setCpEnrollmentId] = useState("");
+  const [cpStatus, setCpStatus] = useState("active");
+
+  const addMut = useMutation({
+    mutationFn: async () => {
+      const res = await adminFetch(`/api/clinical/care-plans`, { method: 'POST', body: JSON.stringify({ patientId: parseInt(id), enrollmentId: parseInt(cpEnrollmentId), title: cpTitle, status: "active" }) });
+      if (!res.ok) throw new Error(await res.text());
+    },
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'care-plans'] }); toast({ title: "Care plan created" }); setAddOpen(false); setCpTitle(""); setCpEnrollmentId(""); },
+    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+  });
+
+  const editMut = useMutation({
+    mutationFn: async () => {
+      const res = await adminFetch(`/api/clinical/care-plans/${editPlan!.id}`, { method: 'PUT', body: JSON.stringify({ title: cpTitle, status: cpStatus }) });
+      if (!res.ok) throw new Error(await res.text());
+    },
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'care-plans'] }); toast({ title: "Care plan updated" }); setEditPlan(null); },
+    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+  });
+
+  function openEditPlan(p: CarePlan) {
+    setEditPlan(p);
+    setCpTitle(p.title);
+    setCpStatus(p.status);
+  }
 
   if (isLoading) return <p>Loading...</p>;
   return (
     <div className="space-y-4">
-      <h3 className="font-semibold">Care Plans</h3>
-      {!plans?.length ? <p className="text-slate-500 text-sm py-8 text-center">No care plans yet.</p> : (
+      <div className="flex justify-between items-center">
+        <h3 className="font-semibold">Care Plans</h3>
+        <Dialog open={addOpen} onOpenChange={setAddOpen}>
+          <DialogTrigger asChild><Button size="sm"><Plus className="w-4 h-4 mr-1" />Create Care Plan</Button></DialogTrigger>
+          <DialogContent>
+            <DialogHeader><DialogTitle>Create Care Plan</DialogTitle></DialogHeader>
+            <div className="space-y-3">
+              <div>
+                <label className="text-sm font-medium block mb-1">Enrollment</label>
+                <Select value={cpEnrollmentId} onValueChange={setCpEnrollmentId}>
+                  <SelectTrigger><SelectValue placeholder="Select enrollment..." /></SelectTrigger>
+                  <SelectContent>
+                    {enrollments?.map(e => <SelectItem key={e.id} value={String(e.id)}>{e.programType} — {e.status}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <label className="text-sm font-medium block mb-1">Title</label>
+                <Input value={cpTitle} onChange={e => setCpTitle(e.target.value)} placeholder="e.g. CCM Care Plan - Diabetes Management" />
+              </div>
+              <Button onClick={() => addMut.mutate()} disabled={addMut.isPending || !cpTitle || !cpEnrollmentId} className="w-full">{addMut.isPending ? "Creating..." : "Create Care Plan"}</Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+      </div>
+      {!plans?.length ? (
+        <div className="text-center py-8">
+          <ClipboardList className="w-10 h-10 mx-auto text-slate-300 mb-2" />
+          <p className="text-slate-500 text-sm">No care plans yet. Create one to start documenting goals, barriers, and interventions.</p>
+        </div>
+      ) : (
         <Table>
-          <TableHeader><TableRow><TableHead>Title</TableHead><TableHead>Status</TableHead><TableHead>Created</TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>Title</TableHead><TableHead>Status</TableHead><TableHead>Created</TableHead><TableHead></TableHead></TableRow></TableHeader>
           <TableBody>
             {plans.map((p) => (
               <TableRow key={p.id}>
                 <TableCell className="font-medium">{p.title}</TableCell>
                 <TableCell><Badge variant={p.status === 'active' ? 'default' : 'secondary'}>{p.status}</Badge></TableCell>
                 <TableCell>{p.createdAt ? new Date(p.createdAt).toLocaleDateString() : "—"}</TableCell>
+                <TableCell className="flex gap-1">
+                  <Button variant="ghost" size="sm" onClick={() => openEditPlan(p)} aria-label="Edit care plan"><Edit className="w-4 h-4 text-blue-500" /></Button>
+                  <Button variant="ghost" size="sm" onClick={() => { adminFetch(`/api/clinical/care-plans/${p.id}/export`).then(r => r.text()).then(html => { const w = window.open('', '_blank'); if (w) { w.document.write(html); w.document.close(); } }); }} aria-label="Export care plan"><Download className="w-4 h-4 text-green-600" /></Button>
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
       )}
+      <Dialog open={!!editPlan} onOpenChange={(o) => { if (!o) setEditPlan(null); }}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Edit Care Plan</DialogTitle></DialogHeader>
+          <div className="space-y-3">
+            <div>
+              <label className="text-sm font-medium block mb-1">Title</label>
+              <Input value={cpTitle} onChange={e => setCpTitle(e.target.value)} />
+            </div>
+            <div>
+              <label className="text-sm font-medium block mb-1">Status</label>
+              <Select value={cpStatus} onValueChange={setCpStatus}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent><SelectItem value="active">Active</SelectItem><SelectItem value="completed">Completed</SelectItem><SelectItem value="revoked">Revoked</SelectItem></SelectContent>
+              </Select>
+            </div>
+            <Button onClick={() => editMut.mutate()} disabled={editMut.isPending} className="w-full">{editMut.isPending ? "Saving..." : "Save Changes"}</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
@@ -596,7 +834,7 @@ function TimeLogsTab({ id }: { id: string }) {
   });
   const form = useForm({ defaultValues: { programType: "CCM", durationSeconds: 0, activityType: "care_coordination", logDate: new Date().toISOString().split('T')[0], description: "" } });
   const addMut = useMutation({
-    mutationFn: async (vals: any) => { const res = await adminFetch(`/api/clinical/time-logs`, { method: 'POST', body: JSON.stringify({ patientId: parseInt(id), userId: 1, programType: vals.programType, durationSeconds: parseInt(vals.durationSeconds), activityType: vals.activityType, logDate: vals.logDate, description: vals.description }) }); if (!res.ok) throw new Error(await res.text()); },
+    mutationFn: async (vals: Record<string, string | number>) => { const res = await adminFetch(`/api/clinical/time-logs`, { method: 'POST', body: JSON.stringify({ patientId: parseInt(id), userId: 1, programType: vals.programType, durationSeconds: parseInt(vals.durationSeconds), activityType: vals.activityType, logDate: vals.logDate, description: vals.description }) }); if (!res.ok) throw new Error(await res.text()); },
     onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'time-logs'] }); toast({ title: "Time log added" }); setOpen(false); form.reset(); },
     onError: (e: Error) => { toast({ title: "Error", description: e.message, variant: "destructive" }); },
   });
@@ -647,6 +885,7 @@ export default function PatientChart() {
   const [, params] = useRoute("/clinical/patients/:id");
   const id = params?.id || "";
   const { toast } = useToast();
+  const [activeTab, setActiveTab] = useState("overview");
 
   const { data: patient, isLoading } = useQuery<Patient>({
     queryKey: ['/api/clinical/patients', id],
@@ -670,7 +909,7 @@ export default function PatientChart() {
     onError: (e: Error) => toast({ title: "Error computing risk", description: e.message, variant: "destructive" }),
   });
 
-  const { data: smartAlerts } = useQuery<{ alerts: Array<{ type: string; severity: string; message: string }> }>({
+  const { data: smartAlerts } = useQuery<{ alerts: Array<{ type: string; severity: string; message: string; tab?: string }> }>({
     queryKey: ["/api/clinical/patients", id, "smart-alerts"],
     queryFn: () => adminFetch(`/api/clinical/patients/${id}/smart-alerts`).then(r => r.json()),
     enabled: !!id,
@@ -697,6 +936,11 @@ export default function PatientChart() {
             >
               <AlertTriangle className={`w-4 h-4 shrink-0 ${alert.severity === "critical" ? "text-red-500" : "text-amber-500"}`} />
               <span className="flex-1 font-medium">{alert.message}</span>
+              {alert.tab && (
+                <button onClick={() => setActiveTab(alert.tab!)} className="text-xs underline opacity-80 hover:opacity-100 shrink-0">
+                  View
+                </button>
+              )}
               <button
                 onClick={() => setDismissedAlerts(prev => new Set(prev).add(alert.message))}
                 className="text-slate-400 hover:text-slate-600"
@@ -726,8 +970,8 @@ export default function PatientChart() {
             {patient.dateOfBirth && <span className="text-sm text-slate-500">DOB: {patient.dateOfBirth}</span>}
             <Badge variant={patient.status === "active" ? "default" : "secondary"}>{patient.status}</Badge>
             {getRiskBadge(patient.riskLevel)}
-            {(patient as any).riskScore != null && (
-              <span className="text-xs font-mono text-slate-500">Score: {(patient as any).riskScore}/10</span>
+            {patient.riskScore != null && (
+              <span className="text-xs font-mono text-slate-500">Score: {patient.riskScore}/10</span>
             )}
             <Button
               size="sm"
@@ -743,7 +987,7 @@ export default function PatientChart() {
         </div>
       </div>
 
-      <Tabs defaultValue="overview">
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="flex-wrap">
           <TabsTrigger value="overview"><FileText className="w-3.5 h-3.5 mr-1" />Overview</TabsTrigger>
           <TabsTrigger value="conditions"><Heart className="w-3.5 h-3.5 mr-1" />Conditions</TabsTrigger>
@@ -751,11 +995,17 @@ export default function PatientChart() {
           <TabsTrigger value="allergies"><AlertTriangle className="w-3.5 h-3.5 mr-1" />Allergies</TabsTrigger>
           <TabsTrigger value="vitals"><Activity className="w-3.5 h-3.5 mr-1" />Vitals</TabsTrigger>
           <TabsTrigger value="insurance"><Shield className="w-3.5 h-3.5 mr-1" />Insurance</TabsTrigger>
+          <TabsTrigger value="procedures"><Scissors className="w-3.5 h-3.5 mr-1" />Procedures</TabsTrigger>
+          <TabsTrigger value="immunizations"><Syringe className="w-3.5 h-3.5 mr-1" />Immunizations</TabsTrigger>
+          <TabsTrigger value="labs"><FlaskConical className="w-3.5 h-3.5 mr-1" />Labs</TabsTrigger>
+          <TabsTrigger value="screenings"><Stethoscope className="w-3.5 h-3.5 mr-1" />Screenings</TabsTrigger>
           <TabsTrigger value="enrollments"><ClipboardList className="w-3.5 h-3.5 mr-1" />Enrollments</TabsTrigger>
           <TabsTrigger value="care-plans"><FileText className="w-3.5 h-3.5 mr-1" />Care Plans</TabsTrigger>
           <TabsTrigger value="time-logs"><Clock className="w-3.5 h-3.5 mr-1" />Time Logs</TabsTrigger>
           <TabsTrigger value="sdoh"><Home className="w-3.5 h-3.5 mr-1" />SDOH</TabsTrigger>
           <TabsTrigger value="acp"><ScrollText className="w-3.5 h-3.5 mr-1" />ACP</TabsTrigger>
+          <TabsTrigger value="referrals"><Send className="w-3.5 h-3.5 mr-1" />Referrals</TabsTrigger>
+          <TabsTrigger value="rpm"><Zap className="w-3.5 h-3.5 mr-1" />RPM</TabsTrigger>
           <TabsTrigger value="team-notes"><MessageSquare className="w-3.5 h-3.5 mr-1" />Team Notes</TabsTrigger>
         </TabsList>
         <TabsContent value="overview"><OverviewTab patient={patient} id={id} /></TabsContent>
@@ -764,11 +1014,17 @@ export default function PatientChart() {
         <TabsContent value="allergies"><AllergiesTab id={id} /></TabsContent>
         <TabsContent value="vitals"><VitalsTab id={id} /></TabsContent>
         <TabsContent value="insurance"><InsuranceTab id={id} /></TabsContent>
+        <TabsContent value="procedures"><ProceduresTab id={id} /></TabsContent>
+        <TabsContent value="immunizations"><ImmunizationsTab id={id} /></TabsContent>
+        <TabsContent value="labs"><LabResultsTab id={id} /></TabsContent>
+        <TabsContent value="screenings"><ScreeningsTab id={id} /></TabsContent>
         <TabsContent value="enrollments"><EnrollmentsTab id={id} patient={patient} /></TabsContent>
         <TabsContent value="care-plans"><CarePlansTab id={id} /></TabsContent>
         <TabsContent value="time-logs"><TimeLogsTab id={id} /></TabsContent>
         <TabsContent value="sdoh"><SDOHTab id={id} /></TabsContent>
         <TabsContent value="acp"><ACPTab id={id} /></TabsContent>
+        <TabsContent value="referrals"><ReferralsTab id={id} /></TabsContent>
+        <TabsContent value="rpm"><RpmTab id={id} /></TabsContent>
         <TabsContent value="team-notes"><TeamNotesTab id={id} /></TabsContent>
       </Tabs>
     </div>

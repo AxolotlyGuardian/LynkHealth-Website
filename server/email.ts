@@ -4,6 +4,12 @@ const SENDGRID_API_KEY = process.env.SENDGRID_API_KEY;
 const FROM_EMAIL = "info@lynkhealthcare.com";
 const FROM_NAME = "Lynk Health";
 
+function redactEmail(email: string): string {
+  const [local, domain] = email.split("@");
+  if (!domain) return "***";
+  return `${local.slice(0, 2)}***@${domain}`;
+}
+
 interface EmailOptions {
   to: string;
   subject: string;
@@ -14,7 +20,7 @@ interface EmailOptions {
 export async function sendEmail(options: EmailOptions): Promise<boolean> {
   if (!SENDGRID_API_KEY) {
     console.error("[Email] SENDGRID_API_KEY not configured - cannot send email");
-    console.log(`[Email] Would have sent to: ${options.to}, subject: ${options.subject}`);
+    console.log(`[Email] Would have sent to: ${redactEmail(options.to)}, subject: ${options.subject}`);
     return false;
   }
 
@@ -42,7 +48,7 @@ export async function sendEmail(options: EmailOptions): Promise<boolean> {
       },
       (res) => {
         if (res.statusCode && res.statusCode >= 200 && res.statusCode < 300) {
-          console.log(`[Email] Sent successfully to ${options.to}`);
+          console.log(`[Email] Sent successfully to ${redactEmail(options.to)}`);
           resolve(true);
         } else {
           let body = "";

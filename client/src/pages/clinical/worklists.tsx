@@ -223,7 +223,7 @@ export default function Worklists() {
                 <SelectItem value="discharged">Discharged</SelectItem>
               </SelectContent>
             </Select>
-            <Select value={completionFilter} onValueChange={(v: any) => setCompletionFilter(v)}>
+            <Select value={completionFilter} onValueChange={(v: string) => setCompletionFilter(v)}>
               <SelectTrigger className="w-[180px]">
                 <Clock className="w-4 h-4 mr-2" />
                 <SelectValue />

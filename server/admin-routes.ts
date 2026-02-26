@@ -1,6 +1,7 @@
 import type { Express, Request, Response, NextFunction } from "express";
 // @ts-ignore - No type definitions available
 import rateLimit from "express-rate-limit";
+import { encryptField } from "./encryption";
 import { storage } from "./storage";
 import { adminLoginSchema, changePasswordSchema, adminPasswordSchema, cptBillingCodes, staffRoleOverrides, tcStaffTimeLogs, programSnapshots, practices, patients, eraUploads, eraLineItems, adminUsers, transcripts, soapNotes, tcCareTeams, tcAppointments, tcClinicalImpressions, tcDocumentReferences, tcPatientFlags, tcRiskAssessments, tcClaims, tcCarePlanNotes, patientFlagDefinitions, patientFlagAssignments, FLAG_COLORS, rpmThresholdConfigs, rpmThresholdAlerts, patientVitals, patientImmunizations, patientLabResults, patientScreenings } from "@shared/schema";
 import bcrypt from "bcryptjs";
@@ -1576,7 +1577,7 @@ export async function registerAdminRoutes(app: Express) {
         matchedClaims: 0,
         unmatchedClaims: 0,
         uploadedBy: req.adminUser?.id || null,
-        rawContent: content,
+        rawContent: encryptField(content),
         parseErrors: result.errors.length > 0 ? JSON.stringify(result.errors) : null,
       }).returning();
 
@@ -3422,6 +3423,12 @@ export async function seedBillingCodes() {
 }
 
 export async function seedAdminUsers() {
+  const defaultPassword = process.env.ADMIN_DEFAULT_PASSWORD;
+  if (!defaultPassword) {
+    console.warn("[Admin] ADMIN_DEFAULT_PASSWORD not set — skipping admin seed");
+    return;
+  }
+
   const admins = [
     { email: "alexander.barrett@lynkhealthcare.com", name: "Alexander Barrett" },
     { email: "will.moon@lynkhealthcare.com", name: "Will Moon" },
@@ -3430,7 +3437,7 @@ export async function seedAdminUsers() {
   for (const admin of admins) {
     const existing = await storage.getAdminUserByEmail(admin.email);
     if (!existing) {
-      const passwordHash = await bcrypt.hash("LynkAdmin2026!", 12);
+      const passwordHash = await bcrypt.hash(defaultPassword, 12);
       await storage.createAdminUser({
         email: admin.email,
         name: admin.name,
