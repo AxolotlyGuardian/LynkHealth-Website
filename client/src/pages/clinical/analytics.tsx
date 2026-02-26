@@ -9,9 +9,26 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   TrendingUp, Users, ShieldCheck, Target, AlertTriangle,
-  Clock, BarChart3, Activity,
+  Clock, BarChart3, Activity, DollarSign,
 } from "lucide-react";
 import { Link } from "wouter";
+
+interface RevenueProjection {
+  totalActivePatients: number;
+  totalBillablePatients: number;
+  totalProjectedRevenue: number;
+  byProgram: Record<string, number>;
+  byCode: Record<string, { count: number; revenue: number }>;
+  patients: Array<{
+    patientId: number;
+    patientName: string;
+    mrn: string | null;
+    programs: string[];
+    minutesThisMonth: number;
+    qualifiedCodes: Array<{ code: string; label: string; rate: number }>;
+    projectedRevenue: number;
+  }>;
+}
 
 interface PanelData {
   statusDistribution: { status: string; count: number }[];
@@ -150,6 +167,11 @@ export default function ClinicalAnalytics() {
     queryFn: () => apiRequest("GET", "/api/clinical/analytics/time-trend").then(r => r.json()),
   });
 
+  const { data: revenue, isLoading: revenueLoading } = useQuery<RevenueProjection>({
+    queryKey: ["/api/clinical/revenue-projections"],
+    queryFn: () => apiRequest("GET", "/api/clinical/revenue-projections").then(r => r.json()),
+  });
+
   const totalPatients = panel?.statusDistribution.reduce((s, r) => s + Number(r.count), 0) ?? 0;
   const activeCount = panel?.statusDistribution.find(r => r.status === "active")?.count ?? 0;
 
@@ -171,6 +193,19 @@ export default function ClinicalAnalytics() {
     Sessions: Number(t.sessionCount),
     Patients: Number(t.uniquePatients),
   }));
+
+  const fmtDollars = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+
+  const cptBreakdown = revenue ? Object.entries(revenue.byCode).map(([code, d]) => ({
+    code,
+    patients: d.count,
+    revenue: d.revenue,
+  })).sort((a, b) => b.revenue - a.revenue) : [];
+
+  const programBreakdown = revenue ? Object.entries(revenue.byProgram).map(([prog, rev]) => ({
+    name: prog,
+    revenue: rev,
+  })).sort((a, b) => b.revenue - a.revenue) : [];
 
   return (
     <div className="p-6 space-y-6">
@@ -362,6 +397,139 @@ export default function ClinicalAnalytics() {
                   })}
                 </tbody>
               </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Revenue Projections */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base flex items-center gap-2">
+            <DollarSign className="w-4 h-4 text-green-600" />
+            Monthly Revenue Projections
+          </CardTitle>
+          <p className="text-xs text-slate-400">Estimated billable revenue based on time logged this month and CPT qualification thresholds</p>
+        </CardHeader>
+        <CardContent>
+          {revenueLoading ? <Skeleton className="h-64 w-full" /> : !revenue ? (
+            <p className="text-sm text-slate-400 py-8 text-center">Unable to load revenue data.</p>
+          ) : (
+            <div className="space-y-6">
+              {/* Revenue KPIs */}
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div className="bg-green-50 border border-green-100 rounded-lg p-3 text-center">
+                  <p className="text-xs text-green-600 font-medium">Projected Revenue</p>
+                  <p className="text-2xl font-bold text-green-700">{fmtDollars(revenue.totalProjectedRevenue)}</p>
+                </div>
+                <div className="bg-blue-50 border border-blue-100 rounded-lg p-3 text-center">
+                  <p className="text-xs text-blue-600 font-medium">Billable Patients</p>
+                  <p className="text-2xl font-bold text-blue-700">{revenue.totalBillablePatients}</p>
+                  <p className="text-xs text-blue-400">of {revenue.totalActivePatients} active</p>
+                </div>
+                <div className="bg-purple-50 border border-purple-100 rounded-lg p-3 text-center">
+                  <p className="text-xs text-purple-600 font-medium">Avg / Billable Patient</p>
+                  <p className="text-2xl font-bold text-purple-700">
+                    {revenue.totalBillablePatients > 0 ? fmtDollars(Math.round(revenue.totalProjectedRevenue / revenue.totalBillablePatients)) : "$0"}
+                  </p>
+                </div>
+                <div className="bg-amber-50 border border-amber-100 rounded-lg p-3 text-center">
+                  <p className="text-xs text-amber-600 font-medium">Billing Rate</p>
+                  <p className="text-2xl font-bold text-amber-700">
+                    {revenue.totalActivePatients > 0 ? Math.round((revenue.totalBillablePatients / revenue.totalActivePatients) * 100) : 0}%
+                  </p>
+                </div>
+              </div>
+
+              {/* CPT Code Breakdown + Program Breakdown */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* CPT Codes */}
+                <div>
+                  <h4 className="text-sm font-medium text-slate-700 mb-2">Revenue by CPT Code</h4>
+                  {cptBreakdown.length === 0 ? (
+                    <p className="text-xs text-slate-400">No billable codes qualified yet.</p>
+                  ) : (
+                    <div className="space-y-2">
+                      {cptBreakdown.map(c => (
+                        <div key={c.code} className="flex items-center justify-between bg-slate-50 rounded px-3 py-2">
+                          <div>
+                            <span className="font-mono text-sm font-medium text-slate-800">{c.code}</span>
+                            <span className="text-xs text-slate-400 ml-2">{c.patients} patient{c.patients !== 1 ? "s" : ""}</span>
+                          </div>
+                          <span className="font-semibold text-sm text-green-700">{fmtDollars(c.revenue)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* By Program */}
+                <div>
+                  <h4 className="text-sm font-medium text-slate-700 mb-2">Revenue by Program</h4>
+                  {programBreakdown.length === 0 ? (
+                    <p className="text-xs text-slate-400">No program revenue yet.</p>
+                  ) : (
+                    <ResponsiveContainer width="100%" height={160}>
+                      <BarChart data={programBreakdown} layout="vertical" margin={{ left: 8 }}>
+                        <CartesianGrid strokeDasharray="3 3" />
+                        <XAxis type="number" tick={{ fontSize: 11 }} tickFormatter={(v) => `$${(v / 100).toLocaleString()}`} />
+                        <YAxis dataKey="name" type="category" tick={{ fontSize: 11 }} width={55} />
+                        <Tooltip formatter={(v: number) => fmtDollars(v)} />
+                        <Bar dataKey="revenue" radius={[0, 4, 4, 0]} fill="#22c55e" />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  )}
+                </div>
+              </div>
+
+              {/* Per-Patient Table */}
+              {revenue.patients.length > 0 && (
+                <div>
+                  <h4 className="text-sm font-medium text-slate-700 mb-2">Top Patients by Projected Revenue</h4>
+                  <div className="overflow-x-auto max-h-72 overflow-y-auto">
+                    <table className="w-full text-sm">
+                      <thead className="sticky top-0 bg-white">
+                        <tr className="text-slate-500 text-left border-b">
+                          <th className="pb-2 font-medium">Patient</th>
+                          <th className="pb-2 font-medium">Programs</th>
+                          <th className="pb-2 font-medium text-right">Minutes</th>
+                          <th className="pb-2 font-medium">CPT Codes</th>
+                          <th className="pb-2 font-medium text-right">Revenue</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {revenue.patients.map(p => (
+                          <tr key={p.patientId} className="border-b border-slate-50 hover:bg-slate-50">
+                            <td className="py-2">
+                              <Link href={`/clinical/patients/${p.patientId}`} className="font-medium text-slate-800 hover:text-blue-600">
+                                {p.patientName}
+                              </Link>
+                              {p.mrn && <span className="text-xs text-slate-400 ml-1">({p.mrn})</span>}
+                            </td>
+                            <td className="py-2">
+                              <div className="flex gap-1 flex-wrap">
+                                {p.programs.map(pr => (
+                                  <Badge key={pr} variant="outline" className="text-xs">{pr}</Badge>
+                                ))}
+                              </div>
+                            </td>
+                            <td className="py-2 text-right text-slate-600">{p.minutesThisMonth}</td>
+                            <td className="py-2">
+                              <div className="flex gap-1 flex-wrap">
+                                {p.qualifiedCodes.map((c, i) => (
+                                  <Badge key={i} className="text-xs bg-green-100 text-green-700">{c.code}</Badge>
+                                ))}
+                                {p.qualifiedCodes.length === 0 && <span className="text-xs text-slate-400">—</span>}
+                              </div>
+                            </td>
+                            <td className="py-2 text-right font-semibold text-green-700">{fmtDollars(p.projectedRevenue)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </CardContent>

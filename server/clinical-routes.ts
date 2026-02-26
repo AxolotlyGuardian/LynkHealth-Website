@@ -1975,6 +1975,104 @@ export function registerClinicalRoutes(app: Express) {
     }
   });
 
+  // ─── Revenue Projections ─────────────────────────────────────────────────────
+  const CPT_RATES: Record<string, { code: string; label: string; rate: number }> = {
+    ccm_20: { code: "99490", label: "CCM 20 min", rate: 6200 },
+    ccm_40: { code: "99439", label: "CCM +20 min", rate: 4700 },
+    complex_60: { code: "99487", label: "Complex CCM 60 min", rate: 13000 },
+    complex_90: { code: "99489", label: "Complex CCM +30 min", rate: 11200 },
+    rpm_20: { code: "99457", label: "RPM 20 min", rate: 5100 },
+    rpm_40: { code: "99458", label: "RPM +20 min", rate: 4200 },
+    rpm_device: { code: "99454", label: "RPM device (16+ days)", rate: 5500 },
+  };
+
+  app.get("/api/clinical/revenue-projections", ...clinicalAuth, async (req, res) => {
+    try {
+      const practiceId = getRequestPracticeId(req);
+      const allPatients = await storage.getPatients(practiceId);
+      const activePatients = allPatients.filter((p: any) => p.status === "active");
+
+      const now = new Date();
+      const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+
+      const patientProjections: Array<{
+        patientId: number; patientName: string; mrn: string | null;
+        programs: string[]; minutesThisMonth: number;
+        qualifiedCodes: Array<{ code: string; label: string; rate: number }>;
+        projectedRevenue: number;
+      }> = [];
+
+      let totalProjected = 0;
+      let totalBillable = 0;
+      const byProgram: Record<string, number> = {};
+      const byCode: Record<string, { count: number; revenue: number }> = {};
+
+      for (const p of activePatients) {
+        const [timeLogs, enrollments] = await Promise.all([
+          storage.getTimeLogs(p.id),
+          storage.getEnrollments(p.id),
+        ]);
+
+        const activeEnrollments = enrollments.filter((e: any) => e.status === "enrolled");
+        const programs = activeEnrollments.map((e: any) => e.programType);
+        const monthLogs = timeLogs.filter((t: any) => new Date(t.logDate || t.createdAt) >= startOfMonth);
+        const minutes = Math.floor(monthLogs.reduce((s: number, t: any) => s + (t.durationSeconds || 0), 0) / 60);
+
+        const codes: Array<{ code: string; label: string; rate: number }> = [];
+
+        for (const prog of programs) {
+          if (["CCM", "PCM", "BHI", "APCM"].includes(prog)) {
+            if (minutes >= 20) { codes.push(CPT_RATES.ccm_20); }
+            if (minutes >= 40) { codes.push(CPT_RATES.ccm_40); }
+            if (minutes >= 60 && (p as any).conditionCount >= 2) { codes.push(CPT_RATES.complex_60); }
+          }
+          if (["RPM", "RTM"].includes(prog)) {
+            if (minutes >= 20) { codes.push(CPT_RATES.rpm_20); }
+            if (minutes >= 40) { codes.push(CPT_RATES.rpm_40); }
+            codes.push(CPT_RATES.rpm_device); // assume device active
+          }
+        }
+
+        const patientRevenue = codes.reduce((s, c) => s + c.rate, 0);
+        if (codes.length > 0) totalBillable++;
+        totalProjected += patientRevenue;
+
+        for (const prog of programs) {
+          byProgram[prog] = (byProgram[prog] || 0) + patientRevenue;
+        }
+        for (const c of codes) {
+          if (!byCode[c.code]) byCode[c.code] = { count: 0, revenue: 0 };
+          byCode[c.code].count++;
+          byCode[c.code].revenue += c.rate;
+        }
+
+        patientProjections.push({
+          patientId: p.id,
+          patientName: `${p.lastName}, ${p.firstName}`,
+          mrn: p.mrn ?? null,
+          programs,
+          minutesThisMonth: minutes,
+          qualifiedCodes: codes,
+          projectedRevenue: patientRevenue,
+        });
+      }
+
+      patientProjections.sort((a, b) => b.projectedRevenue - a.projectedRevenue);
+
+      res.json({
+        totalActivePatients: activePatients.length,
+        totalBillablePatients: totalBillable,
+        totalProjectedRevenue: totalProjected,
+        byProgram,
+        byCode,
+        patients: patientProjections.slice(0, 50),
+      });
+    } catch (error) {
+      console.error("Revenue projections error:", error);
+      res.status(500).json({ error: "Failed to compute revenue projections" });
+    }
+  });
+
   app.get("/api/clinical/threshold-alerts", ...clinicalAuth, async (req, res) => {
     try {
       const practiceId = getRequestPracticeId(req);
