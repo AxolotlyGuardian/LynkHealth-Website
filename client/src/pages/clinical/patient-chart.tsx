@@ -7,7 +7,7 @@ import { z } from "zod";
 import { queryClient } from "@/lib/queryClient";
 import { adminFetch } from "@/lib/admin-auth";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, Heart, Pill, AlertTriangle, Activity, Shield, ClipboardList, Clock, FileText, Plus, Trash2, Edit, Home, Truck, Zap, ShieldAlert, Apple, CheckCircle2, XCircle, HelpCircle, MinusCircle, Save, RefreshCw, ClipboardCheck, ScrollText, UserCheck, MessageSquare, Pin, Send, X } from "lucide-react";
+import { ArrowLeft, Heart, Pill, AlertTriangle, Activity, Shield, ClipboardList, Clock, FileText, Plus, Trash2, Edit, Home, Truck, Zap, ShieldAlert, Apple, CheckCircle2, XCircle, HelpCircle, MinusCircle, Save, RefreshCw, ClipboardCheck, ScrollText, UserCheck, MessageSquare, Pin, Send, X, Syringe, FlaskConical, Stethoscope, Scissors } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -518,6 +518,196 @@ function ConsentBadge({ obtained, date }: { obtained: number | null; date: strin
   return <Badge variant="outline" className="text-amber-700 border-amber-300 text-[11px]">Pending</Badge>;
 }
 
+// ============================================================
+// Procedures Tab
+// ============================================================
+function ProceduresTab({ id }: { id: string }) {
+  const { toast } = useToast();
+  const [addOpen, setAddOpen] = useState(false);
+  const [editItem, setEditItem] = useState<any>(null);
+  const { data: procedures = [], isLoading } = useQuery<any[]>({
+    queryKey: [`/api/clinical/patients/${id}/procedures`],
+    queryFn: () => adminFetch(`/api/clinical/patients/${id}/procedures`).then(r => r.json()),
+  });
+  const addMut = useMutation({ mutationFn: (data: any) => adminFetch(`/api/clinical/patients/${id}/procedures`, { method: 'POST', body: JSON.stringify(data) }), onSuccess: () => { queryClient.invalidateQueries({ queryKey: [`/api/clinical/patients/${id}/procedures`] }); setAddOpen(false); toast({ title: "Procedure added" }); }, onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }) });
+  const editMut = useMutation({ mutationFn: (data: any) => adminFetch(`/api/clinical/procedures/${editItem?.id}`, { method: 'PUT', body: JSON.stringify(data) }), onSuccess: () => { queryClient.invalidateQueries({ queryKey: [`/api/clinical/patients/${id}/procedures`] }); setEditItem(null); toast({ title: "Procedure updated" }); }, onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }) });
+  const deleteMut = useMutation({ mutationFn: (procId: number) => adminFetch(`/api/clinical/procedures/${procId}`, { method: 'DELETE' }), onSuccess: () => { queryClient.invalidateQueries({ queryKey: [`/api/clinical/patients/${id}/procedures`] }); toast({ title: "Procedure deleted" }); } });
+
+  const procForm = (onSubmit: (d: any) => void, defaults?: any) => (
+    <form onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); onSubmit(Object.fromEntries(fd)); }} className="grid grid-cols-2 gap-3">
+      <Input name="description" placeholder="Description *" required defaultValue={defaults?.description} className="col-span-2" />
+      <Input name="procedureCode" placeholder="Procedure code" defaultValue={defaults?.procedureCode} />
+      <Input name="codeSystem" placeholder="Code system (CPT, HCPCS)" defaultValue={defaults?.codeSystem} />
+      <select name="status" defaultValue={defaults?.status || "completed"} className="border rounded px-3 py-2 text-sm"><option value="completed">Completed</option><option value="in-progress">In Progress</option><option value="preparation">Preparation</option></select>
+      <Input name="performedDate" type="date" placeholder="Date performed" defaultValue={defaults?.performedDate} />
+      <Input name="performer" placeholder="Performer" defaultValue={defaults?.performer} />
+      <Input name="category" placeholder="Category" defaultValue={defaults?.category} />
+      <Textarea name="notes" placeholder="Notes" defaultValue={defaults?.notes} className="col-span-2" />
+      <Button type="submit" disabled={addMut.isPending || editMut.isPending} className="col-span-2">{(addMut.isPending || editMut.isPending) ? "Saving..." : "Save"}</Button>
+    </form>
+  );
+
+  if (isLoading) return <p className="text-sm text-slate-400 py-4">Loading...</p>;
+  return (
+    <Card>
+      <CardHeader className="pb-2 flex flex-row items-center justify-between">
+        <CardTitle className="text-sm">Procedures</CardTitle>
+        <Dialog open={addOpen} onOpenChange={setAddOpen}><DialogTrigger asChild><Button size="sm" variant="outline"><Plus className="w-3 h-3 mr-1" />Add</Button></DialogTrigger>
+          <DialogContent><DialogHeader><DialogTitle>Add Procedure</DialogTitle></DialogHeader>{procForm((d) => addMut.mutate(d))}</DialogContent></Dialog>
+      </CardHeader>
+      <CardContent>
+        {procedures.length === 0 ? <p className="text-sm text-slate-400">No procedures recorded.</p> : (
+          <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-slate-500 border-b"><th className="pb-2 font-medium">Description</th><th className="pb-2 font-medium">Code</th><th className="pb-2 font-medium">Status</th><th className="pb-2 font-medium">Date</th><th className="pb-2 font-medium">Performer</th><th className="pb-2 font-medium w-20"></th></tr></thead>
+            <tbody>{procedures.map((p: any) => (<tr key={p.id} className="border-b border-slate-50"><td className="py-2">{p.description}</td><td className="py-2 text-slate-500">{p.procedureCode || "—"}</td><td className="py-2"><Badge variant="outline" className="text-xs">{p.status}</Badge></td><td className="py-2 text-slate-500">{p.performedDate || "—"}</td><td className="py-2 text-slate-500">{p.performer || "—"}</td><td className="py-2 flex gap-1"><button onClick={() => setEditItem(p)} className="text-blue-500 hover:text-blue-700"><Edit className="w-3 h-3" /></button><button onClick={() => deleteMut.mutate(p.id)} className="text-red-400 hover:text-red-600"><Trash2 className="w-3 h-3" /></button></td></tr>))}</tbody></table></div>
+        )}
+        {editItem && <Dialog open={!!editItem} onOpenChange={() => setEditItem(null)}><DialogContent><DialogHeader><DialogTitle>Edit Procedure</DialogTitle></DialogHeader>{procForm((d) => editMut.mutate(d), editItem)}</DialogContent></Dialog>}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ============================================================
+// Immunizations Tab
+// ============================================================
+function ImmunizationsTab({ id }: { id: string }) {
+  const { toast } = useToast();
+  const [addOpen, setAddOpen] = useState(false);
+  const [editItem, setEditItem] = useState<any>(null);
+  const { data: immunizations = [], isLoading } = useQuery<any[]>({
+    queryKey: [`/api/clinical/patients/${id}/immunizations`],
+    queryFn: () => adminFetch(`/api/clinical/patients/${id}/immunizations`).then(r => r.json()),
+  });
+  const addMut = useMutation({ mutationFn: (data: any) => adminFetch(`/api/clinical/patients/${id}/immunizations`, { method: 'POST', body: JSON.stringify(data) }), onSuccess: () => { queryClient.invalidateQueries({ queryKey: [`/api/clinical/patients/${id}/immunizations`] }); setAddOpen(false); toast({ title: "Immunization added" }); }, onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }) });
+  const editMut = useMutation({ mutationFn: (data: any) => adminFetch(`/api/clinical/immunizations/${editItem?.id}`, { method: 'PUT', body: JSON.stringify(data) }), onSuccess: () => { queryClient.invalidateQueries({ queryKey: [`/api/clinical/patients/${id}/immunizations`] }); setEditItem(null); toast({ title: "Immunization updated" }); }, onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }) });
+  const deleteMut = useMutation({ mutationFn: (immId: number) => adminFetch(`/api/clinical/immunizations/${immId}`, { method: 'DELETE' }), onSuccess: () => { queryClient.invalidateQueries({ queryKey: [`/api/clinical/patients/${id}/immunizations`] }); toast({ title: "Immunization deleted" }); } });
+
+  const immForm = (onSubmit: (d: any) => void, defaults?: any) => (
+    <form onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); onSubmit(Object.fromEntries(fd)); }} className="grid grid-cols-2 gap-3">
+      <Input name="name" placeholder="Vaccine name *" required defaultValue={defaults?.name} className="col-span-2" />
+      <Input name="date" type="date" placeholder="Date administered" defaultValue={defaults?.date} />
+      <select name="status" defaultValue={defaults?.status || "completed"} className="border rounded px-3 py-2 text-sm"><option value="completed">Completed</option><option value="not-done">Not Done</option><option value="entered-in-error">Entered in Error</option></select>
+      <Input name="site" placeholder="Site (e.g., Left arm)" defaultValue={defaults?.site} />
+      <Input name="route" placeholder="Route (e.g., IM)" defaultValue={defaults?.route} />
+      <Input name="doseQuantity" placeholder="Dose quantity" defaultValue={defaults?.doseQuantity} />
+      <Input name="performer" placeholder="Performer" defaultValue={defaults?.performer} />
+      <Input name="lotNumber" placeholder="Lot number" defaultValue={defaults?.lotNumber} />
+      <Input name="expirationDate" type="date" placeholder="Expiration date" defaultValue={defaults?.expirationDate} />
+      <Button type="submit" disabled={addMut.isPending || editMut.isPending} className="col-span-2">{(addMut.isPending || editMut.isPending) ? "Saving..." : "Save"}</Button>
+    </form>
+  );
+
+  if (isLoading) return <p className="text-sm text-slate-400 py-4">Loading...</p>;
+  return (
+    <Card>
+      <CardHeader className="pb-2 flex flex-row items-center justify-between">
+        <CardTitle className="text-sm">Immunizations</CardTitle>
+        <Dialog open={addOpen} onOpenChange={setAddOpen}><DialogTrigger asChild><Button size="sm" variant="outline"><Plus className="w-3 h-3 mr-1" />Add</Button></DialogTrigger>
+          <DialogContent><DialogHeader><DialogTitle>Add Immunization</DialogTitle></DialogHeader>{immForm((d) => addMut.mutate(d))}</DialogContent></Dialog>
+      </CardHeader>
+      <CardContent>
+        {immunizations.length === 0 ? <p className="text-sm text-slate-400">No immunizations recorded.</p> : (
+          <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-slate-500 border-b"><th className="pb-2 font-medium">Vaccine</th><th className="pb-2 font-medium">Date</th><th className="pb-2 font-medium">Status</th><th className="pb-2 font-medium">Site/Route</th><th className="pb-2 font-medium">Lot #</th><th className="pb-2 font-medium w-20"></th></tr></thead>
+            <tbody>{immunizations.map((im: any) => (<tr key={im.id} className="border-b border-slate-50"><td className="py-2">{im.name}</td><td className="py-2 text-slate-500">{im.date || "—"}</td><td className="py-2"><Badge variant="outline" className="text-xs">{im.status}</Badge></td><td className="py-2 text-slate-500">{[im.site, im.route].filter(Boolean).join(" / ") || "—"}</td><td className="py-2 text-slate-500">{im.lotNumber || "—"}</td><td className="py-2 flex gap-1"><button onClick={() => setEditItem(im)} className="text-blue-500 hover:text-blue-700"><Edit className="w-3 h-3" /></button><button onClick={() => deleteMut.mutate(im.id)} className="text-red-400 hover:text-red-600"><Trash2 className="w-3 h-3" /></button></td></tr>))}</tbody></table></div>
+        )}
+        {editItem && <Dialog open={!!editItem} onOpenChange={() => setEditItem(null)}><DialogContent><DialogHeader><DialogTitle>Edit Immunization</DialogTitle></DialogHeader>{immForm((d) => editMut.mutate(d), editItem)}</DialogContent></Dialog>}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ============================================================
+// Lab Results Tab
+// ============================================================
+function LabResultsTab({ id }: { id: string }) {
+  const { toast } = useToast();
+  const [addOpen, setAddOpen] = useState(false);
+  const [editItem, setEditItem] = useState<any>(null);
+  const { data: labs = [], isLoading } = useQuery<any[]>({
+    queryKey: [`/api/clinical/patients/${id}/lab-results`],
+    queryFn: () => adminFetch(`/api/clinical/patients/${id}/lab-results`).then(r => r.json()),
+  });
+  const addMut = useMutation({ mutationFn: (data: any) => adminFetch(`/api/clinical/patients/${id}/lab-results`, { method: 'POST', body: JSON.stringify(data) }), onSuccess: () => { queryClient.invalidateQueries({ queryKey: [`/api/clinical/patients/${id}/lab-results`] }); setAddOpen(false); toast({ title: "Lab result added" }); }, onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }) });
+  const editMut = useMutation({ mutationFn: (data: any) => adminFetch(`/api/clinical/lab-results/${editItem?.id}`, { method: 'PUT', body: JSON.stringify(data) }), onSuccess: () => { queryClient.invalidateQueries({ queryKey: [`/api/clinical/patients/${id}/lab-results`] }); setEditItem(null); toast({ title: "Lab result updated" }); }, onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }) });
+  const deleteMut = useMutation({ mutationFn: (labId: number) => adminFetch(`/api/clinical/lab-results/${labId}`, { method: 'DELETE' }), onSuccess: () => { queryClient.invalidateQueries({ queryKey: [`/api/clinical/patients/${id}/lab-results`] }); toast({ title: "Lab result deleted" }); } });
+
+  const labForm = (onSubmit: (d: any) => void, defaults?: any) => (
+    <form onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); onSubmit(Object.fromEntries(fd)); }} className="grid grid-cols-2 gap-3">
+      <Input name="name" placeholder="Test name *" required defaultValue={defaults?.name} className="col-span-2" />
+      <Input name="code" placeholder="LOINC/lab code" defaultValue={defaults?.code} />
+      <select name="status" defaultValue={defaults?.status || "final"} className="border rounded px-3 py-2 text-sm"><option value="final">Final</option><option value="preliminary">Preliminary</option><option value="cancelled">Cancelled</option><option value="entered-in-error">Entered in Error</option></select>
+      <Input name="date" type="date" placeholder="Result date" defaultValue={defaults?.date} />
+      <Input name="category" placeholder="Category (e.g., Chemistry)" defaultValue={defaults?.category} />
+      <Input name="performer" placeholder="Performing lab" defaultValue={defaults?.performer} />
+      <Textarea name="conclusion" placeholder="Conclusion / interpretation" defaultValue={defaults?.conclusion} className="col-span-2" />
+      <Button type="submit" disabled={addMut.isPending || editMut.isPending} className="col-span-2">{(addMut.isPending || editMut.isPending) ? "Saving..." : "Save"}</Button>
+    </form>
+  );
+
+  if (isLoading) return <p className="text-sm text-slate-400 py-4">Loading...</p>;
+  return (
+    <Card>
+      <CardHeader className="pb-2 flex flex-row items-center justify-between">
+        <CardTitle className="text-sm">Lab Results</CardTitle>
+        <Dialog open={addOpen} onOpenChange={setAddOpen}><DialogTrigger asChild><Button size="sm" variant="outline"><Plus className="w-3 h-3 mr-1" />Add</Button></DialogTrigger>
+          <DialogContent><DialogHeader><DialogTitle>Add Lab Result</DialogTitle></DialogHeader>{labForm((d) => addMut.mutate(d))}</DialogContent></Dialog>
+      </CardHeader>
+      <CardContent>
+        {labs.length === 0 ? <p className="text-sm text-slate-400">No lab results recorded.</p> : (
+          <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-slate-500 border-b"><th className="pb-2 font-medium">Test</th><th className="pb-2 font-medium">Code</th><th className="pb-2 font-medium">Status</th><th className="pb-2 font-medium">Date</th><th className="pb-2 font-medium">Conclusion</th><th className="pb-2 font-medium w-20"></th></tr></thead>
+            <tbody>{labs.map((l: any) => (<tr key={l.id} className="border-b border-slate-50"><td className="py-2">{l.name}</td><td className="py-2 text-slate-500">{l.code || "—"}</td><td className="py-2"><Badge variant="outline" className="text-xs">{l.status}</Badge></td><td className="py-2 text-slate-500">{l.date || "—"}</td><td className="py-2 text-slate-500 max-w-40 truncate">{l.conclusion || "—"}</td><td className="py-2 flex gap-1"><button onClick={() => setEditItem(l)} className="text-blue-500 hover:text-blue-700"><Edit className="w-3 h-3" /></button><button onClick={() => deleteMut.mutate(l.id)} className="text-red-400 hover:text-red-600"><Trash2 className="w-3 h-3" /></button></td></tr>))}</tbody></table></div>
+        )}
+        {editItem && <Dialog open={!!editItem} onOpenChange={() => setEditItem(null)}><DialogContent><DialogHeader><DialogTitle>Edit Lab Result</DialogTitle></DialogHeader>{labForm((d) => editMut.mutate(d), editItem)}</DialogContent></Dialog>}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ============================================================
+// Screenings Tab
+// ============================================================
+function ScreeningsTab({ id }: { id: string }) {
+  const { toast } = useToast();
+  const [addOpen, setAddOpen] = useState(false);
+  const [editItem, setEditItem] = useState<any>(null);
+  const { data: screenings = [], isLoading } = useQuery<any[]>({
+    queryKey: [`/api/clinical/patients/${id}/screenings`],
+    queryFn: () => adminFetch(`/api/clinical/patients/${id}/screenings`).then(r => r.json()),
+  });
+  const addMut = useMutation({ mutationFn: (data: any) => adminFetch(`/api/clinical/patients/${id}/screenings`, { method: 'POST', body: JSON.stringify(data) }), onSuccess: () => { queryClient.invalidateQueries({ queryKey: [`/api/clinical/patients/${id}/screenings`] }); setAddOpen(false); toast({ title: "Screening added" }); }, onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }) });
+  const editMut = useMutation({ mutationFn: (data: any) => adminFetch(`/api/clinical/screenings/${editItem?.id}`, { method: 'PUT', body: JSON.stringify(data) }), onSuccess: () => { queryClient.invalidateQueries({ queryKey: [`/api/clinical/patients/${id}/screenings`] }); setEditItem(null); toast({ title: "Screening updated" }); }, onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }) });
+  const deleteMut = useMutation({ mutationFn: (scrId: number) => adminFetch(`/api/clinical/screenings/${scrId}`, { method: 'DELETE' }), onSuccess: () => { queryClient.invalidateQueries({ queryKey: [`/api/clinical/patients/${id}/screenings`] }); toast({ title: "Screening deleted" }); } });
+
+  const scrForm = (onSubmit: (d: any) => void, defaults?: any) => (
+    <form onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); onSubmit(Object.fromEntries(fd)); }} className="grid grid-cols-2 gap-3">
+      <Input name="name" placeholder="Screening name *" required defaultValue={defaults?.name} className="col-span-2" />
+      <Input name="date" type="date" placeholder="Date" defaultValue={defaults?.date} />
+      <select name="status" defaultValue={defaults?.status || "completed"} className="border rounded px-3 py-2 text-sm"><option value="completed">Completed</option><option value="amended">Amended</option><option value="entered-in-error">Entered in Error</option></select>
+      <Input name="score" placeholder="Score" defaultValue={defaults?.score} />
+      <Input name="performer" placeholder="Performer" defaultValue={defaults?.performer} />
+      <Textarea name="interpretation" placeholder="Interpretation" defaultValue={defaults?.interpretation} className="col-span-2" />
+      <Button type="submit" disabled={addMut.isPending || editMut.isPending} className="col-span-2">{(addMut.isPending || editMut.isPending) ? "Saving..." : "Save"}</Button>
+    </form>
+  );
+
+  if (isLoading) return <p className="text-sm text-slate-400 py-4">Loading...</p>;
+  return (
+    <Card>
+      <CardHeader className="pb-2 flex flex-row items-center justify-between">
+        <CardTitle className="text-sm">Screenings</CardTitle>
+        <Dialog open={addOpen} onOpenChange={setAddOpen}><DialogTrigger asChild><Button size="sm" variant="outline"><Plus className="w-3 h-3 mr-1" />Add</Button></DialogTrigger>
+          <DialogContent><DialogHeader><DialogTitle>Add Screening</DialogTitle></DialogHeader>{scrForm((d) => addMut.mutate(d))}</DialogContent></Dialog>
+      </CardHeader>
+      <CardContent>
+        {screenings.length === 0 ? <p className="text-sm text-slate-400">No screenings recorded.</p> : (
+          <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-slate-500 border-b"><th className="pb-2 font-medium">Screening</th><th className="pb-2 font-medium">Date</th><th className="pb-2 font-medium">Status</th><th className="pb-2 font-medium">Score</th><th className="pb-2 font-medium">Interpretation</th><th className="pb-2 font-medium w-20"></th></tr></thead>
+            <tbody>{screenings.map((s: any) => (<tr key={s.id} className="border-b border-slate-50"><td className="py-2">{s.name}</td><td className="py-2 text-slate-500">{s.date || "—"}</td><td className="py-2"><Badge variant="outline" className="text-xs">{s.status}</Badge></td><td className="py-2 text-slate-500">{s.score || "—"}</td><td className="py-2 text-slate-500 max-w-40 truncate">{s.interpretation || "—"}</td><td className="py-2 flex gap-1"><button onClick={() => setEditItem(s)} className="text-blue-500 hover:text-blue-700"><Edit className="w-3 h-3" /></button><button onClick={() => deleteMut.mutate(s.id)} className="text-red-400 hover:text-red-600"><Trash2 className="w-3 h-3" /></button></td></tr>))}</tbody></table></div>
+        )}
+        {editItem && <Dialog open={!!editItem} onOpenChange={() => setEditItem(null)}><DialogContent><DialogHeader><DialogTitle>Edit Screening</DialogTitle></DialogHeader>{scrForm((d) => editMut.mutate(d), editItem)}</DialogContent></Dialog>}
+      </CardContent>
+    </Card>
+  );
+}
+
 function EnrollmentsTab({ id, patient }: { id: string; patient: Patient }) {
   const { toast } = useToast();
   const [addOpen, setAddOpen] = useState(false);
@@ -947,6 +1137,10 @@ export default function PatientChart() {
           <TabsTrigger value="allergies"><AlertTriangle className="w-3.5 h-3.5 mr-1" />Allergies</TabsTrigger>
           <TabsTrigger value="vitals"><Activity className="w-3.5 h-3.5 mr-1" />Vitals</TabsTrigger>
           <TabsTrigger value="insurance"><Shield className="w-3.5 h-3.5 mr-1" />Insurance</TabsTrigger>
+          <TabsTrigger value="procedures"><Scissors className="w-3.5 h-3.5 mr-1" />Procedures</TabsTrigger>
+          <TabsTrigger value="immunizations"><Syringe className="w-3.5 h-3.5 mr-1" />Immunizations</TabsTrigger>
+          <TabsTrigger value="labs"><FlaskConical className="w-3.5 h-3.5 mr-1" />Labs</TabsTrigger>
+          <TabsTrigger value="screenings"><Stethoscope className="w-3.5 h-3.5 mr-1" />Screenings</TabsTrigger>
           <TabsTrigger value="enrollments"><ClipboardList className="w-3.5 h-3.5 mr-1" />Enrollments</TabsTrigger>
           <TabsTrigger value="care-plans"><FileText className="w-3.5 h-3.5 mr-1" />Care Plans</TabsTrigger>
           <TabsTrigger value="time-logs"><Clock className="w-3.5 h-3.5 mr-1" />Time Logs</TabsTrigger>
@@ -960,6 +1154,10 @@ export default function PatientChart() {
         <TabsContent value="allergies"><AllergiesTab id={id} /></TabsContent>
         <TabsContent value="vitals"><VitalsTab id={id} /></TabsContent>
         <TabsContent value="insurance"><InsuranceTab id={id} /></TabsContent>
+        <TabsContent value="procedures"><ProceduresTab id={id} /></TabsContent>
+        <TabsContent value="immunizations"><ImmunizationsTab id={id} /></TabsContent>
+        <TabsContent value="labs"><LabResultsTab id={id} /></TabsContent>
+        <TabsContent value="screenings"><ScreeningsTab id={id} /></TabsContent>
         <TabsContent value="enrollments"><EnrollmentsTab id={id} patient={patient} /></TabsContent>
         <TabsContent value="care-plans"><CarePlansTab id={id} /></TabsContent>
         <TabsContent value="time-logs"><TimeLogsTab id={id} /></TabsContent>

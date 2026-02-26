@@ -50,9 +50,11 @@ app.use(helmet({
   frameguard: isDev ? false : { action: "sameorigin" as const },
 }));
 
-// CORS configuration
+// CORS configuration - restrict to explicit origins in production
 app.use(cors({
-  origin: process.env.ALLOWED_ORIGINS?.split(",") || true,
+  origin: process.env.ALLOWED_ORIGINS
+    ? process.env.ALLOWED_ORIGINS.split(",").map(o => o.trim())
+    : isDev ? true : false,
   credentials: true,
   methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization"],

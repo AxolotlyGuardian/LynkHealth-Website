@@ -1,4 +1,4 @@
-import { users, contactInquiries, nightCoverageInquiries, woundCareReferrals, adminUsers, adminSessions, practices, programSnapshots, revenueSnapshots, revenueByCode, cptBillingCodes, patients, patientConditions, patientMedications, patientAllergies, patientVitals, patientInsurance, patientProcedures, patientEncounters, programEnrollments, carePlans, carePlanItems, timeLogs, clinicalTasks, patientAssessments, calendarEvents, sdohAssessments, acpRecords, claims, carePlanTemplates, carePlanTemplateItems, poorEngagementForms, billingEvaluationForms, invoices, invoiceLineItems, auditLogs, loginAttempts, passwordHistory, callSessions, transcripts, soapNotes, timeEntries, type User, type InsertUser, type ContactInquiry, type InsertContactInquiry, type NightCoverageInquiry, type InsertNightCoverageInquiry, type WoundCareReferral, type InsertWoundCareReferral, type AdminUser, type InsertAdminUser, type AdminSession, type Practice, type InsertPractice, type ProgramSnapshot, type InsertProgramSnapshot, type RevenueSnapshot, type InsertRevenueSnapshot, type RevenueByCode, type CptBillingCode, type InsertCptBillingCode, type Patient, type InsertPatient, type PatientCondition, type InsertPatientCondition, type PatientMedication, type InsertPatientMedication, type PatientAllergy, type InsertPatientAllergy, type PatientVital, type InsertPatientVital, type PatientInsurance, type InsertPatientInsurance, type PatientProcedure, type InsertPatientProcedure, type PatientEncounter, type InsertPatientEncounter, type ProgramEnrollment, type InsertProgramEnrollment, type CarePlan, type InsertCarePlan, type CarePlanItem, type InsertCarePlanItem, type TimeLog, type InsertTimeLog, type ClinicalTask, type InsertClinicalTask, type PatientAssessment, type InsertPatientAssessment, type CalendarEvent, type InsertCalendarEvent, type SdohAssessment, type InsertSdohAssessment, type AcpRecord, type InsertAcpRecord, type Claim, type InsertClaim, type CarePlanTemplate, type InsertCarePlanTemplate, type CarePlanTemplateItem, type InsertCarePlanTemplateItem, type PoorEngagementForm, type InsertPoorEngagementForm, type BillingEvaluationForm, type InsertBillingEvaluationForm, type Invoice, type InsertInvoice, type InvoiceLineItem, type InsertInvoiceLineItem, invoiceRates, type InvoiceRate, type InsertInvoiceRate, tcStaffTimeLogs, type TcStaffTimeLog, type InsertTcStaffTimeLog, type AuditLog, type LoginAttempt, type PasswordHistory, passwordResetTokens, type CallSession, type InsertCallSession, type Transcript, type InsertTranscript, type SoapNote, type InsertSoapNote, type TimeEntry, type InsertTimeEntry, eraUploads, eraLineItems, callLogs, thresholdAlerts, tcAppointments, type CallLog, type InsertCallLog, type ThresholdAlert, type InsertThresholdAlert, type TcAppointment, outreachRules, type OutreachRule, type InsertOutreachRule, careTeamMessages, type CareTeamMessage, type InsertCareTeamMessage } from "@shared/schema";
+import { users, contactInquiries, nightCoverageInquiries, woundCareReferrals, adminUsers, adminSessions, practices, programSnapshots, revenueSnapshots, revenueByCode, cptBillingCodes, patients, patientConditions, patientMedications, patientAllergies, patientVitals, patientInsurance, patientProcedures, patientEncounters, programEnrollments, carePlans, carePlanItems, timeLogs, clinicalTasks, patientAssessments, calendarEvents, sdohAssessments, acpRecords, claims, carePlanTemplates, carePlanTemplateItems, poorEngagementForms, billingEvaluationForms, invoices, invoiceLineItems, auditLogs, loginAttempts, passwordHistory, callSessions, transcripts, soapNotes, timeEntries, type User, type InsertUser, type ContactInquiry, type InsertContactInquiry, type NightCoverageInquiry, type InsertNightCoverageInquiry, type WoundCareReferral, type InsertWoundCareReferral, type AdminUser, type InsertAdminUser, type AdminSession, type Practice, type InsertPractice, type ProgramSnapshot, type InsertProgramSnapshot, type RevenueSnapshot, type InsertRevenueSnapshot, type RevenueByCode, type CptBillingCode, type InsertCptBillingCode, type Patient, type InsertPatient, type PatientCondition, type InsertPatientCondition, type PatientMedication, type InsertPatientMedication, type PatientAllergy, type InsertPatientAllergy, type PatientVital, type InsertPatientVital, type PatientInsurance, type InsertPatientInsurance, type PatientProcedure, type InsertPatientProcedure, type PatientEncounter, type InsertPatientEncounter, type ProgramEnrollment, type InsertProgramEnrollment, type CarePlan, type InsertCarePlan, type CarePlanItem, type InsertCarePlanItem, type TimeLog, type InsertTimeLog, type ClinicalTask, type InsertClinicalTask, type PatientAssessment, type InsertPatientAssessment, type CalendarEvent, type InsertCalendarEvent, type SdohAssessment, type InsertSdohAssessment, type AcpRecord, type InsertAcpRecord, type Claim, type InsertClaim, type CarePlanTemplate, type InsertCarePlanTemplate, type CarePlanTemplateItem, type InsertCarePlanTemplateItem, type PoorEngagementForm, type InsertPoorEngagementForm, type BillingEvaluationForm, type InsertBillingEvaluationForm, type Invoice, type InsertInvoice, type InvoiceLineItem, type InsertInvoiceLineItem, invoiceRates, type InvoiceRate, type InsertInvoiceRate, tcStaffTimeLogs, type TcStaffTimeLog, type InsertTcStaffTimeLog, type AuditLog, type LoginAttempt, type PasswordHistory, passwordResetTokens, type CallSession, type InsertCallSession, type Transcript, type InsertTranscript, type SoapNote, type InsertSoapNote, type TimeEntry, type InsertTimeEntry, eraUploads, eraLineItems, callLogs, thresholdAlerts, tcAppointments, type CallLog, type InsertCallLog, type ThresholdAlert, type InsertThresholdAlert, type TcAppointment, outreachRules, type OutreachRule, type InsertOutreachRule, careTeamMessages, type CareTeamMessage, type InsertCareTeamMessage, patientImmunizations, type PatientImmunization, type InsertPatientImmunization, patientLabResults, type PatientLabResult, type InsertPatientLabResult, patientScreenings, type PatientScreening, type InsertPatientScreening } from "@shared/schema";
 import { db } from "./db";
 import { eq, ne, and, desc, or, ilike, sql, gte, lte, isNull, lt } from "drizzle-orm";
 import {
@@ -80,6 +80,8 @@ export interface IStorage {
   // Patient Vitals
   getPatientVitals(patientId: number, limit?: number): Promise<PatientVital[]>;
   createPatientVital(vital: InsertPatientVital): Promise<PatientVital>;
+  updatePatientVital(id: number, updates: Partial<InsertPatientVital>): Promise<PatientVital | undefined>;
+  deletePatientVital(id: number): Promise<void>;
 
   // Patient Insurance
   getPatientInsurance(patientId: number): Promise<PatientInsurance[]>;
@@ -89,6 +91,27 @@ export interface IStorage {
 
   // Patient Procedures
   getPatientProcedures(patientId: number): Promise<PatientProcedure[]>;
+  createPatientProcedure(procedure: InsertPatientProcedure): Promise<PatientProcedure>;
+  updatePatientProcedure(id: number, updates: Partial<InsertPatientProcedure>): Promise<PatientProcedure | undefined>;
+  deletePatientProcedure(id: number): Promise<void>;
+
+  // Patient Immunizations
+  getPatientImmunizations(patientId: number): Promise<PatientImmunization[]>;
+  createPatientImmunization(immunization: InsertPatientImmunization): Promise<PatientImmunization>;
+  updatePatientImmunization(id: number, updates: Partial<InsertPatientImmunization>): Promise<PatientImmunization | undefined>;
+  deletePatientImmunization(id: number): Promise<void>;
+
+  // Patient Lab Results
+  getPatientLabResults(patientId: number): Promise<PatientLabResult[]>;
+  createPatientLabResult(labResult: InsertPatientLabResult): Promise<PatientLabResult>;
+  updatePatientLabResult(id: number, updates: Partial<InsertPatientLabResult>): Promise<PatientLabResult | undefined>;
+  deletePatientLabResult(id: number): Promise<void>;
+
+  // Patient Screenings
+  getPatientScreenings(patientId: number): Promise<PatientScreening[]>;
+  createPatientScreening(screening: InsertPatientScreening): Promise<PatientScreening>;
+  updatePatientScreening(id: number, updates: Partial<InsertPatientScreening>): Promise<PatientScreening | undefined>;
+  deletePatientScreening(id: number): Promise<void>;
 
   // Patient Encounters
   getPatientEncounters(patientId: number, limit?: number): Promise<PatientEncounter[]>;
@@ -114,6 +137,8 @@ export interface IStorage {
   // Time Logs
   getTimeLogs(patientId?: number, enrollmentId?: number, userId?: number): Promise<TimeLog[]>;
   createTimeLog(timeLog: InsertTimeLog): Promise<TimeLog>;
+  updateTimeLog(id: number, updates: Partial<InsertTimeLog>): Promise<TimeLog | undefined>;
+  deleteTimeLog(id: number): Promise<void>;
   getTimeLogSummary(patientId: number, programType: string, month: string, year: number): Promise<{ totalSeconds: number }>;
 
   // Clinical Tasks
@@ -1087,6 +1112,18 @@ export class DatabaseStorage implements IStorage {
     return { ...result, value: decryptField(result.value) };
   }
 
+  async updatePatientVital(id: number, updates: Partial<InsertPatientVital>): Promise<PatientVital | undefined> {
+    const encrypted: any = { ...updates };
+    if (updates.value !== undefined) encrypted.value = encryptField(updates.value);
+    const [updated] = await db.update(patientVitals).set(encrypted).where(eq(patientVitals.id, id)).returning();
+    if (!updated) return undefined;
+    return { ...updated, value: decryptField(updated.value) };
+  }
+
+  async deletePatientVital(id: number): Promise<void> {
+    await db.delete(patientVitals).where(eq(patientVitals.id, id));
+  }
+
   // ============================================================
   // Patient Insurance
   // ============================================================
@@ -1140,6 +1177,149 @@ export class DatabaseStorage implements IStorage {
       description: decryptField(r.description),
       performer: r.performer ? decryptField(r.performer) : r.performer,
     }));
+  }
+
+  async createPatientProcedure(procedure: InsertPatientProcedure): Promise<PatientProcedure> {
+    const encrypted = {
+      ...procedure,
+      description: encryptField(procedure.description),
+      performer: procedure.performer ? encryptField(procedure.performer) : null,
+    };
+    const [result] = await db.insert(patientProcedures).values(encrypted).returning();
+    return { ...result, description: decryptField(result.description), performer: result.performer ? decryptField(result.performer) : result.performer };
+  }
+
+  async updatePatientProcedure(id: number, updates: Partial<InsertPatientProcedure>): Promise<PatientProcedure | undefined> {
+    const encrypted: any = { ...updates };
+    if (updates.description !== undefined) encrypted.description = encryptField(updates.description);
+    if (updates.performer !== undefined) encrypted.performer = updates.performer ? encryptField(updates.performer) : null;
+    const [updated] = await db.update(patientProcedures).set(encrypted).where(eq(patientProcedures.id, id)).returning();
+    if (!updated) return undefined;
+    return { ...updated, description: decryptField(updated.description), performer: updated.performer ? decryptField(updated.performer) : updated.performer };
+  }
+
+  async deletePatientProcedure(id: number): Promise<void> {
+    await db.delete(patientProcedures).where(eq(patientProcedures.id, id));
+  }
+
+  // ============================================================
+  // Patient Immunizations
+  // ============================================================
+
+  async getPatientImmunizations(patientId: number): Promise<PatientImmunization[]> {
+    const rows = await db.select().from(patientImmunizations)
+      .where(eq(patientImmunizations.patientId, patientId))
+      .orderBy(desc(patientImmunizations.createdAt));
+    return rows.map(r => ({
+      ...r,
+      name: decryptField(r.name),
+      performer: r.performer ? decryptField(r.performer) : r.performer,
+    }));
+  }
+
+  async createPatientImmunization(immunization: InsertPatientImmunization): Promise<PatientImmunization> {
+    const encrypted = {
+      ...immunization,
+      name: encryptField(immunization.name),
+      performer: immunization.performer ? encryptField(immunization.performer) : null,
+    };
+    const [result] = await db.insert(patientImmunizations).values(encrypted).returning();
+    return { ...result, name: decryptField(result.name), performer: result.performer ? decryptField(result.performer) : result.performer };
+  }
+
+  async updatePatientImmunization(id: number, updates: Partial<InsertPatientImmunization>): Promise<PatientImmunization | undefined> {
+    const encrypted: any = { ...updates };
+    if (updates.name !== undefined) encrypted.name = encryptField(updates.name);
+    if (updates.performer !== undefined) encrypted.performer = updates.performer ? encryptField(updates.performer) : null;
+    const [updated] = await db.update(patientImmunizations).set(encrypted).where(eq(patientImmunizations.id, id)).returning();
+    if (!updated) return undefined;
+    return { ...updated, name: decryptField(updated.name), performer: updated.performer ? decryptField(updated.performer) : updated.performer };
+  }
+
+  async deletePatientImmunization(id: number): Promise<void> {
+    await db.delete(patientImmunizations).where(eq(patientImmunizations.id, id));
+  }
+
+  // ============================================================
+  // Patient Lab Results
+  // ============================================================
+
+  async getPatientLabResults(patientId: number): Promise<PatientLabResult[]> {
+    const rows = await db.select().from(patientLabResults)
+      .where(eq(patientLabResults.patientId, patientId))
+      .orderBy(desc(patientLabResults.createdAt));
+    return rows.map(r => ({
+      ...r,
+      name: decryptField(r.name),
+      conclusion: r.conclusion ? decryptField(r.conclusion) : r.conclusion,
+      performer: r.performer ? decryptField(r.performer) : r.performer,
+    }));
+  }
+
+  async createPatientLabResult(labResult: InsertPatientLabResult): Promise<PatientLabResult> {
+    const encrypted = {
+      ...labResult,
+      name: encryptField(labResult.name),
+      conclusion: labResult.conclusion ? encryptField(labResult.conclusion) : null,
+      performer: labResult.performer ? encryptField(labResult.performer) : null,
+    };
+    const [result] = await db.insert(patientLabResults).values(encrypted).returning();
+    return { ...result, name: decryptField(result.name), conclusion: result.conclusion ? decryptField(result.conclusion) : result.conclusion, performer: result.performer ? decryptField(result.performer) : result.performer };
+  }
+
+  async updatePatientLabResult(id: number, updates: Partial<InsertPatientLabResult>): Promise<PatientLabResult | undefined> {
+    const encrypted: any = { ...updates };
+    if (updates.name !== undefined) encrypted.name = encryptField(updates.name);
+    if (updates.conclusion !== undefined) encrypted.conclusion = updates.conclusion ? encryptField(updates.conclusion) : null;
+    if (updates.performer !== undefined) encrypted.performer = updates.performer ? encryptField(updates.performer) : null;
+    const [updated] = await db.update(patientLabResults).set(encrypted).where(eq(patientLabResults.id, id)).returning();
+    if (!updated) return undefined;
+    return { ...updated, name: decryptField(updated.name), conclusion: updated.conclusion ? decryptField(updated.conclusion) : updated.conclusion, performer: updated.performer ? decryptField(updated.performer) : updated.performer };
+  }
+
+  async deletePatientLabResult(id: number): Promise<void> {
+    await db.delete(patientLabResults).where(eq(patientLabResults.id, id));
+  }
+
+  // ============================================================
+  // Patient Screenings
+  // ============================================================
+
+  async getPatientScreenings(patientId: number): Promise<PatientScreening[]> {
+    const rows = await db.select().from(patientScreenings)
+      .where(eq(patientScreenings.patientId, patientId))
+      .orderBy(desc(patientScreenings.createdAt));
+    return rows.map(r => ({
+      ...r,
+      name: decryptField(r.name),
+      interpretation: r.interpretation ? decryptField(r.interpretation) : r.interpretation,
+      performer: r.performer ? decryptField(r.performer) : r.performer,
+    }));
+  }
+
+  async createPatientScreening(screening: InsertPatientScreening): Promise<PatientScreening> {
+    const encrypted = {
+      ...screening,
+      name: encryptField(screening.name),
+      interpretation: screening.interpretation ? encryptField(screening.interpretation) : null,
+      performer: screening.performer ? encryptField(screening.performer) : null,
+    };
+    const [result] = await db.insert(patientScreenings).values(encrypted).returning();
+    return { ...result, name: decryptField(result.name), interpretation: result.interpretation ? decryptField(result.interpretation) : result.interpretation, performer: result.performer ? decryptField(result.performer) : result.performer };
+  }
+
+  async updatePatientScreening(id: number, updates: Partial<InsertPatientScreening>): Promise<PatientScreening | undefined> {
+    const encrypted: any = { ...updates };
+    if (updates.name !== undefined) encrypted.name = encryptField(updates.name);
+    if (updates.interpretation !== undefined) encrypted.interpretation = updates.interpretation ? encryptField(updates.interpretation) : null;
+    if (updates.performer !== undefined) encrypted.performer = updates.performer ? encryptField(updates.performer) : null;
+    const [updated] = await db.update(patientScreenings).set(encrypted).where(eq(patientScreenings.id, id)).returning();
+    if (!updated) return undefined;
+    return { ...updated, name: decryptField(updated.name), interpretation: updated.interpretation ? decryptField(updated.interpretation) : updated.interpretation, performer: updated.performer ? decryptField(updated.performer) : updated.performer };
+  }
+
+  async deletePatientScreening(id: number): Promise<void> {
+    await db.delete(patientScreenings).where(eq(patientScreenings.id, id));
   }
 
   async getPatientEncounters(patientId: number, limit?: number): Promise<PatientEncounter[]> {
@@ -1270,6 +1450,15 @@ export class DatabaseStorage implements IStorage {
   async createTimeLog(timeLog: InsertTimeLog): Promise<TimeLog> {
     const [result] = await db.insert(timeLogs).values(timeLog).returning();
     return result;
+  }
+
+  async updateTimeLog(id: number, updates: Partial<InsertTimeLog>): Promise<TimeLog | undefined> {
+    const [updated] = await db.update(timeLogs).set(updates).where(eq(timeLogs.id, id)).returning();
+    return updated;
+  }
+
+  async deleteTimeLog(id: number): Promise<void> {
+    await db.delete(timeLogs).where(eq(timeLogs.id, id));
   }
 
   async getTimeLogSummary(patientId: number, programType: string, month: string, year: number): Promise<{ totalSeconds: number }> {

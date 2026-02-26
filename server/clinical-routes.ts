@@ -20,6 +20,10 @@ import {
   insertSdohAssessmentSchema,
   insertOutreachRuleSchema,
   insertCareTeamMessageSchema,
+  insertPatientProcedureSchema,
+  insertPatientImmunizationSchema,
+  insertPatientLabResultSchema,
+  insertPatientScreeningSchema,
   callLogs,
   thresholdAlerts,
   acpRecords,
@@ -299,6 +303,25 @@ export function registerClinicalRoutes(app: Express) {
     }
   });
 
+  app.put("/api/clinical/vitals/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      const vital = await storage.updatePatientVital(parseInt(req.params.id), req.body);
+      if (!vital) return res.status(404).json({ error: "Vital not found" });
+      res.json(vital);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update vital" });
+    }
+  });
+
+  app.delete("/api/clinical/vitals/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      await storage.deletePatientVital(parseInt(req.params.id));
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete vital" });
+    }
+  });
+
   // ============================================================
   // Patient Insurance
   // ============================================================
@@ -343,6 +366,194 @@ export function registerClinicalRoutes(app: Express) {
       res.json({ success: true });
     } catch (error) {
       res.status(500).json({ error: "Failed to delete insurance" });
+    }
+  });
+
+  // ============================================================
+  // Patient Procedures
+  // ============================================================
+
+  app.get("/api/clinical/patients/:id/procedures", ...clinicalAuth, async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const procedures = await storage.getPatientProcedures(patientId);
+      res.json(procedures);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to get procedures" });
+    }
+  });
+
+  app.post("/api/clinical/patients/:id/procedures", ...clinicalAuth, async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const data = insertPatientProcedureSchema.parse({ ...req.body, patientId });
+      const procedure = await storage.createPatientProcedure(data);
+      res.status(201).json(procedure);
+    } catch (error) {
+      if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
+      res.status(500).json({ error: "Failed to create procedure" });
+    }
+  });
+
+  app.put("/api/clinical/procedures/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      const procedure = await storage.updatePatientProcedure(parseInt(req.params.id), req.body);
+      if (!procedure) return res.status(404).json({ error: "Procedure not found" });
+      res.json(procedure);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update procedure" });
+    }
+  });
+
+  app.delete("/api/clinical/procedures/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      await storage.deletePatientProcedure(parseInt(req.params.id));
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete procedure" });
+    }
+  });
+
+  // ============================================================
+  // Patient Immunizations
+  // ============================================================
+
+  app.get("/api/clinical/patients/:id/immunizations", ...clinicalAuth, async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const immunizations = await storage.getPatientImmunizations(patientId);
+      res.json(immunizations);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to get immunizations" });
+    }
+  });
+
+  app.post("/api/clinical/patients/:id/immunizations", ...clinicalAuth, async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const data = insertPatientImmunizationSchema.parse({ ...req.body, patientId });
+      const immunization = await storage.createPatientImmunization(data);
+      res.status(201).json(immunization);
+    } catch (error) {
+      if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
+      res.status(500).json({ error: "Failed to create immunization" });
+    }
+  });
+
+  app.put("/api/clinical/immunizations/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      const immunization = await storage.updatePatientImmunization(parseInt(req.params.id), req.body);
+      if (!immunization) return res.status(404).json({ error: "Immunization not found" });
+      res.json(immunization);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update immunization" });
+    }
+  });
+
+  app.delete("/api/clinical/immunizations/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      await storage.deletePatientImmunization(parseInt(req.params.id));
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete immunization" });
+    }
+  });
+
+  // ============================================================
+  // Patient Lab Results
+  // ============================================================
+
+  app.get("/api/clinical/patients/:id/lab-results", ...clinicalAuth, async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const labResults = await storage.getPatientLabResults(patientId);
+      res.json(labResults);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to get lab results" });
+    }
+  });
+
+  app.post("/api/clinical/patients/:id/lab-results", ...clinicalAuth, async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const data = insertPatientLabResultSchema.parse({ ...req.body, patientId });
+      const labResult = await storage.createPatientLabResult(data);
+      res.status(201).json(labResult);
+    } catch (error) {
+      if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
+      res.status(500).json({ error: "Failed to create lab result" });
+    }
+  });
+
+  app.put("/api/clinical/lab-results/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      const labResult = await storage.updatePatientLabResult(parseInt(req.params.id), req.body);
+      if (!labResult) return res.status(404).json({ error: "Lab result not found" });
+      res.json(labResult);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update lab result" });
+    }
+  });
+
+  app.delete("/api/clinical/lab-results/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      await storage.deletePatientLabResult(parseInt(req.params.id));
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete lab result" });
+    }
+  });
+
+  // ============================================================
+  // Patient Screenings
+  // ============================================================
+
+  app.get("/api/clinical/patients/:id/screenings", ...clinicalAuth, async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const screenings = await storage.getPatientScreenings(patientId);
+      res.json(screenings);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to get screenings" });
+    }
+  });
+
+  app.post("/api/clinical/patients/:id/screenings", ...clinicalAuth, async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const data = insertPatientScreeningSchema.parse({ ...req.body, patientId });
+      const screening = await storage.createPatientScreening(data);
+      res.status(201).json(screening);
+    } catch (error) {
+      if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
+      res.status(500).json({ error: "Failed to create screening" });
+    }
+  });
+
+  app.put("/api/clinical/screenings/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      const screening = await storage.updatePatientScreening(parseInt(req.params.id), req.body);
+      if (!screening) return res.status(404).json({ error: "Screening not found" });
+      res.json(screening);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update screening" });
+    }
+  });
+
+  app.delete("/api/clinical/screenings/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      await storage.deletePatientScreening(parseInt(req.params.id));
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete screening" });
     }
   });
 
@@ -575,6 +786,25 @@ export function registerClinicalRoutes(app: Express) {
     } catch (error) {
       if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
       res.status(500).json({ error: "Failed to create time log" });
+    }
+  });
+
+  app.put("/api/clinical/time-logs/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      const log = await storage.updateTimeLog(parseInt(req.params.id), req.body);
+      if (!log) return res.status(404).json({ error: "Time log not found" });
+      res.json(log);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update time log" });
+    }
+  });
+
+  app.delete("/api/clinical/time-logs/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      await storage.deleteTimeLog(parseInt(req.params.id));
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete time log" });
     }
   });
 
