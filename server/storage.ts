@@ -1,4 +1,4 @@
-import { users, contactInquiries, nightCoverageInquiries, woundCareReferrals, adminUsers, adminSessions, practices, programSnapshots, revenueSnapshots, revenueByCode, cptBillingCodes, patients, patientConditions, patientMedications, patientAllergies, patientVitals, patientInsurance, patientProcedures, patientEncounters, programEnrollments, carePlans, carePlanItems, timeLogs, clinicalTasks, patientAssessments, calendarEvents, sdohAssessments, acpRecords, claims, carePlanTemplates, carePlanTemplateItems, poorEngagementForms, billingEvaluationForms, invoices, invoiceLineItems, auditLogs, loginAttempts, passwordHistory, callSessions, transcripts, soapNotes, timeEntries, type User, type InsertUser, type ContactInquiry, type InsertContactInquiry, type NightCoverageInquiry, type InsertNightCoverageInquiry, type WoundCareReferral, type InsertWoundCareReferral, type AdminUser, type InsertAdminUser, type AdminSession, type Practice, type InsertPractice, type ProgramSnapshot, type InsertProgramSnapshot, type RevenueSnapshot, type InsertRevenueSnapshot, type RevenueByCode, type CptBillingCode, type InsertCptBillingCode, type Patient, type InsertPatient, type PatientCondition, type InsertPatientCondition, type PatientMedication, type InsertPatientMedication, type PatientAllergy, type InsertPatientAllergy, type PatientVital, type InsertPatientVital, type PatientInsurance, type InsertPatientInsurance, type PatientProcedure, type InsertPatientProcedure, type PatientEncounter, type InsertPatientEncounter, type ProgramEnrollment, type InsertProgramEnrollment, type CarePlan, type InsertCarePlan, type CarePlanItem, type InsertCarePlanItem, type TimeLog, type InsertTimeLog, type ClinicalTask, type InsertClinicalTask, type PatientAssessment, type InsertPatientAssessment, type CalendarEvent, type InsertCalendarEvent, type SdohAssessment, type InsertSdohAssessment, type AcpRecord, type InsertAcpRecord, type Claim, type InsertClaim, type CarePlanTemplate, type InsertCarePlanTemplate, type CarePlanTemplateItem, type InsertCarePlanTemplateItem, type PoorEngagementForm, type InsertPoorEngagementForm, type BillingEvaluationForm, type InsertBillingEvaluationForm, type Invoice, type InsertInvoice, type InvoiceLineItem, type InsertInvoiceLineItem, invoiceRates, type InvoiceRate, type InsertInvoiceRate, tcStaffTimeLogs, type TcStaffTimeLog, type InsertTcStaffTimeLog, type AuditLog, type LoginAttempt, type PasswordHistory, passwordResetTokens, type CallSession, type InsertCallSession, type Transcript, type InsertTranscript, type SoapNote, type InsertSoapNote, type TimeEntry, type InsertTimeEntry, eraUploads, eraLineItems, callLogs, thresholdAlerts, tcAppointments, type CallLog, type InsertCallLog, type ThresholdAlert, type InsertThresholdAlert, type TcAppointment, outreachRules, type OutreachRule, type InsertOutreachRule, careTeamMessages, type CareTeamMessage, type InsertCareTeamMessage, patientImmunizations, type PatientImmunization, type InsertPatientImmunization, patientLabResults, type PatientLabResult, type InsertPatientLabResult, patientScreenings, type PatientScreening, type InsertPatientScreening, clinicalReferrals, type ClinicalReferral, type InsertClinicalReferral, rpmThresholdConfigs, type RpmThresholdConfig, type InsertRpmThresholdConfig, rpmThresholdAlerts, type RpmThresholdAlert, type InsertRpmThresholdAlert } from "@shared/schema";
+import { users, contactInquiries, nightCoverageInquiries, woundCareReferrals, adminUsers, adminSessions, practices, programSnapshots, revenueSnapshots, revenueByCode, cptBillingCodes, patients, patientConditions, patientMedications, patientAllergies, patientVitals, patientInsurance, patientProcedures, patientEncounters, programEnrollments, carePlans, carePlanItems, timeLogs, clinicalTasks, patientAssessments, calendarEvents, sdohAssessments, acpRecords, claims, carePlanTemplates, carePlanTemplateItems, poorEngagementForms, billingEvaluationForms, invoices, invoiceLineItems, auditLogs, loginAttempts, passwordHistory, callSessions, transcripts, soapNotes, timeEntries, type User, type InsertUser, type ContactInquiry, type InsertContactInquiry, type NightCoverageInquiry, type InsertNightCoverageInquiry, type WoundCareReferral, type InsertWoundCareReferral, type AdminUser, type InsertAdminUser, type AdminSession, type Practice, type InsertPractice, type ProgramSnapshot, type InsertProgramSnapshot, type RevenueSnapshot, type InsertRevenueSnapshot, type RevenueByCode, type CptBillingCode, type InsertCptBillingCode, type Patient, type InsertPatient, type PatientCondition, type InsertPatientCondition, type PatientMedication, type InsertPatientMedication, type PatientAllergy, type InsertPatientAllergy, type PatientVital, type InsertPatientVital, type PatientInsurance, type InsertPatientInsurance, type PatientProcedure, type InsertPatientProcedure, type PatientEncounter, type InsertPatientEncounter, type ProgramEnrollment, type InsertProgramEnrollment, type CarePlan, type InsertCarePlan, type CarePlanItem, type InsertCarePlanItem, type TimeLog, type InsertTimeLog, type ClinicalTask, type InsertClinicalTask, type PatientAssessment, type InsertPatientAssessment, type CalendarEvent, type InsertCalendarEvent, type SdohAssessment, type InsertSdohAssessment, type AcpRecord, type InsertAcpRecord, type Claim, type InsertClaim, type CarePlanTemplate, type InsertCarePlanTemplate, type CarePlanTemplateItem, type InsertCarePlanTemplateItem, type PoorEngagementForm, type InsertPoorEngagementForm, type BillingEvaluationForm, type InsertBillingEvaluationForm, type Invoice, type InsertInvoice, type InvoiceLineItem, type InsertInvoiceLineItem, invoiceRates, type InvoiceRate, type InsertInvoiceRate, tcStaffTimeLogs, type TcStaffTimeLog, type InsertTcStaffTimeLog, type AuditLog, type LoginAttempt, type PasswordHistory, passwordResetTokens, type CallSession, type InsertCallSession, type Transcript, type InsertTranscript, type SoapNote, type InsertSoapNote, type TimeEntry, type InsertTimeEntry, eraUploads, eraLineItems, callLogs, thresholdAlerts, tcAppointments, type CallLog, type InsertCallLog, type ThresholdAlert, type InsertThresholdAlert, type TcAppointment, outreachRules, type OutreachRule, type InsertOutreachRule, careTeamMessages, type CareTeamMessage, type InsertCareTeamMessage, patientImmunizations, type PatientImmunization, type InsertPatientImmunization, patientLabResults, type PatientLabResult, type InsertPatientLabResult, patientScreenings, type PatientScreening, type InsertPatientScreening, clinicalReferrals, type ClinicalReferral, type InsertClinicalReferral, rpmThresholdConfigs, type RpmThresholdConfig, type InsertRpmThresholdConfig, rpmThresholdAlerts, type RpmThresholdAlert, type InsertRpmThresholdAlert, clinicalAutomationRules, automationRuleEvents, type ClinicalAutomationRule, type InsertClinicalAutomationRule, type AutomationRuleEvent } from "@shared/schema";
 import { db } from "./db";
 import { eq, ne, and, desc, or, ilike, sql, gte, lte, isNull, lt } from "drizzle-orm";
 import {
@@ -289,6 +289,14 @@ export interface IStorage {
   // RPM Threshold Alerts
   getRpmThresholdAlerts(patientId?: number, practiceId?: number): Promise<RpmThresholdAlert[]>;
   dismissRpmThresholdAlert(id: number): Promise<void>;
+
+  // Clinical Automation Rules
+  getAutomationRules(practiceId?: number): Promise<ClinicalAutomationRule[]>;
+  createAutomationRule(data: InsertClinicalAutomationRule): Promise<ClinicalAutomationRule>;
+  updateAutomationRule(id: number, updates: Partial<InsertClinicalAutomationRule>): Promise<ClinicalAutomationRule | undefined>;
+  deleteAutomationRule(id: number): Promise<void>;
+  getAutomationRuleEvents(options?: { ruleId?: number; patientId?: number; limit?: number }): Promise<AutomationRuleEvent[]>;
+  fireAutomationRulesForCondition(patientId: number, practiceId: number | null, icdCode: string | null, conditionName: string | null, triggeredByUserId: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2697,6 +2705,150 @@ export class DatabaseStorage implements IStorage {
 
   async dismissRpmThresholdAlert(id: number): Promise<void> {
     await db.update(rpmThresholdAlerts).set({ isDismissed: true }).where(eq(rpmThresholdAlerts.id, id));
+  }
+
+  // ============================================================
+  // Clinical Automation Rules
+  // ============================================================
+
+  async getAutomationRules(practiceId?: number): Promise<ClinicalAutomationRule[]> {
+    const conditions = [];
+    if (practiceId) {
+      conditions.push(or(eq(clinicalAutomationRules.practiceId, practiceId), isNull(clinicalAutomationRules.practiceId)));
+    }
+    const query = db.select().from(clinicalAutomationRules);
+    if (conditions.length) {
+      return query.where(and(...conditions)).orderBy(desc(clinicalAutomationRules.createdAt));
+    }
+    return query.orderBy(desc(clinicalAutomationRules.createdAt));
+  }
+
+  async createAutomationRule(data: InsertClinicalAutomationRule): Promise<ClinicalAutomationRule> {
+    const [rule] = await db.insert(clinicalAutomationRules).values(data).returning();
+    return rule;
+  }
+
+  async updateAutomationRule(id: number, updates: Partial<InsertClinicalAutomationRule>): Promise<ClinicalAutomationRule | undefined> {
+    const [rule] = await db.update(clinicalAutomationRules).set(updates).where(eq(clinicalAutomationRules.id, id)).returning();
+    return rule;
+  }
+
+  async deleteAutomationRule(id: number): Promise<void> {
+    await db.delete(clinicalAutomationRules).where(eq(clinicalAutomationRules.id, id));
+  }
+
+  async getAutomationRuleEvents(options?: { ruleId?: number; patientId?: number; limit?: number }): Promise<AutomationRuleEvent[]> {
+    const conditions = [];
+    if (options?.ruleId) conditions.push(eq(automationRuleEvents.ruleId, options.ruleId));
+    if (options?.patientId) conditions.push(eq(automationRuleEvents.patientId, options.patientId));
+    const query = db.select().from(automationRuleEvents)
+      .orderBy(desc(automationRuleEvents.createdAt))
+      .limit(options?.limit ?? 100);
+    if (conditions.length) return query.where(and(...conditions));
+    return query;
+  }
+
+  async fireAutomationRulesForCondition(
+    patientId: number,
+    practiceId: number | null,
+    icdCode: string | null,
+    conditionName: string | null,
+    triggeredByUserId: number,
+  ): Promise<void> {
+    const rules = await this.getAutomationRules(practiceId ?? undefined);
+    const activeRules = rules.filter(r => r.isActive);
+    if (!activeRules.length) return;
+
+    const [patient] = await db.select().from(patients).where(eq(patients.id, patientId));
+    if (!patient) return;
+
+    const patientName = [patient.firstName, patient.lastName].filter(Boolean).join(" ") || "Unknown";
+    const existingEnrollments = await this.getEnrollments(patientId);
+
+    for (const rule of activeRules) {
+      const icdCodes = (rule.triggerIcdCodes as string[] | null) ?? [];
+      const namePatterns = (rule.triggerConditionNames as string[] | null) ?? [];
+
+      let matched = false;
+      if (icdCode && icdCodes.length) {
+        matched = icdCodes.some(code => icdCode.startsWith(code.trim().toUpperCase()));
+      }
+      if (!matched && conditionName && namePatterns.length) {
+        const lower = conditionName.toLowerCase();
+        matched = namePatterns.some(p => lower.includes(p.trim().toLowerCase()));
+      }
+      if (!matched) continue;
+
+      const actions = (rule.actions as Array<{ type: string; [k: string]: unknown }>) ?? [];
+      const executedSummary: string[] = [];
+
+      for (const action of actions) {
+        try {
+          if (action.type === "mark_program_eligible") {
+            const program = action.programType as string;
+            const alreadyInProgram = existingEnrollments.some(
+              e => e.programType === program && ["enrolled", "eligible", "pending_consent"].includes(e.status)
+            );
+            if (!alreadyInProgram && practiceId) {
+              await this.createEnrollment({
+                patientId,
+                practiceId,
+                programType: program,
+                status: "eligible",
+                consentObtained: 0,
+                notes: `Auto-flagged by rule: ${rule.name} (triggered by ${icdCode ?? conditionName})`,
+              });
+              executedSummary.push(`Marked eligible for ${program}`);
+            }
+          } else if (action.type === "create_task") {
+            const dueDate = action.daysUntilDue
+              ? new Date(Date.now() + Number(action.daysUntilDue) * 86400000).toISOString().split("T")[0]
+              : undefined;
+            await this.createTask({
+              patientId,
+              createdBy: triggeredByUserId,
+              title: (action.title as string) || `Follow-up: ${rule.name}`,
+              description: (action.description as string) || `Auto-created by automation rule "${rule.name}" — triggered by ${icdCode ?? conditionName}`,
+              priority: (action.priority as string) || "normal",
+              status: "pending",
+              source: "automation_rule",
+              dueDate: dueDate ?? null,
+            });
+            executedSummary.push(`Created task: ${action.title}`);
+          } else if (action.type === "create_referral") {
+            if (practiceId) {
+              await this.createReferral({
+                patientId,
+                practiceId,
+                referralType: (action.referralType as string) || "specialist",
+                referredTo: (action.referredTo as string) || "Specialist",
+                referredBy: "Automation Rule",
+                reason: (action.reason as string) || `Auto-created by rule: ${rule.name}`,
+                urgency: (action.urgency as string) || "routine",
+                notes: `Triggered by diagnosis: ${icdCode ?? conditionName}`,
+              });
+              executedSummary.push(`Created referral to ${action.referredTo}`);
+            }
+          } else if (action.type === "notify") {
+            executedSummary.push(`Notification: ${action.message}`);
+          }
+        } catch (err) {
+          console.error(`[AutomationRule] Action ${action.type} failed:`, err);
+        }
+      }
+
+      await db.insert(automationRuleEvents).values({
+        ruleId: rule.id,
+        patientId,
+        patientName,
+        triggerValue: icdCode ?? conditionName ?? "unknown",
+        actionsExecuted: executedSummary,
+      });
+
+      await db.update(clinicalAutomationRules)
+        .set({ lastFiredAt: new Date() })
+        .where(eq(clinicalAutomationRules.id, rule.id));
+    }
   }
 }
 
