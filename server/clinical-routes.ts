@@ -2150,8 +2150,7 @@ export function registerClinicalRoutes(app: Express) {
       const programType = req.query.programType as string | undefined;
 
       // All active patients
-      const allPatients = await storage.getPatients(practiceId);
-      const activePatients = allPatients.filter((p: any) => p.status === "active");
+      const { patients: activePatients } = await storage.listPatients(practiceId, undefined, 1, 1000, "active");
 
       // Risk distribution
       const riskDist = { high: 0, medium: 0, low: 0, none: 0 };
@@ -2248,8 +2247,7 @@ export function registerClinicalRoutes(app: Express) {
   app.get("/api/clinical/revenue-projections", ...clinicalAuth, async (req, res) => {
     try {
       const practiceId = getRequestPracticeId(req);
-      const allPatients = await storage.getPatients(practiceId);
-      const activePatients = allPatients.filter((p: any) => p.status === "active");
+      const { patients: activePatients } = await storage.listPatients(practiceId, undefined, 1, 1000, "active");
 
       const now = new Date();
       const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -2953,7 +2951,7 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
       const practiceId = getRequestPracticeId(req);
 
       // Get patient IDs for practice scope
-      const practicePatients = await storage.getPatients(practiceId);
+      const { patients: practicePatients } = await storage.listPatients(practiceId, undefined, 1, 1000);
       const practicePatientIds = new Set(practicePatients.map((p: any) => p.id));
 
       // Fetch all tasks, filter by practice patient IDs and care_gap source
@@ -3039,8 +3037,7 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
         return res.json({ tasksCreated: 0, patientsMatched: 0, results: [] });
       }
 
-      const allPatients = await storage.getPatients(practiceId);
-      const activePatients = allPatients.filter((p: any) => p.status === "active");
+      const { patients: activePatients } = await storage.listPatients(practiceId, undefined, 1, 1000, "active");
 
       const now = new Date();
       const results: any[] = [];
