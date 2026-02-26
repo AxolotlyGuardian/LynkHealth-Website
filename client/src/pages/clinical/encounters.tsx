@@ -349,8 +349,8 @@ function NewEncounterDialog({
       toast({ title: "Upload successful", description: "Audio uploaded. Transcription in progress." });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/calls"] });
       handleClose();
-    } catch (err: any) {
-      toast({ title: "Upload failed", description: err.message, variant: "destructive" });
+    } catch (err: unknown) {
+      toast({ title: "Upload failed", description: err instanceof Error ? err.message : "Upload error", variant: "destructive" });
     } finally {
       setUploading(false);
     }
@@ -433,8 +433,8 @@ function NewEncounterDialog({
       setIsRecording(true);
       setRecordingTime(0);
       timerRef.current = setInterval(() => setRecordingTime((t) => t + 1), 1000);
-    } catch (err: any) {
-      toast({ title: "Microphone error", description: err.message || "Could not access microphone.", variant: "destructive" });
+    } catch (err: unknown) {
+      toast({ title: "Microphone error", description: err instanceof Error ? err.message : "Could not access microphone.", variant: "destructive" });
     }
   }, [uploadAudio, toast]);
 
@@ -1168,7 +1168,7 @@ function EncounterReviewPanel({
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-2">
-                    {followups.map((task: any, i: number) => (
+                    {followups.map((task: { description: string; priority: string; dueDate: string | null; assignedTo: string | null }, i: number) => (
                       <div key={i} className="flex items-start gap-3 p-2 rounded-lg border border-slate-100">
                         <div className="flex-1">
                           <p className="text-sm text-slate-700">{task.description}</p>

@@ -95,7 +95,7 @@ function MetricCard({
   sub,
   color = "text-blue-600",
 }: {
-  icon: any;
+  icon: React.ComponentType<{ className?: string }>;
   label: string;
   value: string | number;
   sub?: string;

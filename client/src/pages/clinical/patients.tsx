@@ -221,7 +221,7 @@ export default function PatientsPage() {
       if (!res.ok) throw new Error(await res.text());
       return res.json();
     },
-    onSuccess: (data: any) => {
+    onSuccess: (data: { enrolled: number; totalRequested: number }) => {
       queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients'] });
       toast({ title: "Bulk enrollment complete", description: `${data.enrolled} of ${data.totalRequested} patients enrolled in ${bulkProgram}` });
       setBulkOpen(false);
@@ -502,13 +502,13 @@ export default function PatientsPage() {
                       <TableCell>{patient.gender || "—"}</TableCell>
                       <TableCell>{patient.phone || "—"}</TableCell>
                       <TableCell>
-                        {getStatusBadge(patient.status, (patient as any).unenrolledReason)}
+                        {getStatusBadge(patient.status, patient.unenrolledReason)}
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1.5">
                           {getRiskBadge(patient.riskLevel)}
-                          {(patient as any).riskScore != null && (
-                            <span className="text-[10px] font-mono text-slate-400">{(patient as any).riskScore}/10</span>
+                          {patient.riskScore != null && (
+                            <span className="text-[10px] font-mono text-slate-400">{patient.riskScore}/10</span>
                           )}
                         </div>
                       </TableCell>
@@ -521,7 +521,7 @@ export default function PatientsPage() {
                             e.stopPropagation();
                             setSelectedPatient(patient);
                             setNewStatus(patient.status || "active");
-                            setUnenrolledReason((patient as any).unenrolledReason || "");
+                            setUnenrolledReason(patient.unenrolledReason || "");
                             setStatusDialogOpen(true);
                           }}
                         >

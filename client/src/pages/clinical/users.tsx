@@ -136,7 +136,7 @@ export default function UserManagement() {
       setTcSelectedStaff(new Set());
       setTcStaffRoles({});
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       toast({ title: "Sync failed", description: err.message, variant: "destructive" });
     },
   });
@@ -162,13 +162,13 @@ export default function UserManagement() {
       setCreateOpen(false);
       setForm({ name: "", email: "", password: "", role: "care_coordinator" });
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       toast({ title: "Failed to create user", description: err.message, variant: "destructive" });
     },
   });
 
   const updateMutation = useMutation({
-    mutationFn: async ({ id, data }: { id: number; data: any }) => {
+    mutationFn: async ({ id, data }: { id: number; data: Record<string, string> }) => {
       const res = await adminFetch(`/api/admin/users/${id}`, {
         method: "PUT",
         body: JSON.stringify(data),
@@ -181,7 +181,7 @@ export default function UserManagement() {
       toast({ title: "User updated successfully" });
       setEditUser(null);
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       toast({ title: "Failed to update user", description: err.message, variant: "destructive" });
     },
   });
@@ -199,7 +199,7 @@ export default function UserManagement() {
       toast({ title: "Practice assignments updated" });
       setPracticeUser(null);
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       toast({ title: "Failed to update assignments", description: err.message, variant: "destructive" });
     },
   });
@@ -217,7 +217,7 @@ export default function UserManagement() {
       toast({ title: "Permissions updated" });
       setPermUser(null);
     },
-    onError: (err: any) => {
+    onError: (err: Error) => {
       toast({ title: "Failed to update permissions", description: err.message, variant: "destructive" });
     },
   });
@@ -235,7 +235,7 @@ export default function UserManagement() {
       const res = await adminFetch(`/api/admin/users/${user.id}/practice-assignments`);
       const data = await res.json();
       setSelectedAssignments(
-        (data.assignments || []).map((a: any) => ({
+        (data.assignments || []).map((a: { practiceId: number; department: string | null }) => ({
           practiceId: a.practiceId,
           department: a.department || null,
         }))
@@ -252,7 +252,7 @@ export default function UserManagement() {
       const data = await res.json();
       setRoleDefaults(data.roleDefaults || []);
       const overrideMap: Record<string, boolean> = {};
-      (data.overrides || []).forEach((o: any) => {
+      (data.overrides || []).forEach((o: { permission: string; allowed: boolean }) => {
         overrideMap[o.permission] = o.allowed;
       });
       setPermOverrides(overrideMap);
@@ -344,7 +344,7 @@ export default function UserManagement() {
   const handleEdit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editUser) return;
-    const updates: any = {};
+    const updates: Record<string, string> = {};
     if (editForm.name !== editUser.name) updates.name = editForm.name;
     if (editForm.email !== editUser.email) updates.email = editForm.email;
     if (editForm.role !== editUser.role) updates.role = editForm.role;

@@ -18,6 +18,39 @@ interface Practice {
   status?: string;
 }
 
+interface EraLineItem {
+  id: number;
+  patientName: string | null;
+  cptCode: string;
+  programType: string;
+  billedCents: number;
+  paidCents: number;
+  expectedCents: number;
+  varianceCents: number;
+  adjustmentReasonCode: string | null;
+  status: string;
+}
+
+interface EraDiscrepancy {
+  patientName: string | null;
+  cptCode: string;
+  programType: string;
+  paidDollars: number;
+  systemRevenueDollars: number;
+  varianceDollars: number;
+}
+
+interface EraUpload {
+  id: number;
+  filename: string;
+  practiceId: number;
+  totalLineItems: number;
+  totalBilledCents: number;
+  matchedCount: number;
+  processingStatus: string;
+  createdAt: string;
+}
+
 export default function ClinicalEraEob() {
   const now = new Date();
   const [selectedMonth, setSelectedMonth] = useState(MONTHS_LIST[now.getMonth()]);
@@ -100,8 +133,8 @@ export default function ClinicalEraEob() {
       } else {
         alert(data.message || "Upload failed");
       }
-    } catch (err: any) {
-      alert(err.message || "Upload error");
+    } catch (err: unknown) {
+      alert(err instanceof Error ? err.message : "Upload error");
     } finally {
       setUploading(false);
     }
@@ -181,7 +214,7 @@ export default function ClinicalEraEob() {
                   </tr>
                 </thead>
                 <tbody>
-                  {detail.map((li: any) => {
+                  {detail.map((li: EraLineItem) => {
                     const variance = li.varianceCents || 0;
                     const hasVariance = variance !== 0;
                     return (
@@ -298,7 +331,7 @@ export default function ClinicalEraEob() {
                     </tr>
                   </thead>
                   <tbody>
-                    {recon.discrepancies.slice(0, 50).map((d: any, i: number) => (
+                    {recon.discrepancies.slice(0, 50).map((d: EraDiscrepancy, i: number) => (
                       <tr key={i} className="border-b">
                         <td className="py-1.5 px-2">{d.patientName || "—"}</td>
                         <td className="py-1.5 px-2 font-mono">{d.cptCode}</td>
@@ -433,7 +466,7 @@ export default function ClinicalEraEob() {
                 </tr>
               </thead>
               <tbody>
-                {uploads.map((u: any) => {
+                {uploads.map((u: EraUpload) => {
                   const practice = practices.find(p => p.id === u.practiceId);
                   return (
                     <tr key={u.id} className="border-b hover:bg-slate-50">

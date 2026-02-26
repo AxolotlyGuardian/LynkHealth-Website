@@ -45,7 +45,7 @@ export default function OutreachRules() {
 
   const createMut = useMutation({
     mutationFn: async () => {
-      const payload: any = {
+      const payload: Record<string, string | number | boolean | null> = {
         name: form.name,
         description: form.description || null,
         taskTitle: form.taskTitle,
