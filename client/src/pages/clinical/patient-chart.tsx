@@ -7,7 +7,7 @@ import { z } from "zod";
 import { queryClient } from "@/lib/queryClient";
 import { adminFetch } from "@/lib/admin-auth";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, Heart, Pill, AlertTriangle, Activity, Shield, ClipboardList, Clock, FileText, Plus, Trash2, Edit, Home, Truck, Zap, ShieldAlert, Apple, CheckCircle2, XCircle, HelpCircle, MinusCircle, Save, RefreshCw, ClipboardCheck, ScrollText, UserCheck, MessageSquare, Pin, Send, X, Syringe, FlaskConical, Stethoscope, Scissors } from "lucide-react";
+import { ArrowLeft, Heart, Pill, AlertTriangle, Activity, Shield, ClipboardList, Clock, FileText, Plus, Trash2, Edit, Home, Truck, Zap, ShieldAlert, Apple, CheckCircle2, XCircle, HelpCircle, MinusCircle, Save, RefreshCw, ClipboardCheck, ScrollText, UserCheck, MessageSquare, Pin, Send, X, Syringe, FlaskConical, Stethoscope, Scissors, Download } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -173,8 +173,8 @@ function ConditionsTab({ id }: { id: string }) {
                 <TableCell>{c.onsetDate || "—"}</TableCell>
                 <TableCell>{c.isPrimary ? "Yes" : "No"}</TableCell>
                 <TableCell className="flex gap-1">
-                  <Button variant="ghost" size="sm" onClick={() => openEdit(c)}><Edit className="w-4 h-4 text-blue-500" /></Button>
-                  <Button variant="ghost" size="sm" onClick={() => delMut.mutate(c.id)}><Trash2 className="w-4 h-4 text-red-500" /></Button>
+                  <Button variant="ghost" size="sm" onClick={() => openEdit(c)} aria-label="Edit"><Edit className="w-4 h-4 text-blue-500" /></Button>
+                  <Button variant="ghost" size="sm" onClick={() => { if (confirm("Delete this item?")) delMut.mutate(c.id); }} aria-label="Delete"><Trash2 className="w-4 h-4 text-red-500" /></Button>
                 </TableCell>
               </TableRow>
             ))}
@@ -220,6 +220,35 @@ function MedicationsTab({ id }: { id: string }) {
 
   if (isLoading) return <p>Loading...</p>;
 
+  // Medication interaction checking - common known pairs
+  const INTERACTIONS: [string, string, string][] = [
+    ["warfarin", "aspirin", "Increased bleeding risk"],
+    ["warfarin", "ibuprofen", "Increased bleeding risk"],
+    ["warfarin", "nsaid", "Increased bleeding risk"],
+    ["metformin", "contrast", "Risk of lactic acidosis"],
+    ["lisinopril", "potassium", "Hyperkalemia risk"],
+    ["lisinopril", "spironolactone", "Hyperkalemia risk"],
+    ["simvastatin", "amiodarone", "Increased myopathy risk"],
+    ["simvastatin", "amlodipine", "Increased myopathy risk"],
+    ["methotrexate", "nsaid", "Methotrexate toxicity risk"],
+    ["methotrexate", "ibuprofen", "Methotrexate toxicity risk"],
+    ["digoxin", "amiodarone", "Digoxin toxicity risk"],
+    ["clopidogrel", "omeprazole", "Reduced clopidogrel efficacy"],
+    ["ssri", "tramadol", "Serotonin syndrome risk"],
+    ["fluoxetine", "tramadol", "Serotonin syndrome risk"],
+    ["sertraline", "tramadol", "Serotonin syndrome risk"],
+    ["lithium", "lisinopril", "Lithium toxicity risk"],
+    ["lithium", "ibuprofen", "Lithium toxicity risk"],
+  ];
+
+  const activeMeds = (meds || []).filter(m => m.status === "active").map(m => m.name.toLowerCase());
+  const interactions: string[] = [];
+  for (const [drug1, drug2, warning] of INTERACTIONS) {
+    const has1 = activeMeds.some(n => n.includes(drug1));
+    const has2 = activeMeds.some(n => n.includes(drug2));
+    if (has1 && has2) interactions.push(`${drug1} + ${drug2}: ${warning}`);
+  }
+
   const medForm = (
     <Form {...form}>
       <form onSubmit={form.handleSubmit((v) => editItem ? editMut.mutate(v) : addMut.mutate(v))} className="space-y-3">
@@ -235,6 +264,18 @@ function MedicationsTab({ id }: { id: string }) {
 
   return (
     <div className="space-y-4">
+      {interactions.length > 0 && (
+        <div className="bg-red-50 border border-red-200 rounded-lg p-3" role="alert">
+          <div className="flex items-center gap-2 mb-1">
+            <AlertTriangle className="w-4 h-4 text-red-600" />
+            <span className="font-semibold text-sm text-red-700">Drug Interaction Warning</span>
+          </div>
+          <ul className="text-xs text-red-600 space-y-1 ml-6 list-disc">
+            {interactions.map((w, i) => <li key={i}>{w}</li>)}
+          </ul>
+          <p className="text-[10px] text-red-400 mt-2">Based on common known interactions. Always verify with clinical pharmacist.</p>
+        </div>
+      )}
       <div className="flex justify-between items-center">
         <h3 className="font-semibold">Medications</h3>
         <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) form.reset(); }}>
@@ -254,8 +295,8 @@ function MedicationsTab({ id }: { id: string }) {
                 <TableCell>{m.prescribedBy || "—"}</TableCell>
                 <TableCell><Badge variant={m.status === 'active' ? 'default' : 'secondary'}>{m.status}</Badge></TableCell>
                 <TableCell className="flex gap-1">
-                  <Button variant="ghost" size="sm" onClick={() => openEdit(m)}><Edit className="w-4 h-4 text-blue-500" /></Button>
-                  <Button variant="ghost" size="sm" onClick={() => delMut.mutate(m.id)}><Trash2 className="w-4 h-4 text-red-500" /></Button>
+                  <Button variant="ghost" size="sm" onClick={() => openEdit(m)} aria-label="Edit medication"><Edit className="w-4 h-4 text-blue-500" /></Button>
+                  <Button variant="ghost" size="sm" onClick={() => { if (confirm("Delete this medication?")) delMut.mutate(m.id); }} aria-label="Delete medication"><Trash2 className="w-4 h-4 text-red-500" /></Button>
                 </TableCell>
               </TableRow>
             ))}
@@ -333,8 +374,8 @@ function AllergiesTab({ id }: { id: string }) {
                 <TableCell><Badge variant={a.severity === 'severe' ? 'destructive' : 'secondary'}>{a.severity}</Badge></TableCell>
                 <TableCell><Badge variant={a.status === 'active' ? 'default' : 'secondary'}>{a.status}</Badge></TableCell>
                 <TableCell className="flex gap-1">
-                  <Button variant="ghost" size="sm" onClick={() => openEdit(a)}><Edit className="w-4 h-4 text-blue-500" /></Button>
-                  <Button variant="ghost" size="sm" onClick={() => delMut.mutate(a.id)}><Trash2 className="w-4 h-4 text-red-500" /></Button>
+                  <Button variant="ghost" size="sm" onClick={() => openEdit(a)} aria-label="Edit allergy"><Edit className="w-4 h-4 text-blue-500" /></Button>
+                  <Button variant="ghost" size="sm" onClick={() => { if (confirm("Delete this allergy?")) delMut.mutate(a.id); }} aria-label="Delete allergy"><Trash2 className="w-4 h-4 text-red-500" /></Button>
                 </TableCell>
               </TableRow>
             ))}
@@ -492,8 +533,8 @@ function InsuranceTab({ id }: { id: string }) {
                 <TableCell className="capitalize">{i.insuranceType}</TableCell>
                 <TableCell><Badge variant={i.status === 'active' ? 'default' : 'secondary'}>{i.status}</Badge></TableCell>
                 <TableCell className="flex gap-1">
-                  <Button variant="ghost" size="sm" onClick={() => openEdit(i)}><Edit className="w-4 h-4 text-blue-500" /></Button>
-                  <Button variant="ghost" size="sm" onClick={() => delMut.mutate(i.id)}><Trash2 className="w-4 h-4 text-red-500" /></Button>
+                  <Button variant="ghost" size="sm" onClick={() => openEdit(i)} aria-label="Edit insurance"><Edit className="w-4 h-4 text-blue-500" /></Button>
+                  <Button variant="ghost" size="sm" onClick={() => { if (confirm("Delete this insurance record?")) delMut.mutate(i.id); }} aria-label="Delete insurance"><Trash2 className="w-4 h-4 text-red-500" /></Button>
                 </TableCell>
               </TableRow>
             ))}
@@ -703,6 +744,107 @@ function ScreeningsTab({ id }: { id: string }) {
             <tbody>{screenings.map((s: any) => (<tr key={s.id} className="border-b border-slate-50"><td className="py-2">{s.name}</td><td className="py-2 text-slate-500">{s.date || "—"}</td><td className="py-2"><Badge variant="outline" className="text-xs">{s.status}</Badge></td><td className="py-2 text-slate-500">{s.score || "—"}</td><td className="py-2 text-slate-500 max-w-40 truncate">{s.interpretation || "—"}</td><td className="py-2 flex gap-1"><button onClick={() => setEditItem(s)} className="text-blue-500 hover:text-blue-700"><Edit className="w-3 h-3" /></button><button onClick={() => deleteMut.mutate(s.id)} className="text-red-400 hover:text-red-600"><Trash2 className="w-3 h-3" /></button></td></tr>))}</tbody></table></div>
         )}
         {editItem && <Dialog open={!!editItem} onOpenChange={() => setEditItem(null)}><DialogContent><DialogHeader><DialogTitle>Edit Screening</DialogTitle></DialogHeader>{scrForm((d) => editMut.mutate(d), editItem)}</DialogContent></Dialog>}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ============================================================
+// Referrals Tab
+// ============================================================
+function ReferralsTab({ id }: { id: string }) {
+  const { toast } = useToast();
+  const [addOpen, setAddOpen] = useState(false);
+  const [editItem, setEditItem] = useState<any>(null);
+  const { data: referrals = [], isLoading } = useQuery<any[]>({
+    queryKey: [`/api/clinical/patients/${id}/referrals`],
+    queryFn: () => adminFetch(`/api/clinical/patients/${id}/referrals`).then(r => r.json()),
+  });
+  const addMut = useMutation({ mutationFn: (data: any) => adminFetch(`/api/clinical/patients/${id}/referrals`, { method: 'POST', body: JSON.stringify(data) }), onSuccess: () => { queryClient.invalidateQueries({ queryKey: [`/api/clinical/patients/${id}/referrals`] }); setAddOpen(false); toast({ title: "Referral created" }); }, onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }) });
+  const editMut = useMutation({ mutationFn: (data: any) => adminFetch(`/api/clinical/referrals/${editItem?.id}`, { method: 'PUT', body: JSON.stringify(data) }), onSuccess: () => { queryClient.invalidateQueries({ queryKey: [`/api/clinical/patients/${id}/referrals`] }); setEditItem(null); toast({ title: "Referral updated" }); }, onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }) });
+  const deleteMut = useMutation({ mutationFn: (refId: number) => adminFetch(`/api/clinical/referrals/${refId}`, { method: 'DELETE' }), onSuccess: () => { queryClient.invalidateQueries({ queryKey: [`/api/clinical/patients/${id}/referrals`] }); toast({ title: "Referral deleted" }); } });
+
+  const refForm = (onSubmit: (d: any) => void, defaults?: any) => (
+    <form onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); onSubmit(Object.fromEntries(fd)); }} className="grid grid-cols-2 gap-3">
+      <select name="referralType" defaultValue={defaults?.referralType || "specialist"} className="border rounded px-3 py-2 text-sm" aria-label="Referral type"><option value="specialist">Specialist</option><option value="imaging">Imaging</option><option value="lab">Lab</option><option value="therapy">Therapy</option><option value="other">Other</option></select>
+      <select name="urgency" defaultValue={defaults?.urgency || "routine"} className="border rounded px-3 py-2 text-sm" aria-label="Urgency"><option value="routine">Routine</option><option value="urgent">Urgent</option><option value="stat">STAT</option></select>
+      <Input name="referredTo" placeholder="Referred to (provider/facility) *" required defaultValue={defaults?.referredTo} className="col-span-2" />
+      <Input name="referredBy" placeholder="Referred by" defaultValue={defaults?.referredBy} />
+      <select name="status" defaultValue={defaults?.status || "pending"} className="border rounded px-3 py-2 text-sm" aria-label="Status"><option value="pending">Pending</option><option value="sent">Sent</option><option value="scheduled">Scheduled</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select>
+      <Textarea name="reason" placeholder="Reason for referral *" required defaultValue={defaults?.reason} className="col-span-2" />
+      <Input name="scheduledDate" type="date" placeholder="Scheduled date" defaultValue={defaults?.scheduledDate} />
+      <Input name="completedDate" type="date" placeholder="Completed date" defaultValue={defaults?.completedDate} />
+      <Textarea name="notes" placeholder="Notes" defaultValue={defaults?.notes} className="col-span-2" />
+      <Button type="submit" disabled={addMut.isPending || editMut.isPending} className="col-span-2">{(addMut.isPending || editMut.isPending) ? "Saving..." : "Save"}</Button>
+    </form>
+  );
+
+  const urgencyColor = (u: string) => u === "stat" ? "bg-red-100 text-red-700" : u === "urgent" ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-600";
+  const statusColor = (s: string) => s === "completed" ? "bg-green-100 text-green-700" : s === "cancelled" ? "bg-red-100 text-red-700" : s === "scheduled" ? "bg-blue-100 text-blue-700" : "bg-amber-100 text-amber-700";
+
+  if (isLoading) return <p className="text-sm text-slate-400 py-4">Loading...</p>;
+  return (
+    <Card>
+      <CardHeader className="pb-2 flex flex-row items-center justify-between">
+        <CardTitle className="text-sm">Referrals</CardTitle>
+        <Dialog open={addOpen} onOpenChange={setAddOpen}><DialogTrigger asChild><Button size="sm" variant="outline"><Plus className="w-3 h-3 mr-1" />Add</Button></DialogTrigger>
+          <DialogContent><DialogHeader><DialogTitle>Create Referral</DialogTitle></DialogHeader>{refForm((d) => addMut.mutate(d))}</DialogContent></Dialog>
+      </CardHeader>
+      <CardContent>
+        {referrals.length === 0 ? <p className="text-sm text-slate-400">No referrals on record.</p> : (
+          <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-slate-500 border-b"><th className="pb-2 font-medium">Type</th><th className="pb-2 font-medium">Referred To</th><th className="pb-2 font-medium">Urgency</th><th className="pb-2 font-medium">Status</th><th className="pb-2 font-medium">Date</th><th className="pb-2 font-medium w-20"></th></tr></thead>
+            <tbody>{referrals.map((r: any) => (<tr key={r.id} className="border-b border-slate-50"><td className="py-2 capitalize">{r.referralType}</td><td className="py-2">{r.referredTo}</td><td className="py-2"><Badge className={`text-xs ${urgencyColor(r.urgency)}`}>{r.urgency}</Badge></td><td className="py-2"><Badge className={`text-xs ${statusColor(r.status)}`}>{r.status}</Badge></td><td className="py-2 text-slate-500">{r.scheduledDate || r.completedDate || "—"}</td><td className="py-2 flex gap-1"><button onClick={() => setEditItem(r)} className="text-blue-500 hover:text-blue-700" aria-label="Edit referral"><Edit className="w-3 h-3" /></button><button onClick={() => { if (confirm("Delete this referral?")) deleteMut.mutate(r.id); }} className="text-red-400 hover:text-red-600" aria-label="Delete referral"><Trash2 className="w-3 h-3" /></button></td></tr>))}</tbody></table></div>
+        )}
+        {editItem && <Dialog open={!!editItem} onOpenChange={() => setEditItem(null)}><DialogContent><DialogHeader><DialogTitle>Edit Referral</DialogTitle></DialogHeader>{refForm((d) => editMut.mutate(d), editItem)}</DialogContent></Dialog>}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ============================================================
+// RPM Thresholds Tab
+// ============================================================
+function RpmTab({ id }: { id: string }) {
+  const { toast } = useToast();
+  const [addOpen, setAddOpen] = useState(false);
+  const [editItem, setEditItem] = useState<any>(null);
+  const { data: configs = [], isLoading } = useQuery<any[]>({
+    queryKey: [`/api/clinical/patients/${id}/rpm-thresholds`],
+    queryFn: () => adminFetch(`/api/clinical/patients/${id}/rpm-thresholds`).then(r => r.json()),
+  });
+  const addMut = useMutation({ mutationFn: (data: any) => adminFetch(`/api/clinical/patients/${id}/rpm-thresholds`, { method: 'POST', body: JSON.stringify(data) }), onSuccess: () => { queryClient.invalidateQueries({ queryKey: [`/api/clinical/patients/${id}/rpm-thresholds`] }); setAddOpen(false); toast({ title: "Threshold added" }); }, onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }) });
+  const editMut = useMutation({ mutationFn: (data: any) => adminFetch(`/api/clinical/rpm-thresholds/${editItem?.id}`, { method: 'PUT', body: JSON.stringify(data) }), onSuccess: () => { queryClient.invalidateQueries({ queryKey: [`/api/clinical/patients/${id}/rpm-thresholds`] }); setEditItem(null); toast({ title: "Threshold updated" }); }, onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }) });
+  const deleteMut = useMutation({ mutationFn: (cfgId: number) => adminFetch(`/api/clinical/rpm-thresholds/${cfgId}`, { method: 'DELETE' }), onSuccess: () => { queryClient.invalidateQueries({ queryKey: [`/api/clinical/patients/${id}/rpm-thresholds`] }); toast({ title: "Threshold deleted" }); } });
+
+  const rpmForm = (onSubmit: (d: any) => void, defaults?: any) => (
+    <form onSubmit={(e) => { e.preventDefault(); const fd = new FormData(e.currentTarget); const data: any = Object.fromEntries(fd); ['highValue1','lowValue1','highValue2','lowValue2'].forEach(k => { if (data[k]) data[k] = parseFloat(data[k]); else delete data[k]; }); data.isActive = data.isActive === "true"; data.notifyCareManager = data.notifyCareManager === "true"; onSubmit(data); }} className="grid grid-cols-2 gap-3">
+      <select name="metric" defaultValue={defaults?.metric || "blood_pressure"} className="border rounded px-3 py-2 text-sm col-span-2" aria-label="Metric">
+        <option value="blood_pressure">Blood Pressure</option><option value="heart_rate">Heart Rate</option><option value="blood_glucose">Blood Glucose</option><option value="oxygen_saturation">SpO2</option><option value="weight">Weight</option><option value="respiratory_rate">Respiratory Rate</option><option value="temperature">Temperature</option>
+      </select>
+      <Input name="highValue1" type="number" step="0.1" placeholder="High threshold (systolic)" defaultValue={defaults?.highValue1} />
+      <Input name="lowValue1" type="number" step="0.1" placeholder="Low threshold (systolic)" defaultValue={defaults?.lowValue1} />
+      <Input name="highValue2" type="number" step="0.1" placeholder="High threshold 2 (diastolic)" defaultValue={defaults?.highValue2} />
+      <Input name="lowValue2" type="number" step="0.1" placeholder="Low threshold 2 (diastolic)" defaultValue={defaults?.lowValue2} />
+      <select name="isActive" defaultValue={String(defaults?.isActive ?? true)} className="border rounded px-3 py-2 text-sm" aria-label="Active"><option value="true">Active</option><option value="false">Inactive</option></select>
+      <select name="notifyCareManager" defaultValue={String(defaults?.notifyCareManager ?? true)} className="border rounded px-3 py-2 text-sm" aria-label="Notify"><option value="true">Notify Care Manager</option><option value="false">No Notification</option></select>
+      <Button type="submit" disabled={addMut.isPending || editMut.isPending} className="col-span-2">{(addMut.isPending || editMut.isPending) ? "Saving..." : "Save"}</Button>
+    </form>
+  );
+
+  if (isLoading) return <p className="text-sm text-slate-400 py-4">Loading...</p>;
+  return (
+    <Card>
+      <CardHeader className="pb-2 flex flex-row items-center justify-between">
+        <CardTitle className="text-sm">RPM Threshold Configuration</CardTitle>
+        <Dialog open={addOpen} onOpenChange={setAddOpen}><DialogTrigger asChild><Button size="sm" variant="outline"><Plus className="w-3 h-3 mr-1" />Add Threshold</Button></DialogTrigger>
+          <DialogContent><DialogHeader><DialogTitle>Add RPM Threshold</DialogTitle></DialogHeader>{rpmForm((d) => addMut.mutate(d))}</DialogContent></Dialog>
+      </CardHeader>
+      <CardContent>
+        {configs.length === 0 ? <p className="text-sm text-slate-400">No RPM thresholds configured. Add thresholds to monitor vital signs.</p> : (
+          <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-slate-500 border-b"><th className="pb-2 font-medium">Metric</th><th className="pb-2 font-medium">High</th><th className="pb-2 font-medium">Low</th><th className="pb-2 font-medium">Active</th><th className="pb-2 font-medium">Notify</th><th className="pb-2 font-medium w-20"></th></tr></thead>
+            <tbody>{configs.map((c: any) => (<tr key={c.id} className="border-b border-slate-50"><td className="py-2 capitalize">{c.metric.replace(/_/g, " ")}</td><td className="py-2 text-slate-600">{c.highValue1 != null ? `${c.highValue1}${c.highValue2 != null ? `/${c.highValue2}` : ""}` : "—"}</td><td className="py-2 text-slate-600">{c.lowValue1 != null ? `${c.lowValue1}${c.lowValue2 != null ? `/${c.lowValue2}` : ""}` : "—"}</td><td className="py-2">{c.isActive ? <Badge className="bg-green-100 text-green-700 text-xs">Active</Badge> : <Badge variant="outline" className="text-xs">Off</Badge>}</td><td className="py-2">{c.notifyCareManager ? "Yes" : "No"}</td><td className="py-2 flex gap-1"><button onClick={() => setEditItem(c)} className="text-blue-500 hover:text-blue-700" aria-label="Edit threshold"><Edit className="w-3 h-3" /></button><button onClick={() => { if (confirm("Delete this threshold?")) deleteMut.mutate(c.id); }} className="text-red-400 hover:text-red-600" aria-label="Delete threshold"><Trash2 className="w-3 h-3" /></button></td></tr>))}</tbody></table></div>
+        )}
+        {editItem && <Dialog open={!!editItem} onOpenChange={() => setEditItem(null)}><DialogContent><DialogHeader><DialogTitle>Edit RPM Threshold</DialogTitle></DialogHeader>{rpmForm((d) => editMut.mutate(d), editItem)}</DialogContent></Dialog>}
       </CardContent>
     </Card>
   );
@@ -938,7 +1080,10 @@ function CarePlansTab({ id }: { id: string }) {
                 <TableCell className="font-medium">{p.title}</TableCell>
                 <TableCell><Badge variant={p.status === 'active' ? 'default' : 'secondary'}>{p.status}</Badge></TableCell>
                 <TableCell>{p.createdAt ? new Date(p.createdAt).toLocaleDateString() : "—"}</TableCell>
-                <TableCell><Button variant="ghost" size="sm" onClick={() => openEditPlan(p)}><Edit className="w-4 h-4 text-blue-500" /></Button></TableCell>
+                <TableCell className="flex gap-1">
+                  <Button variant="ghost" size="sm" onClick={() => openEditPlan(p)} aria-label="Edit care plan"><Edit className="w-4 h-4 text-blue-500" /></Button>
+                  <Button variant="ghost" size="sm" onClick={() => { adminFetch(`/api/clinical/care-plans/${p.id}/export`).then(r => r.text()).then(html => { const w = window.open('', '_blank'); if (w) { w.document.write(html); w.document.close(); } }); }} aria-label="Export care plan"><Download className="w-4 h-4 text-green-600" /></Button>
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -1146,6 +1291,8 @@ export default function PatientChart() {
           <TabsTrigger value="time-logs"><Clock className="w-3.5 h-3.5 mr-1" />Time Logs</TabsTrigger>
           <TabsTrigger value="sdoh"><Home className="w-3.5 h-3.5 mr-1" />SDOH</TabsTrigger>
           <TabsTrigger value="acp"><ScrollText className="w-3.5 h-3.5 mr-1" />ACP</TabsTrigger>
+          <TabsTrigger value="referrals"><Send className="w-3.5 h-3.5 mr-1" />Referrals</TabsTrigger>
+          <TabsTrigger value="rpm"><Zap className="w-3.5 h-3.5 mr-1" />RPM</TabsTrigger>
           <TabsTrigger value="team-notes"><MessageSquare className="w-3.5 h-3.5 mr-1" />Team Notes</TabsTrigger>
         </TabsList>
         <TabsContent value="overview"><OverviewTab patient={patient} id={id} /></TabsContent>
@@ -1163,6 +1310,8 @@ export default function PatientChart() {
         <TabsContent value="time-logs"><TimeLogsTab id={id} /></TabsContent>
         <TabsContent value="sdoh"><SDOHTab id={id} /></TabsContent>
         <TabsContent value="acp"><ACPTab id={id} /></TabsContent>
+        <TabsContent value="referrals"><ReferralsTab id={id} /></TabsContent>
+        <TabsContent value="rpm"><RpmTab id={id} /></TabsContent>
         <TabsContent value="team-notes"><TeamNotesTab id={id} /></TabsContent>
       </Tabs>
     </div>

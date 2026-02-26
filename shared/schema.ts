@@ -1769,3 +1769,31 @@ export const patientPortalSessions = pgTable("patient_portal_sessions", {
   lastActivityAt: timestamp("last_activity_at").defaultNow(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
+
+// ─── Clinical Referrals ────────────────────────────────────────────────────────
+
+export const clinicalReferrals = pgTable("clinical_referrals", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  practiceId: integer("practice_id").notNull(),
+  referralType: text("referral_type").notNull(), // specialist, imaging, lab, therapy, other
+  referredTo: text("referred_to").notNull(), // provider/facility name
+  referredBy: text("referred_by"), // staff who initiated
+  reason: text("reason").notNull(),
+  urgency: text("urgency").notNull().default("routine"), // stat, urgent, routine
+  status: text("status").notNull().default("pending"), // pending, sent, scheduled, completed, cancelled
+  notes: text("notes"),
+  scheduledDate: text("scheduled_date"),
+  completedDate: text("completed_date"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertClinicalReferralSchema = createInsertSchema(clinicalReferrals).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertClinicalReferral = z.infer<typeof insertClinicalReferralSchema>;
+export type ClinicalReferral = typeof clinicalReferrals.$inferSelect;

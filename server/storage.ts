@@ -1,4 +1,4 @@
-import { users, contactInquiries, nightCoverageInquiries, woundCareReferrals, adminUsers, adminSessions, practices, programSnapshots, revenueSnapshots, revenueByCode, cptBillingCodes, patients, patientConditions, patientMedications, patientAllergies, patientVitals, patientInsurance, patientProcedures, patientEncounters, programEnrollments, carePlans, carePlanItems, timeLogs, clinicalTasks, patientAssessments, calendarEvents, sdohAssessments, acpRecords, claims, carePlanTemplates, carePlanTemplateItems, poorEngagementForms, billingEvaluationForms, invoices, invoiceLineItems, auditLogs, loginAttempts, passwordHistory, callSessions, transcripts, soapNotes, timeEntries, type User, type InsertUser, type ContactInquiry, type InsertContactInquiry, type NightCoverageInquiry, type InsertNightCoverageInquiry, type WoundCareReferral, type InsertWoundCareReferral, type AdminUser, type InsertAdminUser, type AdminSession, type Practice, type InsertPractice, type ProgramSnapshot, type InsertProgramSnapshot, type RevenueSnapshot, type InsertRevenueSnapshot, type RevenueByCode, type CptBillingCode, type InsertCptBillingCode, type Patient, type InsertPatient, type PatientCondition, type InsertPatientCondition, type PatientMedication, type InsertPatientMedication, type PatientAllergy, type InsertPatientAllergy, type PatientVital, type InsertPatientVital, type PatientInsurance, type InsertPatientInsurance, type PatientProcedure, type InsertPatientProcedure, type PatientEncounter, type InsertPatientEncounter, type ProgramEnrollment, type InsertProgramEnrollment, type CarePlan, type InsertCarePlan, type CarePlanItem, type InsertCarePlanItem, type TimeLog, type InsertTimeLog, type ClinicalTask, type InsertClinicalTask, type PatientAssessment, type InsertPatientAssessment, type CalendarEvent, type InsertCalendarEvent, type SdohAssessment, type InsertSdohAssessment, type AcpRecord, type InsertAcpRecord, type Claim, type InsertClaim, type CarePlanTemplate, type InsertCarePlanTemplate, type CarePlanTemplateItem, type InsertCarePlanTemplateItem, type PoorEngagementForm, type InsertPoorEngagementForm, type BillingEvaluationForm, type InsertBillingEvaluationForm, type Invoice, type InsertInvoice, type InvoiceLineItem, type InsertInvoiceLineItem, invoiceRates, type InvoiceRate, type InsertInvoiceRate, tcStaffTimeLogs, type TcStaffTimeLog, type InsertTcStaffTimeLog, type AuditLog, type LoginAttempt, type PasswordHistory, passwordResetTokens, type CallSession, type InsertCallSession, type Transcript, type InsertTranscript, type SoapNote, type InsertSoapNote, type TimeEntry, type InsertTimeEntry, eraUploads, eraLineItems, callLogs, thresholdAlerts, tcAppointments, type CallLog, type InsertCallLog, type ThresholdAlert, type InsertThresholdAlert, type TcAppointment, outreachRules, type OutreachRule, type InsertOutreachRule, careTeamMessages, type CareTeamMessage, type InsertCareTeamMessage, patientImmunizations, type PatientImmunization, type InsertPatientImmunization, patientLabResults, type PatientLabResult, type InsertPatientLabResult, patientScreenings, type PatientScreening, type InsertPatientScreening } from "@shared/schema";
+import { users, contactInquiries, nightCoverageInquiries, woundCareReferrals, adminUsers, adminSessions, practices, programSnapshots, revenueSnapshots, revenueByCode, cptBillingCodes, patients, patientConditions, patientMedications, patientAllergies, patientVitals, patientInsurance, patientProcedures, patientEncounters, programEnrollments, carePlans, carePlanItems, timeLogs, clinicalTasks, patientAssessments, calendarEvents, sdohAssessments, acpRecords, claims, carePlanTemplates, carePlanTemplateItems, poorEngagementForms, billingEvaluationForms, invoices, invoiceLineItems, auditLogs, loginAttempts, passwordHistory, callSessions, transcripts, soapNotes, timeEntries, type User, type InsertUser, type ContactInquiry, type InsertContactInquiry, type NightCoverageInquiry, type InsertNightCoverageInquiry, type WoundCareReferral, type InsertWoundCareReferral, type AdminUser, type InsertAdminUser, type AdminSession, type Practice, type InsertPractice, type ProgramSnapshot, type InsertProgramSnapshot, type RevenueSnapshot, type InsertRevenueSnapshot, type RevenueByCode, type CptBillingCode, type InsertCptBillingCode, type Patient, type InsertPatient, type PatientCondition, type InsertPatientCondition, type PatientMedication, type InsertPatientMedication, type PatientAllergy, type InsertPatientAllergy, type PatientVital, type InsertPatientVital, type PatientInsurance, type InsertPatientInsurance, type PatientProcedure, type InsertPatientProcedure, type PatientEncounter, type InsertPatientEncounter, type ProgramEnrollment, type InsertProgramEnrollment, type CarePlan, type InsertCarePlan, type CarePlanItem, type InsertCarePlanItem, type TimeLog, type InsertTimeLog, type ClinicalTask, type InsertClinicalTask, type PatientAssessment, type InsertPatientAssessment, type CalendarEvent, type InsertCalendarEvent, type SdohAssessment, type InsertSdohAssessment, type AcpRecord, type InsertAcpRecord, type Claim, type InsertClaim, type CarePlanTemplate, type InsertCarePlanTemplate, type CarePlanTemplateItem, type InsertCarePlanTemplateItem, type PoorEngagementForm, type InsertPoorEngagementForm, type BillingEvaluationForm, type InsertBillingEvaluationForm, type Invoice, type InsertInvoice, type InvoiceLineItem, type InsertInvoiceLineItem, invoiceRates, type InvoiceRate, type InsertInvoiceRate, tcStaffTimeLogs, type TcStaffTimeLog, type InsertTcStaffTimeLog, type AuditLog, type LoginAttempt, type PasswordHistory, passwordResetTokens, type CallSession, type InsertCallSession, type Transcript, type InsertTranscript, type SoapNote, type InsertSoapNote, type TimeEntry, type InsertTimeEntry, eraUploads, eraLineItems, callLogs, thresholdAlerts, tcAppointments, type CallLog, type InsertCallLog, type ThresholdAlert, type InsertThresholdAlert, type TcAppointment, outreachRules, type OutreachRule, type InsertOutreachRule, careTeamMessages, type CareTeamMessage, type InsertCareTeamMessage, patientImmunizations, type PatientImmunization, type InsertPatientImmunization, patientLabResults, type PatientLabResult, type InsertPatientLabResult, patientScreenings, type PatientScreening, type InsertPatientScreening, clinicalReferrals, type ClinicalReferral, type InsertClinicalReferral, rpmThresholdConfigs, type RpmThresholdConfig, type InsertRpmThresholdConfig, rpmThresholdAlerts, type RpmThresholdAlert, type InsertRpmThresholdAlert } from "@shared/schema";
 import { db } from "./db";
 import { eq, ne, and, desc, or, ilike, sql, gte, lte, isNull, lt } from "drizzle-orm";
 import {
@@ -273,6 +273,22 @@ export interface IStorage {
   createCareTeamMessage(data: InsertCareTeamMessage): Promise<CareTeamMessage>;
   deleteCareTeamMessage(id: number): Promise<void>;
   pinCareTeamMessage(id: number, isPinned: boolean): Promise<CareTeamMessage | undefined>;
+
+  // Clinical Referrals
+  getReferrals(patientId?: number, practiceId?: number): Promise<ClinicalReferral[]>;
+  createReferral(data: InsertClinicalReferral): Promise<ClinicalReferral>;
+  updateReferral(id: number, updates: Partial<InsertClinicalReferral>): Promise<ClinicalReferral | undefined>;
+  deleteReferral(id: number): Promise<void>;
+
+  // RPM Threshold Configs
+  getRpmThresholdConfigs(patientId: number): Promise<RpmThresholdConfig[]>;
+  createRpmThresholdConfig(data: InsertRpmThresholdConfig): Promise<RpmThresholdConfig>;
+  updateRpmThresholdConfig(id: number, updates: Partial<InsertRpmThresholdConfig>): Promise<RpmThresholdConfig | undefined>;
+  deleteRpmThresholdConfig(id: number): Promise<void>;
+
+  // RPM Threshold Alerts
+  getRpmThresholdAlerts(patientId?: number, practiceId?: number): Promise<RpmThresholdAlert[]>;
+  dismissRpmThresholdAlert(id: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2592,6 +2608,95 @@ export class DatabaseStorage implements IStorage {
   async pinCareTeamMessage(id: number, isPinned: boolean): Promise<CareTeamMessage | undefined> {
     const [msg] = await db.update(careTeamMessages).set({ isPinned }).where(eq(careTeamMessages.id, id)).returning();
     return msg;
+  }
+
+  // ============================================================
+  // Clinical Referrals
+  // ============================================================
+
+  async getReferrals(patientId?: number, practiceId?: number): Promise<ClinicalReferral[]> {
+    const conditions = [];
+    if (patientId) conditions.push(eq(clinicalReferrals.patientId, patientId));
+    if (practiceId) conditions.push(eq(clinicalReferrals.practiceId, practiceId));
+    const rows = await db.select().from(clinicalReferrals)
+      .where(conditions.length ? and(...conditions) : undefined)
+      .orderBy(desc(clinicalReferrals.createdAt));
+    return rows.map(r => ({
+      ...r,
+      referredTo: decryptField(r.referredTo),
+      referredBy: r.referredBy ? decryptField(r.referredBy) : r.referredBy,
+      reason: decryptField(r.reason),
+      notes: r.notes ? decryptField(r.notes) : r.notes,
+    }));
+  }
+
+  async createReferral(data: InsertClinicalReferral): Promise<ClinicalReferral> {
+    const encrypted = {
+      ...data,
+      referredTo: encryptField(data.referredTo),
+      referredBy: data.referredBy ? encryptField(data.referredBy) : null,
+      reason: encryptField(data.reason),
+      notes: data.notes ? encryptField(data.notes) : null,
+    };
+    const [result] = await db.insert(clinicalReferrals).values(encrypted).returning();
+    return { ...result, referredTo: decryptField(result.referredTo), referredBy: result.referredBy ? decryptField(result.referredBy) : result.referredBy, reason: decryptField(result.reason), notes: result.notes ? decryptField(result.notes) : result.notes };
+  }
+
+  async updateReferral(id: number, updates: Partial<InsertClinicalReferral>): Promise<ClinicalReferral | undefined> {
+    const encrypted: any = { ...updates, updatedAt: new Date() };
+    if (updates.referredTo !== undefined) encrypted.referredTo = encryptField(updates.referredTo);
+    if (updates.referredBy !== undefined) encrypted.referredBy = updates.referredBy ? encryptField(updates.referredBy) : null;
+    if (updates.reason !== undefined) encrypted.reason = encryptField(updates.reason);
+    if (updates.notes !== undefined) encrypted.notes = updates.notes ? encryptField(updates.notes) : null;
+    const [updated] = await db.update(clinicalReferrals).set(encrypted).where(eq(clinicalReferrals.id, id)).returning();
+    if (!updated) return undefined;
+    return { ...updated, referredTo: decryptField(updated.referredTo), referredBy: updated.referredBy ? decryptField(updated.referredBy) : updated.referredBy, reason: decryptField(updated.reason), notes: updated.notes ? decryptField(updated.notes) : updated.notes };
+  }
+
+  async deleteReferral(id: number): Promise<void> {
+    await db.delete(clinicalReferrals).where(eq(clinicalReferrals.id, id));
+  }
+
+  // ============================================================
+  // RPM Threshold Configs
+  // ============================================================
+
+  async getRpmThresholdConfigs(patientId: number): Promise<RpmThresholdConfig[]> {
+    return db.select().from(rpmThresholdConfigs)
+      .where(eq(rpmThresholdConfigs.patientId, patientId))
+      .orderBy(desc(rpmThresholdConfigs.createdAt));
+  }
+
+  async createRpmThresholdConfig(data: InsertRpmThresholdConfig): Promise<RpmThresholdConfig> {
+    const [result] = await db.insert(rpmThresholdConfigs).values(data).returning();
+    return result;
+  }
+
+  async updateRpmThresholdConfig(id: number, updates: Partial<InsertRpmThresholdConfig>): Promise<RpmThresholdConfig | undefined> {
+    const [updated] = await db.update(rpmThresholdConfigs).set({ ...updates, updatedAt: new Date() }).where(eq(rpmThresholdConfigs.id, id)).returning();
+    return updated;
+  }
+
+  async deleteRpmThresholdConfig(id: number): Promise<void> {
+    await db.delete(rpmThresholdConfigs).where(eq(rpmThresholdConfigs.id, id));
+  }
+
+  // ============================================================
+  // RPM Threshold Alerts
+  // ============================================================
+
+  async getRpmThresholdAlerts(patientId?: number, practiceId?: number): Promise<RpmThresholdAlert[]> {
+    const conditions = [];
+    if (patientId) conditions.push(eq(rpmThresholdAlerts.patientId, patientId));
+    if (practiceId) conditions.push(eq(rpmThresholdAlerts.practiceId, practiceId));
+    conditions.push(eq(rpmThresholdAlerts.isDismissed, false));
+    return db.select().from(rpmThresholdAlerts)
+      .where(and(...conditions))
+      .orderBy(desc(rpmThresholdAlerts.createdAt));
+  }
+
+  async dismissRpmThresholdAlert(id: number): Promise<void> {
+    await db.update(rpmThresholdAlerts).set({ isDismissed: true }).where(eq(rpmThresholdAlerts.id, id));
   }
 }
 

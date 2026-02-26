@@ -7,7 +7,7 @@ import { z } from "zod";
 import { queryClient } from "@/lib/queryClient";
 import { adminFetch } from "@/lib/admin-auth";
 import { useToast } from "@/hooks/use-toast";
-import { Search, Plus, ChevronLeft, ChevronRight, User, UserCheck, UserX, Phone, Clock, UserMinus, Star } from "lucide-react";
+import { Search, Plus, ChevronLeft, ChevronRight, User, UserCheck, UserX, Phone, Clock, UserMinus, Star, ClipboardList } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -127,6 +127,9 @@ export default function PatientsPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [statusDialogOpen, setStatusDialogOpen] = useState(false);
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkSelected, setBulkSelected] = useState<Set<number>>(new Set());
+  const [bulkProgram, setBulkProgram] = useState("CCM");
   const [newStatus, setNewStatus] = useState("");
   const [unenrolledReason, setUnenrolledReason] = useState("");
   const { toast } = useToast();
@@ -209,6 +212,26 @@ export default function PatientsPage() {
     },
   });
 
+  const bulkEnrollMut = useMutation({
+    mutationFn: async () => {
+      const res = await adminFetch('/api/clinical/enrollments/bulk', {
+        method: 'POST',
+        body: JSON.stringify({ patientIds: Array.from(bulkSelected), programType: bulkProgram, practiceId: 1 }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    },
+    onSuccess: (data: any) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients'] });
+      toast({ title: "Bulk enrollment complete", description: `${data.enrolled} of ${data.totalRequested} patients enrolled in ${bulkProgram}` });
+      setBulkOpen(false);
+      setBulkSelected(new Set());
+    },
+    onError: (error: Error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
   const onSubmit = (values: CreatePatientForm) => {
     createMutation.mutate(values);
   };
@@ -235,7 +258,14 @@ export default function PatientsPage() {
           <h1 className="text-2xl font-bold text-slate-900">Patients</h1>
           <p className="text-sm text-slate-500 mt-1">{total} patients shown</p>
         </div>
-        <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+        <div className="flex gap-2">
+          {bulkSelected.size > 0 && (
+            <Button variant="outline" className="gap-2" onClick={() => setBulkOpen(true)}>
+              <ClipboardList className="w-4 h-4" />
+              Bulk Enroll ({bulkSelected.size})
+            </Button>
+          )}
+          <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
           <DialogTrigger asChild>
             <Button className="gap-2">
               <Plus className="w-4 h-4" />
@@ -368,6 +398,7 @@ export default function PatientsPage() {
             </Form>
           </DialogContent>
         </Dialog>
+        </div>
       </div>
 
       <Tabs value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setUnenrolledReasonFilter(null); setPage(1); }}>
@@ -436,6 +467,7 @@ export default function PatientsPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead className="w-10"><input type="checkbox" className="rounded" aria-label="Select all" checked={patients.length > 0 && patients.every(p => bulkSelected.has(p.id))} onChange={(e) => { const next = new Set(bulkSelected); if (e.target.checked) patients.forEach(p => next.add(p.id)); else patients.forEach(p => next.delete(p.id)); setBulkSelected(next); }} /></TableHead>
                     <TableHead>Name</TableHead>
                     <TableHead>MRN</TableHead>
                     <TableHead>DOB</TableHead>
@@ -450,6 +482,7 @@ export default function PatientsPage() {
                 <TableBody>
                   {patients.map((patient) => (
                     <TableRow key={patient.id} className="cursor-pointer hover:bg-slate-50">
+                      <TableCell><input type="checkbox" className="rounded" aria-label={`Select ${patient.firstName} ${patient.lastName}`} checked={bulkSelected.has(patient.id)} onChange={(e) => { const next = new Set(bulkSelected); if (e.target.checked) next.add(patient.id); else next.delete(patient.id); setBulkSelected(next); }} /></TableCell>
                       <TableCell>
                         <div className="flex items-center gap-2">
                           <Link href={`/clinical/patients/${patient.id}`}>
@@ -586,6 +619,32 @@ export default function PatientsPage() {
                 disabled={statusMutation.isPending || (newStatus === "unenrolled" && !unenrolledReason)}
               >
                 {statusMutation.isPending ? "Updating..." : "Update Status"}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={bulkOpen} onOpenChange={setBulkOpen}>
+        <DialogContent className="sm:max-w-[400px]">
+          <DialogHeader>
+            <DialogTitle>Bulk Enroll {bulkSelected.size} Patients</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <p className="text-sm text-slate-500">Enroll the selected patients in a program. A care plan will be auto-created for each.</p>
+            <div>
+              <label className="text-sm font-medium">Program</label>
+              <Select value={bulkProgram} onValueChange={setBulkProgram}>
+                <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {["CCM","PCM","BHI","RPM","RTM","TCM","APCM","AWV"].map(p => <SelectItem key={p} value={p}>{p}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex justify-end gap-3 pt-2">
+              <Button variant="outline" onClick={() => setBulkOpen(false)}>Cancel</Button>
+              <Button onClick={() => bulkEnrollMut.mutate()} disabled={bulkEnrollMut.isPending}>
+                {bulkEnrollMut.isPending ? "Enrolling..." : `Enroll ${bulkSelected.size} Patients`}
               </Button>
             </div>
           </div>

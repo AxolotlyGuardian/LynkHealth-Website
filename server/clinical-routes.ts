@@ -24,6 +24,8 @@ import {
   insertPatientImmunizationSchema,
   insertPatientLabResultSchema,
   insertPatientScreeningSchema,
+  insertClinicalReferralSchema,
+  insertRpmThresholdConfigSchema,
   callLogs,
   thresholdAlerts,
   acpRecords,
@@ -654,6 +656,33 @@ export function registerClinicalRoutes(app: Express) {
       res.json(enrollment);
     } catch (error) {
       res.status(500).json({ error: "Failed to update enrollment" });
+    }
+  });
+
+  // Bulk enrollment - enroll multiple patients in a program at once
+  app.post("/api/clinical/enrollments/bulk", ...clinicalAuth, async (req, res) => {
+    try {
+      const { patientIds, programType, practiceId } = req.body;
+      if (!Array.isArray(patientIds) || !programType || !practiceId) {
+        return res.status(400).json({ error: "patientIds (array), programType, and practiceId are required" });
+      }
+      const results: { patientId: number; success: boolean; error?: string }[] = [];
+      for (const patientId of patientIds) {
+        try {
+          const enrollment = await storage.createEnrollment({ patientId, programType, practiceId, status: "enrolled" });
+          // Auto-create care plan
+          try {
+            await storage.createCarePlan({ patientId, enrollmentId: enrollment.id, title: `${programType} Care Plan`, status: "active" });
+          } catch { /* best-effort */ }
+          results.push({ patientId, success: true });
+        } catch (e: any) {
+          results.push({ patientId, success: false, error: e.message });
+        }
+      }
+      const successCount = results.filter(r => r.success).length;
+      res.json({ totalRequested: patientIds.length, enrolled: successCount, failed: patientIds.length - successCount, results });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to perform bulk enrollment" });
     }
   });
 
@@ -2311,6 +2340,164 @@ export function registerClinicalRoutes(app: Express) {
       res.json(alerts);
     } catch (error) {
       res.status(500).json({ error: "Failed to get threshold alerts" });
+    }
+  });
+
+  // ============================================================
+  // Clinical Referrals
+  // ============================================================
+
+  app.get("/api/clinical/patients/:id/referrals", ...clinicalAuth, async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const referrals = await storage.getReferrals(patientId);
+      res.json(referrals);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to get referrals" });
+    }
+  });
+
+  app.post("/api/clinical/patients/:id/referrals", ...clinicalAuth, async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const practiceId = getRequestPracticeId(req);
+      const data = insertClinicalReferralSchema.parse({ ...req.body, patientId, practiceId });
+      const referral = await storage.createReferral(data);
+      res.status(201).json(referral);
+    } catch (error) {
+      if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
+      res.status(500).json({ error: "Failed to create referral" });
+    }
+  });
+
+  app.put("/api/clinical/referrals/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      const referral = await storage.updateReferral(parseInt(req.params.id), req.body);
+      if (!referral) return res.status(404).json({ error: "Referral not found" });
+      res.json(referral);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update referral" });
+    }
+  });
+
+  app.delete("/api/clinical/referrals/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      await storage.deleteReferral(parseInt(req.params.id));
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete referral" });
+    }
+  });
+
+  // ============================================================
+  // RPM Threshold Configs
+  // ============================================================
+
+  app.get("/api/clinical/patients/:id/rpm-thresholds", ...clinicalAuth, async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const configs = await storage.getRpmThresholdConfigs(patientId);
+      res.json(configs);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to get RPM thresholds" });
+    }
+  });
+
+  app.post("/api/clinical/patients/:id/rpm-thresholds", ...clinicalAuth, async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const practiceId = getRequestPracticeId(req);
+      const data = insertRpmThresholdConfigSchema.parse({ ...req.body, patientId, practiceId, createdBy: req.adminUser?.id });
+      const config = await storage.createRpmThresholdConfig(data);
+      res.status(201).json(config);
+    } catch (error) {
+      if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
+      res.status(500).json({ error: "Failed to create RPM threshold" });
+    }
+  });
+
+  app.put("/api/clinical/rpm-thresholds/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      const config = await storage.updateRpmThresholdConfig(parseInt(req.params.id), req.body);
+      if (!config) return res.status(404).json({ error: "RPM threshold not found" });
+      res.json(config);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update RPM threshold" });
+    }
+  });
+
+  app.delete("/api/clinical/rpm-thresholds/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      await storage.deleteRpmThresholdConfig(parseInt(req.params.id));
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete RPM threshold" });
+    }
+  });
+
+  // RPM Threshold Alerts
+  app.get("/api/clinical/rpm-alerts", ...clinicalAuth, async (req, res) => {
+    try {
+      const practiceId = getRequestPracticeId(req);
+      const patientId = req.query.patientId ? parseInt(req.query.patientId as string) : undefined;
+      const alerts = await storage.getRpmThresholdAlerts(patientId, practiceId);
+      res.json(alerts);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to get RPM alerts" });
+    }
+  });
+
+  app.post("/api/clinical/rpm-alerts/:id/dismiss", ...clinicalAuth, async (req, res) => {
+    try {
+      await storage.dismissRpmThresholdAlert(parseInt(req.params.id));
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to dismiss RPM alert" });
+    }
+  });
+
+  // ============================================================
+  // Care Plan Export (HTML for PDF printing)
+  // ============================================================
+
+  app.get("/api/clinical/care-plans/:id/export", ...clinicalAuth, async (req, res) => {
+    try {
+      const plan = await storage.getCarePlan(parseInt(req.params.id));
+      if (!plan) return res.status(404).json({ error: "Care plan not found" });
+      const items = await storage.getCarePlanItems(plan.id);
+      const patient = await storage.getPatient(plan.patientId);
+      if (!patient) return res.status(404).json({ error: "Patient not found" });
+
+      const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Care Plan - ${patient.lastName}, ${patient.firstName}</title>
+<style>body{font-family:Arial,sans-serif;max-width:800px;margin:0 auto;padding:20px;color:#333}
+h1{color:#1e3a5f;border-bottom:2px solid #d4a017;padding-bottom:8px}
+h2{color:#1e3a5f;margin-top:24px}
+table{width:100%;border-collapse:collapse;margin:12px 0}
+th,td{border:1px solid #ddd;padding:8px;text-align:left;font-size:13px}
+th{background:#f8f9fa;font-weight:600}
+.meta{color:#666;font-size:13px;margin:4px 0}
+.badge{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600}
+.active{background:#dcfce7;color:#166534}.completed{background:#dbeafe;color:#1e40af}
+.footer{margin-top:40px;border-top:1px solid #eee;padding-top:12px;font-size:11px;color:#999}
+@media print{body{padding:0}}</style></head><body>
+<h1>Care Plan</h1>
+<p class="meta"><strong>Patient:</strong> ${patient.lastName}, ${patient.firstName} ${patient.dateOfBirth ? `| DOB: ${patient.dateOfBirth}` : ""} ${patient.mrn ? `| MRN: ${patient.mrn}` : ""}</p>
+<p class="meta"><strong>Plan:</strong> ${plan.title || "Untitled"} | <strong>Status:</strong> <span class="badge ${plan.status}">${plan.status}</span></p>
+<p class="meta"><strong>Created:</strong> ${plan.createdAt ? new Date(plan.createdAt).toLocaleDateString() : "—"}</p>
+${items.length > 0 ? `<h2>Care Plan Items</h2>
+<table><thead><tr><th>Item</th><th>Type</th><th>Status</th><th>Due Date</th><th>Notes</th></tr></thead>
+<tbody>${items.map(i => `<tr><td>${i.title || ""}</td><td>${i.type || ""}</td><td><span class="badge ${i.status}">${i.status || ""}</span></td><td>${i.dueDate || "—"}</td><td>${i.notes || ""}</td></tr>`).join("")}</tbody></table>` : "<p>No care plan items defined.</p>"}
+<div class="footer"><p>Generated by Lynk Health on ${new Date().toLocaleDateString()} at ${new Date().toLocaleTimeString()}</p>
+<p>This document is for clinical use only and contains protected health information.</p></div></body></html>`;
+
+      res.setHeader("Content-Type", "text/html");
+      res.send(html);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to export care plan" });
     }
   });
 
