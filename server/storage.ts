@@ -962,6 +962,17 @@ export class DatabaseStorage implements IStorage {
     return { ...result, description: decryptField(result.description) };
   }
 
+  async updatePatientCondition(id: number, updates: Partial<InsertPatientCondition>): Promise<PatientCondition | undefined> {
+    const encrypted: any = { ...updates };
+    if (updates.description !== undefined) encrypted.description = updates.description ? encryptField(updates.description) : null;
+    const [updated] = await db.update(patientConditions)
+      .set(encrypted)
+      .where(eq(patientConditions.id, id))
+      .returning();
+    if (!updated) return undefined;
+    return { ...updated, description: decryptField(updated.description) };
+  }
+
   async deletePatientCondition(id: number): Promise<void> {
     await db.delete(patientConditions).where(eq(patientConditions.id, id));
   }
@@ -1033,6 +1044,18 @@ export class DatabaseStorage implements IStorage {
     };
     const [result] = await db.insert(patientAllergies).values(encrypted).returning();
     return { ...result, allergen: decryptField(result.allergen), reaction: result.reaction ? decryptField(result.reaction) : result.reaction };
+  }
+
+  async updatePatientAllergy(id: number, updates: Partial<InsertPatientAllergy>): Promise<PatientAllergy | undefined> {
+    const encrypted: any = { ...updates };
+    if (updates.allergen !== undefined) encrypted.allergen = updates.allergen ? encryptField(updates.allergen) : null;
+    if (updates.reaction !== undefined) encrypted.reaction = updates.reaction ? encryptField(updates.reaction) : null;
+    const [updated] = await db.update(patientAllergies)
+      .set(encrypted)
+      .where(eq(patientAllergies.id, id))
+      .returning();
+    if (!updated) return undefined;
+    return { ...updated, allergen: decryptField(updated.allergen), reaction: updated.reaction ? decryptField(updated.reaction) : updated.reaction };
   }
 
   async deletePatientAllergy(id: number): Promise<void> {

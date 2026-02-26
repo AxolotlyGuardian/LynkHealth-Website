@@ -157,6 +157,16 @@ export function registerClinicalRoutes(app: Express) {
     }
   });
 
+  app.put("/api/clinical/conditions/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      const condition = await storage.updatePatientCondition(parseInt(req.params.id), req.body);
+      if (!condition) return res.status(404).json({ error: "Condition not found" });
+      res.json(condition);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update condition" });
+    }
+  });
+
   app.delete("/api/clinical/conditions/:id", ...clinicalAuth, async (req, res) => {
     try {
       await storage.deletePatientCondition(parseInt(req.params.id));
@@ -238,6 +248,16 @@ export function registerClinicalRoutes(app: Express) {
     } catch (error) {
       if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
       res.status(500).json({ error: "Failed to create allergy" });
+    }
+  });
+
+  app.put("/api/clinical/allergies/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      const allergy = await storage.updatePatientAllergy(parseInt(req.params.id), req.body);
+      if (!allergy) return res.status(404).json({ error: "Allergy not found" });
+      res.json(allergy);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update allergy" });
     }
   });
 
@@ -2580,15 +2600,16 @@ export function registerClinicalRoutes(app: Express) {
       const patientId = parseInt(req.params.id);
       if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
 
-      const [patient, timeLogs, tasks] = await Promise.all([
+      const [patient, timeLogs, tasks, sdohList] = await Promise.all([
         storage.getPatient(patientId),
         storage.getTimeLogs(patientId),
         storage.getTasks(undefined, patientId),
+        storage.getSdohAssessments(patientId),
       ]);
 
       if (!patient) return res.status(404).json({ error: "Patient not found" });
 
-      const alerts: Array<{ type: string; severity: string; message: string }> = [];
+      const alerts: Array<{ type: string; severity: string; message: string; tab?: string }> = [];
       const now = new Date();
       const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
@@ -2597,16 +2618,16 @@ export function registerClinicalRoutes(app: Express) {
       const minutesThisMonth = Math.floor(totalSecondsThisMonth / 60);
 
       if (minutesThisMonth < 10) {
-        alerts.push({ type: "time", severity: "critical", message: `Only ${minutesThisMonth} min logged this month — below CCM threshold (20 min required)` });
+        alerts.push({ type: "time", severity: "critical", message: `Only ${minutesThisMonth} min logged this month — below CCM threshold (20 min required)`, tab: "time-logs" });
       } else if (minutesThisMonth < 20) {
-        alerts.push({ type: "time", severity: "warning", message: `${minutesThisMonth}/20 min logged this month — approaching billable threshold` });
+        alerts.push({ type: "time", severity: "warning", message: `${minutesThisMonth}/20 min logged this month — approaching billable threshold`, tab: "time-logs" });
       }
 
       const riskScore = (patient as any).riskScore;
       if (riskScore != null && riskScore >= 8) {
         alerts.push({ type: "risk", severity: "critical", message: `Risk score ${riskScore}/10 — patient flagged as high risk` });
       } else if (riskScore != null && riskScore >= 6) {
-        alerts.push({ type: "risk", severity: "warning", message: `Risk score ${riskScore}/10 — elevated risk, review care plan` });
+        alerts.push({ type: "risk", severity: "warning", message: `Risk score ${riskScore}/10 — elevated risk, review care plan`, tab: "care-plans" });
       }
 
       const today = now.toISOString().split("T")[0];
@@ -2617,6 +2638,20 @@ export function registerClinicalRoutes(app: Express) {
 
       if ((patient as any).engagementScore != null && (patient as any).engagementScore <= 3) {
         alerts.push({ type: "engagement", severity: "warning", message: `Low engagement score (${(patient as any).engagementScore}/10) — patient may be disengaging` });
+      }
+
+      // SDOH alerts
+      const latestSdoh = sdohList[0];
+      if (!latestSdoh) {
+        alerts.push({ type: "sdoh", severity: "warning", message: "No SDOH screening on record — screening recommended", tab: "sdoh" });
+      } else if (latestSdoh.overallStatus === "needs_intervention") {
+        const concerns: string[] = [];
+        if (latestSdoh.foodInsecurity === "yes") concerns.push("food insecurity");
+        if (latestSdoh.housingInsecurity === "yes") concerns.push("housing instability");
+        if (latestSdoh.transportationNeeds === "yes") concerns.push("transportation needs");
+        if (latestSdoh.utilityDifficulties === "yes") concerns.push("utility difficulties");
+        if (latestSdoh.interpersonalSafety === "yes") concerns.push("safety concerns");
+        alerts.push({ type: "sdoh", severity: "critical", message: `SDOH needs intervention: ${concerns.join(", ")}`, tab: "sdoh" });
       }
 
       res.json({ patientId, alerts, minutesThisMonth, riskScore, overdueTaskCount: overdueTasks.length });
