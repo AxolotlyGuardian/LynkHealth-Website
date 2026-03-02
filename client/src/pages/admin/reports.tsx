@@ -1,0 +1,770 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  BarChart, Bar, LineChart, Line, PieChart, Pie, Cell,
+  XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer
+} from "recharts";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Progress } from "@/components/ui/progress";
+import {
+  DollarSign, TrendingUp, TrendingDown, Users, Activity, AlertTriangle,
+  CheckCircle2, Clock, FileText, Target, BarChart3, Zap, ArrowUpRight,
+  ArrowDownRight, Minus, RefreshCw, Download
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+
+// ── Color constants matching spec ──────────────────────────────────────────────
+const COLORS = {
+  CCM: "#2E5C8A",
+  RPM: "#006600",
+  BHI: "#CC6600",
+  PCM: "#7C3AED",
+  APCM: "#0891B2",
+  ACCESS: "#CC6600",
+  other: "#6B7280",
+};
+
+function fmt$(cents: number) {
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(cents / 100);
+}
+
+function fmtPct(n: number) { return `${n}%`; }
+
+function StatCard({ label, value, sub, icon: Icon, trend, color }: {
+  label: string; value: string; sub?: string;
+  icon: React.ElementType; trend?: "up" | "down" | "neutral"; color?: string;
+}) {
+  return (
+    <Card>
+      <CardContent className="pt-5 pb-4">
+        <div className="flex items-start justify-between">
+          <div>
+            <p className="text-xs text-muted-foreground font-medium uppercase tracking-wide">{label}</p>
+            <p className={`text-2xl font-bold mt-1 ${color ?? "text-foreground"}`}>{value}</p>
+            {sub && <p className="text-xs text-muted-foreground mt-0.5">{sub}</p>}
+          </div>
+          <div className={`rounded-lg p-2 ${color ? "bg-primary/10" : "bg-muted"}`}>
+            <Icon className={`h-5 w-5 ${color ?? "text-muted-foreground"}`} />
+          </div>
+        </div>
+        {trend && (
+          <div className={`flex items-center gap-1 mt-2 text-xs ${trend === "up" ? "text-green-600" : trend === "down" ? "text-red-600" : "text-muted-foreground"}`}>
+            {trend === "up" ? <ArrowUpRight className="h-3 w-3" /> : trend === "down" ? <ArrowDownRight className="h-3 w-3" /> : <Minus className="h-3 w-3" />}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function IndicatorBadge({ indicator }: { indicator: "green" | "yellow" | "red" | string }) {
+  const map = { green: "bg-green-100 text-green-800", yellow: "bg-yellow-100 text-yellow-800", red: "bg-red-100 text-red-800" };
+  const label = { green: "On Target", yellow: "Moderate", red: "Needs Attention" };
+  return <span className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${map[indicator as keyof typeof map] ?? map.yellow}`}>{label[indicator as keyof typeof label] ?? indicator}</span>;
+}
+
+function LoadingCard() {
+  return <Card><CardContent className="py-20 flex items-center justify-center"><RefreshCw className="h-6 w-6 animate-spin text-muted-foreground" /></CardContent></Card>;
+}
+
+// ── Report 1: Revenue Summary ─────────────────────────────────────────────────
+function RevenueSummary() {
+  const { data, isLoading } = useQuery<any>({ queryKey: ["/api/reports/revenue-summary"] });
+  if (isLoading) return <LoadingCard />;
+  if (!data) return null;
+
+  const trendData = (data.trendData ?? []).map((d: any) => ({
+    ...d,
+    label: d.month,
+    totalK: Math.round(d.total / 100),
+    CCMK: Math.round((d.CCM ?? 0) / 100),
+    RPMK: Math.round((d.RPM ?? 0) / 100),
+    BHIK: Math.round((d.BHI ?? 0) / 100),
+    otherK: Math.round((d.other ?? 0) / 100),
+  }));
+
+  const momUp = data.momChangeCents >= 0;
+
+  return (
+    <div className="space-y-6">
+      {data.estimatedFromTimeLogs && (
+        <div className="bg-blue-50 border border-blue-200 rounded-lg px-4 py-2 text-sm text-blue-800 flex items-center gap-2">
+          <Activity className="h-4 w-4 shrink-0" />
+          Revenue estimated from care time logs. As claims are submitted and paid, actual figures will appear here.
+        </div>
+      )}
+
+      {/* Headline numbers */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <Card className="md:col-span-1 border-2 border-primary/20 bg-primary/5">
+          <CardContent className="pt-5">
+            <p className="text-xs font-semibold uppercase tracking-widest text-primary">Total Gross Collections</p>
+            <p className="text-4xl font-black text-primary mt-2">{fmt$(data.totalRevenueCents ?? 0)}</p>
+            <p className="text-xs text-muted-foreground mt-1">This month ({new Date().toLocaleString("default", { month: "long", year: "numeric" })})</p>
+            <div className={`flex items-center gap-1 mt-2 text-sm font-medium ${momUp ? "text-green-600" : "text-red-600"}`}>
+              {momUp ? <ArrowUpRight className="h-4 w-4" /> : <ArrowDownRight className="h-4 w-4" />}
+              {fmt$(Math.abs(data.momChangeCents ?? 0))} ({Math.abs(data.momChangePct ?? 0)}%) vs last month
+            </div>
+          </CardContent>
+        </Card>
+        <StatCard label="Practice Share (Your Revenue)" value={fmt$(data.practiceShareCents ?? 0)} icon={DollarSign} color="text-green-700" />
+        <StatCard label="Year-to-Date Revenue" value={fmt$(data.ytdTotalCents ?? 0)} sub={`Since Jan 1, ${new Date().getFullYear()}`} icon={TrendingUp} />
+      </div>
+
+      {/* 6-month trend chart */}
+      <Card>
+        <CardHeader><CardTitle className="text-sm">6-Month Revenue Trend by Program</CardTitle></CardHeader>
+        <CardContent>
+          {trendData.length === 0 ? (
+            <div className="h-48 flex items-center justify-center text-sm text-muted-foreground">No historical revenue data yet. Run your first sync to see trends.</div>
+          ) : (
+            <ResponsiveContainer width="100%" height={240}>
+              <BarChart data={trendData}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                <YAxis tick={{ fontSize: 11 }} tickFormatter={v => `$${v.toLocaleString()}`} />
+                <Tooltip formatter={(v: any) => [`$${Number(v).toLocaleString()}`, ""]} />
+                <Legend />
+                <Bar dataKey="CCMK" name="CCM" fill={COLORS.CCM} stackId="a" />
+                <Bar dataKey="RPMK" name="RPM" fill={COLORS.RPM} stackId="a" />
+                <Bar dataKey="BHIK" name="BHI" fill={COLORS.BHI} stackId="a" />
+                <Bar dataKey="otherK" name="Other" fill={COLORS.other} stackId="a" />
+              </BarChart>
+            </ResponsiveContainer>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* CPT Breakdown */}
+      {(data.cptBreakdown ?? []).length > 0 && (
+        <Card>
+          <CardHeader><CardTitle className="text-sm">Revenue by CPT Code</CardTitle></CardHeader>
+          <CardContent className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="border-b text-left text-xs text-muted-foreground">
+                <th className="pb-2 pr-4">Code</th><th className="pb-2 pr-4">Description</th>
+                <th className="pb-2 pr-4 text-right">Patients</th>
+                <th className="pb-2 pr-4 text-right">Billed</th>
+                <th className="pb-2 pr-4 text-right">Collected</th>
+                <th className="pb-2 text-right">Rate</th>
+              </tr></thead>
+              <tbody>{(data.cptBreakdown ?? []).map((row: any) => (
+                <tr key={row.code} className="border-b last:border-0">
+                  <td className="py-2 pr-4 font-mono font-medium">{row.code}</td>
+                  <td className="py-2 pr-4 text-muted-foreground">{row.label}</td>
+                  <td className="py-2 pr-4 text-right">{row.patientsBilled}</td>
+                  <td className="py-2 pr-4 text-right">{fmt$(row.totalBilled)}</td>
+                  <td className="py-2 pr-4 text-right">{fmt$(row.totalCollected)}</td>
+                  <td className="py-2 text-right">
+                    <span className={`font-medium ${row.collectionRate >= 80 ? "text-green-600" : row.collectionRate >= 60 ? "text-yellow-600" : "text-red-600"}`}>{row.collectionRate}%</span>
+                  </td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Opportunity + Denials */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Card className="border-dashed border-2">
+          <CardContent className="pt-5">
+            <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Upcoming Revenue Opportunity</p>
+            <p className="text-2xl font-bold text-yellow-600 mt-2">{fmt$(data.upcomingOpportunityCents ?? 0)}<span className="text-sm font-normal text-muted-foreground">/month potential</span></p>
+            <p className="text-sm text-muted-foreground mt-2">You have <strong>{data.eligiblePatientsCount ?? 0}</strong> patients eligible for enrollment who are not yet active. Enrolling them could add {fmt$(data.upcomingOpportunityCents ?? 0)} monthly.</p>
+          </CardContent>
+        </Card>
+        {data.denials && (
+          <Card>
+            <CardContent className="pt-5">
+              <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Denials & Recovery</p>
+              <p className="text-2xl font-bold mt-2">{data.denials.count} <span className="text-sm font-normal text-muted-foreground">denied claims</span></p>
+              <p className="text-sm text-muted-foreground mt-2">Denial rate: <strong className={data.denials.rate > 10 ? "text-red-600" : "text-green-600"}>{data.denials.rate}%</strong></p>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ── Report 2: Enrollment Pipeline ────────────────────────────────────────────
+function EnrollmentPipeline() {
+  const { data, isLoading } = useQuery<any>({ queryKey: ["/api/reports/enrollment-pipeline"] });
+  if (isLoading) return <LoadingCard />;
+  if (!data) return null;
+
+  const programs = Object.entries(data.byProgram ?? {}).filter(([, v]: any) => v.active > 0 || v.eligible > 0 || v.pendingConsent > 0);
+  const funnel = data.funnel ?? {};
+
+  const funnelData = [
+    { stage: "Eligible", count: funnel.eligible, fill: "#93C5FD" },
+    { stage: "Consent\nInitiated", count: funnel.consentInitiated, fill: "#60A5FA" },
+    { stage: "Consent\nSigned", count: funnel.consentSigned, fill: "#3B82F6" },
+    { stage: "Active", count: funnel.active, fill: "#1D4ED8" },
+  ];
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <StatCard label="Active Patients" value={String(data.totalActivePatients ?? 0)} icon={Users} color="text-primary" />
+        <StatCard label="Eligible Not Enrolled" value={String(data.totalEligibleNotEnrolled ?? 0)} icon={Users} />
+        <StatCard label="Conversion Rate" value={fmtPct(funnel.conversionRate ?? 0)} icon={Target} color={funnel.conversionRate >= 70 ? "text-green-600" : "text-yellow-600"} />
+        <StatCard label="Revenue Gap Opportunity" value={fmt$(data.revenueOpportunityCents ?? 0)} sub="per month" icon={DollarSign} color="text-yellow-600" />
+      </div>
+
+      {/* Enrollment by program table */}
+      <Card>
+        <CardHeader><CardTitle className="text-sm">Enrollment by Program</CardTitle></CardHeader>
+        <CardContent className="overflow-x-auto">
+          {programs.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-4">No enrollment data yet. Sync patients from ThoroughCare to populate this report.</p>
+          ) : (
+            <table className="w-full text-sm">
+              <thead><tr className="border-b text-left text-xs text-muted-foreground">
+                <th className="pb-2 pr-4">Program</th>
+                <th className="pb-2 pr-4 text-right">Active</th>
+                <th className="pb-2 pr-4 text-right">Pending Consent</th>
+                <th className="pb-2 pr-4 text-right">Eligible</th>
+                <th className="pb-2 pr-4 text-right">Disenrolled</th>
+                <th className="pb-2 text-right">Net Change</th>
+              </tr></thead>
+              <tbody>{programs.map(([prog, v]: any) => (
+                <tr key={prog} className="border-b last:border-0">
+                  <td className="py-2 pr-4">
+                    <Badge style={{ backgroundColor: COLORS[prog as keyof typeof COLORS] ?? COLORS.other, color: "white" }}>{prog}</Badge>
+                  </td>
+                  <td className="py-2 pr-4 text-right font-semibold">{v.active}</td>
+                  <td className="py-2 pr-4 text-right text-yellow-600">{v.pendingConsent}</td>
+                  <td className="py-2 pr-4 text-right text-muted-foreground">{v.eligible}</td>
+                  <td className="py-2 pr-4 text-right text-red-500">{v.disenrolledThisMonth}</td>
+                  <td className="py-2 text-right">
+                    <span className={v.netChange >= 0 ? "text-green-600" : "text-red-600"}>
+                      {v.netChange >= 0 ? "+" : ""}{v.netChange}
+                    </span>
+                  </td>
+                </tr>
+              ))}</tbody>
+            </table>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Enrollment funnel */}
+      <Card>
+        <CardHeader><CardTitle className="text-sm">Enrollment Funnel</CardTitle></CardHeader>
+        <CardContent>
+          <div className="space-y-3">
+            {funnelData.map((stage, i) => (
+              <div key={stage.stage} className="flex items-center gap-3">
+                <div className="w-28 text-xs text-right text-muted-foreground">{stage.stage.replace("\n", " ")}</div>
+                <div className="flex-1 bg-muted rounded-full h-7 relative overflow-hidden">
+                  <div
+                    className="h-full rounded-full flex items-center justify-end pr-3 text-xs text-white font-medium transition-all duration-500"
+                    style={{ width: `${funnelData[0].count ? Math.max(10, Math.round((stage.count / funnelData[0].count) * 100)) : 0}%`, backgroundColor: stage.fill }}
+                  >
+                    {stage.count}
+                  </div>
+                </div>
+                {i < funnelData.length - 1 && funnelData[0].count > 0 && (
+                  <div className="w-16 text-xs text-muted-foreground">{Math.round((funnelData[i + 1].count / Math.max(1, stage.count)) * 100)}% →</div>
+                )}
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+// ── Report 3: RPM Device Compliance ──────────────────────────────────────────
+function RpmCompliance() {
+  const { data, isLoading } = useQuery<any>({ queryKey: ["/api/reports/rpm-compliance"] });
+  if (isLoading) return <LoadingCard />;
+  if (!data) return null;
+
+  const patients = data.patients ?? [];
+  const atRiskPatients = patients.filter((p: any) => p.status !== "on_track");
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <StatCard label="On Track (16+ days proj.)" value={String(data.onTrackCount ?? 0)} icon={CheckCircle2} color="text-green-600" />
+        <StatCard label="At Risk (10–15 days)" value={String(data.atRiskCount ?? 0)} icon={AlertTriangle} color="text-yellow-600" />
+        <StatCard label="Non-Compliant (<10 days)" value={String(data.nonCompliantCount ?? 0)} icon={AlertTriangle} color="text-red-600" />
+        <StatCard label="Revenue At Risk" value={fmt$(data.totalRevenuAtRiskCents ?? 0)} sub="this month" icon={DollarSign} color="text-red-600" />
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-sm">Billing Month Progress</CardTitle>
+          <CardDescription className="text-xs">{data.daysElapsed} of {data.daysInMonth} days elapsed — {data.daysRemaining} days remaining. Need {data.billingThreshold} transmission days to bill 99454.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Progress value={Math.round((data.daysElapsed / data.daysInMonth) * 100)} className="h-3" />
+        </CardContent>
+      </Card>
+
+      {atRiskPatients.length > 0 && (
+        <Card className="border-red-200">
+          <CardHeader>
+            <CardTitle className="text-sm flex items-center gap-2 text-red-700"><AlertTriangle className="h-4 w-4" /> Action Required — Outreach These Patients Now</CardTitle>
+            <CardDescription className="text-xs">These patients need to transmit device data in the next {data.daysRemaining} days to preserve billing eligibility.</CardDescription>
+          </CardHeader>
+          <CardContent className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="border-b text-left text-xs text-muted-foreground">
+                <th className="pb-2 pr-4">Patient</th>
+                <th className="pb-2 pr-4 text-center">Days Transmitted</th>
+                <th className="pb-2 pr-4 text-center">Projected</th>
+                <th className="pb-2 pr-4 text-center">Status</th>
+                <th className="pb-2 text-right">Revenue at Risk</th>
+              </tr></thead>
+              <tbody>{atRiskPatients.map((p: any) => (
+                <tr key={p.patientId} className="border-b last:border-0">
+                  <td className="py-2 pr-4 font-medium">{p.patientName}</td>
+                  <td className="py-2 pr-4 text-center">{p.daysTransmitted}/{data.daysInMonth}</td>
+                  <td className="py-2 pr-4 text-center">{p.projectedDays} projected</td>
+                  <td className="py-2 pr-4 text-center">
+                    <Badge variant={p.status === "non_compliant" ? "destructive" : "outline"} className={p.status === "at_risk" ? "border-yellow-400 text-yellow-700" : ""}>
+                      {p.status === "at_risk" ? "At Risk" : "Non-Compliant"}
+                    </Badge>
+                  </td>
+                  <td className="py-2 text-right text-red-600 font-medium">{fmt$(p.revenueAtRisk)}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </CardContent>
+        </Card>
+      )}
+
+      {patients.length === 0 && (
+        <Card><CardContent className="py-16 flex flex-col items-center gap-2 text-center">
+          <Activity className="h-10 w-10 text-muted-foreground" />
+          <p className="font-medium">No RPM patients enrolled yet</p>
+          <p className="text-sm text-muted-foreground">Patients enrolled in RPM will appear here with their transmission compliance status.</p>
+        </CardContent></Card>
+      )}
+    </div>
+  );
+}
+
+// ── Report 4: Clinical Outcomes ───────────────────────────────────────────────
+function ClinicalOutcomes() {
+  const { data, isLoading } = useQuery<any>({ queryKey: ["/api/reports/clinical-outcomes"] });
+  if (isLoading) return <LoadingCard />;
+  if (!data) return null;
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <StatCard label="Active Patients" value={String(data.totalActivePatients)} icon={Users} />
+        <StatCard label="Avg Risk Score" value={String(data.riskProfile?.avgRiskScore ?? "—")} sub="out of 10" icon={Activity} color={data.riskProfile?.avgRiskScore > 7 ? "text-red-600" : data.riskProfile?.avgRiskScore > 4 ? "text-yellow-600" : "text-green-600"} />
+        <StatCard label="High Risk Patients" value={String(data.riskProfile?.highRiskCount ?? 0)} sub={`${data.riskProfile?.highRiskPct ?? 0}% of panel`} icon={AlertTriangle} color="text-red-600" />
+        <StatCard label="Goal Attainment" value={fmtPct(data.goalAttainment?.pct ?? 0)} sub={`${data.goalAttainment?.met ?? 0} of ${data.goalAttainment?.total ?? 0} goals met`} icon={Target} color="text-green-600" />
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <Card>
+          <CardHeader><CardTitle className="text-sm">Hypertension Control</CardTitle><CardDescription className="text-xs">Target: BP &lt; 140/90 mmHg</CardDescription></CardHeader>
+          <CardContent>
+            {data.hypertension.patientsWithBpData === 0 ? (
+              <p className="text-sm text-muted-foreground">No blood pressure readings recorded yet.</p>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-2xl font-bold">{data.hypertension.pct !== null ? fmtPct(data.hypertension.pct) : "—"}</span>
+                  {data.hypertension.indicator && <IndicatorBadge indicator={data.hypertension.indicator} />}
+                </div>
+                <Progress value={data.hypertension.pct ?? 0} className="h-2" />
+                <p className="text-xs text-muted-foreground">{data.hypertension.meetingTarget} of {data.hypertension.patientsWithBpData} patients with BP data meeting target</p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle className="text-sm">Care Plan Goal Attainment</CardTitle><CardDescription className="text-xs">Percentage of active care goals marked "Met"</CardDescription></CardHeader>
+          <CardContent>
+            {data.goalAttainment.total === 0 ? (
+              <p className="text-sm text-muted-foreground">No care plan goals recorded yet.</p>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-2xl font-bold">{fmtPct(data.goalAttainment.pct)}</span>
+                  <IndicatorBadge indicator={data.goalAttainment.indicator} />
+                </div>
+                <Progress value={data.goalAttainment.pct} className="h-2" />
+                <p className="text-xs text-muted-foreground">{data.goalAttainment.met} of {data.goalAttainment.total} goals achieved</p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle className="text-sm">Diabetes Management</CardTitle></CardHeader>
+          <CardContent>
+            <p className="text-3xl font-bold">{data.diabetes.patientsWithDiabetes}</p>
+            <p className="text-sm text-muted-foreground mt-1">patients with active diabetes diagnosis managed under CCM/RPM</p>
+            <IndicatorBadge indicator={data.diabetes.indicator} />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader><CardTitle className="text-sm">Risk Distribution</CardTitle></CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              {[
+                { label: "High Risk", count: data.riskProfile?.highRiskCount ?? 0, pct: data.riskProfile?.highRiskPct ?? 0, color: "bg-red-500" },
+              ].map(r => (
+                <div key={r.label} className="flex items-center gap-3">
+                  <span className="text-xs w-20 text-right text-muted-foreground">{r.label}</span>
+                  <div className="flex-1 bg-muted rounded-full h-3 overflow-hidden">
+                    <div className={`h-full ${r.color}`} style={{ width: `${r.pct}%` }} />
+                  </div>
+                  <span className="text-xs w-8">{r.pct}%</span>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+// ── Report 5: Care Plan & Compliance ─────────────────────────────────────────
+function CarePlanCompliance() {
+  const { data, isLoading } = useQuery<any>({ queryKey: ["/api/reports/care-plan-compliance"] });
+  if (isLoading) return <LoadingCard />;
+  if (!data) return null;
+
+  const cp = data.carePlans ?? {};
+  const tc = data.touchpointCompliance ?? {};
+  const lc = data.lastContactAnalysis ?? {};
+
+  return (
+    <div className="space-y-6">
+      {/* Care plan status */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <StatCard label="Active Care Plans" value={String(cp.active ?? 0)} icon={FileText} />
+        <StatCard label="Due for Renewal" value={String(cp.dueSoon ?? 0)} sub="within 30 days" icon={Clock} color={cp.dueSoon > 0 ? "text-yellow-600" : undefined} />
+        <StatCard label="Overdue" value={String(cp.overdue ?? 0)} icon={AlertTriangle} color={cp.overdue > 0 ? "text-red-600" : undefined} />
+        <StatCard label="Needs Signature" value={String(cp.needsSignature ?? 0)} icon={FileText} color={cp.needsSignature > 0 ? "text-yellow-600" : undefined} />
+      </div>
+
+      {/* Touchpoint compliance */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-sm">Monthly Touchpoint Compliance</CardTitle>
+          <CardDescription className="text-xs">{tc.daysRemainingInMonth} days remaining this billing month</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-3 gap-6 text-center">
+            <div>
+              <p className="text-3xl font-bold text-green-600">{tc.above20Min ?? 0}</p>
+              <p className="text-xs text-muted-foreground mt-1">Patients at 20+ min<br /><span className="text-green-700 font-medium">(Billable 99490)</span></p>
+            </div>
+            <div>
+              <p className="text-3xl font-bold text-blue-600">{tc.above40Min ?? 0}</p>
+              <p className="text-xs text-muted-foreground mt-1">Patients at 40+ min<br /><span className="text-blue-700 font-medium">(Billable 99490+99439)</span></p>
+            </div>
+            <div>
+              <p className={`text-3xl font-bold ${tc.below10Min > 0 ? "text-red-600" : "text-green-600"}`}>{tc.below10Min ?? 0}</p>
+              <p className="text-xs text-muted-foreground mt-1">Patients under 10 min<br /><span className="text-red-600 font-medium">(At risk — needs outreach)</span></p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* At-risk patients */}
+      {(data.atRiskPatients ?? []).length > 0 && (
+        <Card className="border-yellow-200">
+          <CardHeader>
+            <CardTitle className="text-sm flex items-center gap-2"><AlertTriangle className="h-4 w-4 text-yellow-600" /> Patients Needing Outreach This Month</CardTitle>
+          </CardHeader>
+          <CardContent className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead><tr className="border-b text-xs text-muted-foreground">
+                <th className="pb-2 pr-4 text-left">Patient</th>
+                <th className="pb-2 pr-4 text-right">Minutes Logged</th>
+                <th className="pb-2 text-right">Minutes Needed</th>
+              </tr></thead>
+              <tbody>{(data.atRiskPatients ?? []).slice(0, 15).map((p: any) => (
+                <tr key={p.patientId} className="border-b last:border-0">
+                  <td className="py-2 pr-4 font-medium">{p.name || `Patient ${p.patientId}`}</td>
+                  <td className="py-2 pr-4 text-right">{p.minutesLogged} min</td>
+                  <td className="py-2 text-right text-yellow-600 font-medium">{p.minutesNeeded} min to go</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Last contact tracker */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-sm">Patients by Days Since Last Contact</CardTitle>
+          <CardDescription className="text-xs">
+            <span className="text-yellow-600 font-medium">{lc.over30DaysCount ?? 0}</span> patients without contact in 30+ days ·
+            <span className="text-red-600 font-medium ml-1">{lc.over60DaysCount ?? 0}</span> over 60 days (urgent)
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {(lc.longestNoContact ?? []).length === 0 ? (
+            <p className="text-sm text-muted-foreground">No contact history data yet.</p>
+          ) : (
+            <table className="w-full text-sm">
+              <thead><tr className="border-b text-xs text-muted-foreground">
+                <th className="pb-2 text-left">Patient</th>
+                <th className="pb-2 text-right">Last Contact</th>
+                <th className="pb-2 text-right">Days Ago</th>
+              </tr></thead>
+              <tbody>{(lc.longestNoContact ?? []).map((p: any) => (
+                <tr key={p.patientId} className="border-b last:border-0">
+                  <td className="py-2 font-medium">{p.name || `Patient ${p.patientId}`}</td>
+                  <td className="py-2 text-right text-muted-foreground text-xs">{p.lastContact ? new Date(p.lastContact).toLocaleDateString() : "Never"}</td>
+                  <td className="py-2 text-right">
+                    <span className={p.days > 60 ? "text-red-600 font-bold" : p.days > 30 ? "text-yellow-600 font-medium" : "text-green-600"}>
+                      {p.days > 900 ? "Never" : `${p.days}d`}
+                    </span>
+                  </td>
+                </tr>
+              ))}</tbody>
+            </table>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+// ── Report 6: Cumulative Value ────────────────────────────────────────────────
+function CumulativeValue() {
+  const { data, isLoading } = useQuery<any>({ queryKey: ["/api/reports/cumulative-value"] });
+  if (isLoading) return <LoadingCard />;
+  if (!data) return null;
+
+  const yearlyData = (data.yearlyTrend ?? []).map((y: any) => ({
+    year: String(y.year),
+    revenue: Math.round(y.revenueCents / 100),
+  }));
+
+  const byProgram = Object.entries(data.revenueByProgram ?? {}).map(([prog, cents]: any) => ({
+    name: prog,
+    value: Math.round(cents / 100),
+    fill: COLORS[prog as keyof typeof COLORS] ?? COLORS.other,
+  })).filter(d => d.value > 0);
+
+  return (
+    <div className="space-y-6">
+      {/* Headline partnership metrics */}
+      <Card className="bg-gradient-to-br from-primary/10 to-transparent border-primary/20">
+        <CardContent className="pt-6 pb-4">
+          <p className="text-xs font-semibold uppercase tracking-widest text-primary mb-4">Your Lynk Partnership — All-Time Value</p>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
+            <div>
+              <p className="text-3xl font-black text-primary">{fmt$(data.totalRevenueCents ?? 0)}</p>
+              <p className="text-xs text-muted-foreground mt-1">Total Revenue Generated</p>
+            </div>
+            <div>
+              <p className="text-3xl font-black">{(data.totalPatientsEnrolled ?? 0).toLocaleString()}</p>
+              <p className="text-xs text-muted-foreground mt-1">Patients Enrolled & Managed</p>
+            </div>
+            <div>
+              <p className="text-3xl font-black">{(data.totalCareHours ?? 0).toLocaleString()}</p>
+              <p className="text-xs text-muted-foreground mt-1">Hours of Care Delivered</p>
+            </div>
+            <div>
+              <p className="text-3xl font-black">{(data.totalClaims ?? 0).toLocaleString()}</p>
+              <p className="text-xs text-muted-foreground mt-1">Claims Submitted</p>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {/* Year-over-year trend */}
+        <Card>
+          <CardHeader><CardTitle className="text-sm">Revenue by Year</CardTitle></CardHeader>
+          <CardContent>
+            {yearlyData.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No multi-year data yet.</p>
+            ) : (
+              <ResponsiveContainer width="100%" height={200}>
+                <BarChart data={yearlyData}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis dataKey="year" tick={{ fontSize: 11 }} />
+                  <YAxis tick={{ fontSize: 11 }} tickFormatter={v => `$${v.toLocaleString()}`} />
+                  <Tooltip formatter={(v: any) => [`$${Number(v).toLocaleString()}`, "Revenue"]} />
+                  <Bar dataKey="revenue" fill={COLORS.CCM} radius={[4, 4, 0, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Revenue by program pie */}
+        <Card>
+          <CardHeader><CardTitle className="text-sm">Revenue by Program (All Time)</CardTitle></CardHeader>
+          <CardContent>
+            {byProgram.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No program revenue data yet.</p>
+            ) : (
+              <div className="flex items-center gap-4">
+                <ResponsiveContainer width={160} height={160}>
+                  <PieChart>
+                    <Pie data={byProgram} dataKey="value" cx="50%" cy="50%" outerRadius={70}>
+                      {byProgram.map((entry, i) => <Cell key={i} fill={entry.fill} />)}
+                    </Pie>
+                    <Tooltip formatter={(v: any) => [`$${Number(v).toLocaleString()}`, ""]} />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="space-y-1.5">
+                  {byProgram.map(p => (
+                    <div key={p.name} className="flex items-center gap-2 text-xs">
+                      <div className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: p.fill }} />
+                      <span className="font-medium">{p.name}</span>
+                      <span className="text-muted-foreground">${p.value.toLocaleString()}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* ROI Card */}
+      <Card className="border-green-200 bg-green-50">
+        <CardContent className="pt-5">
+          <p className="text-xs font-semibold uppercase tracking-widest text-green-700">Return on Investment</p>
+          <p className="text-2xl font-bold text-green-700 mt-2">{data.roi}</p>
+          <p className="text-sm text-green-800 mt-2">Since Lynk operates on a revenue-share model with no out-of-pocket cost to your practice, every dollar of Medicare reimbursement is pure upside. Your practice receives {fmt$(data.ytdRevenueCents ?? 0)} this year that would not exist without Lynk's care coordination.</p>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+// ── Report 7: ACCESS Performance ─────────────────────────────────────────────
+function AccessPerformance() {
+  const { data, isLoading } = useQuery<any>({ queryKey: ["/api/reports/access-performance"] });
+  if (isLoading) return <LoadingCard />;
+  if (!data) return null;
+
+  if (data.isPreLaunch || data.totalEnrolled === 0) {
+    return (
+      <Card>
+        <CardContent className="py-20 flex flex-col items-center gap-4 text-center">
+          <Zap className="h-12 w-12 text-orange-400" />
+          <div>
+            <p className="text-xl font-bold">ACCESS Model — Launching July 2026</p>
+            <p className="text-muted-foreground mt-2 max-w-lg">The CMS ACCESS Model is Lynk's third service line, offering an additional revenue stream for eligible practices. Once your practice launches ACCESS, this dashboard will track outcome attainment rates, withhold recovery, and co-management payments in real time.</p>
+          </div>
+          <div className="mt-4 grid grid-cols-2 md:grid-cols-4 gap-4 w-full max-w-2xl text-left">
+            {["eCKM — Enhanced Kidney Care Management", "CKM — Kidney Care Management", "MSK — Musculoskeletal", "BH — Behavioral Health"].map(track => (
+              <Card key={track} className="border-orange-200">
+                <CardContent className="pt-3 pb-3">
+                  <p className="text-xs font-semibold text-orange-700">{track.split("—")[0].trim()}</p>
+                  <p className="text-xs text-muted-foreground">{track.split("—")[1].trim()}</p>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const byTrack = data.byTrack ?? [];
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <StatCard label="Total ACCESS Patients" value={String(data.totalEnrolled)} icon={Users} />
+        <StatCard label="Overall OAR" value={fmtPct(data.overallOar)} sub="OAP threshold: 50%" icon={Target} color={data.overallOar >= 50 ? "text-green-600" : "text-red-600"} />
+        <StatCard label="Substitute Spend Rate" value={fmtPct(data.overallSsr)} sub="Target: ≥ 90%" icon={CheckCircle2} color={data.overallSsr >= 90 ? "text-green-600" : "text-yellow-600"} />
+        <StatCard label="Projected Withhold Recovery" value={fmt$(data.projectedWithholdRecoveryCents)} icon={DollarSign} color="text-green-600" />
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {byTrack.map((track: any) => (
+          <Card key={track.track}>
+            <CardHeader>
+              <CardTitle className="text-sm">{track.track} Track</CardTitle>
+              <CardDescription className="text-xs">{track.enrolled} patients enrolled</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div>
+                <div className="flex justify-between text-xs mb-1">
+                  <span>Outcome Attainment Rate</span>
+                  <span className={`font-bold ${track.oar >= 50 ? "text-green-600" : "text-red-600"}`}>{track.oar}%</span>
+                </div>
+                <Progress value={track.oar} className="h-2" />
+                <p className="text-xs text-muted-foreground mt-0.5">Threshold for payment: 50%</p>
+              </div>
+              <div>
+                <div className="flex justify-between text-xs mb-1">
+                  <span>Substitute Spend Rate</span>
+                  <span className={`font-bold ${track.ssr >= 90 ? "text-green-600" : "text-yellow-600"}`}>{track.ssr}%</span>
+                </div>
+                <Progress value={track.ssr} className="h-2" />
+              </div>
+            </CardContent>
+          </Card>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── Main Reports Page ─────────────────────────────────────────────────────────
+export default function ReportsPage() {
+  const [activeTab, setActiveTab] = useState("revenue");
+
+  return (
+    <div className="min-h-screen bg-background">
+      <div className="border-b bg-card px-6 py-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-xl font-bold flex items-center gap-2">
+              <BarChart3 className="h-5 w-5 text-primary" />
+              Client Reporting & Analytics
+            </h1>
+            <p className="text-xs text-muted-foreground mt-0.5">Practice performance reports — revenue, compliance, outcomes, and growth</p>
+          </div>
+          <Button variant="outline" size="sm" className="gap-2">
+            <Download className="h-4 w-4" /> Export PDF
+          </Button>
+        </div>
+      </div>
+
+      <div className="px-6 py-6 max-w-7xl mx-auto">
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
+          <TabsList className="mb-6 flex flex-wrap h-auto gap-1 bg-muted/60 p-1">
+            <TabsTrigger value="revenue" className="text-xs">💰 Revenue Summary</TabsTrigger>
+            <TabsTrigger value="enrollment" className="text-xs">👥 Enrollment Pipeline</TabsTrigger>
+            <TabsTrigger value="rpm" className="text-xs">📡 RPM Compliance</TabsTrigger>
+            <TabsTrigger value="outcomes" className="text-xs">🩺 Clinical Outcomes</TabsTrigger>
+            <TabsTrigger value="careplan" className="text-xs">📋 Care Plan Compliance</TabsTrigger>
+            <TabsTrigger value="value" className="text-xs">⭐ Cumulative Value</TabsTrigger>
+            <TabsTrigger value="access" className="text-xs">🔬 ACCESS Model</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="revenue"><RevenueSummary /></TabsContent>
+          <TabsContent value="enrollment"><EnrollmentPipeline /></TabsContent>
+          <TabsContent value="rpm"><RpmCompliance /></TabsContent>
+          <TabsContent value="outcomes"><ClinicalOutcomes /></TabsContent>
+          <TabsContent value="careplan"><CarePlanCompliance /></TabsContent>
+          <TabsContent value="value"><CumulativeValue /></TabsContent>
+          <TabsContent value="access"><AccessPerformance /></TabsContent>
+        </Tabs>
+      </div>
+    </div>
+  );
+}

@@ -33,6 +33,7 @@ import AdminLogin from "@/pages/admin/login";
 import AdminForgotPassword from "@/pages/admin/forgot-password";
 import AdminResetPassword from "@/pages/admin/reset-password";
 import AdminDashboard from "@/pages/admin/dashboard";
+import AdminReports from "@/pages/admin/reports";
 import ClinicalLayout from "@/pages/clinical/layout";
 import ClinicalDashboard from "@/pages/clinical/dashboard";
 import PatientList from "@/pages/clinical/patients";
@@ -107,6 +108,7 @@ function Router() {
         <Route path="/admin/login" component={AdminLogin} />
         <Route path="/admin/forgot-password" component={AdminForgotPassword} />
         <Route path="/admin/reset-password" component={AdminResetPassword} />
+        <Route path="/admin/reports" component={AdminReports} />
         <Route path="/admin" component={AdminDashboard} />
         <Route path="/admin/:rest*" component={AdminDashboard} />
       </Switch>

@@ -1798,6 +1798,35 @@ export const insertClinicalReferralSchema = createInsertSchema(clinicalReferrals
 export type InsertClinicalReferral = z.infer<typeof insertClinicalReferralSchema>;
 export type ClinicalReferral = typeof clinicalReferrals.$inferSelect;
 
+// ─── ACCESS Model Enrollments ─────────────────────────────────────────────────
+
+export const accessEnrollments = pgTable("access_enrollments", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  practiceId: integer("practice_id").notNull(),
+  clinicalTrack: text("clinical_track").notNull(), // eCKM, CKM, MSK, BH
+  enrollmentDate: text("enrollment_date"),
+  carePeriodStart: text("care_period_start"),
+  carePeriodEnd: text("care_period_end"),
+  outcomeTargets: jsonb("outcome_targets"),
+  currentOutcomeStatus: text("current_outcome_status").default("pending"), // met, not_met, pending
+  oapPaymentStatus: text("oap_payment_status").default("pending"),
+  withHoldStatus: text("with_hold_status").default("withheld"), // withheld, recovered, partial
+  substituteServiceReceived: boolean("substitute_service_received").notNull().default(false),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertAccessEnrollmentSchema = createInsertSchema(accessEnrollments).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertAccessEnrollment = z.infer<typeof insertAccessEnrollmentSchema>;
+export type AccessEnrollment = typeof accessEnrollments.$inferSelect;
+
 // ─── Clinical Automation Rules ────────────────────────────────────────────────
 
 export const clinicalAutomationRules = pgTable("clinical_automation_rules", {
