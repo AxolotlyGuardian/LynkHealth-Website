@@ -38,9 +38,17 @@ export default function AdminLogin() {
         setError(data.message || "Login failed");
         return;
       }
+      // V-01 MFA: redirect to TOTP verify step if server requires it
+      if (data.mfaRequired && data.challengeToken) {
+        sessionStorage.setItem("mfa_challenge_token", data.challengeToken);
+        sessionStorage.setItem("mfa_pending_user", JSON.stringify(data.user));
+        setLocation("/admin/mfa-verify");
+        return;
+      }
+
       setAdminAuth(data.token, data.user);
 
-      if (data.passwordChangeRequired) {
+      if (data.mustChangePassword || data.passwordChangeRequired) {
         setCurrentPassword(password);
         setShowPasswordChange(true);
       } else {
