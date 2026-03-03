@@ -1,4 +1,4 @@
-import { pgTable, text, serial, timestamp, integer, varchar, date, boolean, real } from "drizzle-orm/pg-core";
+import { pgTable, text, serial, timestamp, integer, varchar, date, boolean, real, jsonb } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -1797,3 +1797,69 @@ export const insertClinicalReferralSchema = createInsertSchema(clinicalReferrals
 
 export type InsertClinicalReferral = z.infer<typeof insertClinicalReferralSchema>;
 export type ClinicalReferral = typeof clinicalReferrals.$inferSelect;
+
+// ─── ACCESS Model Enrollments ─────────────────────────────────────────────────
+
+export const accessEnrollments = pgTable("access_enrollments", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  practiceId: integer("practice_id").notNull(),
+  clinicalTrack: text("clinical_track").notNull(), // eCKM, CKM, MSK, BH
+  enrollmentDate: text("enrollment_date"),
+  carePeriodStart: text("care_period_start"),
+  carePeriodEnd: text("care_period_end"),
+  outcomeTargets: jsonb("outcome_targets"),
+  currentOutcomeStatus: text("current_outcome_status").default("pending"), // met, not_met, pending
+  oapPaymentStatus: text("oap_payment_status").default("pending"),
+  withHoldStatus: text("with_hold_status").default("withheld"), // withheld, recovered, partial
+  substituteServiceReceived: boolean("substitute_service_received").notNull().default(false),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertAccessEnrollmentSchema = createInsertSchema(accessEnrollments).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertAccessEnrollment = z.infer<typeof insertAccessEnrollmentSchema>;
+export type AccessEnrollment = typeof accessEnrollments.$inferSelect;
+
+// ─── Clinical Automation Rules ────────────────────────────────────────────────
+
+export const clinicalAutomationRules = pgTable("clinical_automation_rules", {
+  id: serial("id").primaryKey(),
+  practiceId: integer("practice_id"),
+  name: text("name").notNull(),
+  description: text("description"),
+  isActive: boolean("is_active").notNull().default(true),
+  triggerType: text("trigger_type").notNull().default("diagnosis_added"),
+  triggerIcdCodes: text("trigger_icd_codes").array(),
+  triggerConditionNames: text("trigger_condition_names").array(),
+  actions: jsonb("actions").notNull().default([]),
+  lastFiredAt: timestamp("last_fired_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertClinicalAutomationRuleSchema = createInsertSchema(clinicalAutomationRules).omit({
+  id: true,
+  createdAt: true,
+  lastFiredAt: true,
+});
+
+export type InsertClinicalAutomationRule = z.infer<typeof insertClinicalAutomationRuleSchema>;
+export type ClinicalAutomationRule = typeof clinicalAutomationRules.$inferSelect;
+
+export const automationRuleEvents = pgTable("automation_rule_events", {
+  id: serial("id").primaryKey(),
+  ruleId: integer("rule_id").notNull(),
+  patientId: integer("patient_id").notNull(),
+  patientName: text("patient_name"),
+  triggerValue: text("trigger_value"),
+  actionsExecuted: jsonb("actions_executed"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export type AutomationRuleEvent = typeof automationRuleEvents.$inferSelect;

@@ -33,6 +33,7 @@ import AdminLogin from "@/pages/admin/login";
 import AdminForgotPassword from "@/pages/admin/forgot-password";
 import AdminResetPassword from "@/pages/admin/reset-password";
 import AdminDashboard from "@/pages/admin/dashboard";
+import AdminReports from "@/pages/admin/reports";
 import ClinicalLayout from "@/pages/clinical/layout";
 import ClinicalDashboard from "@/pages/clinical/dashboard";
 import PatientList from "@/pages/clinical/patients";
@@ -48,6 +49,7 @@ import ClinicalEncounters from "@/pages/clinical/encounters";
 import PopulationHealth from "@/pages/clinical/population-health";
 import CareGapTracking from "@/pages/clinical/care-gap-tracking";
 import OutreachRules from "@/pages/clinical/outreach-rules";
+import AutomationRules from "@/pages/clinical/automation-rules";
 import AlertsCenter from "@/pages/clinical/alerts-center";
 import ClinicalAnalytics from "@/pages/clinical/analytics";
 import PortalLogin from "@/pages/portal/login";
@@ -89,6 +91,7 @@ function Router() {
           <Route path="/clinical/population-health" component={PopulationHealth} />
           <Route path="/clinical/care-gap-tracking" component={CareGapTracking} />
           <Route path="/clinical/outreach-rules" component={OutreachRules} />
+          <Route path="/clinical/automation-rules" component={AutomationRules} />
           <Route path="/clinical/alerts-center" component={AlertsCenter} />
           <Route path="/clinical/analytics" component={ClinicalAnalytics} />
 
@@ -105,6 +108,7 @@ function Router() {
         <Route path="/admin/login" component={AdminLogin} />
         <Route path="/admin/forgot-password" component={AdminForgotPassword} />
         <Route path="/admin/reset-password" component={AdminResetPassword} />
+        <Route path="/admin/reports" component={AdminReports} />
         <Route path="/admin" component={AdminDashboard} />
         <Route path="/admin/:rest*" component={AdminDashboard} />
       </Switch>

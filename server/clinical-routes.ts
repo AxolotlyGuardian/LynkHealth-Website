@@ -156,6 +156,11 @@ export function registerClinicalRoutes(app: Express) {
       if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
       const data = insertPatientConditionSchema.parse({ ...req.body, patientId });
       const condition = await storage.createPatientCondition(data);
+      const userId = (req as any).adminUser?.id ?? 1;
+      const practiceId = getRequestPracticeId(req);
+      storage.fireAutomationRulesForCondition(
+        patientId, practiceId, condition.icdCode ?? null, condition.description ?? null, userId
+      ).catch(err => console.error("[AutomationRule] Fire failed:", err));
       res.status(201).json(condition);
     } catch (error) {
       if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
@@ -2169,8 +2174,7 @@ export function registerClinicalRoutes(app: Express) {
       const programType = req.query.programType as string | undefined;
 
       // All active patients
-      const allPatients = await storage.getPatients(practiceId);
-      const activePatients = allPatients.filter((p: any) => p.status === "active");
+      const { patients: activePatients } = await storage.listPatients(practiceId, undefined, 1, 1000, "active");
 
       // Risk distribution
       const riskDist = { high: 0, medium: 0, low: 0, none: 0 };
@@ -2267,8 +2271,7 @@ export function registerClinicalRoutes(app: Express) {
   app.get("/api/clinical/revenue-projections", ...clinicalAuth, async (req, res) => {
     try {
       const practiceId = getRequestPracticeId(req);
-      const allPatients = await storage.getPatients(practiceId);
-      const activePatients = allPatients.filter((p: any) => p.status === "active");
+      const { patients: activePatients } = await storage.listPatients(practiceId, undefined, 1, 1000, "active");
 
       const now = new Date();
       const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -2972,7 +2975,7 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
       const practiceId = getRequestPracticeId(req);
 
       // Get patient IDs for practice scope
-      const practicePatients = await storage.getPatients(practiceId);
+      const { patients: practicePatients } = await storage.listPatients(practiceId, undefined, 1, 1000);
       const practicePatientIds = new Set(practicePatients.map((p: any) => p.id));
 
       // Fetch all tasks, filter by practice patient IDs and care_gap source
@@ -3058,8 +3061,7 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
         return res.json({ tasksCreated: 0, patientsMatched: 0, results: [] });
       }
 
-      const allPatients = await storage.getPatients(practiceId);
-      const activePatients = allPatients.filter((p: any) => p.status === "active");
+      const { patients: activePatients } = await storage.listPatients(practiceId, undefined, 1, 1000, "active");
 
       const now = new Date();
       const results: any[] = [];
@@ -3516,6 +3518,65 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
     } catch (error) {
       console.error("Analytics time-trend error:", error);
       res.status(500).json({ error: "Failed to load time trend" });
+    }
+  });
+
+  // ─── Clinical Automation Rules ────────────────────────────────────────────────
+
+  app.get("/api/clinical/automation-rules", ...clinicalAuth, async (req, res) => {
+    try {
+      const practiceId = getRequestPracticeId(req);
+      const rules = await storage.getAutomationRules(practiceId ?? undefined);
+      res.json(rules);
+    } catch (error) {
+      console.error("Get automation rules error:", error);
+      res.status(500).json({ error: "Failed to load automation rules" });
+    }
+  });
+
+  app.post("/api/clinical/automation-rules", ...clinicalAuth, async (req, res) => {
+    try {
+      const practiceId = getRequestPracticeId(req);
+      const rule = await storage.createAutomationRule({ ...req.body, practiceId });
+      res.status(201).json(rule);
+    } catch (error) {
+      console.error("Create automation rule error:", error);
+      res.status(500).json({ error: "Failed to create automation rule" });
+    }
+  });
+
+  app.put("/api/clinical/automation-rules/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const rule = await storage.updateAutomationRule(id, req.body);
+      if (!rule) return res.status(404).json({ error: "Rule not found" });
+      res.json(rule);
+    } catch (error) {
+      console.error("Update automation rule error:", error);
+      res.status(500).json({ error: "Failed to update automation rule" });
+    }
+  });
+
+  app.delete("/api/clinical/automation-rules/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      await storage.deleteAutomationRule(id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Delete automation rule error:", error);
+      res.status(500).json({ error: "Failed to delete automation rule" });
+    }
+  });
+
+  app.get("/api/clinical/automation-rules/events", ...clinicalAuth, async (req, res) => {
+    try {
+      const ruleId = req.query.ruleId ? parseInt(req.query.ruleId as string) : undefined;
+      const patientId = req.query.patientId ? parseInt(req.query.patientId as string) : undefined;
+      const events = await storage.getAutomationRuleEvents({ ruleId, patientId, limit: 200 });
+      res.json(events);
+    } catch (error) {
+      console.error("Get automation rule events error:", error);
+      res.status(500).json({ error: "Failed to load events" });
     }
   });
 

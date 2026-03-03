@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Users, ClipboardList, LayoutDashboard, LogOut, Home, CheckSquare, Calendar, FileText, FormInput, Building2, FileSpreadsheet, Mic, Globe, Target, Zap, Bell, BarChart3 } from "lucide-react";
+import { Users, ClipboardList, LayoutDashboard, LogOut, Home, CheckSquare, Calendar, FileText, FormInput, Building2, FileSpreadsheet, Mic, Globe, Target, Zap, Bell, BarChart3, Workflow } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getAdminUser, hasPermission, clearAdminAuth, adminFetch, updateAdminUser } from "@/lib/admin-auth";
 import TimeTracker from "@/components/clinical/time-tracker";
@@ -60,6 +60,7 @@ const navItems = [
   { label: "Population Health", path: "/clinical/population-health", icon: Globe, permission: "VIEW_CLINICAL" },
   { label: "Care Gap Tracking", path: "/clinical/care-gap-tracking", icon: Target, permission: "VIEW_CLINICAL" },
   { label: "Outreach Rules", path: "/clinical/outreach-rules", icon: Zap, permission: "VIEW_CLINICAL" },
+  { label: "Automation", path: "/clinical/automation-rules", icon: Workflow, permission: "VIEW_CLINICAL" },
   { label: "Alerts Center", path: "/clinical/alerts-center", icon: Bell, permission: "VIEW_CLINICAL" },
   { label: "Analytics", path: "/clinical/analytics", icon: BarChart3, permission: "VIEW_CLINICAL" },
   { label: "ERA/EOB", path: "/clinical/era-eob", icon: FileSpreadsheet, permission: "VIEW_ERA_EOB" },

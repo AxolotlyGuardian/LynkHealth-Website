@@ -4678,8 +4678,8 @@ export default function AdminDashboard() {
       <aside className={`fixed lg:sticky top-0 left-0 h-screen bg-white border-r border-slate-200 z-50 transition-all duration-300 flex flex-col
         ${mobileSidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}
         ${sidebarOpen ? "w-64" : "w-16"}`}>
-        <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-          {sidebarOpen && <img src={lynkHealthLogo} alt="Lynk Health" className="h-8 w-auto" />}
+        <div className="h-16 px-4 border-b border-slate-200 flex items-center justify-between">
+          {sidebarOpen && <img src={lynkHealthLogo} alt="Lynk Health" className="h-11 w-auto" />}
           <Button variant="ghost" size="sm" className="text-slate-600 hover:bg-slate-100 hidden lg:flex"
                   onClick={() => setSidebarOpen(!sidebarOpen)}>
             <Menu className="w-5 h-5" />
@@ -4702,7 +4702,13 @@ export default function AdminDashboard() {
               {sidebarOpen && <span>{item.label}</span>}
             </button>
           ))}
-          <div className="border-t border-slate-200 mt-3 pt-3">
+          <div className="border-t border-slate-200 mt-3 pt-3 space-y-1">
+            <Link href="/admin/reports">
+              <div className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors text-amber-600 hover:bg-amber-50 hover:text-amber-700 cursor-pointer">
+                <BarChart3 className="w-5 h-5 flex-shrink-0" />
+                {sidebarOpen && <span>Client Reports</span>}
+              </div>
+            </Link>
             <Link href="/clinical/dashboard">
               <div className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors text-cyan-600 hover:bg-cyan-50 hover:text-cyan-700 cursor-pointer">
                 <HeartPulse className="w-5 h-5 flex-shrink-0" />
@@ -4727,7 +4733,7 @@ export default function AdminDashboard() {
       </aside>
 
       <main className="flex-1 min-w-0">
-        <header className="bg-white border-b border-slate-200 px-4 lg:px-6 py-3 flex items-center justify-between sticky top-0 z-30">
+        <header className="bg-white border-b border-slate-200 px-4 lg:px-6 h-16 flex items-center justify-between sticky top-0 z-30">
           <div className="flex items-center gap-3">
             <Button variant="ghost" size="sm" className="lg:hidden" onClick={() => setMobileSidebarOpen(true)}>
               <Menu className="w-5 h-5" />

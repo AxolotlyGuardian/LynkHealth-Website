@@ -1,0 +1,210 @@
+Lynk Health Portal — Client Reporting & Analytics Module
+Project Context
+Lynk Health is a healthcare technology company providing turnkey Chronic Care Management (CCM) and Remote Patient Monitoring (RPM) services for medical practices. We are adding the CMS ACCESS Model (launching July 2026) as a third service line. The portal already manages patient enrollment, care plans, billing, device data, and care coordination workflows.
+This prompt defines a Client Reporting & Analytics Module that generates automated reports for our practice clients. The goal is client retention — making Lynk indispensable by surfacing the revenue, clinical, and operational value we deliver. Every report should reinforce the message: "Lynk is making you money and improving your patients' outcomes."
+
+Data Sources Available in the Portal
+The reporting module should pull from these existing data models/tables. Adapt field names to match the actual schema — these are the logical entities:
+
+Patients: demographics, enrollment status, program assignment (CCM, RPM, ACCESS), chronic conditions (ICD-10), enrollment date, consent status, attributed provider/practice
+Practices: practice info, contract terms, revenue share %, contract start/end dates, provider roster
+Providers: NPI, name, specialty, practice affiliation
+Care Plans: patient care plans, goals, review dates, status, renewal dates
+Encounters / Touchpoints: care management interactions (calls, secure messages, video visits), date, duration in minutes, type, staff member, notes
+Billing / Claims: CPT codes billed (99490, 99439, 99454, 99457, 99458, ACCESS OAP codes, co-management codes), date of service, amount billed, amount collected, status (submitted, paid, denied, pending), denial reason
+RPM Devices: device type, patient assignment, transmission log (date, readings), 16-day transmission compliance status
+RPM Readings: vital signs data (BP, weight, glucose, SpO2), timestamp, device ID, patient ID, alert flags for out-of-range values
+Clinical Outcomes: tracked metrics per patient (A1C values, blood pressure readings, BMI, PHQ-9 scores for behavioral health), measurement date, baseline vs current
+ACCESS Enrollment (new — build this table if it doesn't exist): patient ID, clinical track (eCKM, CKM, MSK, BH), enrollment date, 12-month care period start/end, outcome targets, current outcome status, OAP payment status, withhold status
+Hospitalizations / ED Visits: admission date, discharge date, facility, diagnosis, whether patient was in active CCM/RPM at time of event (may come from claims data or manual entry)
+
+
+Reports to Build
+Report 1: Monthly Revenue Summary (Primary Retention Report)
+Audience: Practice owner / administrator
+Frequency: Monthly, auto-generated on the 5th of each month for the prior month
+Delivery: In-portal dashboard + downloadable PDF + optional email
+Content:
+
+Revenue headline: Large, prominent number showing "Total revenue Lynk generated for [Practice Name] this month" — this is gross collections (what Medicare paid), NOT just the practice's share. Show both:
+
+Total gross collections: $XX,XXX
+Practice share (their %): $XX,XXX
+Lynk share (our %): $XX,XXX
+
+
+Revenue by CPT code — table:
+CodeDescriptionPatients BilledTotal BilledTotal CollectedCollection Rate99490CCM (20 min)99439CCM Complex (addl 20 min)99454RPM Device Supply99457RPM Review (20 min)99458RPM Addl Review (20 min)ACCESS OAP(when applicable)Co-MgmtACCESS Co-Management
+
+Trend chart: 6-month rolling bar chart of monthly gross collections with trend line. Color-code by service line (CCM blue, RPM green, ACCESS orange).
+Year-to-date cumulative revenue: Running total since Jan 1 (or contract start). This number should grow every month and be prominently displayed. "Lynk has generated $XXX,XXX for your practice in 2026."
+Month-over-month change: Show $ and % change from prior month. Flag if revenue declined with a note explaining why (e.g., "3 patients disenrolled" or "2 fewer billing days due to holiday").
+Denials & recovery: Count of denied claims, top denial reasons, and claims successfully resubmitted/recovered. Show denial rate %.
+Upcoming revenue opportunity: Count of eligible-but-not-enrolled patients with estimated monthly revenue if enrolled. "You have 47 patients eligible for CCM who are not yet enrolled — potential additional revenue of $2,914/month."
+
+Report 2: Patient Enrollment & Pipeline (Growth Report)
+Audience: Practice owner / office manager
+Frequency: Monthly (included with revenue report or separate tab)
+Delivery: In-portal dashboard
+Content:
+
+Enrollment summary — by program:
+ProgramActivePending ConsentEligible Not EnrolledDisenrolled (this month)Net ChangeCCMRPMCCM + RPM (both)ACCESS eCKMACCESS CKMACCESS MSKACCESS BH
+
+Enrollment funnel visualization: Eligible → Consent Initiated → Consent Signed → Active → show conversion rates at each stage.
+Disenrollment tracking: Patients who left this month, reason (patient request, deceased, lost eligibility, moved, non-compliant), and any patterns.
+Revenue impact of enrollment gaps: "If all eligible patients were enrolled, your monthly revenue would increase by $X,XXX." Break this down by program.
+
+Report 3: RPM Device Compliance (Weekly Operational Report)
+Audience: Office manager / clinical lead
+Frequency: Weekly (every Monday morning)
+Delivery: In-portal dashboard + email alert for at-risk patients
+Content:
+
+Billing eligibility status: RPM requires 16 days of device transmission per month to bill 99454. Show:
+
+Patients on track (16+ days or projected to hit 16): count and list
+Patients at risk (10-15 days with <10 days remaining): count and list with days transmitted so far
+Patients non-compliant (<10 days, unlikely to hit threshold): count and list
+Days remaining in billing month
+
+
+Device transmission heatmap: Calendar view showing which patients transmitted on which days. Visual pattern recognition for non-compliance.
+Alert list: Patients who need outreach NOW to save billing eligibility. Include patient name, phone number, device type, days transmitted, days remaining. Sortable and filterable.
+Monthly RPM billing at risk: Dollar amount at risk if non-compliant patients don't transmit. "If these 8 patients don't transmit in the next 5 days, you will lose $X,XXX in RPM revenue this month."
+Out-of-range readings alert: Patients with vitals outside clinical thresholds (BP > 180/120, glucose > 300, SpO2 < 90, etc.). Flag for clinical review. This isn't a billing report — it's a patient safety report that also demonstrates Lynk is monitoring their patients.
+
+Report 4: Clinical Outcomes Summary (Quarterly Provider Report)
+Audience: Physicians / providers
+Frequency: Quarterly
+Delivery: In-portal + downloadable one-page PDF per provider
+Content — keep this to ONE PAGE per provider:
+
+Panel overview: Total patients managed, by program, for this provider.
+Key outcome metrics (show baseline → current, with improvement %):
+
+Hypertension: % of patients with BP < 140/90 (or < 130/80 per ACC/AHA)
+Diabetes: Average A1C, % of patients with A1C < 7.0
+BMI: Average change for patients with obesity diagnosis
+Depression (if BH track): Average PHQ-9 score change
+Show a simple red/yellow/green indicator for each
+
+
+Utilization impact: For enrolled patients vs. similar non-enrolled patients (if data available):
+
+ED visits per 1,000 patients (enrolled vs non-enrolled)
+Hospital admissions per 1,000 patients
+30-day readmission rate
+If hard utilization data isn't available, skip this section rather than showing incomplete data
+
+
+ACCESS outcome attainment (when applicable): For each ACCESS track this provider's patients are in, show the percentage meeting OAP targets. This directly ties to payment. "72% of your eCKM patients are meeting blood pressure targets — above the 50% threshold for full payment."
+Patient highlights: 2-3 anonymized success stories (e.g., "Patient with baseline A1C of 9.2 now at 7.1 after 6 months of CCM"). Physicians remember stories better than statistics.
+
+Report 5: Care Plan & Compliance Dashboard (Ongoing)
+Audience: Clinical lead / care coordinators
+Frequency: Real-time dashboard (always available in portal)
+Delivery: In-portal only
+Content:
+
+Care plan status board:
+
+Active care plans: count
+Care plans due for renewal (next 30 days): count and list
+Overdue care plans: count and list (URGENT flag)
+Care plans requiring physician signature: count and list
+
+
+Touchpoint compliance: CCM requires documented care management time. Show:
+
+Patients with 20+ minutes this month (billable for 99490): count
+Patients with 40+ minutes (billable for 99490 + 99439): count
+Patients with < 10 minutes (at risk of not reaching 20-min threshold): count and list with minutes logged so far
+Days remaining in month
+
+
+Last contact tracker: List of patients sorted by "days since last touchpoint." Flag anyone over 30 days. Over 60 days should be red alert.
+Upcoming tasks: Care coordinator task queue — scheduled calls, follow-ups, care plan reviews, annual wellness visit coordination.
+
+Report 6: Cumulative Value Report (Annual Retention Report)
+Audience: Practice owner / decision maker
+Frequency: Annually (60-90 days before contract renewal) + on-demand
+Delivery: Downloadable branded PDF + presentation-ready format
+Content:
+
+Partnership headline metrics (since contract start):
+
+Total revenue generated: $XXX,XXX
+Total patients enrolled and managed
+Total care management hours delivered
+Total claims submitted and collected
+
+
+Year-over-year comparison: If multi-year client, show growth trajectory — enrolled patients, revenue, collection rate, clinical outcomes.
+Clinical impact summary: Aggregate outcome improvements across their patient panel.
+ROI calculation: "For every $1 your practice invested in Lynk services, you received $X.XX in Medicare reimbursement." (This is revenue generated minus their cost, which for full-service is $0 out of pocket since Lynk takes a share — so the ROI is essentially infinite from their perspective. Frame it as "revenue you would not have captured without Lynk.")
+Forward-looking projection: Based on current enrollment and growth trends, projected revenue for the next 12 months. Include unenrolled eligible patients as upside.
+ACCESS opportunity (if not yet enrolled): "Your practice has X patients eligible for the ACCESS Model. Estimated additional annual revenue: $XX,XXX including co-management payments."
+
+Report 7: ACCESS Performance Report (Monthly, post-launch)
+Audience: Practice owner + providers
+Frequency: Monthly
+Delivery: In-portal dashboard + PDF
+Content:
+
+ACCESS enrollment by track: eCKM, CKM, MSK, BH — patients enrolled, active, in follow-on period.
+Outcome Attainment Rate (OAR): Current % of patients meeting ALL targets, by track. Show threshold (50%) and current performance. Visual gauge or progress bar.
+Substitute Spend Rate (SSR): % of patients who have NOT received duplicate services. Target: 90%. Flag any patients who triggered substitute services with details.
+Payment projection: Based on current OAR and SSR, projected withhold recovery. "At current performance, Lynk is projected to recover 85% of the withhold — $XX,XXX."
+Co-management payments earned: Total co-management revenue earned by the practice's providers for reviewing ACCESS updates. Broken out by provider.
+Patient-level outcome tracker: Table showing each ACCESS patient, their track, their specific targets, current readings, and met/not-met status. Sortable by track and status.
+
+
+Technical Implementation Notes
+Dashboard Architecture
+
+Build as a section/module within the existing portal, not a separate app
+Use role-based access: practice admins see revenue reports, clinical staff see compliance dashboards, providers see outcomes
+All reports should be filterable by date range, provider, program (CCM/RPM/ACCESS), and patient population
+PDF export on every report using a clean, branded template with Lynk logo
+
+Automated Delivery
+
+Monthly reports: auto-generate and email to practice admin contacts on the 5th of each month
+Weekly RPM compliance: auto-generate and email every Monday at 7 AM CT
+At-risk alerts (device non-compliance, care plan overdue): real-time push notifications in portal + daily digest email
+Annual value report: auto-generate 90 days before contract end date, notify Lynk account manager
+
+Data Freshness
+
+Billing data: refresh daily (claims submission has a lag)
+RPM device data: real-time or near-real-time (depends on device integration)
+Clinical outcomes: refresh when new readings are entered
+Enrollment status: real-time
+
+Charting & Visualization
+
+Use a consistent chart library (Recharts, Chart.js, or whatever is already in the portal)
+Color coding: CCM = blue (#2E5C8A), RPM = green (#006600), ACCESS = orange (#CC6600)
+Keep charts simple — bar charts for revenue trends, gauges for compliance rates, tables for detail
+Mobile-responsive — practice managers check this on their phones
+
+Priority Build Order
+
+Monthly Revenue Summary (Report 1) — highest retention impact
+RPM Device Compliance (Report 3) — immediate operational value, weekly touchpoint
+Patient Enrollment & Pipeline (Report 2) — drives growth conversations
+Care Plan & Compliance Dashboard (Report 5) — operational necessity
+Clinical Outcomes Summary (Report 4) — quarterly, can wait
+Cumulative Value Report (Report 6) — annual, build closer to first renewal cycle
+ACCESS Performance Report (Report 7) — build when ACCESS launches July 2026
+
+
+Design Principles
+
+Lead with dollars: Every report that can show revenue should show revenue prominently. The practice owner should never have to wonder "is Lynk worth it?"
+Make the risk visible: Show what's at risk (RPM billing eligibility, expiring care plans, unenrolled patients) so the practice sees Lynk as a safety net, not just a service
+Keep provider reports short: Physicians will spend 30 seconds on a report. One page, big numbers, color indicators, done
+Cumulative framing: Always show running totals and cumulative value. "$347,000 generated since we started working together" is more powerful than "$29,000 this month"
+Actionable over informational: Every report should answer "what do I need to do?" not just "what happened?" Include next steps, alerts, and recommended actions
+Never show empty states without context: If a metric is zero or a section has no data, explain why and what would populate it (e.g., "No ACCESS data yet — model launches July 2026")
