@@ -4,6 +4,7 @@ import cors from "cors";
 import rateLimit from "express-rate-limit";
 import cookieParser from "cookie-parser";
 import { registerRoutes } from "./routes";
+import { initializeScheduler } from "./scheduler";
 import { setupVite, serveStatic, log } from "./vite";
 import { storage } from "./storage";
 
@@ -166,14 +167,8 @@ app.use((req, res, next) => {
     serveStatic(app);
   }
 
-  // Session cleanup job (HIPAA -- remove expired/inactive sessions)
-  setInterval(async () => {
-    try {
-      await storage.cleanExpiredSessions();
-    } catch (err) {
-      console.error("[Session Cleanup] Error:", err);
-    }
-  }, 5 * 60 * 1000); // Every 5 minutes
+  // Initialize automated scheduler (nightly TC sync, revenue sync, session cleanup, audit retention)
+  initializeScheduler();
 
   // ALWAYS serve the app on port 5000
   // this serves both the API and the client.

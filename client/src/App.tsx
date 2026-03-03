@@ -32,6 +32,10 @@ import HomeHealthPage from "@/pages/who-we-work-with/home-health";
 import AdminLogin from "@/pages/admin/login";
 import AdminForgotPassword from "@/pages/admin/forgot-password";
 import AdminResetPassword from "@/pages/admin/reset-password";
+import MfaVerify from "@/pages/admin/mfa-verify";
+import MfaSetup from "@/pages/admin/mfa-setup";
+import PracticeReports from "@/pages/clinical/practice-reports";
+import EligibilityImport from "@/pages/clinical/eligibility-import";
 import AdminDashboard from "@/pages/admin/dashboard";
 import AdminReports from "@/pages/admin/reports";
 import ClinicalLayout from "@/pages/clinical/layout";
@@ -99,6 +103,21 @@ function Router() {
           <Route path="/clinical">{() => { window.location.href = "/clinical/dashboard"; return null; }}</Route>
         </Switch>
       </ClinicalLayout>
+    );
+  }
+
+  // MFA verify/setup must be accessible before full auth is established
+  if (typeof window !== "undefined" && (
+    window.location.pathname === "/admin/mfa-verify" ||
+    window.location.pathname === "/admin/mfa-setup"
+  )) {
+    return (
+      <Switch>
+        <Route path="/admin/mfa-verify" component={MfaVerify} />
+        <Route path="/admin/mfa-setup" component={MfaSetup} />
+        <Route path="/clinical/reports" component={PracticeReports} />
+        <Route path="/clinical/eligibility-import" component={EligibilityImport} />
+      </Switch>
     );
   }
 
