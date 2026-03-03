@@ -100,6 +100,17 @@ async function addToMailchimp(email: string, firstName: string, lastName: string
 }
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Health check endpoint — used by Railway, Render, and load balancers
+  // Must respond quickly with no database dependency for startup probes
+  app.get("/api/health", (_req, res) => {
+    res.status(200).json({
+      status: "ok",
+      timestamp: new Date().toISOString(),
+      version: process.env.npm_package_version || "1.0.0",
+      environment: process.env.NODE_ENV || "development",
+    });
+  });
+
   // Contact form submission endpoint
   app.post("/api/contact", async (req, res) => {
     try {
