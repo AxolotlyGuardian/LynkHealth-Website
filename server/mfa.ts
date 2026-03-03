@@ -12,7 +12,8 @@
  *   3. POST /api/admin/mfa/disable → disables MFA (requires current TOTP code)
  */
 
-import { authenticator } from "otplib";
+import otplib from "otplib";
+const { authenticator } = otplib;
 import QRCode from "qrcode";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
