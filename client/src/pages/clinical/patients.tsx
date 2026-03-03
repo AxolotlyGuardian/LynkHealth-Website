@@ -201,6 +201,10 @@ export default function PatientsPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/clinical/patient-status-counts'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/clinical/dashboard/stats'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/clinical/worklists'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/clinical/analytics/panel'] });
       toast({ title: "Status updated", description: "Patient status has been changed." });
       setStatusDialogOpen(false);
       setSelectedPatient(null);
@@ -223,6 +227,9 @@ export default function PatientsPage() {
     },
     onSuccess: (data: { enrolled: number; totalRequested: number }) => {
       queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/clinical/dashboard/stats'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/clinical/worklists'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/clinical/analytics/panel'] });
       toast({ title: "Bulk enrollment complete", description: `${data.enrolled} of ${data.totalRequested} patients enrolled in ${bulkProgram}` });
       setBulkOpen(false);
       setBulkSelected(new Set());

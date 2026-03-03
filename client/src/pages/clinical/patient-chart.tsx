@@ -588,7 +588,7 @@ function EnrollmentsTab({ id, patient }: { id: string; patient: Patient }) {
       } catch { /* care plan creation is best-effort */ }
       return enrollment;
     },
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'enrollments'] }); queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'care-plans'] }); toast({ title: "Enrolled with care plan created" }); setAddOpen(false); form.reset(); },
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'enrollments'] }); queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'care-plans'] }); queryClient.invalidateQueries({ queryKey: ['/api/clinical/dashboard/stats'] }); queryClient.invalidateQueries({ queryKey: ['/api/clinical/worklists'] }); queryClient.invalidateQueries({ queryKey: ['/api/clinical/analytics/panel'] }); toast({ title: "Enrolled with care plan created" }); setAddOpen(false); form.reset(); },
     onError: (e: Error) => { toast({ title: "Error", description: e.message, variant: "destructive" }); },
   });
 
