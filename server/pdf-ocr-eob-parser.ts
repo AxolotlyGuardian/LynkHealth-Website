@@ -1,10 +1,24 @@
 import OpenAI from "openai";
 import type { EraClaimLine, EraParseResult } from "./era-parser";
 
-const openai = new OpenAI({
-  apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
-  baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
-});
+// Lazy initialization — only create the client when first used.
+// This prevents a startup crash when OPENAI_API_KEY is not yet set.
+let _openai: OpenAI | null = null;
+function getOpenAIClient(): OpenAI {
+  if (!_openai) {
+    const apiKey = process.env.AI_INTEGRATIONS_OPENAI_API_KEY || process.env.OPENAI_API_KEY;
+    if (!apiKey) {
+      throw new Error(
+        "OpenAI API key is not configured. Set OPENAI_API_KEY or AI_INTEGRATIONS_OPENAI_API_KEY."
+      );
+    }
+    _openai = new OpenAI({
+      apiKey,
+      baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+    });
+  }
+  return _openai;
+}
 
 interface OcrClaimLine {
   patientName: string;
@@ -126,7 +140,7 @@ function parseJsonResponse(content: string): OcrPageResult {
 async function extractClaimsFromImage(base64Image: string, retries = 2): Promise<OcrPageResult> {
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
-      const response = await openai.chat.completions.create({
+      const response = await getOpenAIClient().chat.completions.create({
         model: "gpt-4o",
         max_completion_tokens: 4096,
         messages: [
