@@ -2,10 +2,12 @@
 # Pins the Node.js version and configures build environment
 
 [phases.setup]
-nixPkgs = ["nodejs_20", "npm-10_x"]
+# Pin to a specific Node.js version >= 20.19.0 to satisfy dependencies
+nixPkgs = ["nodejs_20_20", "npm-10_x"]
 
 [phases.install]
-cmds = ["npm ci"]
+# Clear cache to prevent EBUSY errors, then install dependencies
+cmds = ["npm cache clean --force", "npm ci"]
 
 [phases.build]
 cmds = ["npm run build"]
