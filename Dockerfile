@@ -1,4 +1,4 @@
-_# Dockerfile for LynkHealth-Website - Production Build
+# Dockerfile for LynkHealth-Website - Production Build
 # This file provides explicit instructions to build and run the application,
 # bypassing the inconsistent Nixpacks builder on Railway.
 
