@@ -287,9 +287,9 @@ function NewEncounterDialog({
 
   const user = getAdminUser();
 
-  const { data: patientsData } = useQuery<{ success: boolean; patients: PatientOption[]; total: number }>({
-    queryKey: ["/api/admin/patients"],
-    queryFn: () => adminFetch("/api/admin/patients?limit=500").then((r) => r.json()),
+  const { data: patientsData } = useQuery<{ patients: PatientOption[]; total: number }>({
+    queryKey: ["/api/clinical/patients", "encounters-list"],
+    queryFn: () => adminFetch("/api/clinical/patients?limit=500").then((r) => r.json()),
     enabled: open,
   });
 

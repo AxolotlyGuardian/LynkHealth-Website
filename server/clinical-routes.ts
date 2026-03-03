@@ -586,6 +586,7 @@ export function registerClinicalRoutes(app: Express) {
 
   app.get("/api/clinical/worklists", ...clinicalAuth, async (req, res) => {
     try {
+      const practiceId = getRequestPracticeId(req);
       const page = parseInt(req.query.page as string) || 1;
       const limit = parseInt(req.query.limit as string) || 25;
       const programType = req.query.programType as string | undefined;
@@ -593,7 +594,7 @@ export function registerClinicalRoutes(app: Express) {
       const search = req.query.search as string | undefined;
       const completionFilter = req.query.completion as string | undefined;
 
-      const allEnrollments = await storage.getEnrollments();
+      const allEnrollments = await storage.getEnrollments(undefined, practiceId);
       let filtered = allEnrollments.filter((e: any) => e.status === status);
       if (programType) filtered = filtered.filter((e: any) => e.programType === programType);
 
@@ -656,6 +657,15 @@ export function registerClinicalRoutes(app: Express) {
       res.json(enrollment);
     } catch (error) {
       res.status(500).json({ error: "Failed to update enrollment" });
+    }
+  });
+
+  app.delete("/api/clinical/enrollments/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      await storage.deleteEnrollment(parseInt(req.params.id));
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete enrollment" });
     }
   });
 
@@ -729,6 +739,15 @@ export function registerClinicalRoutes(app: Express) {
       res.json(plan);
     } catch (error) {
       res.status(500).json({ error: "Failed to update care plan" });
+    }
+  });
+
+  app.delete("/api/clinical/care-plans/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      await storage.deleteCarePlan(parseInt(req.params.id));
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete care plan" });
     }
   });
 

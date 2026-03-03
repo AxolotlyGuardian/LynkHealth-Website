@@ -1,4 +1,4 @@
-import { users, contactInquiries, nightCoverageInquiries, woundCareReferrals, adminUsers, adminSessions, practices, programSnapshots, revenueSnapshots, revenueByCode, cptBillingCodes, patients, patientConditions, patientMedications, patientAllergies, patientVitals, patientInsurance, patientProcedures, patientEncounters, programEnrollments, carePlans, carePlanItems, timeLogs, clinicalTasks, patientAssessments, calendarEvents, sdohAssessments, acpRecords, claims, carePlanTemplates, carePlanTemplateItems, poorEngagementForms, billingEvaluationForms, invoices, invoiceLineItems, auditLogs, loginAttempts, passwordHistory, callSessions, transcripts, soapNotes, timeEntries, type User, type InsertUser, type ContactInquiry, type InsertContactInquiry, type NightCoverageInquiry, type InsertNightCoverageInquiry, type WoundCareReferral, type InsertWoundCareReferral, type AdminUser, type InsertAdminUser, type AdminSession, type Practice, type InsertPractice, type ProgramSnapshot, type InsertProgramSnapshot, type RevenueSnapshot, type InsertRevenueSnapshot, type RevenueByCode, type CptBillingCode, type InsertCptBillingCode, type Patient, type InsertPatient, type PatientCondition, type InsertPatientCondition, type PatientMedication, type InsertPatientMedication, type PatientAllergy, type InsertPatientAllergy, type PatientVital, type InsertPatientVital, type PatientInsurance, type InsertPatientInsurance, type PatientProcedure, type InsertPatientProcedure, type PatientEncounter, type InsertPatientEncounter, type ProgramEnrollment, type InsertProgramEnrollment, type CarePlan, type InsertCarePlan, type CarePlanItem, type InsertCarePlanItem, type TimeLog, type InsertTimeLog, type ClinicalTask, type InsertClinicalTask, type PatientAssessment, type InsertPatientAssessment, type CalendarEvent, type InsertCalendarEvent, type SdohAssessment, type InsertSdohAssessment, type AcpRecord, type InsertAcpRecord, type Claim, type InsertClaim, type CarePlanTemplate, type InsertCarePlanTemplate, type CarePlanTemplateItem, type InsertCarePlanTemplateItem, type PoorEngagementForm, type InsertPoorEngagementForm, type BillingEvaluationForm, type InsertBillingEvaluationForm, type Invoice, type InsertInvoice, type InvoiceLineItem, type InsertInvoiceLineItem, invoiceRates, type InvoiceRate, type InsertInvoiceRate, tcStaffTimeLogs, type TcStaffTimeLog, type InsertTcStaffTimeLog, type AuditLog, type LoginAttempt, type PasswordHistory, passwordResetTokens, type CallSession, type InsertCallSession, type Transcript, type InsertTranscript, type SoapNote, type InsertSoapNote, type TimeEntry, type InsertTimeEntry, eraUploads, eraLineItems, callLogs, thresholdAlerts, tcAppointments, type CallLog, type InsertCallLog, type ThresholdAlert, type InsertThresholdAlert, type TcAppointment, outreachRules, type OutreachRule, type InsertOutreachRule, careTeamMessages, type CareTeamMessage, type InsertCareTeamMessage, patientImmunizations, type PatientImmunization, type InsertPatientImmunization, patientLabResults, type PatientLabResult, type InsertPatientLabResult, patientScreenings, type PatientScreening, type InsertPatientScreening, clinicalReferrals, type ClinicalReferral, type InsertClinicalReferral, rpmThresholdConfigs, type RpmThresholdConfig, type InsertRpmThresholdConfig, rpmThresholdAlerts, type RpmThresholdAlert, type InsertRpmThresholdAlert } from "@shared/schema";
+import { users, contactInquiries, nightCoverageInquiries, woundCareReferrals, adminUsers, adminSessions, practices, programSnapshots, revenueSnapshots, revenueByCode, cptBillingCodes, patients, patientConditions, patientMedications, patientAllergies, patientVitals, patientInsurance, patientProcedures, patientEncounters, programEnrollments, carePlans, carePlanItems, timeLogs, clinicalTasks, patientAssessments, calendarEvents, sdohAssessments, acpRecords, claims, carePlanTemplates, carePlanTemplateItems, poorEngagementForms, billingEvaluationForms, invoices, invoiceLineItems, auditLogs, loginAttempts, passwordHistory, callSessions, transcripts, soapNotes, timeEntries, type User, type InsertUser, type ContactInquiry, type InsertContactInquiry, type NightCoverageInquiry, type InsertNightCoverageInquiry, type WoundCareReferral, type InsertWoundCareReferral, type AdminUser, type InsertAdminUser, type AdminSession, type Practice, type InsertPractice, type ProgramSnapshot, type InsertProgramSnapshot, type RevenueSnapshot, type InsertRevenueSnapshot, type RevenueByCode, type CptBillingCode, type InsertCptBillingCode, type Patient, type InsertPatient, type PatientCondition, type InsertPatientCondition, type PatientMedication, type InsertPatientMedication, type PatientAllergy, type InsertPatientAllergy, type PatientVital, type InsertPatientVital, type PatientInsurance, type InsertPatientInsurance, type PatientProcedure, type InsertPatientProcedure, type PatientEncounter, type InsertPatientEncounter, type ProgramEnrollment, type InsertProgramEnrollment, type CarePlan, type InsertCarePlan, type CarePlanItem, type InsertCarePlanItem, type TimeLog, type InsertTimeLog, type ClinicalTask, type InsertClinicalTask, type PatientAssessment, type InsertPatientAssessment, type CalendarEvent, type InsertCalendarEvent, type SdohAssessment, type InsertSdohAssessment, type AcpRecord, type InsertAcpRecord, type Claim, type InsertClaim, type CarePlanTemplate, type InsertCarePlanTemplate, type CarePlanTemplateItem, type InsertCarePlanTemplateItem, type PoorEngagementForm, type InsertPoorEngagementForm, type BillingEvaluationForm, type InsertBillingEvaluationForm, type Invoice, type InsertInvoice, type InvoiceLineItem, type InsertInvoiceLineItem, invoiceRates, type InvoiceRate, type InsertInvoiceRate, tcStaffTimeLogs, type TcStaffTimeLog, type InsertTcStaffTimeLog, type AuditLog, type LoginAttempt, type PasswordHistory, passwordResetTokens, type CallSession, type InsertCallSession, type Transcript, type InsertTranscript, type SoapNote, type InsertSoapNote, type TimeEntry, type InsertTimeEntry, eraUploads, eraLineItems, callLogs, thresholdAlerts, tcAppointments, type CallLog, type InsertCallLog, type ThresholdAlert, type InsertThresholdAlert, type TcAppointment, outreachRules, type OutreachRule, type InsertOutreachRule, careTeamMessages, type CareTeamMessage, type InsertCareTeamMessage, patientImmunizations, type PatientImmunization, type InsertPatientImmunization, patientLabResults, type PatientLabResult, type InsertPatientLabResult, patientScreenings, type PatientScreening, type InsertPatientScreening, clinicalReferrals, type ClinicalReferral, type InsertClinicalReferral, rpmThresholdConfigs, type RpmThresholdConfig, type InsertRpmThresholdConfig, rpmThresholdAlerts, type RpmThresholdAlert, type InsertRpmThresholdAlert, tcCareTeams, tcCarePlanNotes, tcClinicalImpressions, tcDocumentReferences, tcPatientFlags, patientFlagAssignments, tcRiskAssessments, tcClaims, patientPortalSessions } from "@shared/schema";
 import { db } from "./db";
 import { eq, ne, and, desc, or, ilike, sql, gte, lte, isNull, lt } from "drizzle-orm";
 import {
@@ -117,16 +117,18 @@ export interface IStorage {
   getPatientEncounters(patientId: number, limit?: number): Promise<PatientEncounter[]>;
 
   // Program Enrollments
-  getEnrollments(patientId?: number): Promise<ProgramEnrollment[]>;
+  getEnrollments(patientId?: number, practiceId?: number): Promise<ProgramEnrollment[]>;
   getEnrollmentsByProgram(programType: string, practiceId?: number): Promise<ProgramEnrollment[]>;
   createEnrollment(enrollment: InsertProgramEnrollment): Promise<ProgramEnrollment>;
   updateEnrollment(id: number, updates: Partial<InsertProgramEnrollment>): Promise<ProgramEnrollment | undefined>;
+  deleteEnrollment(id: number): Promise<void>;
 
   // Care Plans
   getCarePlans(patientId: number): Promise<CarePlan[]>;
   getCarePlan(id: number): Promise<CarePlan | undefined>;
   createCarePlan(carePlan: InsertCarePlan): Promise<CarePlan>;
   updateCarePlan(id: number, updates: Partial<InsertCarePlan>): Promise<CarePlan | undefined>;
+  deleteCarePlan(id: number): Promise<void>;
 
   // Care Plan Items
   getCarePlanItems(carePlanId: number): Promise<CarePlanItem[]>;
@@ -977,6 +979,63 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deletePatient(id: number): Promise<void> {
+    // Cascade delete all child records to prevent orphaned data
+    // TC sync tables
+    await db.delete(tcClaims).where(eq(tcClaims.patientId, id));
+    await db.delete(tcRiskAssessments).where(eq(tcRiskAssessments.patientId, id));
+    await db.delete(patientFlagAssignments).where(eq(patientFlagAssignments.patientId, id));
+    await db.delete(tcPatientFlags).where(eq(tcPatientFlags.patientId, id));
+    await db.delete(tcDocumentReferences).where(eq(tcDocumentReferences.patientId, id));
+    await db.delete(tcClinicalImpressions).where(eq(tcClinicalImpressions.patientId, id));
+    await db.delete(tcCarePlanNotes).where(eq(tcCarePlanNotes.patientId, id));
+    await db.delete(tcCareTeams).where(eq(tcCareTeams.patientId, id));
+    await db.delete(tcAppointments).where(eq(tcAppointments.patientId, id));
+    // Portal sessions
+    await db.delete(patientPortalSessions).where(eq(patientPortalSessions.patientId, id));
+    // RPM and alerts
+    await db.delete(rpmThresholdAlerts).where(eq(rpmThresholdAlerts.patientId, id));
+    await db.delete(rpmThresholdConfigs).where(eq(rpmThresholdConfigs.patientId, id));
+    await db.delete(thresholdAlerts).where(eq(thresholdAlerts.patientId, id));
+    await db.delete(careTeamMessages).where(eq(careTeamMessages.patientId, id));
+    await db.delete(clinicalReferrals).where(eq(clinicalReferrals.patientId, id));
+    await db.delete(patientScreenings).where(eq(patientScreenings.patientId, id));
+    await db.delete(patientLabResults).where(eq(patientLabResults.patientId, id));
+    await db.delete(patientImmunizations).where(eq(patientImmunizations.patientId, id));
+    await db.delete(callLogs).where(eq(callLogs.patientId, id));
+
+    // Delete SOAP notes and transcripts via call sessions
+    const sessions = await db.select({ id: callSessions.id }).from(callSessions).where(eq(callSessions.patientId, id));
+    for (const session of sessions) {
+      await db.delete(soapNotes).where(eq(soapNotes.callSessionId, session.id));
+      await db.delete(transcripts).where(eq(transcripts.callSessionId, session.id));
+      await db.delete(timeEntries).where(eq(timeEntries.callSessionId, session.id));
+    }
+    await db.delete(callSessions).where(eq(callSessions.patientId, id));
+
+    // Delete care plan items via care plans
+    const plans = await db.select({ id: carePlans.id }).from(carePlans).where(eq(carePlans.patientId, id));
+    for (const plan of plans) {
+      await db.delete(carePlanItems).where(eq(carePlanItems.carePlanId, plan.id));
+    }
+    await db.delete(carePlans).where(eq(carePlans.patientId, id));
+
+    await db.delete(claims).where(eq(claims.patientId, id));
+    await db.delete(sdohAssessments).where(eq(sdohAssessments.patientId, id));
+    await db.delete(acpRecords).where(eq(acpRecords.patientId, id));
+    await db.delete(calendarEvents).where(eq(calendarEvents.patientId, id));
+    await db.delete(patientAssessments).where(eq(patientAssessments.patientId, id));
+    await db.delete(clinicalTasks).where(eq(clinicalTasks.patientId, id));
+    await db.delete(timeLogs).where(eq(timeLogs.patientId, id));
+    await db.delete(programEnrollments).where(eq(programEnrollments.patientId, id));
+    await db.delete(patientInsurance).where(eq(patientInsurance.patientId, id));
+    await db.delete(patientVitals).where(eq(patientVitals.patientId, id));
+    await db.delete(patientProcedures).where(eq(patientProcedures.patientId, id));
+    await db.delete(patientEncounters).where(eq(patientEncounters.patientId, id));
+    await db.delete(patientAllergies).where(eq(patientAllergies.patientId, id));
+    await db.delete(patientMedications).where(eq(patientMedications.patientId, id));
+    await db.delete(patientConditions).where(eq(patientConditions.patientId, id));
+
+    // Delete patient record last
     await db.delete(patients).where(eq(patients.id, id));
   }
 
@@ -1357,13 +1416,13 @@ export class DatabaseStorage implements IStorage {
   // Program Enrollments
   // ============================================================
 
-  async getEnrollments(patientId?: number): Promise<ProgramEnrollment[]> {
-    if (patientId) {
-      return await db.select().from(programEnrollments)
-        .where(eq(programEnrollments.patientId, patientId))
-        .orderBy(desc(programEnrollments.enrolledAt));
-    }
+  async getEnrollments(patientId?: number, practiceId?: number): Promise<ProgramEnrollment[]> {
+    const conditions = [];
+    if (patientId) conditions.push(eq(programEnrollments.patientId, patientId));
+    if (practiceId) conditions.push(eq(programEnrollments.practiceId, practiceId));
+
     return await db.select().from(programEnrollments)
+      .where(conditions.length ? and(...conditions) : undefined)
       .orderBy(desc(programEnrollments.enrolledAt));
   }
 
@@ -1387,6 +1446,14 @@ export class DatabaseStorage implements IStorage {
       .where(eq(programEnrollments.id, id))
       .returning();
     return updated || undefined;
+  }
+
+  async deleteEnrollment(id: number): Promise<void> {
+    // Deactivate related care plans instead of orphaning them
+    await db.update(carePlans)
+      .set({ status: "inactive", updatedAt: new Date() })
+      .where(eq(carePlans.enrollmentId, id));
+    await db.delete(programEnrollments).where(eq(programEnrollments.id, id));
   }
 
   // ============================================================
@@ -1415,6 +1482,12 @@ export class DatabaseStorage implements IStorage {
       .where(eq(carePlans.id, id))
       .returning();
     return updated || undefined;
+  }
+
+  async deleteCarePlan(id: number): Promise<void> {
+    // Delete child items first, then the care plan
+    await db.delete(carePlanItems).where(eq(carePlanItems.carePlanId, id));
+    await db.delete(carePlans).where(eq(carePlans.id, id));
   }
 
   // ============================================================
@@ -2498,12 +2571,36 @@ export class DatabaseStorage implements IStorage {
   }
 
   // ─── SDOH Assessments ──────────────────────────────────────────────────────
+  private encryptSdoh(data: Record<string, unknown>): Record<string, unknown> {
+    const encrypted = { ...data };
+    const phiFields = ['foodNotes', 'housingNotes', 'transportationNotes', 'utilityNotes', 'safetyNotes', 'interventions'] as const;
+    for (const field of phiFields) {
+      if (encrypted[field] && typeof encrypted[field] === 'string') {
+        encrypted[field] = encryptField(encrypted[field] as string);
+      }
+    }
+    return encrypted;
+  }
+
+  private decryptSdoh(row: SdohAssessment): SdohAssessment {
+    return {
+      ...row,
+      foodNotes: row.foodNotes ? decryptField(row.foodNotes) : row.foodNotes,
+      housingNotes: row.housingNotes ? decryptField(row.housingNotes) : row.housingNotes,
+      transportationNotes: row.transportationNotes ? decryptField(row.transportationNotes) : row.transportationNotes,
+      utilityNotes: row.utilityNotes ? decryptField(row.utilityNotes) : row.utilityNotes,
+      safetyNotes: row.safetyNotes ? decryptField(row.safetyNotes) : row.safetyNotes,
+      interventions: row.interventions ? decryptField(row.interventions) : row.interventions,
+    };
+  }
+
   async getSdohAssessments(patientId: number): Promise<SdohAssessment[]> {
-    return db
+    const rows = await db
       .select()
       .from(sdohAssessments)
       .where(eq(sdohAssessments.patientId, patientId))
       .orderBy(desc(sdohAssessments.createdAt));
+    return rows.map(r => this.decryptSdoh(r));
   }
 
   async getLatestSdohAssessment(patientId: number): Promise<SdohAssessment | undefined> {
@@ -2513,24 +2610,47 @@ export class DatabaseStorage implements IStorage {
       .where(eq(sdohAssessments.patientId, patientId))
       .orderBy(desc(sdohAssessments.createdAt))
       .limit(1);
-    return latest || undefined;
+    return latest ? this.decryptSdoh(latest) : undefined;
   }
 
   async createSdohAssessment(data: InsertSdohAssessment): Promise<SdohAssessment> {
-    const [assessment] = await db.insert(sdohAssessments).values(data).returning();
-    return assessment;
+    const encrypted = this.encryptSdoh(data as Record<string, unknown>);
+    const [assessment] = await db.insert(sdohAssessments).values(encrypted as InsertSdohAssessment).returning();
+    return this.decryptSdoh(assessment);
   }
 
   async updateSdohAssessment(id: number, data: Partial<InsertSdohAssessment>): Promise<SdohAssessment | undefined> {
+    const encrypted = this.encryptSdoh(data as Record<string, unknown>);
     const [updated] = await db
       .update(sdohAssessments)
-      .set(data)
+      .set(encrypted as Partial<InsertSdohAssessment>)
       .where(eq(sdohAssessments.id, id))
       .returning();
-    return updated || undefined;
+    return updated ? this.decryptSdoh(updated) : undefined;
   }
 
   // ─── ACP Records ────────────────────────────────────────────────────────────
+  private encryptAcp(data: Record<string, unknown>): Record<string, unknown> {
+    const encrypted = { ...data };
+    const phiFields = ['healthcareProxyName', 'healthcareProxyPhone', 'goalsOfCareSummary', 'notes'] as const;
+    for (const field of phiFields) {
+      if (encrypted[field] && typeof encrypted[field] === 'string') {
+        encrypted[field] = encryptField(encrypted[field] as string);
+      }
+    }
+    return encrypted;
+  }
+
+  private decryptAcp(row: AcpRecord): AcpRecord {
+    return {
+      ...row,
+      healthcareProxyName: row.healthcareProxyName ? decryptField(row.healthcareProxyName) : row.healthcareProxyName,
+      healthcareProxyPhone: row.healthcareProxyPhone ? decryptField(row.healthcareProxyPhone) : row.healthcareProxyPhone,
+      goalsOfCareSummary: row.goalsOfCareSummary ? decryptField(row.goalsOfCareSummary) : row.goalsOfCareSummary,
+      notes: row.notes ? decryptField(row.notes) : row.notes,
+    };
+  }
+
   async getAcpRecord(patientId: number): Promise<AcpRecord | undefined> {
     const [record] = await db
       .select()
@@ -2538,24 +2658,25 @@ export class DatabaseStorage implements IStorage {
       .where(eq(acpRecords.patientId, patientId))
       .orderBy(desc(acpRecords.updatedAt))
       .limit(1);
-    return record || undefined;
+    return record ? this.decryptAcp(record) : undefined;
   }
 
   async upsertAcpRecord(patientId: number, data: Partial<InsertAcpRecord>): Promise<AcpRecord> {
+    const encrypted = this.encryptAcp(data as Record<string, unknown>);
     const existing = await this.getAcpRecord(patientId);
     if (existing) {
       const [updated] = await db
         .update(acpRecords)
-        .set({ ...data, updatedAt: new Date() })
+        .set({ ...encrypted, updatedAt: new Date() })
         .where(eq(acpRecords.id, existing.id))
         .returning();
-      return updated;
+      return this.decryptAcp(updated);
     }
     const [created] = await db
       .insert(acpRecords)
-      .values({ ...data, patientId })
+      .values({ ...encrypted, patientId } as InsertAcpRecord)
       .returning();
-    return created;
+    return this.decryptAcp(created);
   }
 
   async getOutreachRules(practiceId?: number | null): Promise<OutreachRule[]> {
@@ -2591,14 +2712,22 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getCareTeamMessages(patientId: number): Promise<CareTeamMessage[]> {
-    return db.select().from(careTeamMessages)
+    const rows = await db.select().from(careTeamMessages)
       .where(eq(careTeamMessages.patientId, patientId))
       .orderBy(desc(careTeamMessages.isPinned), desc(careTeamMessages.createdAt));
+    return rows.map(r => ({
+      ...r,
+      message: decryptField(r.message),
+    }));
   }
 
   async createCareTeamMessage(data: InsertCareTeamMessage): Promise<CareTeamMessage> {
-    const [msg] = await db.insert(careTeamMessages).values(data).returning();
-    return msg;
+    const encrypted = {
+      ...data,
+      message: encryptField(data.message),
+    };
+    const [msg] = await db.insert(careTeamMessages).values(encrypted).returning();
+    return { ...msg, message: decryptField(msg.message) };
   }
 
   async deleteCareTeamMessage(id: number): Promise<void> {
