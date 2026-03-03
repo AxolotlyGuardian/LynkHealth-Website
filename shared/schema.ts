@@ -1960,14 +1960,3 @@ export const schedulerLog = pgTable("scheduler_log", {
 });
 export type SchedulerLogEntry = typeof schedulerLog.$inferSelect;
 
-# ============================================================
-# Scheduler Log -- tracks automated background job execution
-# ============================================================
-export const schedulerLog = pgTable("scheduler_log", {
-  id: serial("id").primaryKey(),
-  jobName: text("job_name").notNull(),
-  status: text("status").notNull(),
-  details: text("details"),
-  ranAt: timestamp("ran_at").defaultNow().notNull(),
-});
-export type SchedulerLogEntry = typeof schedulerLog.$inferSelect;
