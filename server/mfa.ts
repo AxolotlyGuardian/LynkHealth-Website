@@ -12,8 +12,7 @@
  *   3. POST /api/admin/mfa/disable → disables MFA (requires current TOTP code)
  */
 
-import otplib from "otplib";
-const { authenticator } = otplib;
+import * as otplib from "otplib";
 import QRCode from "qrcode";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
@@ -26,7 +25,7 @@ import type { Express, Request, Response } from "express";
 import { adminAuth } from "./admin-routes";
 
 // TOTP window: allow 1 step before/after for clock drift
-authenticator.options = { window: 1 };
+otplib.authenticator.options = { window: 1 };
 
 const APP_NAME = "LynkHealth";
 const MFA_CHALLENGE_TTL_MS = 5 * 60 * 1000; // 5 minutes
@@ -100,7 +99,7 @@ export async function verifyMfaChallenge(
   if (!config || config.isEnabled !== 1) return null;
 
   const secret = decryptField(config.totpSecret);
-  const isValidTotp = authenticator.verify({ token: totpCode.replace(/\s/g, ""), secret });
+  const isValidTotp = otplib.authenticator.verify({ token: totpCode.replace(/\s/g, ""), secret });
 
   if (isValidTotp) {
     // Consume the challenge
@@ -142,8 +141,8 @@ export function registerMfaRoutes(app: Express) {
       const email = req.adminUser.email;
 
       // Generate a new TOTP secret
-      const secret = authenticator.generateSecret();
-      const otpAuthUrl = authenticator.keyuri(email, APP_NAME, secret);
+      const secret = otplib.authenticator.generateSecret();
+      const otpAuthUrl = otplib.authenticator.keyuri(email, APP_NAME, secret);
       const qrCodeDataUrl = await QRCode.toDataURL(otpAuthUrl);
 
       // Store the secret (encrypted) as a pending setup — isEnabled = 0
@@ -186,7 +185,7 @@ export function registerMfaRoutes(app: Express) {
       if (!config) return res.status(400).json({ error: "MFA setup not initiated. Call /setup first." });
 
       const secret = decryptField(config.totpSecret);
-      const isValid = authenticator.verify({ token: totpCode.replace(/\s/g, ""), secret });
+      const isValid = otplib.authenticator.verify({ token: totpCode.replace(/\s/g, ""), secret });
       if (!isValid) return res.status(400).json({ error: "Invalid TOTP code. Please try again." });
 
       // Generate fresh backup codes to return to the user (shown only once)
@@ -286,7 +285,7 @@ export function registerMfaRoutes(app: Express) {
       if (!config || config.isEnabled !== 1) return res.status(400).json({ error: "MFA is not enabled" });
 
       const secret = decryptField(config.totpSecret);
-      const isValid = authenticator.verify({ token: totpCode.replace(/\s/g, ""), secret });
+      const isValid = otplib.authenticator.verify({ token: totpCode.replace(/\s/g, ""), secret });
       if (!isValid) return res.status(400).json({ error: "Invalid TOTP code" });
 
       await db.update(userMfaConfig).set({ isEnabled: 0 }).where(eq(userMfaConfig.userId, userId));
