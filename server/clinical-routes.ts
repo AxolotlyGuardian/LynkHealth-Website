@@ -27,6 +27,8 @@ import {
   insertPatientScreeningSchema,
   insertClinicalReferralSchema,
   insertRpmThresholdConfigSchema,
+  insertPatientCareTeamMemberSchema,
+  CARE_TEAM_ROLES,
   callLogs,
   thresholdAlerts,
   acpRecords,
@@ -3313,6 +3315,56 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
       res.json(msg);
     } catch (error) {
       res.status(500).json({ error: "Failed to pin message" });
+    }
+  });
+
+  // ============================================================
+  // Patient Care Team Members (Role-Based)
+  // ============================================================
+
+  app.get("/api/clinical/patients/:id/care-team-members", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const members = await storage.getPatientCareTeamMembers(patientId);
+      res.json(members);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to get care team members" });
+    }
+  });
+
+  app.post("/api/clinical/patients/:id/care-team-members", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const data = insertPatientCareTeamMemberSchema.parse({
+        ...req.body,
+        patientId,
+      });
+      const member = await storage.addPatientCareTeamMember(data);
+      res.status(201).json(member);
+    } catch (error) {
+      if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
+      res.status(500).json({ error: "Failed to add care team member" });
+    }
+  });
+
+  app.put("/api/clinical/care-team-members/:id", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const member = await storage.updatePatientCareTeamMember(parseInt(req.params.id), req.body);
+      if (!member) return res.status(404).json({ error: "Member not found" });
+      res.json(member);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update care team member" });
+    }
+  });
+
+  app.delete("/api/clinical/care-team-members/:id", ...clinicalAuth, async (req: any, res) => {
+    try {
+      await storage.removePatientCareTeamMember(parseInt(req.params.id));
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to remove care team member" });
     }
   });
 
