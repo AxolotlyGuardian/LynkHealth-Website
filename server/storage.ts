@@ -2990,6 +2990,18 @@ export class DatabaseStorage implements IStorage {
               });
               executedSummary.push(`Created referral to ${action.referredTo}`);
             }
+          } else if (action.type === "add_screening") {
+            const screeningName = (action.screeningName as string) || "Screening Needed";
+            await db.insert(patientScreenings).values({
+              patientId,
+              name: screeningName,
+              status: "pending",
+              date: null,
+              score: null,
+              interpretation: `Auto-added by rule: ${rule.name} — triggered by ${icdCode ?? conditionName}`,
+              performer: null,
+            });
+            executedSummary.push(`Added pending screening: ${screeningName}`);
           } else if (action.type === "notify") {
             executedSummary.push(`Notification: ${action.message}`);
           }

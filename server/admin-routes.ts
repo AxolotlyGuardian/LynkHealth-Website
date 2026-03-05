@@ -242,8 +242,7 @@ export async function registerAdminRoutes(app: Express) {
         (user.lastPasswordChange && (Date.now() - new Date(user.lastPasswordChange).getTime() > PASSWORD_MAX_AGE_MS)) ||
         !user.lastPasswordChange;
 
-      if (needsPasswordChange) {
-        // V-01 MFA: If MFA is enabled for this user, issue a challenge instead of a full session
+      // V-01 MFA: If MFA is enabled for this user, issue a challenge instead of a full session
       const mfaActive = await isMfaEnabled(user.id);
       if (mfaActive) {
         const challengeToken = await createMfaChallenge(user.id, ipAddress);
@@ -253,11 +252,6 @@ export async function registerAdminRoutes(app: Express) {
           challengeToken,
           user: { id: user.id, email: user.email, name: user.name, role: user.role },
         });
-      }
-      // No MFA — issue full session immediately
-      const sessionData = await createFullSession(user.id, ipAddress, req);
-      setSessionCookie(res, sessionData.token);
-      res.json({ success: true, ...sessionData });
       }
 
       await storage.deleteUserSessions(user.id);

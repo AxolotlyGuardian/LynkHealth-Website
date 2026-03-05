@@ -13,10 +13,10 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
-import { Plus, Trash2, Zap, Activity, ClipboardList, UserPlus, Bell, ChevronDown, ChevronUp, Clock, X } from "lucide-react";
+import { Plus, Trash2, Zap, Activity, ClipboardList, UserPlus, Bell, ChevronDown, ChevronUp, Clock, X, Stethoscope } from "lucide-react";
 
 interface AutomationAction {
-  type: "mark_program_eligible" | "create_task" | "create_referral" | "notify";
+  type: "mark_program_eligible" | "create_task" | "create_referral" | "notify" | "add_screening";
   programType?: string;
   title?: string;
   description?: string;
@@ -27,6 +27,7 @@ interface AutomationAction {
   urgency?: string;
   reason?: string;
   message?: string;
+  screeningName?: string;
 }
 
 interface AutomationRule {
@@ -59,6 +60,7 @@ const ACTION_ICONS: Record<string, React.ElementType> = {
   create_task: ClipboardList,
   create_referral: Activity,
   notify: Bell,
+  add_screening: Stethoscope,
 };
 
 const ACTION_LABELS: Record<string, string> = {
@@ -66,69 +68,168 @@ const ACTION_LABELS: Record<string, string> = {
   create_task: "Create Task",
   create_referral: "Create Referral",
   notify: "Notification Note",
+  add_screening: "Add Screening to Assessments Needed",
 };
 
-const TEMPLATES: Array<{ name: string; description: string; triggerIcdCodes: string[]; triggerConditionNames: string[]; actions: AutomationAction[] }> = [
+const SCREENING_OPTIONS = [
+  "PHQ-9 Depression Screening",
+  "PHQ-2 Depression Screening",
+  "GAD-7 Anxiety Screening",
+  "AUDIT-C Alcohol Use Screening",
+  "DAST-10 Drug Abuse Screening",
+  "MOCA Cognitive Assessment",
+  "Mini-Mental Status Exam (MMSE)",
+  "Fall Risk Assessment",
+  "Nutrition Assessment",
+  "Pain Assessment",
+  "Sleep Assessment (ESS/ISI)",
+  "Caregiver Burden Assessment",
+  "Functional Status Assessment",
+  "PTSD Checklist (PCL-5)",
+  "Suicide Risk Screening (C-SSRS)",
+];
+
+const TEMPLATES: Array<{ name: string; category: string; description: string; triggerIcdCodes: string[]; triggerConditionNames: string[]; actions: AutomationAction[] }> = [
+  // ── BHI Candidate Flagging ──────────────────────────────────────────────────
   {
-    name: "Hypertension → RPM Assessment",
-    description: "When hypertension (I10) is added, flag patient as RPM candidate and create an assessment task.",
+    name: "BHI Candidate — Depression Dx",
+    category: "BHI",
+    description: "When any depression diagnosis is entered, flag as BHI candidate and add PHQ-9 screening to assessments needed.",
+    triggerIcdCodes: ["F32", "F33", "F34", "F39"],
+    triggerConditionNames: ["depression", "major depressive", "depressive episode", "persistent depressive", "dysthymia"],
+    actions: [
+      { type: "mark_program_eligible", programType: "BHI" },
+      { type: "add_screening", screeningName: "PHQ-9 Depression Screening" },
+      { type: "create_task", title: "BHI Enrollment — Depression Dx", priority: "high", daysUntilDue: 7, description: "Patient has depression diagnosis. Discuss BHI enrollment and administer PHQ-9. Document follow-up plan if score ≥ 10." },
+    ],
+  },
+  {
+    name: "BHI Candidate — Anxiety Dx",
+    category: "BHI",
+    description: "When any anxiety diagnosis is entered, flag as BHI candidate and add GAD-7 screening to assessments needed.",
+    triggerIcdCodes: ["F40", "F41", "F43"],
+    triggerConditionNames: ["anxiety", "generalized anxiety", "panic disorder", "social anxiety", "agoraphobia", "PTSD", "adjustment disorder"],
+    actions: [
+      { type: "mark_program_eligible", programType: "BHI" },
+      { type: "add_screening", screeningName: "GAD-7 Anxiety Screening" },
+      { type: "create_task", title: "BHI Enrollment — Anxiety Dx", priority: "high", daysUntilDue: 7, description: "Patient has anxiety diagnosis. Discuss BHI enrollment and administer GAD-7. Refer to behavioral health if score ≥ 10." },
+    ],
+  },
+  {
+    name: "BHI Candidate — Bipolar / Mood Disorder",
+    category: "BHI",
+    description: "When bipolar or mood disorder is entered, flag as BHI candidate.",
+    triggerIcdCodes: ["F30", "F31", "F34"],
+    triggerConditionNames: ["bipolar", "manic", "mood disorder", "cyclothymia"],
+    actions: [
+      { type: "mark_program_eligible", programType: "BHI" },
+      { type: "create_task", title: "BHI Enrollment — Mood Disorder Dx", priority: "high", daysUntilDue: 7, description: "Patient has bipolar/mood disorder. Evaluate for BHI enrollment and coordinate with behavioral health provider." },
+    ],
+  },
+  {
+    name: "BHI Candidate — Substance Use Disorder",
+    category: "BHI",
+    description: "When substance use disorder is entered, flag as BHI candidate and add alcohol/drug screening.",
+    triggerIcdCodes: ["F10", "F11", "F12", "F13", "F14", "F15", "F16", "F17", "F18", "F19"],
+    triggerConditionNames: ["alcohol use", "substance use", "opioid use", "drug abuse", "addiction"],
+    actions: [
+      { type: "mark_program_eligible", programType: "BHI" },
+      { type: "add_screening", screeningName: "AUDIT-C Alcohol Use Screening" },
+      { type: "create_task", title: "BHI Enrollment — Substance Use Dx", priority: "high", daysUntilDue: 5, description: "Patient has substance use disorder. Evaluate for BHI enrollment and connect with treatment resources." },
+    ],
+  },
+  {
+    name: "BHI Candidate — PTSD / Trauma",
+    category: "BHI",
+    description: "When PTSD or trauma-related diagnosis is entered, flag as BHI candidate and add PTSD screening.",
+    triggerIcdCodes: ["F43"],
+    triggerConditionNames: ["PTSD", "post traumatic", "trauma", "stress reaction", "acute stress"],
+    actions: [
+      { type: "mark_program_eligible", programType: "BHI" },
+      { type: "add_screening", screeningName: "PTSD Checklist (PCL-5)" },
+      { type: "create_task", title: "BHI Enrollment — PTSD/Trauma Dx", priority: "high", daysUntilDue: 7, description: "Patient has PTSD/trauma-related diagnosis. Evaluate for BHI and administer PCL-5 checklist." },
+    ],
+  },
+  {
+    name: "BHI Candidate — Cognitive Decline / Dementia",
+    category: "BHI",
+    description: "When dementia or cognitive decline is entered, flag as BHI candidate and add cognitive assessment.",
+    triggerIcdCodes: ["F01", "F02", "F03", "F06", "G30", "G31"],
+    triggerConditionNames: ["dementia", "alzheimer", "cognitive decline", "cognitive impairment", "mild cognitive"],
+    actions: [
+      { type: "mark_program_eligible", programType: "BHI" },
+      { type: "add_screening", screeningName: "MOCA Cognitive Assessment" },
+      { type: "create_task", title: "BHI Enrollment — Cognitive Decline Dx", priority: "high", daysUntilDue: 7, description: "Patient has cognitive decline/dementia. Evaluate for BHI and administer MoCA cognitive assessment." },
+    ],
+  },
+  {
+    name: "BHI Candidate — Sleep Disorder",
+    category: "BHI",
+    description: "When a sleep disorder is entered, flag as BHI candidate and add sleep assessment.",
+    triggerIcdCodes: ["F51", "G47"],
+    triggerConditionNames: ["insomnia", "sleep disorder", "sleep apnea", "narcolepsy", "hypersomnia"],
+    actions: [
+      { type: "mark_program_eligible", programType: "BHI" },
+      { type: "add_screening", screeningName: "Sleep Assessment (ESS/ISI)" },
+      { type: "create_task", title: "BHI Enrollment — Sleep Disorder Dx", priority: "normal", daysUntilDue: 14, description: "Patient has sleep disorder. Evaluate for BHI enrollment if behavioral etiology involved." },
+    ],
+  },
+  // ── CCM / RPM Triggers ──────────────────────────────────────────────────────
+  {
+    name: "Hypertension → RPM Candidate",
+    category: "RPM",
+    description: "When hypertension is added, flag patient as RPM candidate for blood pressure monitoring.",
     triggerIcdCodes: ["I10", "I11", "I12", "I13"],
     triggerConditionNames: ["hypertension", "high blood pressure"],
     actions: [
       { type: "mark_program_eligible", programType: "RPM" },
-      { type: "create_task", title: "Assess patient for RPM enrollment", priority: "high", daysUntilDue: 5, description: "Patient has hypertension diagnosis. Evaluate for Remote Patient Monitoring (blood pressure monitoring)." },
+      { type: "create_task", title: "RPM Enrollment — Hypertension Dx", priority: "high", daysUntilDue: 5, description: "Patient has hypertension. Evaluate for Remote Patient Monitoring (blood pressure monitoring)." },
     ],
   },
   {
-    name: "Obesity → Dietitian Referral",
-    description: "When obesity (E66) is added, create a referral to a Registered Dietitian and a follow-up task.",
-    triggerIcdCodes: ["E66"],
-    triggerConditionNames: ["obesity", "morbid obesity"],
-    actions: [
-      { type: "create_referral", referralType: "specialist", referredTo: "Registered Dietitian", urgency: "routine", reason: "Obesity diagnosis — nutrition counseling indicated" },
-      { type: "create_task", title: "Follow up on dietitian referral", priority: "normal", daysUntilDue: 14, description: "Confirm patient has scheduled appointment with dietitian." },
-    ],
-  },
-  {
-    name: "Depression/Anxiety → BHI Assessment",
-    description: "When depression or anxiety codes are added, flag patient for Behavioral Health Integration enrollment.",
-    triggerIcdCodes: ["F32", "F33", "F41", "F43"],
-    triggerConditionNames: ["depression", "anxiety", "major depressive", "generalized anxiety"],
-    actions: [
-      { type: "mark_program_eligible", programType: "BHI" },
-      { type: "create_task", title: "Assess patient for BHI enrollment", priority: "high", daysUntilDue: 7, description: "Patient has behavioral health diagnosis. Evaluate for Behavioral Health Integration program." },
-    ],
-  },
-  {
-    name: "Diabetes → CCM + RPM",
-    description: "When Type 2 Diabetes is added, flag patient for CCM and RPM, and create an enrollment task.",
+    name: "Diabetes → CCM + RPM Candidate",
+    category: "CCM",
+    description: "When diabetes is added, flag patient for CCM and RPM and create an enrollment assessment task.",
     triggerIcdCodes: ["E11", "E10", "E13"],
     triggerConditionNames: ["diabetes", "type 2 diabetes", "type 1 diabetes"],
     actions: [
       { type: "mark_program_eligible", programType: "CCM" },
       { type: "mark_program_eligible", programType: "RPM" },
-      { type: "create_task", title: "Assess patient for CCM and RPM enrollment", priority: "high", daysUntilDue: 5, description: "Patient has diabetes diagnosis. Evaluate for Chronic Care Management and Remote Patient Monitoring programs." },
+      { type: "create_task", title: "CCM + RPM Enrollment — Diabetes Dx", priority: "high", daysUntilDue: 5, description: "Patient has diabetes diagnosis. Evaluate for Chronic Care Management and Remote Patient Monitoring (glucose/BP monitoring)." },
     ],
   },
   {
-    name: "Heart Failure → CCM + RPM",
-    description: "When heart failure (I50) is added, flag for CCM and RPM and create urgent assessment task.",
+    name: "Heart Failure → CCM + RPM Candidate",
+    category: "CCM",
+    description: "When heart failure is added, flag for CCM and RPM with urgent assessment.",
     triggerIcdCodes: ["I50"],
     triggerConditionNames: ["heart failure", "congestive heart failure", "CHF"],
     actions: [
       { type: "mark_program_eligible", programType: "CCM" },
       { type: "mark_program_eligible", programType: "RPM" },
-      { type: "create_task", title: "Urgent: Assess for CCM and RPM enrollment", priority: "high", daysUntilDue: 3, description: "Patient has heart failure diagnosis. Priority enrollment assessment for CCM and weight/vitals monitoring via RPM." },
+      { type: "create_task", title: "Urgent: CCM + RPM Enrollment — Heart Failure Dx", priority: "high", daysUntilDue: 3, description: "Patient has heart failure. Priority enrollment for CCM and weight/vitals monitoring via RPM." },
     ],
   },
   {
-    name: "COPD → CCM Assessment",
+    name: "COPD → CCM Candidate",
+    category: "CCM",
     description: "When COPD is added, flag patient as CCM candidate.",
     triggerIcdCodes: ["J44"],
     triggerConditionNames: ["COPD", "chronic obstructive", "emphysema"],
     actions: [
       { type: "mark_program_eligible", programType: "CCM" },
-      { type: "create_task", title: "Assess patient for CCM enrollment", priority: "normal", daysUntilDue: 7, description: "Patient has COPD diagnosis. Evaluate for Chronic Care Management program." },
+      { type: "create_task", title: "CCM Enrollment — COPD Dx", priority: "normal", daysUntilDue: 7, description: "Patient has COPD diagnosis. Evaluate for Chronic Care Management program." },
+    ],
+  },
+  {
+    name: "Obesity → Dietitian Referral",
+    category: "Other",
+    description: "When obesity is added, create a referral to a Registered Dietitian and a follow-up task.",
+    triggerIcdCodes: ["E66"],
+    triggerConditionNames: ["obesity", "morbid obesity"],
+    actions: [
+      { type: "create_referral", referralType: "specialist", referredTo: "Registered Dietitian", urgency: "routine", reason: "Obesity diagnosis — nutrition counseling indicated" },
+      { type: "create_task", title: "Follow up on dietitian referral", priority: "normal", daysUntilDue: 14, description: "Confirm patient has scheduled appointment with dietitian." },
     ],
   },
 ];
@@ -223,6 +324,21 @@ function ActionEditor({ action, onChange, onRemove }: { action: AutomationAction
             <Label className="text-xs">Reason</Label>
             <Input className="h-8 text-sm" value={action.reason ?? ""} onChange={e => onChange({ ...action, reason: e.target.value })} placeholder="Referral reason..." />
           </div>
+        </div>
+      )}
+
+      {action.type === "add_screening" && (
+        <div className="space-y-2">
+          <div>
+            <Label className="text-xs">Screening / Assessment to Add</Label>
+            <Select value={action.screeningName ?? ""} onValueChange={v => onChange({ ...action, screeningName: v })}>
+              <SelectTrigger className="h-8 text-sm"><SelectValue placeholder="Select screening..." /></SelectTrigger>
+              <SelectContent>
+                {SCREENING_OPTIONS.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <p className="text-xs text-muted-foreground">This screening will appear as "Pending" in the patient's Screenings tab when the rule fires.</p>
         </div>
       )}
 
@@ -546,42 +662,72 @@ export default function AutomationRules() {
           </TabsContent>
 
           <TabsContent value="templates">
-            <div className="grid gap-4 md:grid-cols-2">
-              {TEMPLATES.map(tpl => (
-                <Card key={tpl.name} className="hover:shadow-md transition-shadow">
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-base flex items-center gap-2">
-                      <Zap className="h-4 w-4 text-primary" />
-                      {tpl.name}
-                    </CardTitle>
-                    <CardDescription className="text-xs">{tpl.description}</CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-1 mb-3">
-                      <div className="flex items-center gap-1 flex-wrap">
-                        <span className="text-xs text-muted-foreground">ICD-10:</span>
-                        {tpl.triggerIcdCodes.map(c => <Badge key={c} variant="outline" className="text-xs font-mono px-1">{c}*</Badge>)}
-                      </div>
-                      <div className="space-y-0.5">
-                        {tpl.actions.map((a, i) => {
-                          const Icon = ACTION_ICONS[a.type] || Zap;
-                          return (
-                            <div key={i} className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                              <Icon className="h-3 w-3 text-primary" />
-                              {a.type === "mark_program_eligible" && <span>Flag for {a.programType}</span>}
-                              {a.type === "create_task" && <span>Task: {a.title}</span>}
-                              {a.type === "create_referral" && <span>Referral to {a.referredTo}</span>}
-                            </div>
-                          );
-                        })}
-                      </div>
+            <div className="space-y-6">
+              {(["BHI", "CCM", "RPM", "Other"] as string[]).map(cat => {
+                const catTemplates = TEMPLATES.filter(t => t.category === cat);
+                if (!catTemplates.length) return null;
+                const catColors: Record<string, string> = {
+                  BHI: "bg-purple-50 border-purple-200",
+                  CCM: "bg-blue-50 border-blue-200",
+                  RPM: "bg-green-50 border-green-200",
+                  Other: "bg-slate-50 border-slate-200",
+                };
+                const catBadgeColors: Record<string, string> = {
+                  BHI: "bg-purple-100 text-purple-800",
+                  CCM: "bg-blue-100 text-blue-800",
+                  RPM: "bg-green-100 text-green-800",
+                  Other: "bg-slate-100 text-slate-700",
+                };
+                return (
+                  <div key={cat}>
+                    <div className="flex items-center gap-2 mb-3">
+                      <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${catBadgeColors[cat]}`}>{cat}</span>
+                      <h3 className="text-sm font-medium text-slate-700">
+                        {cat === "BHI" ? "Behavioral Health Integration" : cat === "CCM" ? "Chronic Care Management" : cat === "RPM" ? "Remote Patient Monitoring" : "Other Programs"}
+                      </h3>
                     </div>
-                    <Button size="sm" className="w-full gap-2" onClick={() => applyTemplate(tpl)}>
-                      <Plus className="h-3 w-3" /> Use Template
-                    </Button>
-                  </CardContent>
-                </Card>
-              ))}
+                    <div className="grid gap-3 md:grid-cols-2">
+                      {catTemplates.map(tpl => (
+                        <Card key={tpl.name} className={`hover:shadow-md transition-shadow border ${catColors[cat]}`}>
+                          <CardHeader className="pb-2">
+                            <CardTitle className="text-sm flex items-center gap-2">
+                              <Zap className="h-3.5 w-3.5 text-primary" />
+                              {tpl.name}
+                            </CardTitle>
+                            <CardDescription className="text-xs">{tpl.description}</CardDescription>
+                          </CardHeader>
+                          <CardContent>
+                            <div className="space-y-1 mb-3">
+                              <div className="flex items-center gap-1 flex-wrap">
+                                <span className="text-xs text-muted-foreground">ICD-10:</span>
+                                {tpl.triggerIcdCodes.slice(0, 6).map(c => <Badge key={c} variant="outline" className="text-xs font-mono px-1">{c}*</Badge>)}
+                                {tpl.triggerIcdCodes.length > 6 && <span className="text-xs text-muted-foreground">+{tpl.triggerIcdCodes.length - 6} more</span>}
+                              </div>
+                              <div className="space-y-0.5 mt-1">
+                                {tpl.actions.map((a, i) => {
+                                  const Icon = ACTION_ICONS[a.type] || Zap;
+                                  return (
+                                    <div key={i} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                                      <Icon className="h-3 w-3 text-primary flex-shrink-0" />
+                                      {a.type === "mark_program_eligible" && <span>Flag for {a.programType}</span>}
+                                      {a.type === "create_task" && <span>Task: {a.title}</span>}
+                                      {a.type === "create_referral" && <span>Referral to {a.referredTo}</span>}
+                                      {a.type === "add_screening" && <span className="text-purple-700">Add pending: {a.screeningName}</span>}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                            <Button size="sm" className="w-full gap-2" onClick={() => applyTemplate(tpl)}>
+                              <Plus className="h-3 w-3" /> Use Template
+                            </Button>
+                          </CardContent>
+                        </Card>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           </TabsContent>
 
@@ -670,6 +816,9 @@ export default function AutomationRules() {
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="outline" className="gap-1" onClick={() => addAction("mark_program_eligible")} type="button">
                   <UserPlus className="h-3 w-3" /> Flag for Program
+                </Button>
+                <Button size="sm" variant="outline" className="gap-1" onClick={() => addAction("add_screening")} type="button">
+                  <Stethoscope className="h-3 w-3" /> Add Screening
                 </Button>
                 <Button size="sm" variant="outline" className="gap-1" onClick={() => addAction("create_task")} type="button">
                   <ClipboardList className="h-3 w-3" /> Create Task
