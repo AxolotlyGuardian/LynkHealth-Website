@@ -105,7 +105,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
     );
   }
 
-  const { patient, conditions, medications, allergies, vitals, enrollments, carePlans, insurance, procedures, encounters, timeLogs, careTeams, appointments, clinicalImpressions, documents, flags, flagAssignments, riskAssessments, tcClaims, carePlanNotes, immunizations, labResults, screenings } = data;
+  const { patient, conditions, medications, allergies, vitals, enrollments, carePlans, insurance, procedures, encounters, timeLogs, careTeams, appointments, clinicalImpressions, documents, flags, flagAssignments, riskAssessments, tcClaims, carePlanNotes, immunizations, labResults, screenings, careTeamMembers } = data;
 
   const rpmEnrolled = enrollments?.some((e: any) => e.programType === "RPM" && e.status === "enrolled");
 
@@ -299,7 +299,7 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
           ))}
         </TabsList>
 
-        <PatientInfoTab enrollments={enrollments} procedures={procedures} insurance={insurance} patient={patient} statusBadge={statusBadge} careTeams={careTeams} flags={flags} riskAssessments={riskAssessments} />
+        <PatientInfoTab enrollments={enrollments} procedures={procedures} insurance={insurance} patient={patient} statusBadge={statusBadge} careTeams={careTeams} careTeamMembers={careTeamMembers} flags={flags} riskAssessments={riskAssessments} />
         <SummaryOfCareTab conditions={conditions} medications={medications} allergies={allergies} vitals={vitals} enrollments={enrollments} />
         <CareManagementTab carePlans={carePlans} statusBadge={statusBadge} setSelectedCarePlan={setSelectedCarePlan} conditions={conditions} vitals={vitals} timeLogs={timeLogs} encounters={encounters} enrollments={enrollments} carePlanNotes={carePlanNotes} clinicalImpressions={clinicalImpressions} patient={patient} />
         <ClinicalDataTab conditions={conditions} medications={medications} allergies={allergies} vitals={vitals} clinicalImpressions={clinicalImpressions} patientId={patientId} practiceId={practiceId} immunizations={immunizations} labResults={labResults} screenings={screenings} />
@@ -406,7 +406,18 @@ function RecentVitalsDisplay({ vitals }: { vitals: any[] }) {
   );
 }
 
-function PatientInfoTab({ enrollments, procedures, insurance, patient, statusBadge, careTeams, flags, riskAssessments }: any) {
+const CARE_TEAM_ROLE_LABELS: Record<string, string> = {
+  ccm_cm: "CCM CM",
+  rpm_cm: "RPM CM",
+  bhi_cm: "BHI CM",
+  supervisor: "Supervisor",
+  clinic_nurse: "Clinic Nurse",
+  proxy_cm: "Proxy CM",
+  outreach_cm: "Outreach CM",
+  intake_specialist: "Intake Specialist",
+};
+
+function PatientInfoTab({ enrollments, procedures, insurance, patient, statusBadge, careTeams, careTeamMembers, flags, riskAssessments }: any) {
   const warningAlerts = riskAssessments?.filter((r: any) => r.severity === "warning" || r.severity === "caution") || [];
 
   return (
@@ -471,19 +482,32 @@ function PatientInfoTab({ enrollments, procedures, insurance, patient, statusBad
           <CardHeader className="pb-3 border-b bg-slate-50/80">
             <CardTitle className="text-sm flex items-center gap-2">
               <UserCheck className="w-4 h-4 text-blue-600" /> Care Team
-              {careTeams?.length > 0 && <span className="text-xs text-slate-400 font-normal">({careTeams.length} teams)</span>}
             </CardTitle>
           </CardHeader>
           <CardContent className="p-4">
             <div className="space-y-2.5">
               <div className="bg-white rounded-lg border border-slate-200 px-4 py-3">
-                <p className="text-[10px] text-slate-400 uppercase tracking-wider font-medium">Care Manager</p>
-                <p className="text-sm font-semibold text-slate-800 mt-0.5">{patient.careManagerName || "Not assigned"}</p>
-              </div>
-              <div className="bg-white rounded-lg border border-slate-200 px-4 py-3">
                 <p className="text-[10px] text-slate-400 uppercase tracking-wider font-medium">Primary Provider</p>
                 <p className="text-sm font-semibold text-slate-800 mt-0.5">{patient.primaryProviderName || "Not assigned"}</p>
               </div>
+              {careTeamMembers?.length > 0 ? (
+                careTeamMembers.map((member: any) => (
+                  <div key={member.id} className="bg-white rounded-lg border border-slate-200 px-4 py-3">
+                    <p className="text-[10px] text-blue-500 uppercase tracking-wider font-medium">
+                      {CARE_TEAM_ROLE_LABELS[member.role] || member.role?.replace(/_/g, " ")}
+                    </p>
+                    <p className="text-sm font-semibold text-slate-800 mt-0.5">{member.memberName}</p>
+                    {member.notes && <p className="text-xs text-slate-400 mt-0.5">{member.notes}</p>}
+                  </div>
+                ))
+              ) : patient.careManagerName ? (
+                <div className="bg-white rounded-lg border border-slate-200 px-4 py-3">
+                  <p className="text-[10px] text-slate-400 uppercase tracking-wider font-medium">Care Manager</p>
+                  <p className="text-sm font-semibold text-slate-800 mt-0.5">{patient.careManagerName}</p>
+                </div>
+              ) : (
+                <p className="text-xs text-slate-400 italic">No care team members assigned</p>
+              )}
               {careTeams?.map((team: any) => {
                 let parsedParticipants: any[] = [];
                 try {
@@ -491,7 +515,7 @@ function PatientInfoTab({ enrollments, procedures, insurance, patient, statusBad
                 } catch { parsedParticipants = []; }
                 return (
                   <div key={team.id} className="bg-white rounded-lg border border-slate-200 px-4 py-3">
-                    <p className="text-[10px] text-blue-500 uppercase tracking-wider font-medium">Care Team</p>
+                    <p className="text-[10px] text-slate-400 uppercase tracking-wider font-medium">TC Care Team</p>
                     {parsedParticipants.length > 0 ? (
                       <div className="mt-1 space-y-0.5">
                         {parsedParticipants.map((p: any, i: number) => (

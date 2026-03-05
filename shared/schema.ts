@@ -47,6 +47,29 @@ export const USER_ROLES = [
 ] as const;
 export type UserRole = typeof USER_ROLES[number];
 
+export const CARE_TEAM_ROLES = [
+  "ccm_cm",
+  "rpm_cm",
+  "bhi_cm",
+  "supervisor",
+  "clinic_nurse",
+  "proxy_cm",
+  "outreach_cm",
+  "intake_specialist",
+] as const;
+export type CareTeamRole = typeof CARE_TEAM_ROLES[number];
+
+export const CARE_TEAM_ROLE_LABELS: Record<CareTeamRole, string> = {
+  ccm_cm: "CCM CM",
+  rpm_cm: "RPM CM",
+  bhi_cm: "BHI CM",
+  supervisor: "Supervisor",
+  clinic_nurse: "Clinic Nurse",
+  proxy_cm: "Proxy CM",
+  outreach_cm: "Outreach CM",
+  intake_specialist: "Intake Specialist",
+};
+
 export const contactInquiries = pgTable("contact_inquiries", {
   id: serial("id").primaryKey(),
   firstName: text("first_name").notNull(),
@@ -1863,3 +1886,28 @@ export const automationRuleEvents = pgTable("automation_rule_events", {
 });
 
 export type AutomationRuleEvent = typeof automationRuleEvents.$inferSelect;
+
+// ─── Patient Care Team Members ─────────────────────────────────────────────────
+
+export const patientCareTeamMembers = pgTable("patient_care_team_members", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  userId: integer("user_id"),
+  memberName: text("member_name").notNull(),
+  role: text("role").notNull(), // from CARE_TEAM_ROLES
+  isPrimary: boolean("is_primary").notNull().default(false),
+  startDate: text("start_date"),
+  endDate: text("end_date"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertPatientCareTeamMemberSchema = createInsertSchema(patientCareTeamMembers).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertPatientCareTeamMember = z.infer<typeof insertPatientCareTeamMemberSchema>;
+export type PatientCareTeamMember = typeof patientCareTeamMembers.$inferSelect;
