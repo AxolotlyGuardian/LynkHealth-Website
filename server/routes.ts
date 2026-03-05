@@ -10,6 +10,10 @@ import { registerAdminRoutes, seedAdminUsers, seedBillingCodes } from "./admin-r
 import { registerClinicalRoutes } from "./clinical-routes";
 import { registerPortalRoutes } from "./portal-routes";
 import { registerReportsRoutes } from "./reports-routes";
+import { registerMfaRoutes } from "./mfa";
+import { registerEligibilityImportRoutes } from "./eligibility-import-routes";
+import { registerConsentRoutes } from "./consent-routes";
+import { registerTenoviWebhook } from "./tenovi-webhook";
 import { writeAuditLog, AuditAction, getClientIp } from "./audit";
 
 // Initialize Mailchimp
@@ -96,6 +100,17 @@ async function addToMailchimp(email: string, firstName: string, lastName: string
 }
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Health check endpoint — used by Railway, Render, and load balancers
+  // Must respond quickly with no database dependency for startup probes
+  app.get("/api/health", (_req, res) => {
+    res.status(200).json({
+      status: "ok",
+      timestamp: new Date().toISOString(),
+      version: process.env.npm_package_version || "1.0.0",
+      environment: process.env.NODE_ENV || "development",
+    });
+  });
+
   // Contact form submission endpoint
   app.post("/api/contact", async (req, res) => {
     try {
@@ -293,6 +308,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerClinicalRoutes(app);
   registerPortalRoutes(app);
   registerReportsRoutes(app);
+  registerMfaRoutes(app);
   await seedAdminUsers();
   await seedBillingCodes();
 

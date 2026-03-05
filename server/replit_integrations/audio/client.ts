@@ -6,9 +6,25 @@ import { randomUUID } from "crypto";
 import { tmpdir } from "os";
 import { join } from "path";
 
-export const openai = new OpenAI({
-  apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
-  baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+// Lazy initialization — only create the client when first used.
+// This prevents a startup crash when OPENAI_API_KEY is not yet set.
+let _openaiInstance: OpenAI | null = null;
+function getOpenAIClient(): OpenAI {
+  if (!_openaiInstance) {
+    const apiKey = process.env.AI_INTEGRATIONS_OPENAI_API_KEY || process.env.OPENAI_API_KEY;
+    if (!apiKey) {
+      throw new Error("OpenAI API key is not configured. Set OPENAI_API_KEY or AI_INTEGRATIONS_OPENAI_API_KEY.");
+    }
+    _openaiInstance = new OpenAI({
+      apiKey,
+      baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+    });
+  }
+  return _openaiInstance;
+}
+// Backward-compatible proxy so all existing `openai.xxx` calls continue to work
+export const openai = new Proxy({} as OpenAI, {
+  get(_t, prop) { return (getOpenAIClient() as any)[prop]; },
 });
 
 export type AudioFormat = "wav" | "mp3" | "webm" | "mp4" | "ogg" | "unknown";

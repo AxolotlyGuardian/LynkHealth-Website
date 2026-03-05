@@ -12,10 +12,12 @@ import { testConnection } from "./thoroughcare-client";
 import { db } from "./db";
 import { eq, and, desc, sql } from "drizzle-orm";
 import multer from "multer";
+import { secureUpload, validateFileContent, handleUploadError } from "./file-security";
 import { parse835, mapCptToProgram } from "./era-parser";
 import { parsePdfEob, is835Content } from "./pdf-eob-parser";
 import { parseEobWithOcr } from "./pdf-ocr-eob-parser";
 import { writeAuditLog, auditFromRequest, getAuditLogs, AuditAction, getClientIp } from "./audit";
+import { isMfaEnabled, createMfaChallenge } from "./mfa";
 import { requirePermission, requireAnyPermission, Permission, hasPermission, getEffectivePermissions, clearPermissionCache, getRoleDefaultPermissions, getAllPermissions, getAssignablePermissions } from "./rbac";
 import { sendEmail, buildPasswordResetEmail } from "./email";
 import { getUserPracticeIds, setActivePractice, practiceContext, isUserAssignedToPractice } from "./practice-context";
@@ -148,6 +150,44 @@ export function requireRole(...roles: string[]) {
   };
 }
 
+
+/**
+ * Creates a full admin session and returns the token + user data.
+ * Exported so that mfa.ts can call it after TOTP verification.
+ */
+export async function createFullSession(userId: number, ipAddress: string, req: any): Promise<{
+  token: string;
+  user: { id: number; email: string; name: string; role: string; assignedPracticeIds: number[]; permissions: string[] };
+}> {
+  const user = await storage.getAdminUserById(userId);
+  if (!user) throw new Error("User not found");
+  await storage.deleteUserSessions(userId);
+  const token = crypto.randomBytes(48).toString("hex");
+  const expiresAt = new Date(Date.now() + MAX_SESSION_LIFETIME_MS);
+  await storage.createAdminSession(userId, token, expiresAt, ipAddress);
+  await writeAuditLog({
+    action: AuditAction.LOGIN_SUCCESS,
+    userId,
+    resourceType: "user",
+    ipAddress,
+    userAgent: req ? (req.headers?.["user-agent"] || "").substring(0, 500) : "",
+    outcome: "success",
+  });
+  const practiceIds = await getUserPracticeIds(userId);
+  const effectivePerms = await getEffectivePermissions(userId, user.role);
+  return {
+    token,
+    user: {
+      id: user.id,
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      assignedPracticeIds: practiceIds,
+      permissions: Array.from(effectivePerms),
+    },
+  };
+}
+
 export async function registerAdminRoutes(app: Express) {
   app.post("/api/admin/login", loginRateLimit, async (req, res) => {
     try {
@@ -203,17 +243,21 @@ export async function registerAdminRoutes(app: Express) {
         !user.lastPasswordChange;
 
       if (needsPasswordChange) {
-        await storage.deleteUserSessions(user.id);
-        const token = crypto.randomBytes(48).toString("hex");
-        const expiresAt = new Date(Date.now() + MAX_SESSION_LIFETIME_MS);
-        await storage.createAdminSession(user.id, token, expiresAt, ipAddress);
-        setSessionCookie(res, token);
+        // V-01 MFA: If MFA is enabled for this user, issue a challenge instead of a full session
+      const mfaActive = await isMfaEnabled(user.id);
+      if (mfaActive) {
+        const challengeToken = await createMfaChallenge(user.id, ipAddress);
         return res.json({
           success: true,
-          token,
+          mfaRequired: true,
+          challengeToken,
           user: { id: user.id, email: user.email, name: user.name, role: user.role },
-          mustChangePassword: true,
         });
+      }
+      // No MFA — issue full session immediately
+      const sessionData = await createFullSession(user.id, ipAddress, req);
+      setSessionCookie(res, sessionData.token);
+      res.json({ success: true, ...sessionData });
       }
 
       await storage.deleteUserSessions(user.id);
@@ -1523,9 +1567,8 @@ export async function registerAdminRoutes(app: Express) {
     }
   });
 
-  const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
-
-  app.post("/api/admin/era/upload", adminAuth, upload.single("file"), async (req: Request, res: Response) => {
+  // V-06 FIX: Use secure upload with magic byte validation instead of basic multer
+  app.post("/api/admin/era/upload", adminAuth, secureUpload.single("file"), validateFileContent, async (req: Request, res: Response) => {
     try {
       const file = (req as any).file;
       if (!file) {
@@ -3446,7 +3489,7 @@ export async function seedAdminUsers() {
         passwordHash,
         role: "admin",
       });
-      console.log(`[Admin] Created admin account: ${admin.email}`);
+      console.log("[Admin] Created admin account (email redacted from logs)");
     }
   }
 }

@@ -4,6 +4,7 @@ import cors from "cors";
 import rateLimit from "express-rate-limit";
 import cookieParser from "cookie-parser";
 import { registerRoutes } from "./routes";
+import { initializeScheduler } from "./scheduler";
 import { setupVite, serveStatic, log } from "./vite";
 import { storage } from "./storage";
 
@@ -13,8 +14,14 @@ const app = express();
 app.set("trust proxy", 1);
 
 // HTTPS enforcement in production (HIPAA 164.312(e)(1))
+// Excludes /api/health so Railway startup probes are never redirected
 app.use((req, res, next) => {
-  if (req.headers["x-forwarded-proto"] !== "https" && process.env.NODE_ENV === "production") {
+  if (
+    req.path !== "/api/health" &&
+    req.headers["x-forwarded-proto"] !== "https" &&
+    process.env.NODE_ENV === "production" &&
+    process.env.DISABLE_HTTPS_REDIRECT !== "true"
+  ) {
     return res.redirect(301, `https://${req.headers.host}${req.url}`);
   }
   next();
@@ -166,19 +173,12 @@ app.use((req, res, next) => {
     serveStatic(app);
   }
 
-  // Session cleanup job (HIPAA -- remove expired/inactive sessions)
-  setInterval(async () => {
-    try {
-      await storage.cleanExpiredSessions();
-    } catch (err) {
-      console.error("[Session Cleanup] Error:", err);
-    }
-  }, 5 * 60 * 1000); // Every 5 minutes
+  // Initialize automated scheduler (nightly TC sync, revenue sync, session cleanup, audit retention)
+  initializeScheduler();
 
-  // ALWAYS serve the app on port 5000
-  // this serves both the API and the client.
-  // It is the only port that is not firewalled.
-  const port = 5000;
+  // Use PORT env var (required by Railway, Render, and other PaaS hosts)
+  // Falls back to 5000 for local development
+  const port = parseInt(process.env.PORT || "5000", 10);
   server.listen({
     port,
     host: "0.0.0.0",

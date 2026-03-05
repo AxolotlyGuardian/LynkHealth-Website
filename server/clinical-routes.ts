@@ -6,6 +6,7 @@ import { requirePermission, Permission } from "./rbac";
 import { practiceContext } from "./practice-context";
 import { phiAuditMiddleware } from "./audit";
 import bcrypt from "bcryptjs";
+import crypto from "crypto";
 import {
   insertPatientSchema, insertPatientConditionSchema, insertPatientMedicationSchema,
   insertPatientAllergySchema, insertPatientVitalSchema, insertPatientInsuranceSchema,
@@ -943,7 +944,7 @@ export function registerClinicalRoutes(app: Express) {
     try {
       const { email, password, role, name } = req.body;
       if (!email || !password || !name) return res.status(400).json({ error: "Email, name, and password required" });
-      const passwordHash = await bcrypt.hash(password, 10);
+      const passwordHash = await bcrypt.hash(password, 12);
       const user = await storage.createAdminUser({ email, passwordHash, role: role || "care_manager", name });
       res.status(201).json({ ...user, passwordHash: undefined });
     } catch (error: any) {
@@ -956,7 +957,7 @@ export function registerClinicalRoutes(app: Express) {
     try {
       const updates: any = { ...req.body };
       if (updates.password) {
-        updates.passwordHash = await bcrypt.hash(updates.password, 10);
+        updates.passwordHash = await bcrypt.hash(updates.password, 12);
         delete updates.password;
       }
       const user = await storage.updateAdminUser(parseInt(req.params.id), updates);
@@ -1041,7 +1042,7 @@ export function registerClinicalRoutes(app: Express) {
 
       const validRoles = ["care_coordinator", "enrollment_specialist", "billing_specialist", "practice_admin"];
       const results: Array<{ name: string; action: string; userId: number; practicesAssigned: number[] }> = [];
-      const defaultPassword = await bcrypt.hash("LynkHealth2026!", 10);
+      // V-02 FIX: Per-user random temp passwords generated inside the loop below.
 
       for (const item of staffToSync) {
         const name = item.name?.trim();
@@ -1058,24 +1059,32 @@ export function registerClinicalRoutes(app: Express) {
             email = `${emailBase}.${Date.now()}@lynkhealthcare.com`;
           }
 
+          // Each new staff user gets a unique cryptographically random temp password.
+          // mustChangePassword=1 forces reset on first login. Password is never logged.
+          const tempPw = crypto.randomBytes(16).toString("hex");
+          const tempPwHash = await bcrypt.hash(tempPw, 12);
           try {
             const newUser = await storage.createAdminUser({
               email,
               name,
-              passwordHash: defaultPassword,
+              passwordHash: tempPwHash,
               role,
               status: "active",
+              mustChangePassword: 1,
             });
             userId = newUser.id;
           } catch (err: any) {
             if (err.code === "23505" || err.message?.includes("duplicate")) {
               const fallbackEmail = `${emailBase}.${Date.now()}@lynkhealthcare.com`;
+              const tempPw2 = crypto.randomBytes(16).toString("hex");
+              const tempPwHash2 = await bcrypt.hash(tempPw2, 12);
               const newUser = await storage.createAdminUser({
                 email: fallbackEmail,
                 name,
-                passwordHash: defaultPassword,
+                passwordHash: tempPwHash2,
                 role,
                 status: "active",
+                mustChangePassword: 1,
               });
               userId = newUser.id;
             } else {

@@ -1911,3 +1911,99 @@ export const insertPatientCareTeamMemberSchema = createInsertSchema(patientCareT
 
 export type InsertPatientCareTeamMember = z.infer<typeof insertPatientCareTeamMemberSchema>;
 export type PatientCareTeamMember = typeof patientCareTeamMembers.$inferSelect;
+// ============================================================
+// MFA (Multi-Factor Authentication) - V-01 Fix
+// ============================================================
+
+/**
+ * Tracks pending MFA challenges during the two-step login flow.
+ * After password verification succeeds, a short-lived MFA challenge is created.
+ * The user must supply a valid TOTP code before a full session is issued.
+ */
+export const mfaPendingSessions = pgTable("mfa_pending_sessions", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull(),
+  challengeToken: text("challenge_token").notNull().unique(),
+  expiresAt: timestamp("expires_at").notNull(),
+  ipAddress: text("ip_address"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+export type MfaPendingSession = typeof mfaPendingSessions.$inferSelect;
+
+/**
+ * Stores per-user MFA configuration.
+ * totpSecret is the base32-encoded TOTP secret (AES-encrypted at rest).
+ * backupCodes is a JSON array of bcrypt-hashed single-use backup codes.
+ */
+export const userMfaConfig = pgTable("user_mfa_config", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().unique(),
+  totpSecret: text("totp_secret").notNull(),
+  backupCodes: text("backup_codes").notNull(),
+  isEnabled: integer("is_enabled").notNull().default(0),
+  enabledAt: timestamp("enabled_at"),
+  lastUsedAt: timestamp("last_used_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+export type UserMfaConfig = typeof userMfaConfig.$inferSelect;
+
+// ============================================================
+// Patient Eligibility Import - CSV Bulk Import
+// ============================================================
+
+export const eligibilityImports = pgTable("eligibility_imports", {
+  id: serial("id").primaryKey(),
+  practiceId: integer("practice_id").notNull(),
+  uploadedBy: integer("uploaded_by").notNull(),
+  fileName: text("file_name").notNull(),
+  totalRows: integer("total_rows").default(0),
+  eligibleCount: integer("eligible_count").default(0),
+  duplicateCount: integer("duplicate_count").default(0),
+  errorCount: integer("error_count").default(0),
+  status: text("status").notNull().default("processing"), // processing | complete | failed
+  errorDetails: text("error_details"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  completedAt: timestamp("completed_at"),
+});
+export type EligibilityImport = typeof eligibilityImports.$inferSelect;
+
+// ============================================================
+// Patient Consent - e-Signature Workflow
+// ============================================================
+
+export const patientConsents = pgTable("patient_consents", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  practiceId: integer("practice_id").notNull(),
+  consentType: text("consent_type").notNull().default("ccm_enrollment"), // ccm_enrollment | rpm_enrollment | general
+  method: text("method").notNull().default("verbal"), // verbal | electronic | written
+  signatureData: text("signature_data"),   // base64 SVG/PNG of drawn signature
+  signedAt: timestamp("signed_at"),
+  signedByName: text("signed_by_name"),    // patient or authorized representative name
+  witnessedBy: integer("witnessed_by"),    // staff user ID who witnessed
+  ipAddress: text("ip_address"),
+  documentUrl: text("document_url"),       // optional link to signed PDF
+  notes: text("notes"),
+  isActive: integer("is_active").notNull().default(1),
+  revokedAt: timestamp("revoked_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+export const insertPatientConsentSchema = createInsertSchema(patientConsents).omit({
+  id: true,
+  createdAt: true,
+});
+export type InsertPatientConsent = z.infer<typeof insertPatientConsentSchema>;
+export type PatientConsent = typeof patientConsents.$inferSelect;
+
+// ============================================================
+// Scheduler Log — tracks automated background job execution
+// ============================================================
+export const schedulerLog = pgTable("scheduler_log", {
+  id: serial("id").primaryKey(),
+  jobName: text("job_name").notNull(),
+  status: text("status").notNull(), // started | completed | failed | skipped
+  details: text("details"),         // JSON string with duration, errors, etc.
+  ranAt: timestamp("ran_at").defaultNow().notNull(),
+});
+export type SchedulerLogEntry = typeof schedulerLog.$inferSelect;
+
