@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Users, ClipboardList, LayoutDashboard, LogOut, Home, CheckSquare, Calendar, FileText, FormInput, Building2, FileSpreadsheet, Mic, Globe, Target, Zap, Bell, BarChart3, Workflow } from "lucide-react";
+import { Users, ClipboardList, LayoutDashboard, LogOut, Home, CheckSquare, Calendar, FileText, FormInput, Building2, FileSpreadsheet, Mic, Globe, Target, Bell, BarChart3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getAdminUser, hasPermission, clearAdminAuth, adminFetch, updateAdminUser } from "@/lib/admin-auth";
 import TimeTracker from "@/components/clinical/time-tracker";
@@ -48,6 +48,8 @@ function parsePracticeValue(value: string): number | null {
   return parseInt(value);
 }
 
+const CARE_MANAGER_ROLES = ["care_coordinator"];
+
 const navItems = [
   { label: "Dashboard", path: "/clinical/dashboard", icon: Home },
   { label: "Patients", path: "/clinical/patients", icon: Users, permission: "VIEW_PATIENTS" },
@@ -59,9 +61,7 @@ const navItems = [
   { label: "Encounters", path: "/clinical/encounters", icon: Mic, permission: "VIEW_CLINICAL" },
   { label: "Population Health", path: "/clinical/population-health", icon: Globe, permission: "VIEW_CLINICAL" },
   { label: "Care Gap Tracking", path: "/clinical/care-gap-tracking", icon: Target, permission: "VIEW_CLINICAL" },
-  { label: "Outreach Rules", path: "/clinical/outreach-rules", icon: Zap, permission: "VIEW_CLINICAL" },
-  { label: "Automation", path: "/clinical/automation-rules", icon: Workflow, permission: "VIEW_CLINICAL" },
-  { label: "Alerts Center", path: "/clinical/alerts-center", icon: Bell, permission: "VIEW_CLINICAL" },
+  { label: "Alerts Center", path: "/clinical/alerts-center", icon: Bell, permission: "VIEW_CLINICAL", careManagerOnly: true },
   { label: "Analytics", path: "/clinical/analytics", icon: BarChart3, permission: "VIEW_CLINICAL" },
   { label: "ERA/EOB", path: "/clinical/era-eob", icon: FileSpreadsheet, permission: "VIEW_ERA_EOB" },
   { label: "Admin", path: "/admin", icon: LayoutDashboard, permission: "VIEW_DASHBOARD" },
@@ -89,7 +89,10 @@ export default function ClinicalLayout({ children }: { children: ReactNode }) {
     ? allOptions
     : allOptions.filter(opt => user?.assignedPracticeIds?.includes(opt.practiceId));
 
+  const isCareManager = CARE_MANAGER_ROLES.includes(userRole);
+
   const filteredNav = navItems.filter(item => {
+    if (item.careManagerOnly && !isCareManager) return false;
     if (!item.permission) return true;
     return hasPermission(item.permission);
   });
@@ -186,7 +189,7 @@ export default function ClinicalLayout({ children }: { children: ReactNode }) {
           </div>
         </main>
       </div>
-      <TimeTracker />
+      {isCareManager && <TimeTracker />}
     </div>
   );
 }
