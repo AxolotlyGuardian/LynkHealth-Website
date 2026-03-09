@@ -21,6 +21,9 @@ interface AdminUser {
   role: string;
   status: string;
   createdAt: string;
+  proxyUserId?: number | null;
+  proxyStartDate?: string | null;
+  proxyEndDate?: string | null;
 }
 
 interface Practice {
@@ -100,6 +103,8 @@ export default function UserManagement() {
   const [tcSyncOpen, setTcSyncOpen] = useState(false);
   const [tcSelectedStaff, setTcSelectedStaff] = useState<Set<string>>(new Set());
   const [tcStaffRoles, setTcStaffRoles] = useState<Record<string, string>>({});
+  const [proxyOpen, setProxyOpen] = useState(false);
+  const [proxyForm, setProxyForm] = useState({ userId: "", proxyUserId: "", proxyStartDate: "", proxyEndDate: "" });
 
   const { data: users = [], isLoading } = useQuery<AdminUser[]>({
     queryKey: ["/api/admin/users"],
@@ -138,6 +143,30 @@ export default function UserManagement() {
     },
     onError: (err: Error) => {
       toast({ title: "Sync failed", description: err.message, variant: "destructive" });
+    },
+  });
+
+  const proxyMutation = useMutation({
+    mutationFn: async (data: typeof proxyForm) => {
+      const res = await adminFetch(`/api/clinical/users/${data.userId}/proxy`, {
+        method: "PUT",
+        body: JSON.stringify({
+          proxyUserId: data.proxyUserId ? parseInt(data.proxyUserId) : null,
+          proxyStartDate: data.proxyStartDate || null,
+          proxyEndDate: data.proxyEndDate || null,
+        }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
+      toast({ title: "Proxy access saved", description: "User proxy assignment has been updated." });
+      setProxyOpen(false);
+      setProxyForm({ userId: "", proxyUserId: "", proxyStartDate: "", proxyEndDate: "" });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Failed to set proxy", description: err.message, variant: "destructive" });
     },
   });
 
@@ -620,6 +649,130 @@ export default function UserManagement() {
             <Button onClick={savePermissions} disabled={savePermissionsMutation.isPending}>
               {savePermissionsMutation.isPending ? "Saving..." : "Save Permissions"}
             </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Proxy Access Section */}
+      <Card className="mt-6">
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-base flex items-center gap-2">
+              <UserCheck className="w-4 h-4 text-blue-600" />
+              Proxy Access
+            </CardTitle>
+            <Button size="sm" className="gap-2" onClick={() => setProxyOpen(true)}>
+              <Plus className="w-4 h-4" />Assign Proxy
+            </Button>
+          </div>
+          <p className="text-xs text-slate-500 mt-1">
+            Assign a user to act as proxy for another — covering their tasks and workload during absences or leave.
+          </p>
+        </CardHeader>
+        <CardContent>
+          {users.filter(u => u.proxyUserId).length === 0 ? (
+            <p className="text-sm text-slate-400 italic text-center py-4">No proxy assignments currently active.</p>
+          ) : (
+            <div className="space-y-2">
+              {users.filter(u => u.proxyUserId).map(u => {
+                const proxyUser = users.find(x => x.id === u.proxyUserId);
+                return (
+                  <div key={u.id} className="flex items-center gap-3 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+                    <UserCheck className="w-4 h-4 text-blue-600 shrink-0" />
+                    <div className="flex-1">
+                      <p className="text-sm font-medium text-slate-800">
+                        <span className="text-blue-700">{proxyUser?.name || `User #${u.proxyUserId}`}</span>
+                        <span className="text-slate-500 font-normal"> is covering for </span>
+                        <span className="text-slate-800">{u.name}</span>
+                      </p>
+                      {(u.proxyStartDate || u.proxyEndDate) && (
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          {u.proxyStartDate && `From: ${u.proxyStartDate}`}
+                          {u.proxyStartDate && u.proxyEndDate && " — "}
+                          {u.proxyEndDate && `Until: ${u.proxyEndDate}`}
+                        </p>
+                      )}
+                    </div>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-xs text-red-500 hover:text-red-700"
+                      onClick={() => proxyMutation.mutate({ userId: String(u.id), proxyUserId: "", proxyStartDate: "", proxyEndDate: "" })}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Proxy Assignment Dialog */}
+      <Dialog open={proxyOpen} onOpenChange={setProxyOpen}>
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <UserCheck className="w-4 h-4 text-blue-600" />
+              Assign Proxy Access
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="bg-blue-50 border border-blue-200 rounded p-3 text-xs text-blue-800">
+              The <strong>proxy user</strong> will be able to view and manage tasks on behalf of the <strong>covered user</strong>. A banner will indicate to the proxy that they are covering someone.
+            </div>
+            <div className="space-y-1">
+              <Label>Covered User (who is absent) *</Label>
+              <Select value={proxyForm.userId} onValueChange={(v) => setProxyForm(f => ({ ...f, userId: v }))}>
+                <SelectTrigger><SelectValue placeholder="Select user being covered…" /></SelectTrigger>
+                <SelectContent>
+                  {users.map(u => <SelectItem key={u.id} value={String(u.id)}>{u.name} ({u.role})</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label>Proxy User (who is covering) *</Label>
+              <Select value={proxyForm.proxyUserId} onValueChange={(v) => setProxyForm(f => ({ ...f, proxyUserId: v }))}>
+                <SelectTrigger><SelectValue placeholder="Select proxy user…" /></SelectTrigger>
+                <SelectContent>
+                  {users.filter(u => String(u.id) !== proxyForm.userId).map(u => (
+                    <SelectItem key={u.id} value={String(u.id)}>{u.name} ({u.role})</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <Label>Start Date (optional)</Label>
+                <input
+                  type="date"
+                  value={proxyForm.proxyStartDate}
+                  onChange={(e) => setProxyForm(f => ({ ...f, proxyStartDate: e.target.value }))}
+                  className="w-full text-sm border border-slate-200 rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+              <div className="space-y-1">
+                <Label>End Date (optional)</Label>
+                <input
+                  type="date"
+                  value={proxyForm.proxyEndDate}
+                  onChange={(e) => setProxyForm(f => ({ ...f, proxyEndDate: e.target.value }))}
+                  className="w-full text-sm border border-slate-200 rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-3 pt-2">
+              <Button variant="outline" onClick={() => setProxyOpen(false)}>Cancel</Button>
+              <Button
+                disabled={!proxyForm.userId || !proxyForm.proxyUserId || proxyMutation.isPending}
+                onClick={() => proxyMutation.mutate(proxyForm)}
+                className="gap-2"
+              >
+                <UserCheck className="w-4 h-4" />
+                {proxyMutation.isPending ? "Saving…" : "Assign Proxy"}
+              </Button>
+            </div>
           </div>
         </DialogContent>
       </Dialog>

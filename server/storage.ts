@@ -1,4 +1,4 @@
-import { users, contactInquiries, nightCoverageInquiries, woundCareReferrals, adminUsers, adminSessions, practices, programSnapshots, revenueSnapshots, revenueByCode, cptBillingCodes, patients, patientConditions, patientMedications, patientAllergies, patientVitals, patientInsurance, patientProcedures, patientEncounters, programEnrollments, carePlans, carePlanItems, timeLogs, clinicalTasks, patientAssessments, calendarEvents, sdohAssessments, acpRecords, claims, carePlanTemplates, carePlanTemplateItems, poorEngagementForms, billingEvaluationForms, invoices, invoiceLineItems, auditLogs, loginAttempts, passwordHistory, callSessions, transcripts, soapNotes, timeEntries, type User, type InsertUser, type ContactInquiry, type InsertContactInquiry, type NightCoverageInquiry, type InsertNightCoverageInquiry, type WoundCareReferral, type InsertWoundCareReferral, type AdminUser, type InsertAdminUser, type AdminSession, type Practice, type InsertPractice, type ProgramSnapshot, type InsertProgramSnapshot, type RevenueSnapshot, type InsertRevenueSnapshot, type RevenueByCode, type CptBillingCode, type InsertCptBillingCode, type Patient, type InsertPatient, type PatientCondition, type InsertPatientCondition, type PatientMedication, type InsertPatientMedication, type PatientAllergy, type InsertPatientAllergy, type PatientVital, type InsertPatientVital, type PatientInsurance, type InsertPatientInsurance, type PatientProcedure, type InsertPatientProcedure, type PatientEncounter, type InsertPatientEncounter, type ProgramEnrollment, type InsertProgramEnrollment, type CarePlan, type InsertCarePlan, type CarePlanItem, type InsertCarePlanItem, type TimeLog, type InsertTimeLog, type ClinicalTask, type InsertClinicalTask, type PatientAssessment, type InsertPatientAssessment, type CalendarEvent, type InsertCalendarEvent, type SdohAssessment, type InsertSdohAssessment, type AcpRecord, type InsertAcpRecord, type Claim, type InsertClaim, type CarePlanTemplate, type InsertCarePlanTemplate, type CarePlanTemplateItem, type InsertCarePlanTemplateItem, type PoorEngagementForm, type InsertPoorEngagementForm, type BillingEvaluationForm, type InsertBillingEvaluationForm, type Invoice, type InsertInvoice, type InvoiceLineItem, type InsertInvoiceLineItem, invoiceRates, type InvoiceRate, type InsertInvoiceRate, tcStaffTimeLogs, type TcStaffTimeLog, type InsertTcStaffTimeLog, type AuditLog, type LoginAttempt, type PasswordHistory, passwordResetTokens, type CallSession, type InsertCallSession, type Transcript, type InsertTranscript, type SoapNote, type InsertSoapNote, type TimeEntry, type InsertTimeEntry, eraUploads, eraLineItems, callLogs, thresholdAlerts, tcAppointments, type CallLog, type InsertCallLog, type ThresholdAlert, type InsertThresholdAlert, type TcAppointment, outreachRules, type OutreachRule, type InsertOutreachRule, careTeamMessages, type CareTeamMessage, type InsertCareTeamMessage, patientImmunizations, type PatientImmunization, type InsertPatientImmunization, patientLabResults, type PatientLabResult, type InsertPatientLabResult, patientScreenings, type PatientScreening, type InsertPatientScreening, clinicalReferrals, type ClinicalReferral, type InsertClinicalReferral, patientCareTeamMembers, type PatientCareTeamMember, type InsertPatientCareTeamMember, rpmThresholdConfigs, type RpmThresholdConfig, type InsertRpmThresholdConfig, rpmThresholdAlerts, type RpmThresholdAlert, type InsertRpmThresholdAlert, tcCareTeams, tcCarePlanNotes, tcClinicalImpressions, tcDocumentReferences, tcPatientFlags, patientFlagAssignments, tcRiskAssessments, tcClaims, patientPortalSessions, clinicalAutomationRules, automationRuleEvents, type ClinicalAutomationRule, type InsertClinicalAutomationRule, type AutomationRuleEvent } from "@shared/schema";
+import { users, contactInquiries, nightCoverageInquiries, woundCareReferrals, adminUsers, adminSessions, practices, programSnapshots, revenueSnapshots, revenueByCode, cptBillingCodes, patients, patientConditions, patientMedications, patientAllergies, patientVitals, patientInsurance, patientProcedures, patientEncounters, programEnrollments, carePlans, carePlanItems, timeLogs, clinicalTasks, patientAssessments, calendarEvents, sdohAssessments, acpRecords, claims, carePlanTemplates, carePlanTemplateItems, poorEngagementForms, billingEvaluationForms, invoices, invoiceLineItems, auditLogs, loginAttempts, passwordHistory, callSessions, transcripts, soapNotes, timeEntries, type User, type InsertUser, type ContactInquiry, type InsertContactInquiry, type NightCoverageInquiry, type InsertNightCoverageInquiry, type WoundCareReferral, type InsertWoundCareReferral, type AdminUser, type InsertAdminUser, type AdminSession, type Practice, type InsertPractice, type ProgramSnapshot, type InsertProgramSnapshot, type RevenueSnapshot, type InsertRevenueSnapshot, type RevenueByCode, type CptBillingCode, type InsertCptBillingCode, type Patient, type InsertPatient, type PatientCondition, type InsertPatientCondition, type PatientMedication, type InsertPatientMedication, type PatientAllergy, type InsertPatientAllergy, type PatientVital, type InsertPatientVital, type PatientInsurance, type InsertPatientInsurance, type PatientProcedure, type InsertPatientProcedure, type PatientEncounter, type InsertPatientEncounter, type ProgramEnrollment, type InsertProgramEnrollment, type CarePlan, type InsertCarePlan, type CarePlanItem, type InsertCarePlanItem, type TimeLog, type InsertTimeLog, type ClinicalTask, type InsertClinicalTask, type PatientAssessment, type InsertPatientAssessment, type CalendarEvent, type InsertCalendarEvent, type SdohAssessment, type InsertSdohAssessment, type AcpRecord, type InsertAcpRecord, type Claim, type InsertClaim, type CarePlanTemplate, type InsertCarePlanTemplate, type CarePlanTemplateItem, type InsertCarePlanTemplateItem, type PoorEngagementForm, type InsertPoorEngagementForm, type BillingEvaluationForm, type InsertBillingEvaluationForm, type Invoice, type InsertInvoice, type InvoiceLineItem, type InsertInvoiceLineItem, invoiceRates, type InvoiceRate, type InsertInvoiceRate, tcStaffTimeLogs, type TcStaffTimeLog, type InsertTcStaffTimeLog, type AuditLog, type LoginAttempt, type PasswordHistory, passwordResetTokens, type CallSession, type InsertCallSession, type Transcript, type InsertTranscript, type SoapNote, type InsertSoapNote, type TimeEntry, type InsertTimeEntry, eraUploads, eraLineItems, callLogs, thresholdAlerts, tcAppointments, type CallLog, type InsertCallLog, type ThresholdAlert, type InsertThresholdAlert, type TcAppointment, outreachRules, type OutreachRule, type InsertOutreachRule, careTeamMessages, type CareTeamMessage, type InsertCareTeamMessage, patientImmunizations, type PatientImmunization, type InsertPatientImmunization, patientLabResults, type PatientLabResult, type InsertPatientLabResult, patientScreenings, type PatientScreening, type InsertPatientScreening, clinicalReferrals, type ClinicalReferral, type InsertClinicalReferral, patientCareTeamMembers, type PatientCareTeamMember, type InsertPatientCareTeamMember, rpmThresholdConfigs, type RpmThresholdConfig, type InsertRpmThresholdConfig, rpmThresholdAlerts, type RpmThresholdAlert, type InsertRpmThresholdAlert, tcCareTeams, tcCarePlanNotes, tcClinicalImpressions, tcDocumentReferences, tcPatientFlags, patientFlagAssignments, tcRiskAssessments, tcClaims, patientPortalSessions, clinicalAutomationRules, automationRuleEvents, type ClinicalAutomationRule, type InsertClinicalAutomationRule, type AutomationRuleEvent, patientDocuments, type PatientDocument, type InsertPatientDocument } from "@shared/schema";
 import { db } from "./db";
 import { eq, ne, and, desc, or, ilike, sql, gte, lte, isNull, lt } from "drizzle-orm";
 import {
@@ -55,7 +55,7 @@ export interface IStorage {
   deleteCptBillingCode(id: number): Promise<void>;
 
   // Patients
-  listPatients(practiceId?: number, search?: string, page?: number, limit?: number, status?: string, unenrolledReason?: string): Promise<{ patients: Patient[]; total: number; statusCounts: Record<string, number> }>;
+  listPatients(practiceId?: number, search?: string, page?: number, limit?: number, status?: string, unenrolledReason?: string, holdReason?: string): Promise<{ patients: Patient[]; total: number; statusCounts: Record<string, number> }>;
   getPatient(id: number): Promise<Patient | undefined>;
   createPatient(patient: InsertPatient): Promise<Patient>;
   updatePatient(id: number, updates: Partial<InsertPatient>): Promise<Patient | undefined>;
@@ -167,6 +167,15 @@ export interface IStorage {
   // Admin Users
   getAdminUsers(): Promise<AdminUser[]>;
   updateAdminUser(id: number, updates: Partial<InsertAdminUser>): Promise<AdminUser | undefined>;
+  setUserProxy(userId: number, proxyUserId: number | null, proxyStartDate?: string | null, proxyEndDate?: string | null): Promise<AdminUser | undefined>;
+
+  // Patient Documents
+  getPatientDocuments(patientId: number): Promise<PatientDocument[]>;
+  createPatientDocument(doc: InsertPatientDocument): Promise<PatientDocument>;
+  deletePatientDocument(id: number): Promise<void>;
+
+  // Chart Banner Notes
+  updatePatientBannerNotes(patientId: number, notes: string): Promise<void>;
 
   // Care Plan Templates
   getCarePlanTemplates(programType?: string): Promise<CarePlanTemplate[]>;
@@ -442,6 +451,31 @@ export class DatabaseStorage implements IStorage {
 
   async getAdminUsers(): Promise<AdminUser[]> {
     return await db.select().from(adminUsers).orderBy(adminUsers.name);
+  }
+
+  async setUserProxy(userId: number, proxyUserId: number | null, proxyStartDate?: string | null, proxyEndDate?: string | null): Promise<AdminUser | undefined> {
+    const [updated] = await db.update(adminUsers)
+      .set({ proxyUserId, proxyStartDate: proxyStartDate ?? null, proxyEndDate: proxyEndDate ?? null })
+      .where(eq(adminUsers.id, userId))
+      .returning();
+    return updated || undefined;
+  }
+
+  async getPatientDocuments(patientId: number): Promise<PatientDocument[]> {
+    return await db.select().from(patientDocuments).where(eq(patientDocuments.patientId, patientId)).orderBy(desc(patientDocuments.createdAt));
+  }
+
+  async createPatientDocument(doc: InsertPatientDocument): Promise<PatientDocument> {
+    const [result] = await db.insert(patientDocuments).values(doc).returning();
+    return result;
+  }
+
+  async deletePatientDocument(id: number): Promise<void> {
+    await db.delete(patientDocuments).where(eq(patientDocuments.id, id));
+  }
+
+  async updatePatientBannerNotes(patientId: number, notes: string): Promise<void> {
+    await db.update(patients).set({ chartBannerNotes: notes }).where(eq(patients.id, patientId));
   }
 
   async deleteAdminSession(token: string): Promise<void> {
@@ -894,11 +928,12 @@ export class DatabaseStorage implements IStorage {
   // Patients
   // ============================================================
 
-  async listPatients(practiceId?: number, search?: string, page: number = 1, limit: number = 25, status?: string, unenrolledReason?: string): Promise<{ patients: Patient[]; total: number; statusCounts: Record<string, number> }> {
+  async listPatients(practiceId?: number, search?: string, page: number = 1, limit: number = 25, status?: string, unenrolledReason?: string, holdReason?: string): Promise<{ patients: Patient[]; total: number; statusCounts: Record<string, number> }> {
     const conditions = [];
     if (practiceId) conditions.push(eq(patients.practiceId, practiceId));
     if (status) conditions.push(eq(patients.status, status));
     if (unenrolledReason) conditions.push(eq(patients.unenrolledReason, unenrolledReason));
+    if (holdReason) conditions.push(eq(patients.holdReason, holdReason));
     if (search) {
       if (isEncryptionConfigured()) {
         conditions.push(

@@ -81,8 +81,9 @@ export function registerClinicalRoutes(app: Express) {
       const search = req.query.search as string | undefined;
       const status = req.query.status as string | undefined;
       const unenrolledReason = req.query.unenrolledReason as string | undefined;
+      const holdReason = req.query.holdReason as string | undefined;
       const practiceId = getRequestPracticeId(req);
-      const result = await storage.listPatients(practiceId, search, page, limit, status, unenrolledReason);
+      const result = await storage.listPatients(practiceId, search, page, limit, status, unenrolledReason, holdReason);
       res.json(result);
     } catch (error) {
       console.error("Error listing patients:", error);
@@ -1960,13 +1961,14 @@ export function registerClinicalRoutes(app: Express) {
     try {
       const patientId = parseInt(req.params.id);
       if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
-      const { status, inactiveReason, inactiveReasonDetail, unenrolledReason } = req.body;
+      const { status, inactiveReason, inactiveReasonDetail, unenrolledReason, holdReason } = req.body;
       const validStatuses = ["active", "eligible", "inactive", "unenrolled"];
       if (!status || !validStatuses.includes(status)) {
         return res.status(400).json({ error: "Invalid status" });
       }
       const updateData: any = { status };
       if (status === "inactive") {
+        updateData.holdReason = holdReason || null;
         updateData.inactiveReason = inactiveReason || null;
         updateData.inactiveReasonDetail = inactiveReasonDetail || null;
         updateData.inactiveAt = new Date();
@@ -1975,10 +1977,12 @@ export function registerClinicalRoutes(app: Express) {
       } else if (status === "unenrolled") {
         updateData.unenrolledReason = unenrolledReason || null;
         updateData.unenrolledAt = new Date();
+        updateData.holdReason = null;
         updateData.inactiveReason = null;
         updateData.inactiveReasonDetail = null;
         updateData.inactiveAt = null;
       } else {
+        updateData.holdReason = null;
         updateData.inactiveReason = null;
         updateData.inactiveReasonDetail = null;
         updateData.inactiveAt = null;
@@ -3638,6 +3642,105 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
     } catch (error) {
       console.error("Get automation rule events error:", error);
       res.status(500).json({ error: "Failed to load events" });
+    }
+  });
+
+  // ============================================================
+  // Patient Documents
+  // ============================================================
+
+  app.get("/api/clinical/patients/:id/documents", ...clinicalAuth, async (req, res) => {
+    try {
+      const docs = await storage.getPatientDocuments(parseInt(req.params.id));
+      res.json(docs.map(d => ({ ...d, fileData: undefined })));
+    } catch (error) {
+      res.status(500).json({ error: "Failed to get documents" });
+    }
+  });
+
+  app.post("/api/clinical/patients/:id/documents", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      const { filename, originalName, mimeType, fileSizeBytes, category, description, fileData } = req.body;
+      if (!filename || !fileData) return res.status(400).json({ error: "filename and fileData required" });
+      const authorName = req.adminUser?.name || req.adminUser?.email || "Unknown";
+      const doc = await storage.createPatientDocument({
+        patientId,
+        filename,
+        originalName: originalName || filename,
+        mimeType: mimeType || "application/octet-stream",
+        fileSizeBytes: fileSizeBytes || 0,
+        category: category || "general",
+        description: description || null,
+        uploadedBy: req.adminUser?.id,
+        uploadedByName: authorName,
+        fileData,
+      });
+      res.status(201).json({ ...doc, fileData: undefined });
+    } catch (error) {
+      console.error("Upload document error:", error);
+      res.status(500).json({ error: "Failed to upload document" });
+    }
+  });
+
+  app.get("/api/clinical/patients/:patientId/documents/:id/download", ...clinicalAuth, async (req, res) => {
+    try {
+      const docs = await storage.getPatientDocuments(parseInt(req.params.patientId));
+      const doc = docs.find(d => d.id === parseInt(req.params.id));
+      if (!doc) return res.status(404).json({ error: "Document not found" });
+      const buf = Buffer.from(doc.fileData as string, "base64");
+      res.setHeader("Content-Type", doc.mimeType || "application/octet-stream");
+      res.setHeader("Content-Disposition", `attachment; filename="${doc.originalName || doc.filename}"`);
+      res.send(buf);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to download document" });
+    }
+  });
+
+  app.delete("/api/clinical/patients/:patientId/documents/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      await storage.deletePatientDocument(parseInt(req.params.id));
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete document" });
+    }
+  });
+
+  // ============================================================
+  // Chart Banner Notes
+  // ============================================================
+
+  app.put("/api/clinical/patients/:id/banner-notes", ...clinicalAuth, async (req, res) => {
+    try {
+      await storage.updatePatientBannerNotes(parseInt(req.params.id), req.body.notes ?? "");
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update banner notes" });
+    }
+  });
+
+  // ============================================================
+  // User Proxy Assignment
+  // ============================================================
+
+  app.put("/api/clinical/users/:id/proxy", adminAuth, async (req, res) => {
+    try {
+      const userId = parseInt(req.params.id);
+      const { proxyUserId, proxyStartDate, proxyEndDate } = req.body;
+      const updated = await storage.setUserProxy(userId, proxyUserId ?? null, proxyStartDate ?? null, proxyEndDate ?? null);
+      if (!updated) return res.status(404).json({ error: "User not found" });
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to set proxy" });
+    }
+  });
+
+  app.get("/api/clinical/users", ...clinicalAuth, async (req, res) => {
+    try {
+      const users = await storage.getAdminUsers();
+      res.json(users.map(u => ({ id: u.id, name: u.name, email: u.email, role: u.role, proxyUserId: u.proxyUserId, proxyStartDate: u.proxyStartDate, proxyEndDate: u.proxyEndDate })));
+    } catch (error) {
+      res.status(500).json({ error: "Failed to get users" });
     }
   });
 

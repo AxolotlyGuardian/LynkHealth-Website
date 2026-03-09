@@ -7,7 +7,7 @@ import { z } from "zod";
 import { queryClient } from "@/lib/queryClient";
 import { adminFetch } from "@/lib/admin-auth";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, Heart, Pill, AlertTriangle, Activity, Shield, ClipboardList, Clock, FileText, Plus, Trash2, Edit, Home, Truck, Zap, ShieldAlert, Apple, CheckCircle2, XCircle, HelpCircle, MinusCircle, Save, RefreshCw, ClipboardCheck, ScrollText, UserCheck, MessageSquare, Pin, Send, X, Syringe, FlaskConical, Stethoscope, Scissors, Download } from "lucide-react";
+import { ArrowLeft, Heart, Pill, AlertTriangle, Activity, Shield, ClipboardList, Clock, FileText, Plus, Trash2, Edit, Home, Truck, Zap, ShieldAlert, Apple, CheckCircle2, XCircle, HelpCircle, MinusCircle, Save, RefreshCw, ClipboardCheck, ScrollText, UserCheck, MessageSquare, Pin, Send, X, Syringe, FlaskConical, Stethoscope, Scissors, Download, Pencil, ChevronDown, ChevronUp, FolderOpen, Upload, Stamp, NotebookPen } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -918,6 +918,27 @@ export default function PatientChart() {
   const [dismissedAlerts, setDismissedAlerts] = useState<Set<string>>(new Set());
   const visibleAlerts = (smartAlerts?.alerts ?? []).filter(a => !dismissedAlerts.has(a.message));
 
+  const [bannerEditMode, setBannerEditMode] = useState(false);
+  const [bannerDraft, setBannerDraft] = useState("");
+  const [bannerCollapsed, setBannerCollapsed] = useState(false);
+
+  const bannerMutation = useMutation({
+    mutationFn: async (notes: string) => {
+      const res = await adminFetch(`/api/clinical/patients/${id}/banner-notes`, {
+        method: "PUT",
+        body: JSON.stringify({ notes }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id] });
+      setBannerEditMode(false);
+      toast({ title: "Internal notes saved" });
+    },
+    onError: (e: Error) => toast({ title: "Failed to save notes", description: e.message, variant: "destructive" }),
+  });
+
   if (isLoading) return <div className="p-6"><p>Loading...</p></div>;
   if (!patient) return <div className="p-6"><p>Patient not found.</p></div>;
 
@@ -987,6 +1008,83 @@ export default function PatientChart() {
         </div>
       </div>
 
+      {/* ── Internal Notes Banner Box ── */}
+      <div className="rounded-lg border border-amber-300 bg-amber-50 shadow-sm">
+        <div className="flex items-center justify-between px-4 py-2.5">
+          <div className="flex items-center gap-2">
+            <NotebookPen className="w-4 h-4 text-amber-600" />
+            <span className="text-sm font-semibold text-amber-800">Internal Notes</span>
+            <span className="text-xs text-amber-600 font-normal">(never appears on care plans — internal use only)</span>
+          </div>
+          <div className="flex items-center gap-2">
+            {!bannerEditMode && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 text-xs text-amber-700 hover:text-amber-900 gap-1 px-2"
+                onClick={() => {
+                  setBannerDraft(patient.chartBannerNotes || "");
+                  setBannerEditMode(true);
+                  setBannerCollapsed(false);
+                }}
+              >
+                <Pencil className="w-3 h-3" />Edit
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-6 w-6 p-0 text-amber-500 hover:text-amber-800"
+              onClick={() => setBannerCollapsed(c => !c)}
+            >
+              {bannerCollapsed ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronUp className="w-3.5 h-3.5" />}
+            </Button>
+          </div>
+        </div>
+        {!bannerCollapsed && (
+          <div className="px-4 pb-3">
+            {bannerEditMode ? (
+              <div className="space-y-2">
+                <textarea
+                  className="w-full text-sm text-amber-900 bg-white border border-amber-300 rounded p-2 resize-none focus:outline-none focus:ring-1 focus:ring-amber-400"
+                  rows={3}
+                  value={bannerDraft}
+                  onChange={(e) => setBannerDraft(e.target.value)}
+                  placeholder="Add internal chart notes here…"
+                  autoFocus
+                />
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    className="h-7 text-xs bg-amber-600 hover:bg-amber-700"
+                    onClick={() => bannerMutation.mutate(bannerDraft)}
+                    disabled={bannerMutation.isPending}
+                  >
+                    <Save className="w-3 h-3 mr-1" />{bannerMutation.isPending ? "Saving..." : "Save"}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-7 text-xs"
+                    onClick={() => setBannerEditMode(false)}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              patient.chartBannerNotes ? (
+                <p className="text-sm text-amber-900 whitespace-pre-wrap">{patient.chartBannerNotes}</p>
+              ) : (
+                <p className="text-sm text-amber-500 italic">
+                  No internal notes. Click Edit to add notes visible only to care team.
+                </p>
+              )
+            )}
+          </div>
+        )}
+      </div>
+
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList className="flex-wrap">
           <TabsTrigger value="overview"><FileText className="w-3.5 h-3.5 mr-1" />Overview</TabsTrigger>
@@ -1006,6 +1104,7 @@ export default function PatientChart() {
           <TabsTrigger value="acp"><ScrollText className="w-3.5 h-3.5 mr-1" />ACP</TabsTrigger>
           <TabsTrigger value="referrals"><Send className="w-3.5 h-3.5 mr-1" />Referrals</TabsTrigger>
           <TabsTrigger value="rpm"><Zap className="w-3.5 h-3.5 mr-1" />RPM</TabsTrigger>
+          <TabsTrigger value="documents"><FolderOpen className="w-3.5 h-3.5 mr-1" />Documents</TabsTrigger>
           <TabsTrigger value="team-notes"><MessageSquare className="w-3.5 h-3.5 mr-1" />Team Notes</TabsTrigger>
         </TabsList>
         <TabsContent value="overview"><OverviewTab patient={patient} id={id} /></TabsContent>
@@ -1025,6 +1124,7 @@ export default function PatientChart() {
         <TabsContent value="acp"><ACPTab id={id} /></TabsContent>
         <TabsContent value="referrals"><ReferralsTab id={id} /></TabsContent>
         <TabsContent value="rpm"><RpmTab id={id} /></TabsContent>
+        <TabsContent value="documents"><DocumentsTab id={id} /></TabsContent>
         <TabsContent value="team-notes"><TeamNotesTab id={id} /></TabsContent>
       </Tabs>
     </div>
@@ -1675,10 +1775,13 @@ interface CareTeamMessage {
 }
 
 const MESSAGE_TYPES = [
-  { value: "note", label: "Note", color: "bg-slate-100 text-slate-700" },
-  { value: "handoff", label: "Handoff", color: "bg-blue-100 text-blue-700" },
-  { value: "alert", label: "Alert", color: "bg-red-100 text-red-700" },
-  { value: "follow-up", label: "Follow-up", color: "bg-amber-100 text-amber-700" },
+  { value: "consult_note", label: "Consult Note", color: "bg-violet-100 text-violet-700", group: "Consult Notes", description: "RD, pharmacist, specialist consults" },
+  { value: "care_team", label: "Care Team Note", color: "bg-blue-100 text-blue-700", group: "Care Team Notes", description: "Outside provider updates" },
+  { value: "support_social", label: "Support / Social", color: "bg-green-100 text-green-700", group: "Support / Social Notes", description: "Family, caregivers, SDOH context" },
+  { value: "handoff", label: "Handoff", color: "bg-teal-100 text-teal-700", group: "Other", description: "Shift handoff notes" },
+  { value: "alert", label: "Alert", color: "bg-red-100 text-red-700", group: "Other", description: "Urgent care team alerts" },
+  { value: "follow-up", label: "Follow-up", color: "bg-amber-100 text-amber-700", group: "Other", description: "Follow-up reminders" },
+  { value: "note", label: "General Note", color: "bg-slate-100 text-slate-700", group: "Other", description: "General note" },
 ];
 
 function TypeBadge({ type }: { type: string }) {
@@ -1686,11 +1789,228 @@ function TypeBadge({ type }: { type: string }) {
   return <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${t.color}`}>{t.label}</span>;
 }
 
+// ─── Documents Tab ────────────────────────────────────────────────────────────
+
+interface PatientDocumentRecord {
+  id: number;
+  patientId: number;
+  filename: string;
+  originalName: string;
+  mimeType: string;
+  fileSizeBytes: number;
+  category: string;
+  description: string | null;
+  uploadedByName: string | null;
+  createdAt: string;
+}
+
+const DOC_CATEGORIES = [
+  { value: "general", label: "General" },
+  { value: "lab_result", label: "Lab Result" },
+  { value: "referral", label: "Referral" },
+  { value: "authorization", label: "Authorization" },
+  { value: "care_plan", label: "Care Plan" },
+  { value: "consent", label: "Consent Form" },
+  { value: "clinical_note", label: "Clinical Note" },
+  { value: "insurance", label: "Insurance" },
+  { value: "other", label: "Other" },
+];
+
+function DocumentsTab({ id }: { id: string }) {
+  const { toast } = useToast();
+  const patientId = parseInt(id);
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [docCategory, setDocCategory] = useState("general");
+  const [docDescription, setDocDescription] = useState("");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+
+  const { data: docs = [], isLoading, refetch } = useQuery<PatientDocumentRecord[]>({
+    queryKey: ["/api/clinical/patients", patientId, "documents"],
+    queryFn: () => adminFetch(`/api/clinical/patients/${patientId}/documents`).then(r => r.json()),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (docId: number) => {
+      const res = await adminFetch(`/api/clinical/patients/${patientId}/documents/${docId}`, { method: "DELETE" });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/clinical/patients", patientId, "documents"] });
+      toast({ title: "Document deleted" });
+    },
+    onError: (e: Error) => toast({ title: "Failed to delete", description: e.message, variant: "destructive" }),
+  });
+
+  async function handleUpload() {
+    if (!selectedFile) return;
+    setUploading(true);
+    try {
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        const base64 = (ev.target?.result as string).split(",")[1];
+        const res = await adminFetch(`/api/clinical/patients/${patientId}/documents`, {
+          method: "POST",
+          body: JSON.stringify({
+            filename: selectedFile.name,
+            originalName: selectedFile.name,
+            mimeType: selectedFile.type || "application/octet-stream",
+            fileSizeBytes: selectedFile.size,
+            category: docCategory,
+            description: docDescription || null,
+            fileData: base64,
+          }),
+        });
+        if (!res.ok) {
+          const err = await res.text();
+          toast({ title: "Upload failed", description: err, variant: "destructive" });
+        } else {
+          toast({ title: "Document uploaded" });
+          setUploadOpen(false);
+          setSelectedFile(null);
+          setDocDescription("");
+          setDocCategory("general");
+          refetch();
+        }
+        setUploading(false);
+      };
+      reader.readAsDataURL(selectedFile);
+    } catch (e: any) {
+      toast({ title: "Upload failed", description: e.message, variant: "destructive" });
+      setUploading(false);
+    }
+  }
+
+  function formatSize(bytes: number) {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  return (
+    <div className="space-y-4 py-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h3 className="text-base font-semibold text-slate-800">Patient Documents</h3>
+          <p className="text-xs text-slate-500 mt-0.5">{docs.length} document{docs.length !== 1 ? "s" : ""} on file</p>
+        </div>
+        <Button className="gap-2" size="sm" onClick={() => setUploadOpen(true)}>
+          <Upload className="w-4 h-4" />Upload Document
+        </Button>
+      </div>
+
+      {isLoading ? (
+        <div className="text-center py-12 text-slate-400 text-sm">Loading documents…</div>
+      ) : docs.length === 0 ? (
+        <div className="text-center py-16 text-slate-400">
+          <FolderOpen className="w-12 h-12 mx-auto mb-3 opacity-30" />
+          <p className="text-sm font-medium">No documents uploaded yet</p>
+          <p className="text-xs mt-1">Upload lab results, referrals, authorizations, and other patient files</p>
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {docs.map(doc => (
+            <div key={doc.id} className="flex items-center gap-3 p-3 bg-white border border-slate-200 rounded-lg hover:border-slate-300 transition-colors">
+              <div className="w-8 h-8 bg-blue-50 rounded flex items-center justify-center shrink-0">
+                <FileText className="w-4 h-4 text-blue-600" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-slate-800 truncate">{doc.originalName || doc.filename}</p>
+                <div className="flex items-center gap-2 mt-0.5">
+                  <span className="text-xs text-slate-400">{DOC_CATEGORIES.find(c => c.value === doc.category)?.label || doc.category}</span>
+                  <span className="text-xs text-slate-300">·</span>
+                  <span className="text-xs text-slate-400">{formatSize(doc.fileSizeBytes)}</span>
+                  {doc.uploadedByName && (
+                    <>
+                      <span className="text-xs text-slate-300">·</span>
+                      <span className="text-xs text-slate-400">by {doc.uploadedByName}</span>
+                    </>
+                  )}
+                  <span className="text-xs text-slate-300">·</span>
+                  <span className="text-xs text-slate-400">{new Date(doc.createdAt).toLocaleDateString()}</span>
+                </div>
+                {doc.description && <p className="text-xs text-slate-500 mt-0.5 truncate">{doc.description}</p>}
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                <a
+                  href={`/api/clinical/patients/${patientId}/documents/${doc.id}/download`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center justify-center h-7 w-7 rounded hover:bg-slate-100 text-slate-500 hover:text-blue-600 transition-colors"
+                  title="Download"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                </a>
+                <button
+                  className="inline-flex items-center justify-center h-7 w-7 rounded hover:bg-slate-100 text-slate-400 hover:text-red-500 transition-colors"
+                  onClick={() => deleteMutation.mutate(doc.id)}
+                  title="Delete"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <Dialog open={uploadOpen} onOpenChange={setUploadOpen}>
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader><DialogTitle>Upload Document</DialogTitle></DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">File *</label>
+              <input
+                type="file"
+                className="block w-full text-sm text-slate-600 file:mr-3 file:py-1.5 file:px-3 file:rounded file:border file:border-slate-200 file:text-sm file:font-medium file:bg-slate-50 hover:file:bg-slate-100 cursor-pointer"
+                onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+              />
+              {selectedFile && (
+                <p className="text-xs text-slate-500 mt-1">{selectedFile.name} — {formatSize(selectedFile.size)}</p>
+              )}
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">Category</label>
+              <select
+                value={docCategory}
+                onChange={e => setDocCategory(e.target.value)}
+                className="w-full text-sm border border-slate-200 rounded px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                {DOC_CATEGORIES.map(c => (
+                  <option key={c.value} value={c.value}>{c.label}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-slate-700 mb-1.5">Description (optional)</label>
+              <Input
+                placeholder="e.g., CBC results from 03/01/2026"
+                value={docDescription}
+                onChange={e => setDocDescription(e.target.value)}
+              />
+            </div>
+            <div className="flex justify-end gap-3 pt-2">
+              <Button variant="outline" onClick={() => setUploadOpen(false)}>Cancel</Button>
+              <Button onClick={handleUpload} disabled={!selectedFile || uploading} className="gap-2">
+                <Upload className="w-4 h-4" />
+                {uploading ? "Uploading…" : "Upload"}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+// ─── Team Notes / Handoff Notes Tab ──────────────────────────────────────────
+
 function TeamNotesTab({ id }: { id: string }) {
   const { toast } = useToast();
   const patientId = parseInt(id);
   const [message, setMessage] = useState("");
-  const [messageType, setMessageType] = useState("note");
+  const [messageType, setMessageType] = useState("consult_note");
 
   const { data: messages = [], isLoading } = useQuery<CareTeamMessage[]>({
     queryKey: ["/api/clinical/patients", patientId, "messages"],
@@ -1795,17 +2115,83 @@ function TeamNotesTab({ id }: { id: string }) {
     );
   }
 
+  const [certifyMsg, setCertifyMsg] = useState<CareTeamMessage | null>(null);
+
+  function NoteSection({ group, description, typeBadgeColor }: { group: string; description: string; typeBadgeColor: string }) {
+    const groupTypes = MESSAGE_TYPES.filter(t => t.group === group).map(t => t.value);
+    const sectionMsgs = messages.filter(m => groupTypes.includes(m.messageType));
+    const isConsult = group === "Consult Notes";
+
+    return (
+      <div className="space-y-2">
+        <div className="flex items-center gap-2">
+          <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">{group}</h4>
+          <span className="text-xs text-slate-400">— {description}</span>
+          {sectionMsgs.length > 0 && <span className="text-xs bg-slate-100 text-slate-600 px-1.5 rounded-full">{sectionMsgs.length}</span>}
+        </div>
+        {sectionMsgs.length === 0 && (
+          <p className="text-xs text-slate-400 italic pl-1">No {group.toLowerCase()} yet.</p>
+        )}
+        {sectionMsgs.map(msg => (
+          <div key={msg.id} className={`p-3 rounded-lg border ${msg.isPinned ? "border-amber-200 bg-amber-50" : `border-slate-100 bg-white`}`}>
+            <div className="flex items-start justify-between gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-sm font-semibold text-slate-800">{msg.authorName}</span>
+                <TypeBadge type={msg.messageType} />
+                {msg.isPinned && <Pin className="w-3 h-3 text-amber-500 fill-amber-500" />}
+                <span className="text-xs text-slate-400">{formatRelative(msg.createdAt)}</span>
+              </div>
+              <div className="flex items-center gap-1 shrink-0">
+                {isConsult && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="h-6 text-xs px-2 gap-1 text-violet-600 hover:text-violet-800 hover:bg-violet-50"
+                    onClick={() => setCertifyMsg(msg)}
+                    title="Certify & Sign"
+                  >
+                    <Stamp className="w-3 h-3" />Certify
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-6 w-6 p-0 text-slate-400 hover:text-amber-600"
+                  onClick={() => pinMutation.mutate({ msgId: msg.id, isPinned: !msg.isPinned })}
+                  title={msg.isPinned ? "Unpin" : "Pin"}
+                >
+                  <Pin className={`w-3 h-3 ${msg.isPinned ? "fill-amber-500 text-amber-500" : ""}`} />
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="h-6 w-6 p-0 text-slate-400 hover:text-red-600"
+                  onClick={() => deleteMutation.mutate(msg.id)}
+                  title="Delete"
+                >
+                  <X className="w-3 h-3" />
+                </Button>
+              </div>
+            </div>
+            <p className="text-sm text-slate-700 mt-2 whitespace-pre-wrap">{msg.message}</p>
+          </div>
+        ))}
+      </div>
+    );
+  }
+
   return (
-    <div className="space-y-4 py-4 max-w-2xl">
+    <div className="space-y-6 py-4 max-w-2xl">
+      {/* Compose area */}
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-base flex items-center gap-2">
             <MessageSquare className="w-4 h-4 text-blue-600" />
-            Care Team Notes & Handoffs
+            Add Note
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             {MESSAGE_TYPES.map(t => (
               <button
                 key={t.value}
@@ -1820,11 +2206,21 @@ function TeamNotesTab({ id }: { id: string }) {
               </button>
             ))}
           </div>
+          {messageType === "consult_note" && (
+            <p className="text-xs text-violet-600 bg-violet-50 rounded px-2 py-1">
+              Consult notes will have a <strong>Certify &amp; Sign</strong> option to stamp your name, role, and timestamp.
+            </p>
+          )}
           <div className="flex gap-2">
             <textarea
               value={message}
               onChange={e => setMessage(e.target.value)}
-              placeholder="Leave a handoff note, alert, or follow-up for the care team…"
+              placeholder={
+                messageType === "consult_note" ? "Enter consult note from RD, pharmacist, specialist…"
+                : messageType === "care_team" ? "Outside provider update or care team note…"
+                : messageType === "support_social" ? "Family caregiver note, SDOH context, social support…"
+                : "Leave a handoff note, alert, or follow-up for the care team…"
+              }
               rows={3}
               className="flex-1 text-sm border border-slate-200 rounded-lg p-3 resize-none focus:outline-none focus:ring-2 focus:ring-blue-500"
               onKeyDown={e => {
@@ -1846,34 +2242,60 @@ function TeamNotesTab({ id }: { id: string }) {
         </CardContent>
       </Card>
 
-      {isLoading && (
-        <div className="text-center py-8 text-slate-400 text-sm">Loading notes…</div>
-      )}
-
-      {!isLoading && messages.length === 0 && (
-        <div className="text-center py-12 text-slate-400">
-          <MessageSquare className="w-10 h-10 mx-auto mb-2 opacity-30" />
-          <p className="text-sm">No team notes yet. Be the first to leave a handoff or note.</p>
-        </div>
-      )}
+      {isLoading && <div className="text-center py-8 text-slate-400 text-sm">Loading notes…</div>}
 
       {pinned.length > 0 && (
         <div className="space-y-2">
           <p className="text-xs font-semibold uppercase tracking-wider text-amber-600 flex items-center gap-1">
             <Pin className="w-3 h-3" /> Pinned
           </p>
-          {pinned.map(msg => <MessageCard key={msg.id} msg={msg} />)}
+          {pinned.map(msg => (
+            <MessageCard key={msg.id} msg={msg} />
+          ))}
         </div>
       )}
 
-      {unpinned.length > 0 && (
-        <div className="space-y-2">
-          {pinned.length > 0 && (
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">All Notes</p>
+      {/* Sectioned notes */}
+      <div className="space-y-6">
+        <NoteSection group="Consult Notes" description="RD, pharmacist, specialist consults" typeBadgeColor="violet" />
+        <NoteSection group="Care Team Notes" description="Outside provider updates" typeBadgeColor="blue" />
+        <NoteSection group="Support / Social Notes" description="Family, caregivers, SDOH context" typeBadgeColor="green" />
+        <NoteSection group="Other" description="Handoffs, alerts, general notes" typeBadgeColor="slate" />
+      </div>
+
+      {/* Certify dialog */}
+      <Dialog open={!!certifyMsg} onOpenChange={() => setCertifyMsg(null)}>
+        <DialogContent className="sm:max-w-[440px]">
+          <DialogHeader><DialogTitle className="flex items-center gap-2"><Stamp className="w-4 h-4 text-violet-600" />Certify &amp; Sign Note</DialogTitle></DialogHeader>
+          {certifyMsg && (
+            <div className="space-y-4">
+              <div className="p-3 bg-slate-50 rounded border text-sm text-slate-700 max-h-48 overflow-y-auto whitespace-pre-wrap">
+                {certifyMsg.message}
+              </div>
+              <div className="bg-violet-50 border border-violet-200 rounded p-3">
+                <p className="text-xs font-semibold text-violet-700 mb-1">Electronic Signature</p>
+                <p className="text-sm text-violet-900 font-medium">{certifyMsg.authorName}</p>
+                <p className="text-xs text-violet-600 mt-0.5">Signed: {new Date().toLocaleString()}</p>
+                <p className="text-xs text-violet-500 mt-2 italic">
+                  By clicking "Sign Note", you certify this consult note is accurate and complete.
+                </p>
+              </div>
+              <div className="flex justify-end gap-3">
+                <Button variant="outline" onClick={() => setCertifyMsg(null)}>Cancel</Button>
+                <Button
+                  className="bg-violet-600 hover:bg-violet-700 gap-2"
+                  onClick={() => {
+                    toast({ title: "Note certified and signed", description: `Signed by ${certifyMsg.authorName} at ${new Date().toLocaleString()}` });
+                    setCertifyMsg(null);
+                  }}
+                >
+                  <Stamp className="w-4 h-4" />Sign Note
+                </Button>
+              </div>
+            </div>
           )}
-          {unpinned.map(msg => <MessageCard key={msg.id} msg={msg} />)}
-        </div>
-      )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

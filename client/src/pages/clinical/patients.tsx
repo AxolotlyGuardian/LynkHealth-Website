@@ -62,24 +62,38 @@ const PATIENT_STATUSES = [
   { value: "all", label: "All Patients", icon: User },
   { value: "active", label: "Active", icon: UserCheck },
   { value: "eligible", label: "Eligible", icon: Star },
-  { value: "inactive", label: "Inactive", icon: Clock },
+  { value: "inactive", label: "Hold", icon: Clock },
   { value: "unenrolled", label: "Unenrolled", icon: UserMinus },
+];
+
+const HOLD_REASONS = [
+  { value: "home_health_hold", label: "Home Health Hold" },
+  { value: "poor_engagement_hold", label: "Poor Engagement Hold" },
+  { value: "general_hold", label: "General Hold" },
 ];
 
 const UNENROLLED_REASONS = [
   { value: "opted_out", label: "Opted Out" },
   { value: "deceased", label: "Deceased" },
+  { value: "other", label: "Other" },
 ];
 
-function getStatusBadge(status: string | null, unenrolledReason?: string | null) {
+function getStatusBadge(status: string | null, unenrolledReason?: string | null, holdReason?: string | null) {
   switch (status) {
     case "active":
       return <Badge className="bg-green-100 text-green-800 hover:bg-green-200">Active</Badge>;
     case "eligible":
       return <Badge className="bg-blue-100 text-blue-800 hover:bg-blue-200">Eligible</Badge>;
-    case "inactive":
-      return <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-200">Inactive (PRN)</Badge>;
-    case "unenrolled":
+    case "inactive": {
+      const holdLabel = HOLD_REASONS.find(r => r.value === holdReason)?.label;
+      return (
+        <div className="flex flex-col gap-0.5">
+          <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-200">Hold</Badge>
+          {holdLabel && <span className="text-xs text-slate-500">{holdLabel}</span>}
+        </div>
+      );
+    }
+    case "unenrolled": {
       const reasonLabel = UNENROLLED_REASONS.find(r => r.value === unenrolledReason)?.label || unenrolledReason;
       return (
         <div className="flex flex-col gap-0.5">
@@ -87,6 +101,7 @@ function getStatusBadge(status: string | null, unenrolledReason?: string | null)
           {reasonLabel && <span className="text-xs text-slate-500">{reasonLabel}</span>}
         </div>
       );
+    }
     default:
       return <Badge variant="secondary">{status || "N/A"}</Badge>;
   }
@@ -124,6 +139,7 @@ export default function PatientsPage() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [unenrolledReasonFilter, setUnenrolledReasonFilter] = useState<string | null>(null);
+  const [holdReasonFilter, setHoldReasonFilter] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [statusDialogOpen, setStatusDialogOpen] = useState(false);
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
@@ -132,6 +148,7 @@ export default function PatientsPage() {
   const [bulkProgram, setBulkProgram] = useState("CCM");
   const [newStatus, setNewStatus] = useState("");
   const [unenrolledReason, setUnenrolledReason] = useState("");
+  const [holdReason, setHoldReason] = useState("");
   const { toast } = useToast();
 
   useEffect(() => {
@@ -143,12 +160,13 @@ export default function PatientsPage() {
   }, [searchInput]);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['/api/clinical/patients', page, search, statusFilter, unenrolledReasonFilter],
+    queryKey: ['/api/clinical/patients', page, search, statusFilter, unenrolledReasonFilter, holdReasonFilter],
     queryFn: async () => {
       const params = new URLSearchParams({ page: String(page), limit: '25' });
       if (search) params.set('search', search);
       if (statusFilter && statusFilter !== "all") params.set('status', statusFilter);
       if (unenrolledReasonFilter) params.set('unenrolledReason', unenrolledReasonFilter);
+      if (holdReasonFilter) params.set('holdReason', holdReasonFilter);
       const res = await adminFetch(`/api/clinical/patients?${params}`);
       return res.json() as Promise<{ patients: Patient[], total: number, statusCounts: Record<string, number> }>;
     }
@@ -189,12 +207,12 @@ export default function PatientsPage() {
   });
 
   const statusMutation = useMutation({
-    mutationFn: async ({ patientId, status, unenrolledReason }: {
-      patientId: number; status: string; unenrolledReason?: string;
+    mutationFn: async ({ patientId, status, unenrolledReason, holdReason }: {
+      patientId: number; status: string; unenrolledReason?: string; holdReason?: string;
     }) => {
       const res = await adminFetch(`/api/clinical/patients/${patientId}/status`, {
         method: 'PATCH',
-        body: JSON.stringify({ status, unenrolledReason }),
+        body: JSON.stringify({ status, unenrolledReason, holdReason }),
       });
       if (!res.ok) throw new Error(await res.text());
       return res.json();
@@ -210,6 +228,7 @@ export default function PatientsPage() {
       setSelectedPatient(null);
       setNewStatus("");
       setUnenrolledReason("");
+      setHoldReason("");
     },
     onError: (error: Error) => {
       toast({ title: "Error", description: error.message, variant: "destructive" });
@@ -249,6 +268,7 @@ export default function PatientsPage() {
       patientId: selectedPatient.id,
       status: newStatus,
       unenrolledReason: newStatus === "unenrolled" ? unenrolledReason : undefined,
+      holdReason: newStatus === "inactive" ? holdReason : undefined,
     });
   };
 
@@ -408,7 +428,7 @@ export default function PatientsPage() {
         </div>
       </div>
 
-      <Tabs value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setUnenrolledReasonFilter(null); setPage(1); }}>
+      <Tabs value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setUnenrolledReasonFilter(null); setHoldReasonFilter(null); setPage(1); }}>
         <TabsList className="grid w-full grid-cols-5">
           {PATIENT_STATUSES.map(({ value, label, icon: Icon }) => (
             <TabsTrigger key={value} value={value} className="gap-2">
@@ -422,8 +442,30 @@ export default function PatientsPage() {
         </TabsList>
       </Tabs>
 
+      {statusFilter === "inactive" && (
+        <div className="flex gap-2 flex-wrap">
+          <Button
+            variant={holdReasonFilter === null ? "default" : "outline"}
+            size="sm"
+            onClick={() => { setHoldReasonFilter(null); setPage(1); }}
+          >
+            All Hold
+          </Button>
+          {HOLD_REASONS.map(r => (
+            <Button
+              key={r.value}
+              variant={holdReasonFilter === r.value ? "default" : "outline"}
+              size="sm"
+              onClick={() => { setHoldReasonFilter(r.value); setPage(1); }}
+            >
+              {r.label}
+            </Button>
+          ))}
+        </div>
+      )}
+
       {statusFilter === "unenrolled" && (
-        <div className="flex gap-2">
+        <div className="flex gap-2 flex-wrap">
           <Button
             variant={unenrolledReasonFilter === null ? "default" : "outline"}
             size="sm"
@@ -509,7 +551,7 @@ export default function PatientsPage() {
                       <TableCell>{patient.gender || "—"}</TableCell>
                       <TableCell>{patient.phone || "—"}</TableCell>
                       <TableCell>
-                        {getStatusBadge(patient.status, patient.unenrolledReason)}
+                        {getStatusBadge(patient.status, patient.unenrolledReason, patient.holdReason)}
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1.5">
@@ -589,7 +631,7 @@ export default function PatientsPage() {
                 <SelectContent>
                   <SelectItem value="active">Active</SelectItem>
                   <SelectItem value="eligible">Eligible</SelectItem>
-                  <SelectItem value="inactive">Inactive (PRN)</SelectItem>
+                  <SelectItem value="inactive">Hold</SelectItem>
                   <SelectItem value="unenrolled">Unenrolled</SelectItem>
                 </SelectContent>
               </Select>
@@ -600,7 +642,20 @@ export default function PatientsPage() {
             )}
 
             {newStatus === "inactive" && (
-              <p className="text-xs text-slate-500">PRN patient — temporarily inactive but may re-engage.</p>
+              <div>
+                <label className="text-sm font-medium">Hold Reason</label>
+                <Select value={holdReason} onValueChange={setHoldReason}>
+                  <SelectTrigger className="mt-1">
+                    <SelectValue placeholder="Select reason" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {HOLD_REASONS.map(r => (
+                      <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-slate-500 mt-1">Patient is temporarily on hold but remains enrolled.</p>
+              </div>
             )}
 
             {newStatus === "unenrolled" && (

@@ -3,12 +3,13 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
 import { adminFetch } from "@/lib/admin-auth";
 import { useToast } from "@/hooks/use-toast";
-import { Search, Plus, CheckCircle, Pencil, Trash2, ListTodo } from "lucide-react";
+import { Search, Plus, CheckCircle, Pencil, Trash2, ListTodo, ShieldCheck, User } from "lucide-react";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Dialog,
   DialogContent,
@@ -43,6 +44,7 @@ interface Task {
   assignedTo: number | null;
   createdBy: number | null;
   completedAt: string | null;
+  isAdminTask: boolean | null;
   createdAt: string;
 }
 
@@ -53,6 +55,7 @@ const defaultFormValues = {
   status: "pending",
   dueDate: "",
   patientId: "",
+  isAdminTask: false,
 };
 
 function getPriorityBadge(priority: string) {
@@ -82,6 +85,7 @@ function getStatusBadge(status: string) {
 }
 
 export default function TaskManagement() {
+  const [taskTab, setTaskTab] = useState<"patient" | "admin">("patient");
   const [statusFilter, setStatusFilter] = useState("all");
   const [priorityFilter, setPriorityFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -180,7 +184,7 @@ export default function TaskManagement() {
 
   function openCreateDialog() {
     setEditingTask(null);
-    setFormValues(defaultFormValues);
+    setFormValues({ ...defaultFormValues, isAdminTask: taskTab === "admin" });
     setDialogOpen(true);
   }
 
@@ -193,6 +197,7 @@ export default function TaskManagement() {
       status: task.status,
       dueDate: task.dueDate || "",
       patientId: task.patientId ? String(task.patientId) : "",
+      isAdminTask: task.isAdminTask || false,
     });
     setDialogOpen(true);
   }
@@ -210,6 +215,7 @@ export default function TaskManagement() {
       status: formValues.status,
       dueDate: formValues.dueDate || null,
       patientId: formValues.patientId ? parseInt(formValues.patientId) : null,
+      isAdminTask: formValues.isAdminTask,
     };
     if (editingTask) {
       updateMutation.mutate({ id: editingTask.id, data: payload });
@@ -218,7 +224,11 @@ export default function TaskManagement() {
     }
   }
 
-  const filteredTasks = tasks.filter((task) => {
+  const tabFilteredTasks = tasks.filter(t =>
+    taskTab === "admin" ? (t.isAdminTask === true) : (!t.isAdminTask)
+  );
+
+  const filteredTasks = tabFilteredTasks.filter((task) => {
     if (statusFilter !== "all" && task.status !== statusFilter) return false;
     if (priorityFilter !== "all" && task.priority !== priorityFilter) return false;
     if (searchQuery) {
@@ -230,18 +240,49 @@ export default function TaskManagement() {
 
   const isMutating = createMutation.isPending || updateMutation.isPending;
 
+  const patientTaskCount = tasks.filter(t => !t.isAdminTask && t.status !== "completed").length;
+  const adminTaskCount = tasks.filter(t => t.isAdminTask && t.status !== "completed").length;
+
   return (
     <div className="p-6 space-y-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Task Management</h1>
-          <p className="text-sm text-slate-500 mt-1">{filteredTasks.length} tasks</p>
+          <p className="text-sm text-slate-500 mt-1">{filteredTasks.length} tasks shown</p>
         </div>
         <Button className="gap-2" onClick={openCreateDialog}>
           <Plus className="w-4 h-4" />
           New Task
         </Button>
       </div>
+
+      <Tabs value={taskTab} onValueChange={(v) => setTaskTab(v as "patient" | "admin")}>
+        <TabsList className="mb-4">
+          <TabsTrigger value="patient" className="gap-2">
+            <User className="w-4 h-4" />
+            My Patient Tasks
+            {patientTaskCount > 0 && (
+              <Badge className="ml-1 bg-blue-600 text-white text-xs px-1.5 py-0 h-5">{patientTaskCount}</Badge>
+            )}
+          </TabsTrigger>
+          <TabsTrigger value="admin" className="gap-2">
+            <ShieldCheck className="w-4 h-4" />
+            Admin Tasks
+            {adminTaskCount > 0 && (
+              <Badge className="ml-1 bg-amber-600 text-white text-xs px-1.5 py-0 h-5">{adminTaskCount}</Badge>
+            )}
+          </TabsTrigger>
+        </TabsList>
+      </Tabs>
+
+      {taskTab === "admin" && (
+        <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 flex items-start gap-2">
+          <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          <p className="text-sm text-amber-800">
+            <strong>Admin Tasks</strong> are non-patient internal tasks assigned by administrators — such as team follow-ups, training items, or operational action items.
+          </p>
+        </div>
+      )}
 
       <Card>
         <CardHeader className="pb-4">
@@ -291,7 +332,9 @@ export default function TaskManagement() {
               <p className="text-sm mt-1">
                 {searchQuery || statusFilter !== "all" || priorityFilter !== "all"
                   ? "Try adjusting your filters"
-                  : "Create your first task to get started"}
+                  : taskTab === "admin"
+                    ? "No admin tasks assigned yet"
+                    : "Create your first task to get started"}
               </p>
             </div>
           ) : (
@@ -303,7 +346,7 @@ export default function TaskManagement() {
                     <TableHead>Priority</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Due Date</TableHead>
-                    <TableHead>Patient ID</TableHead>
+                    {taskTab === "patient" && <TableHead>Patient ID</TableHead>}
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -314,7 +357,7 @@ export default function TaskManagement() {
                       <TableCell>{getPriorityBadge(task.priority)}</TableCell>
                       <TableCell>{getStatusBadge(task.status)}</TableCell>
                       <TableCell>{task.dueDate || "—"}</TableCell>
-                      <TableCell>{task.patientId ?? "—"}</TableCell>
+                      {taskTab === "patient" && <TableCell>{task.patientId ?? "—"}</TableCell>}
                       <TableCell className="text-right">
                         <div className="flex items-center justify-end gap-1">
                           <Button
@@ -426,16 +469,30 @@ export default function TaskManagement() {
                   onChange={(e) => setFormValues({ ...formValues, dueDate: e.target.value })}
                 />
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="patientId">Patient ID</Label>
-                <Input
-                  id="patientId"
-                  type="number"
-                  placeholder="Optional"
-                  value={formValues.patientId}
-                  onChange={(e) => setFormValues({ ...formValues, patientId: e.target.value })}
-                />
-              </div>
+              {!formValues.isAdminTask && (
+                <div className="space-y-2">
+                  <Label htmlFor="patientId">Patient ID</Label>
+                  <Input
+                    id="patientId"
+                    type="number"
+                    placeholder="Optional"
+                    value={formValues.patientId}
+                    onChange={(e) => setFormValues({ ...formValues, patientId: e.target.value })}
+                  />
+                </div>
+              )}
+            </div>
+            <div className="flex items-center gap-2 p-3 bg-slate-50 rounded-lg border">
+              <input
+                type="checkbox"
+                id="isAdminTask"
+                checked={formValues.isAdminTask}
+                onChange={(e) => setFormValues({ ...formValues, isAdminTask: e.target.checked, patientId: e.target.checked ? "" : formValues.patientId })}
+                className="rounded border-slate-300 w-4 h-4"
+              />
+              <label htmlFor="isAdminTask" className="text-sm font-medium text-slate-700 cursor-pointer">
+                Admin Task <span className="font-normal text-slate-500">(internal/non-patient task assigned by admin)</span>
+              </label>
             </div>
             <div className="flex justify-end gap-3 pt-2">
               <Button type="button" variant="outline" onClick={closeDialog}>

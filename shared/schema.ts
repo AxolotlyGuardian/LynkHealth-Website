@@ -175,6 +175,9 @@ export const adminUsers = pgTable("admin_users", {
   lockedUntil: timestamp("locked_until"),
   lastPasswordChange: timestamp("last_password_change"),
   mustChangePassword: integer("must_change_password").default(0),
+  proxyUserId: integer("proxy_user_id"),
+  proxyStartDate: text("proxy_start_date"),
+  proxyEndDate: text("proxy_end_date"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -605,6 +608,7 @@ export const patients = pgTable("patients", {
   riskScore: integer("risk_score"),
   engagementScore: integer("engagement_score"),
   status: text("status").notNull().default("active"),
+  holdReason: text("hold_reason"),
   inactiveReason: text("inactive_reason"),
   inactiveReasonDetail: text("inactive_reason_detail"),
   inactiveAt: timestamp("inactive_at"),
@@ -613,6 +617,7 @@ export const patients = pgTable("patients", {
   consentDate: text("consent_date"),
   consentStatus: text("consent_status").default("pending"),
   notes: text("notes"),
+  chartBannerNotes: text("chart_banner_notes"),
   thoroughcareId: text("thoroughcare_id"),
   athenaonePatientId: text("athenaone_patient_id"),
   ehrSource: text("ehr_source"),
@@ -636,6 +641,29 @@ export const insertPatientSchema = createInsertSchema(patients).omit({
 
 export type InsertPatient = z.infer<typeof insertPatientSchema>;
 export type Patient = typeof patients.$inferSelect;
+
+export const patientDocuments = pgTable("patient_documents", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  filename: text("filename").notNull(),
+  originalName: text("original_name").notNull(),
+  mimeType: text("mime_type").notNull(),
+  fileSizeBytes: integer("file_size_bytes"),
+  category: text("category").default("general"),
+  description: text("description"),
+  uploadedBy: integer("uploaded_by").notNull(),
+  uploadedByName: text("uploaded_by_name"),
+  fileData: text("file_data"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertPatientDocumentSchema = createInsertSchema(patientDocuments).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertPatientDocument = z.infer<typeof insertPatientDocumentSchema>;
+export type PatientDocument = typeof patientDocuments.$inferSelect;
 
 export const patientConditions = pgTable("patient_conditions", {
   id: serial("id").primaryKey(),
@@ -959,6 +987,7 @@ export const clinicalTasks = pgTable("clinical_tasks", {
   completedAt: timestamp("completed_at"),
   source: text("source").default("manual"),
   careGapMeasureId: text("care_gap_measure_id"),
+  isAdminTask: boolean("is_admin_task").default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
@@ -1007,6 +1036,9 @@ export const calendarEvents = pgTable("calendar_events", {
   outcome: text("outcome"),
   notes: text("notes"),
   nextCallDate: timestamp("next_call_date"),
+  isLocked: boolean("is_locked").default(false),
+  isAllDay: boolean("is_all_day").default(false),
+  durationMinutes: integer("duration_minutes"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

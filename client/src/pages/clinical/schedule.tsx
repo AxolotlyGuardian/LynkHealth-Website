@@ -15,6 +15,7 @@ import {
   User,
   ExternalLink,
   Filter,
+  Lock,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -61,33 +62,78 @@ interface EventFormData {
   patientId: string;
   notes: string;
   status: string;
+  isLocked: boolean;
+  isAllDay: boolean;
 }
 
 const EVENT_TYPE_COLORS: Record<string, string> = {
   call: "bg-blue-100 border-blue-300 text-blue-800",
-  follow_up: "bg-green-100 border-green-300 text-green-800",
-  assessment: "bg-purple-100 border-purple-300 text-purple-800",
-  appointment: "bg-amber-100 border-amber-300 text-amber-800",
-  tc_appointment: "bg-teal-100 border-teal-300 text-teal-800",
+  outreach_call: "bg-amber-100 border-amber-300 text-amber-800",
+  ccm_call: "bg-blue-100 border-blue-400 text-blue-900",
+  rpm_call: "bg-green-100 border-green-300 text-green-800",
+  bhi_call: "bg-purple-100 border-purple-300 text-purple-800",
+  follow_up: "bg-teal-100 border-teal-300 text-teal-800",
+  assessment: "bg-violet-100 border-violet-300 text-violet-800",
+  appointment: "bg-orange-100 border-orange-300 text-orange-800",
+  tc_appointment: "bg-cyan-100 border-cyan-300 text-cyan-800",
+  locked: "bg-slate-800 border-slate-900 text-white",
+  clinic_day: "bg-rose-100 border-rose-300 text-rose-800",
+  pto: "bg-emerald-100 border-emerald-300 text-emerald-800",
+  staff_meeting: "bg-indigo-100 border-indigo-300 text-indigo-800",
+  outreach_event: "bg-yellow-100 border-yellow-300 text-yellow-800",
   other: "bg-slate-100 border-slate-300 text-slate-800",
 };
 
 const EVENT_TYPE_BADGE: Record<string, string> = {
   call: "bg-blue-500 hover:bg-blue-600 text-white",
-  follow_up: "bg-green-500 hover:bg-green-600 text-white",
-  assessment: "bg-purple-500 hover:bg-purple-600 text-white",
-  appointment: "bg-amber-500 hover:bg-amber-600 text-white",
-  tc_appointment: "bg-teal-500 hover:bg-teal-600 text-white",
+  outreach_call: "bg-amber-500 hover:bg-amber-600 text-white",
+  ccm_call: "bg-blue-700 hover:bg-blue-800 text-white",
+  rpm_call: "bg-green-500 hover:bg-green-600 text-white",
+  bhi_call: "bg-purple-500 hover:bg-purple-600 text-white",
+  follow_up: "bg-teal-500 hover:bg-teal-600 text-white",
+  assessment: "bg-violet-500 hover:bg-violet-600 text-white",
+  appointment: "bg-orange-500 hover:bg-orange-600 text-white",
+  tc_appointment: "bg-cyan-500 hover:bg-cyan-600 text-white",
+  locked: "bg-slate-800 hover:bg-slate-900 text-white",
+  clinic_day: "bg-rose-500 hover:bg-rose-600 text-white",
+  pto: "bg-emerald-500 hover:bg-emerald-600 text-white",
+  staff_meeting: "bg-indigo-500 hover:bg-indigo-600 text-white",
+  outreach_event: "bg-yellow-500 hover:bg-yellow-600 text-white",
   other: "bg-slate-500 hover:bg-slate-600 text-white",
 };
 
 const EVENT_TYPE_LABELS: Record<string, string> = {
   call: "Call",
+  outreach_call: "Outreach Call",
+  ccm_call: "CCM Call",
+  rpm_call: "RPM Call",
+  bhi_call: "BHI Call",
   follow_up: "Follow Up",
   assessment: "Assessment",
   appointment: "Appointment",
   tc_appointment: "TC Appt",
+  locked: "Locked",
+  clinic_day: "Clinic Day",
+  pto: "PTO",
+  staff_meeting: "Staff Meeting",
+  outreach_event: "Outreach Event",
   other: "Other",
+};
+
+const EVENT_TYPE_DEFAULT_DURATIONS: Record<string, number> = {
+  outreach_call: 5,
+  ccm_call: 20,
+  rpm_call: 20,
+  bhi_call: 20,
+  call: 20,
+  follow_up: 15,
+  assessment: 30,
+  appointment: 30,
+  clinic_day: 480,
+  pto: 480,
+  staff_meeting: 60,
+  outreach_event: 120,
+  other: 30,
 };
 
 function getMonday(date: Date): Date {
@@ -135,12 +181,14 @@ function isSameDay(d1: Date, d2: Date): boolean {
 
 const defaultFormData: EventFormData = {
   title: "",
-  eventType: "call",
+  eventType: "outreach_call",
   startTime: "",
   endTime: "",
   patientId: "",
   notes: "",
   status: "scheduled",
+  isLocked: false,
+  isAllDay: false,
 };
 
 type ViewMode = "week" | "month";
@@ -215,14 +263,20 @@ export default function Schedule() {
 
   const createMutation = useMutation({
     mutationFn: async (data: EventFormData) => {
+      const startDate = new Date(data.startTime);
+      const durationMin = EVENT_TYPE_DEFAULT_DURATIONS[data.eventType] || 20;
+      const endDate = data.endTime ? new Date(data.endTime) : new Date(startDate.getTime() + durationMin * 60000);
       const body = {
         title: data.title,
         eventType: data.eventType,
-        startTime: new Date(data.startTime).toISOString(),
-        endTime: new Date(data.endTime).toISOString(),
+        startTime: startDate.toISOString(),
+        endTime: endDate.toISOString(),
         patientId: data.patientId ? parseInt(data.patientId) : null,
         notes: data.notes || null,
         status: data.status,
+        isLocked: data.isLocked,
+        isAllDay: data.isAllDay,
+        durationMinutes: durationMin,
       };
       const res = await adminFetch('/api/clinical/events', {
         method: 'POST',
@@ -243,14 +297,20 @@ export default function Schedule() {
 
   const updateMutation = useMutation({
     mutationFn: async ({ id, data }: { id: string; data: EventFormData }) => {
+      const startDate = new Date(data.startTime);
+      const durationMin = EVENT_TYPE_DEFAULT_DURATIONS[data.eventType] || 20;
+      const endDate = data.endTime ? new Date(data.endTime) : new Date(startDate.getTime() + durationMin * 60000);
       const body = {
         title: data.title,
         eventType: data.eventType,
-        startTime: new Date(data.startTime).toISOString(),
-        endTime: new Date(data.endTime).toISOString(),
+        startTime: startDate.toISOString(),
+        endTime: endDate.toISOString(),
         patientId: data.patientId ? parseInt(data.patientId) : null,
         notes: data.notes || null,
         status: data.status,
+        isLocked: data.isLocked,
+        isAllDay: data.isAllDay,
+        durationMinutes: durationMin,
       };
       const res = await adminFetch(`/api/clinical/events/${id}`, {
         method: 'PUT',
@@ -291,16 +351,18 @@ export default function Schedule() {
     setFormData(defaultFormData);
   }
 
-  function openCreate() {
+  function openCreate(initialEventType?: string) {
     setEditingEvent(null);
     setDetailEvent(null);
     const now = new Date();
     const start = new Date(now);
     start.setMinutes(Math.ceil(start.getMinutes() / 15) * 15, 0, 0);
-    const end = new Date(start);
-    end.setHours(end.getHours() + 1);
+    const eventType = initialEventType || "outreach_call";
+    const durationMin = EVENT_TYPE_DEFAULT_DURATIONS[eventType] || 20;
+    const end = new Date(start.getTime() + durationMin * 60000);
     setFormData({
       ...defaultFormData,
+      eventType,
       startTime: toLocalDatetimeString(start),
       endTime: toLocalDatetimeString(end),
     });
@@ -319,10 +381,12 @@ export default function Schedule() {
         title: event.title,
         eventType: event.eventType,
         startTime: toLocalDatetimeString(new Date(event.startTime)),
-        endTime: toLocalDatetimeString(new Date(event.endTime)),
+        endTime: event.endTime ? toLocalDatetimeString(new Date(event.endTime)) : "",
         patientId: event.patientId ? String(event.patientId) : "",
         notes: event.notes || "",
         status: event.status,
+        isLocked: (event as any).isLocked || false,
+        isAllDay: (event as any).isAllDay || false,
       });
       setDialogOpen(true);
     }
@@ -334,8 +398,8 @@ export default function Schedule() {
       toast({ title: "Validation Error", description: "Title is required.", variant: "destructive" });
       return;
     }
-    if (!formData.startTime || !formData.endTime) {
-      toast({ title: "Validation Error", description: "Start and end times are required.", variant: "destructive" });
+    if (!formData.startTime) {
+      toast({ title: "Validation Error", description: "Start time is required.", variant: "destructive" });
       return;
     }
     if (editingEvent) {
@@ -622,16 +686,29 @@ export default function Schedule() {
                     <Label>Event Type</Label>
                     <Select
                       value={formData.eventType}
-                      onValueChange={(val) => setFormData({ ...formData, eventType: val })}
+                      onValueChange={(val) => {
+                        const durationMin = EVENT_TYPE_DEFAULT_DURATIONS[val] || 20;
+                        const startDate = formData.startTime ? new Date(formData.startTime) : new Date();
+                        const newEnd = toLocalDatetimeString(new Date(startDate.getTime() + durationMin * 60000));
+                        setFormData({ ...formData, eventType: val, endTime: newEnd });
+                      }}
                     >
                       <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="call">Call</SelectItem>
+                        <SelectItem value="outreach_call">Outreach Call (5 min)</SelectItem>
+                        <SelectItem value="ccm_call">CCM Call (20 min)</SelectItem>
+                        <SelectItem value="rpm_call">RPM Call (20 min)</SelectItem>
+                        <SelectItem value="bhi_call">BHI Call (20 min)</SelectItem>
+                        <SelectItem value="call">General Call</SelectItem>
                         <SelectItem value="follow_up">Follow Up</SelectItem>
                         <SelectItem value="assessment">Assessment</SelectItem>
                         <SelectItem value="appointment">Appointment</SelectItem>
+                        <SelectItem value="clinic_day">Clinic Day</SelectItem>
+                        <SelectItem value="pto">PTO</SelectItem>
+                        <SelectItem value="staff_meeting">Staff Meeting</SelectItem>
+                        <SelectItem value="outreach_event">Outreach Event</SelectItem>
                         <SelectItem value="other">Other</SelectItem>
                       </SelectContent>
                     </Select>
@@ -662,20 +739,38 @@ export default function Schedule() {
                       id="startTime"
                       type="datetime-local"
                       value={formData.startTime}
-                      onChange={(e) => setFormData({ ...formData, startTime: e.target.value })}
+                      onChange={(e) => {
+                        const newStart = e.target.value;
+                        const durationMin = EVENT_TYPE_DEFAULT_DURATIONS[formData.eventType] || 20;
+                        const endDate = new Date(new Date(newStart).getTime() + durationMin * 60000);
+                        setFormData({ ...formData, startTime: newStart, endTime: toLocalDatetimeString(endDate) });
+                      }}
                       required
                     />
                   </div>
                   <div>
-                    <Label htmlFor="endTime">End Time *</Label>
+                    <Label htmlFor="endTime">End Time <span className="text-slate-400 text-xs">(optional)</span></Label>
                     <Input
                       id="endTime"
                       type="datetime-local"
                       value={formData.endTime}
                       onChange={(e) => setFormData({ ...formData, endTime: e.target.value })}
-                      required
                     />
                   </div>
+                </div>
+
+                <div className="flex gap-4">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={formData.isLocked}
+                      onChange={(e) => setFormData({ ...formData, isLocked: e.target.checked })}
+                      className="rounded border-slate-300 w-4 h-4"
+                    />
+                    <span className="text-sm font-medium text-slate-700">
+                      🔒 Lock this event <span className="font-normal text-slate-500">(patient-confirmed time, cannot be moved)</span>
+                    </span>
+                  </label>
                 </div>
 
                 <div>
@@ -738,16 +833,21 @@ export default function Schedule() {
 
 function EventCard({ event, onClick, onDelete, compact = false }: { event: ScheduleEvent; onClick: () => void; onDelete?: () => void; compact?: boolean }) {
   const isTc = event.source === "thoroughcare";
-  
+  const isLocked = (event as any).isLocked;
+
+  const colorClass = isLocked
+    ? EVENT_TYPE_COLORS.locked
+    : (EVENT_TYPE_COLORS[event.eventType] || EVENT_TYPE_COLORS.other);
+  const lockedBorder = isLocked ? "border-l-4 border-l-slate-900" : isTc ? "border-l-4 border-l-teal-500" : "";
+
   if (compact) {
     return (
       <div
-        className={`cursor-pointer rounded px-1.5 py-0.5 text-[10px] font-medium truncate border ${
-          EVENT_TYPE_COLORS[event.eventType] || EVENT_TYPE_COLORS.other
-        } ${isTc ? "border-l-4 border-l-teal-500" : ""}`}
+        className={`cursor-pointer rounded px-1.5 py-0.5 text-[10px] font-medium truncate border ${colorClass} ${lockedBorder}`}
         onClick={onClick}
-        title={`${event.title}${event.patientName ? ` - ${event.patientName}` : ""}`}
+        title={`${event.title}${event.patientName ? ` - ${event.patientName}` : ""}${isLocked ? " 🔒 Locked" : ""}`}
       >
+        {isLocked && <Lock className="w-2.5 h-2.5 inline mr-0.5" />}
         {formatTime(event.startTime)} {event.title}
       </div>
     );
@@ -755,14 +855,13 @@ function EventCard({ event, onClick, onDelete, compact = false }: { event: Sched
 
   return (
     <Card
-      className={`cursor-pointer border transition-shadow hover:shadow-md ${
-        EVENT_TYPE_COLORS[event.eventType] || EVENT_TYPE_COLORS.other
-      } ${isTc ? "border-l-4 border-l-teal-500" : ""}`}
+      className={`cursor-pointer border transition-shadow hover:shadow-md ${colorClass} ${lockedBorder}`}
       onClick={onClick}
     >
       <CardContent className="p-2">
         <div className="flex items-start justify-between gap-1">
-          <p className="text-xs font-semibold truncate leading-tight">
+          <p className="text-xs font-semibold truncate leading-tight flex items-center gap-1">
+            {isLocked && <Lock className="w-3 h-3 shrink-0" />}
             {event.title}
           </p>
           {onDelete && (

@@ -2226,6 +2226,9 @@ function PatientFlagsManager({ practices }: { practices: any[] }) {
                   <Button size="sm" variant={newFlagScope === "all" ? "default" : "outline"} onClick={() => { setNewFlagScope("all"); setNewFlagPracticeId(null); }} className="text-xs h-8">All Practices</Button>
                   <Button size="sm" variant={newFlagScope === "practice" ? "default" : "outline"} onClick={() => setNewFlagScope("practice")} className="text-xs h-8">Specific Practice</Button>
                 </div>
+                <p className="text-xs text-slate-500 mt-1.5">
+                  {newFlagScope === "all" ? "✓ Recommended — this flag will be visible across all practice sites." : "This flag will only appear for the selected practice."}
+                </p>
                 {newFlagScope === "practice" && (
                   <select className="mt-2 w-full border rounded-md px-3 py-2 text-sm" value={newFlagPracticeId || ""} onChange={(e) => setNewFlagPracticeId(Number(e.target.value) || null)}>
                     <option value="">Select practice...</option>

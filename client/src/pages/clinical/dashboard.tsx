@@ -217,21 +217,38 @@ export default function ClinicalDashboard() {
     },
   });
 
+  const { data: allUsers = [] } = useQuery<Array<{ id: number; name: string; proxyUserId?: number | null }>>({
+    queryKey: ["/api/clinical/users"],
+    queryFn: async () => {
+      const res = await adminFetch("/api/clinical/users");
+      if (!res.ok) return [];
+      return res.json();
+    },
+    staleTime: 60000,
+  });
+
+  const proxyAssignment = allUsers.find(u => u.proxyUserId === user?.id);
+  const coveredUser = proxyAssignment ? allUsers.find(u => u.id === proxyAssignment.id) : null;
+
+  const MONTHLY_GOAL_MINUTES = 1200;
+  const minutesPct = Math.min(100, Math.round(((stats?.minutesThisMonth ?? 0) / MONTHLY_GOAL_MINUTES) * 100));
+  const minutesRemaining = Math.max(0, MONTHLY_GOAL_MINUTES - (stats?.minutesThisMonth ?? 0));
+
   const statCards = [
     {
-      title: "Total Active Patients",
+      title: "My Active Patients",
       value: stats?.totalPatients ?? 0,
       icon: Users,
       color: "bg-blue-50 text-blue-600",
     },
     {
-      title: "Active Enrollments",
+      title: "My Enrollments",
       value: stats?.activeEnrollments ?? 0,
       icon: ClipboardList,
       color: "bg-emerald-50 text-emerald-600",
     },
     {
-      title: "Pending Tasks",
+      title: "My Pending Tasks",
       value: stats?.pendingTasks ?? 0,
       icon: AlertCircle,
       color: "bg-amber-50 text-amber-600",
@@ -255,37 +272,65 @@ export default function ClinicalDashboard() {
 
       <ThresholdAlertsBanner />
 
+      {coveredUser && (
+        <div className="flex items-center gap-3 bg-blue-50 border border-blue-300 rounded-lg px-4 py-3">
+          <UserCheck className="w-5 h-5 text-blue-600 shrink-0" />
+          <div>
+            <p className="text-sm font-semibold text-blue-800">
+              You are currently covering for <span className="font-bold">{coveredUser.name}</span>
+            </p>
+            <p className="text-xs text-blue-600 mt-0.5">
+              You have proxy access to their tasks and patient assignments during this coverage period.
+            </p>
+          </div>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {statsLoading
           ? [1, 2, 3, 4].map((i) => <StatsCardSkeleton key={i} />)
           : statCards.map((card) => {
-              const isClickable = card.title === "Total Active Patients" || card.title === "Active Enrollments";
+              const isClickable = card.title === "My Active Patients" || card.title === "My Enrollments";
+              const isMinutes = card.title === "Minutes This Month";
               return (
                 <Card
                   key={card.title}
                   className={isClickable ? "cursor-pointer hover:shadow-md hover:border-slate-300 transition-all" : ""}
                   onClick={() => {
-                    if (card.title === "Total Active Patients") {
+                    if (card.title === "My Active Patients") {
                       navigate("/clinical/patients");
-                    } else if (card.title === "Active Enrollments") {
+                    } else if (card.title === "My Enrollments") {
                       setShowEnrollmentBreakout(true);
                     }
                   }}
                 >
                   <CardContent className="pt-6">
                     <div className="flex items-center justify-between">
-                      <div>
+                      <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium text-slate-500">{card.title}</p>
                         <p className="text-3xl font-bold text-slate-900 mt-1">
                           {card.value.toLocaleString()}
                         </p>
                         {isClickable && (
                           <p className="text-xs text-slate-400 mt-1">
-                            {card.title === "Active Enrollments" ? "Click for breakdown" : "Click to view"}
+                            {card.title === "My Enrollments" ? "Click for breakdown" : "Click to view"}
                           </p>
                         )}
+                        {isMinutes && (
+                          <div className="mt-2 space-y-1">
+                            <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all ${minutesPct >= 100 ? "bg-green-500" : minutesPct >= 60 ? "bg-purple-500" : "bg-amber-400"}`}
+                                style={{ width: `${minutesPct}%` }}
+                              />
+                            </div>
+                            <p className="text-xs text-slate-400">
+                              {minutesPct >= 100 ? "Monthly goal reached!" : `${minutesRemaining.toLocaleString()} min remaining of ${MONTHLY_GOAL_MINUTES.toLocaleString()} goal`}
+                            </p>
+                          </div>
+                        )}
                       </div>
-                      <div className={`p-3 rounded-lg ${card.color}`}>
+                      <div className={`p-3 rounded-lg ${card.color} ml-3 shrink-0`}>
                         <card.icon className="h-6 w-6" />
                       </div>
                     </div>
