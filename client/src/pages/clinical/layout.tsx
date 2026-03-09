@@ -1,10 +1,9 @@
 import { Link, useLocation } from "wouter";
-import { Users, ClipboardList, LayoutDashboard, LogOut, Home, CheckSquare, Calendar, FileText, FormInput, Building2, FileSpreadsheet, Mic, Globe, Target, Bell, BarChart3 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Users, ClipboardList, LayoutDashboard, LogOut, Home, CheckSquare, Calendar, FileText, FormInput, Building2, FileSpreadsheet, Mic, Globe, Target, Bell, BarChart3, Eye } from "lucide-react";
 import { getAdminUser, hasPermission, clearAdminAuth, adminFetch, updateAdminUser } from "@/lib/admin-auth";
 import TimeTracker from "@/components/clinical/time-tracker";
 import type { ReactNode } from "react";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import {
   Select,
   SelectContent,
@@ -30,7 +29,6 @@ interface PracticeOption {
 
 function buildPracticeOptions(practices: Practice[]): PracticeOption[] {
   const options: PracticeOption[] = [];
-
   for (const p of practices) {
     if (p.status === "inactive") continue;
     options.push({
@@ -50,6 +48,26 @@ function parsePracticeValue(value: string): number | null {
 
 const CARE_MANAGER_ROLES = ["care_coordinator"];
 
+const ROLE_LABELS: Record<string, string> = {
+  super_admin: "Super Admin",
+  admin: "Admin",
+  care_coordinator: "Care Coordinator",
+  enrollment_specialist: "Enrollment Specialist",
+  billing_specialist: "Billing Specialist",
+  practice_admin: "Practice Admin",
+};
+
+const ROLE_PERMISSIONS: Record<string, string[]> = {
+  super_admin: ["VIEW_PATIENTS", "VIEW_CLINICAL", "VIEW_TASKS", "VIEW_SCHEDULE", "VIEW_TEMPLATES", "VIEW_FORMS", "VIEW_ERA_EOB", "VIEW_DASHBOARD", "DROP_IN_ANY_PRACTICE"],
+  admin: ["VIEW_PATIENTS", "VIEW_CLINICAL", "VIEW_TASKS", "VIEW_SCHEDULE", "VIEW_TEMPLATES", "VIEW_FORMS", "VIEW_ERA_EOB", "VIEW_DASHBOARD"],
+  care_coordinator: ["VIEW_PATIENTS", "VIEW_CLINICAL", "VIEW_TASKS", "VIEW_SCHEDULE", "VIEW_TEMPLATES", "VIEW_FORMS"],
+  enrollment_specialist: ["VIEW_PATIENTS", "VIEW_CLINICAL", "VIEW_TASKS", "VIEW_SCHEDULE", "VIEW_FORMS"],
+  billing_specialist: ["VIEW_ERA_EOB", "VIEW_CLINICAL"],
+  practice_admin: ["VIEW_PATIENTS", "VIEW_CLINICAL", "VIEW_TASKS", "VIEW_SCHEDULE", "VIEW_TEMPLATES", "VIEW_FORMS", "VIEW_DASHBOARD"],
+};
+
+const ALL_ROLES = ["super_admin", "admin", "care_coordinator", "enrollment_specialist", "billing_specialist", "practice_admin"];
+
 const navItems = [
   { label: "Dashboard", path: "/clinical/dashboard", icon: Home },
   { label: "Patients", path: "/clinical/patients", icon: Users, permission: "VIEW_PATIENTS" },
@@ -64,14 +82,22 @@ const navItems = [
   { label: "Alerts Center", path: "/clinical/alerts-center", icon: Bell, permission: "VIEW_CLINICAL", careManagerOnly: true },
   { label: "Analytics", path: "/clinical/analytics", icon: BarChart3, permission: "VIEW_CLINICAL" },
   { label: "ERA/EOB", path: "/clinical/era-eob", icon: FileSpreadsheet, permission: "VIEW_ERA_EOB" },
-  { label: "Admin", path: "/admin", icon: LayoutDashboard, permission: "VIEW_DASHBOARD" },
 ];
+
+const adminNavItem = { label: "Admin Platform", path: "/admin", icon: LayoutDashboard, permission: "VIEW_DASHBOARD" };
 
 export default function ClinicalLayout({ children }: { children: ReactNode }) {
   const [location] = useLocation();
   const user = getAdminUser();
-  const userRole = user?.role || "practice_admin";
-  const canSwitchPractice = userRole === "super_admin" || userRole === "admin" ||
+  const actualRole = user?.role || "practice_admin";
+  const isSuperAdmin = actualRole === "super_admin";
+  const isAdminOrAbove = actualRole === "super_admin" || actualRole === "admin";
+
+  const [viewAsRole, setViewAsRole] = useState<string>(actualRole);
+  const effectiveRole = isSuperAdmin ? viewAsRole : actualRole;
+  const isViewingAs = isSuperAdmin && viewAsRole !== actualRole;
+
+  const canSwitchPractice = isAdminOrAbove ||
     hasPermission("DROP_IN_ASSIGNED_PRACTICES") || hasPermission("DROP_IN_ANY_PRACTICE");
   const [activePracticeId, setActivePracticeId] = useState<string>(user?.activePracticeId?.toString() || "all");
 
@@ -83,19 +109,29 @@ export default function ClinicalLayout({ children }: { children: ReactNode }) {
 
   const qc = useQueryClient();
   const practices = practicesData?.practices || [];
-
   const allOptions = buildPracticeOptions(practices);
-  const availableOptions = (userRole === "super_admin" || userRole === "admin")
+  const availableOptions = isAdminOrAbove
     ? allOptions
     : allOptions.filter(opt => user?.assignedPracticeIds?.includes(opt.practiceId));
 
-  const isCareManager = CARE_MANAGER_ROLES.includes(userRole);
+  const effectivePerms = isSuperAdmin
+    ? (ROLE_PERMISSIONS[effectiveRole] ?? ROLE_PERMISSIONS["super_admin"])
+    : (user?.permissions ?? []);
+
+  const hasEffectivePerm = (perm: string) => {
+    if (effectiveRole === "super_admin") return true;
+    return effectivePerms.includes(perm);
+  };
+
+  const isCareManager = CARE_MANAGER_ROLES.includes(effectiveRole);
 
   const filteredNav = navItems.filter(item => {
     if (item.careManagerOnly && !isCareManager) return false;
     if (!item.permission) return true;
-    return hasPermission(item.permission);
+    return hasEffectivePerm(item.permission);
   });
+
+  const showAdminLink = !isViewingAs && (isAdminOrAbove || hasPermission("VIEW_DASHBOARD"));
 
   const handlePracticeSwitch = async (value: string) => {
     setActivePracticeId(value);
@@ -115,16 +151,9 @@ export default function ClinicalLayout({ children }: { children: ReactNode }) {
     }
   };
 
-  const getRoleLabel = (role: string) => {
-    const labels: Record<string, string> = {
-      super_admin: "Super Admin",
-      admin: "Admin",
-      care_coordinator: "Care Coordinator",
-      enrollment_specialist: "Enrollment Specialist",
-      billing_specialist: "Billing Specialist",
-      practice_admin: "Practice Admin",
-    };
-    return labels[role] || role;
+  const handleLogout = () => {
+    clearAdminAuth();
+    window.location.href = "/admin/login";
   };
 
   return (
@@ -142,7 +171,7 @@ export default function ClinicalLayout({ children }: { children: ReactNode }) {
                   <SelectValue placeholder="Select practice" />
                 </SelectTrigger>
                 <SelectContent>
-                  {(userRole === "super_admin" || userRole === "admin") && (
+                  {isAdminOrAbove && (
                     <SelectItem value="all">All Practices</SelectItem>
                   )}
                   {availableOptions.map(opt => (
@@ -155,17 +184,41 @@ export default function ClinicalLayout({ children }: { children: ReactNode }) {
           {user && (
             <div className="text-right hidden sm:block">
               <p className="text-xs font-medium text-slate-700 leading-none">{user.name}</p>
-              <p className="text-[10px] text-slate-400 mt-0.5">{getRoleLabel(user.role)}</p>
+              <p className="text-[10px] text-slate-400 mt-0.5">{ROLE_LABELS[actualRole] || actualRole}</p>
             </div>
           )}
-          <Button variant="ghost" size="sm" className="text-slate-400 hover:text-red-600 h-8 px-2" onClick={() => { clearAdminAuth(); window.location.href = "/admin/login"; }}>
-            <LogOut className="w-4 h-4" />
-          </Button>
         </div>
       </header>
 
       <div className="flex flex-1 mt-14">
         <aside className="w-56 bg-white border-r border-slate-200 flex flex-col fixed top-14 bottom-0 z-10">
+
+          {isSuperAdmin && (
+            <div className="px-3 pt-3 pb-2 border-b border-slate-100">
+              <p className="text-[10px] text-slate-400 uppercase tracking-wide font-semibold mb-1.5 flex items-center gap-1">
+                <Eye className="w-3 h-3" /> View As
+              </p>
+              <Select value={viewAsRole} onValueChange={setViewAsRole}>
+                <SelectTrigger className="h-7 text-xs border-slate-200 w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {ALL_ROLES.map(r => (
+                    <SelectItem key={r} value={r} className="text-xs">
+                      {ROLE_LABELS[r]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {isViewingAs && (
+                <p className="text-[10px] text-amber-600 mt-1.5 font-medium flex items-center gap-1">
+                  <Eye className="w-3 h-3" />
+                  Previewing as {ROLE_LABELS[viewAsRole]}
+                </p>
+              )}
+            </div>
+          )}
+
           <nav className="flex-1 py-2 overflow-y-auto">
             {filteredNav.map((item) => {
               const isActive = item.path === "/clinical/dashboard"
@@ -182,8 +235,34 @@ export default function ClinicalLayout({ children }: { children: ReactNode }) {
               );
             })}
           </nav>
+
+          <div className="border-t border-slate-100 py-2 shrink-0">
+            {showAdminLink && (
+              <Link href={adminNavItem.path}>
+                <div className={`flex items-center gap-3 px-4 py-2.5 mx-2 rounded-lg text-sm font-medium cursor-pointer transition-colors ${location.startsWith("/admin") ? "bg-blue-50 text-blue-700" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`}>
+                  <LayoutDashboard className="w-4 h-4" />
+                  Admin Platform
+                </div>
+              </Link>
+            )}
+            <button
+              onClick={handleLogout}
+              className="w-full flex items-center gap-3 px-4 py-2.5 mx-0 text-sm font-medium text-slate-500 hover:text-red-600 hover:bg-red-50 transition-colors rounded-lg"
+              style={{ paddingLeft: "1rem", paddingRight: "1rem" }}
+            >
+              <LogOut className="w-4 h-4 ml-2" />
+              Log Out
+            </button>
+          </div>
         </aside>
+
         <main className="flex-1 ml-56 min-h-[calc(100vh-56px)]">
+          {isViewingAs && (
+            <div className="bg-amber-50 border-b border-amber-200 px-6 py-2 flex items-center gap-2 text-xs text-amber-700 font-medium">
+              <Eye className="w-3.5 h-3.5" />
+              You are previewing the clinical platform as <strong className="ml-1">{ROLE_LABELS[viewAsRole]}</strong>. Navigation reflects that role's access. Your actual permissions are still active for all data operations.
+            </div>
+          )}
           <div className="p-6">
             {children}
           </div>
