@@ -43,6 +43,7 @@ import CallsPage from "./calls";
 import TimeTrackingPage from "./time-tracking";
 import AdminCalendar from "./admin-calendar";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Search } from "lucide-react";
 
 const MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
@@ -4368,6 +4369,10 @@ export default function AdminDashboard() {
   const [currentYear, setCurrentYear] = useState(() => new Date().getFullYear());
 
   const user = getAdminUser();
+  const isSuperAdmin = user?.role === "super_admin";
+  const [viewAsRole, setViewAsRole] = useState<string>(user?.role || "admin");
+  const effectiveRole = isSuperAdmin ? viewAsRole : (user?.role || "admin");
+  const isViewingAs = isSuperAdmin && viewAsRole !== user?.role;
 
   useEffect(() => {
     if (!user) {
@@ -4662,7 +4667,7 @@ export default function AdminDashboard() {
   ];
 
   const sidebarItems = allSidebarItems.filter(item =>
-    item.roles.includes(user?.role || "")
+    item.roles.includes(effectiveRole)
   );
 
   const totalInquiries =
@@ -4692,6 +4697,29 @@ export default function AdminDashboard() {
             <X className="w-5 h-5" />
           </Button>
         </div>
+        {isSuperAdmin && sidebarOpen && (
+          <div className="px-3 py-2.5 border-b border-slate-100">
+            <p className="text-[10px] text-slate-400 uppercase tracking-wide font-semibold mb-1.5 flex items-center gap-1">
+              <Eye className="w-3 h-3" /> View As
+            </p>
+            <Select value={viewAsRole} onValueChange={setViewAsRole}>
+              <SelectTrigger className="h-7 text-xs border-slate-200 w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="super_admin" className="text-xs">Super Admin</SelectItem>
+                <SelectItem value="admin" className="text-xs">Admin</SelectItem>
+              </SelectContent>
+            </Select>
+            {isViewingAs && (
+              <p className="text-[10px] text-amber-600 mt-1.5 font-medium flex items-center gap-1">
+                <Eye className="w-3 h-3" />
+                Previewing as Admin
+              </p>
+            )}
+          </div>
+        )}
+
         <nav className="flex-1 p-2 space-y-1">
           {sidebarItems.map((item) => (
             <button
@@ -4857,6 +4885,13 @@ export default function AdminDashboard() {
             </div>
           )}
         </header>
+
+        {isViewingAs && (
+          <div className="bg-amber-50 border-b border-amber-200 px-6 py-2 flex items-center gap-2 text-xs text-amber-700 font-medium">
+            <Eye className="w-3.5 h-3.5" />
+            You are previewing the admin platform as <strong className="ml-1">Admin</strong>. Navigation reflects that role's access. Your actual super admin permissions remain active for all data.
+          </div>
+        )}
 
         <div className="p-4 lg:p-6">
           {loading ? (
