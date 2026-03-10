@@ -1237,81 +1237,87 @@ export default function PatientChart() {
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         {/* Grouped tab navigation */}
         <div className="rounded-lg border border-slate-200 bg-slate-50 p-2 space-y-1.5">
-          {/* Row 1: Clinical Record */}
-          <div className="flex items-center gap-1 flex-wrap">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 w-14 shrink-0 text-right pr-1.5 leading-none">Clinical</span>
+          {/* Row 1: Clinical */}
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 w-16 shrink-0 text-right pr-1 leading-none">Clinical</span>
             <div className="w-px h-4 bg-slate-300 shrink-0" />
-            {[
-              { value: "overview", label: "Overview", icon: FileText },
-              { value: "conditions", label: "Conditions", icon: Heart },
-              { value: "medications", label: "Medications", icon: Pill },
-              { value: "allergies", label: "Allergies", icon: AlertTriangle },
-              { value: "vitals", label: "Vitals", icon: Activity },
-              { value: "insurance", label: "Insurance", icon: Shield },
-            ].map(({ value, label, icon: Icon }) => (
-              <button
-                key={value}
-                onClick={() => setActiveTab(value)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                  activeTab === value
-                    ? "bg-white text-slate-900 shadow-sm border border-slate-200"
-                    : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />{label}
-              </button>
-            ))}
+            <div className="flex flex-1 items-center justify-around">
+              {[
+                { value: "overview", label: "Overview", icon: FileText },
+                { value: "conditions", label: "Conditions", icon: Heart },
+                { value: "medications", label: "Medications", icon: Pill },
+                { value: "allergies", label: "Allergies", icon: AlertTriangle },
+                { value: "vitals", label: "Vitals", icon: Activity },
+                { value: "insurance", label: "Insurance", icon: Shield },
+              ].map(({ value, label, icon: Icon }) => (
+                <button
+                  key={value}
+                  onClick={() => setActiveTab(value)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                    activeTab === value
+                      ? "bg-white text-slate-900 shadow-sm border border-slate-200"
+                      : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />{label}
+                </button>
+              ))}
+            </div>
           </div>
-          {/* Row 2: Programs & Care */}
-          <div className="flex items-center gap-1 flex-wrap">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 w-14 shrink-0 text-right pr-1.5 leading-none">Programs</span>
+          {/* Row 2: Programs */}
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 w-16 shrink-0 text-right pr-1 leading-none">Programs</span>
             <div className="w-px h-4 bg-slate-300 shrink-0" />
-            {[
-              { value: "enrollments", label: "Enrollments", icon: ClipboardList },
-              { value: "care-plans", label: "Care Plans", icon: FileText },
-              { value: "time-logs", label: "Time Logs", icon: Clock },
-              { value: "sdoh", label: "SDOH", icon: Home },
-              { value: "acp", label: "ACP", icon: ScrollText },
-              { value: "screenings", label: "Screenings", icon: Stethoscope },
-              { value: "team-notes", label: "Team Notes", icon: MessageSquare },
-            ].map(({ value, label, icon: Icon }) => (
-              <button
-                key={value}
-                onClick={() => setActiveTab(value)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                  activeTab === value
-                    ? "bg-white text-slate-900 shadow-sm border border-slate-200"
-                    : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />{label}
-              </button>
-            ))}
+            <div className="flex flex-1 items-center justify-around">
+              {[
+                { value: "enrollments", label: "Enrollments", icon: ClipboardList },
+                { value: "care-plans", label: "Care Plans", icon: FileText },
+                { value: "time-logs", label: "Time Logs", icon: Clock },
+                { value: "sdoh", label: "SDOH", icon: Home },
+                { value: "acp", label: "ACP", icon: ScrollText },
+                { value: "screenings", label: "Screenings", icon: Stethoscope },
+                { value: "team-notes", label: "Team Notes", icon: MessageSquare },
+              ].map(({ value, label, icon: Icon }) => (
+                <button
+                  key={value}
+                  onClick={() => setActiveTab(value)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                    activeTab === value
+                      ? "bg-white text-slate-900 shadow-sm border border-slate-200"
+                      : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />{label}
+                </button>
+              ))}
+            </div>
           </div>
-          {/* Row 3: Specialty Records */}
-          <div className="flex items-center gap-1 flex-wrap">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 w-14 shrink-0 text-right pr-1.5 leading-none">Records</span>
+          {/* Row 3: Records */}
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 w-16 shrink-0 text-right pr-1 leading-none">Records</span>
             <div className="w-px h-4 bg-slate-300 shrink-0" />
-            {[
-              { value: "procedures", label: "Procedures", icon: Scissors },
-              { value: "immunizations", label: "Immunizations", icon: Syringe },
-              { value: "labs", label: "Labs", icon: FlaskConical },
-              { value: "referrals", label: "Referrals", icon: Send },
-              { value: "rpm", label: "RPM", icon: Zap },
-              { value: "documents", label: "Documents", icon: FolderOpen },
-            ].map(({ value, label, icon: Icon }) => (
-              <button
-                key={value}
-                onClick={() => setActiveTab(value)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                  activeTab === value
-                    ? "bg-white text-slate-900 shadow-sm border border-slate-200"
-                    : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />{label}
-              </button>
-            ))}
+            <div className="flex flex-1 items-center justify-around">
+              {[
+                { value: "procedures", label: "Procedures", icon: Scissors },
+                { value: "immunizations", label: "Immunizations", icon: Syringe },
+                { value: "labs", label: "Labs", icon: FlaskConical },
+                { value: "referrals", label: "Referrals", icon: Send },
+                { value: "rpm", label: "RPM", icon: Zap },
+                { value: "documents", label: "Documents", icon: FolderOpen },
+              ].map(({ value, label, icon: Icon }) => (
+                <button
+                  key={value}
+                  onClick={() => setActiveTab(value)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                    activeTab === value
+                      ? "bg-white text-slate-900 shadow-sm border border-slate-200"
+                      : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />{label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
         <TabsContent value="overview"><OverviewTab patient={patient} id={id} /></TabsContent>
