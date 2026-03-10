@@ -568,33 +568,68 @@ export default function UserManagement() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Building2 className="w-5 h-5" />
-              Practice Assignments - {practiceUser?.name}
+              Practice Assignment — {practiceUser?.name}
             </DialogTitle>
           </DialogHeader>
-          <div className="space-y-1 max-h-[400px] overflow-y-auto">
-            {practiceEntries.length === 0 ? (
-              <p className="text-sm text-slate-500">No practices available.</p>
-            ) : (
-              practiceEntries.map((entry, idx) => (
-                <div key={`${entry.practiceId}-${entry.department || idx}`} className="flex items-center gap-3 p-2 rounded-lg hover:bg-slate-50">
-                  <Checkbox
-                    checked={isEntrySelected(entry)}
-                    onCheckedChange={() => toggleEntry(entry)}
-                  />
-                  <span className="text-sm">{entry.displayName}</span>
-                </div>
-              ))
-            )}
-          </div>
-          <div className="flex justify-between items-center pt-2">
-            <p className="text-xs text-slate-400">{selectedAssignments.length} practice(s) selected</p>
-            <Button
-              onClick={() => practiceUser && savePracticesMutation.mutate({ userId: practiceUser.id, assignments: selectedAssignments })}
-              disabled={savePracticesMutation.isPending}
-            >
-              {savePracticesMutation.isPending ? "Saving..." : "Save Assignments"}
-            </Button>
-          </div>
+
+          {practiceUser?.role === "practice_admin" ? (
+            <div className="space-y-3">
+              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 text-xs text-slate-600">
+                Practice Admins are scoped to a <strong>single practice</strong>. They can only view and manage data for the practice assigned below.
+              </div>
+              <div className="space-y-1">
+                <Label>Assigned Practice</Label>
+                <Select
+                  value={selectedAssignments[0]?.practiceId?.toString() || ""}
+                  onValueChange={(v) => setSelectedAssignments(v ? [{ practiceId: parseInt(v), department: null }] : [])}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select a practice…" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {activePractices.map(p => (
+                      <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex justify-end pt-1">
+                <Button
+                  onClick={() => practiceUser && savePracticesMutation.mutate({ userId: practiceUser.id, assignments: selectedAssignments })}
+                  disabled={savePracticesMutation.isPending || selectedAssignments.length === 0}
+                >
+                  {savePracticesMutation.isPending ? "Saving..." : "Save Assignment"}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="space-y-1 max-h-[400px] overflow-y-auto">
+                {practiceEntries.length === 0 ? (
+                  <p className="text-sm text-slate-500">No practices available.</p>
+                ) : (
+                  practiceEntries.map((entry, idx) => (
+                    <div key={`${entry.practiceId}-${entry.department || idx}`} className="flex items-center gap-3 p-2 rounded-lg hover:bg-slate-50">
+                      <Checkbox
+                        checked={isEntrySelected(entry)}
+                        onCheckedChange={() => toggleEntry(entry)}
+                      />
+                      <span className="text-sm">{entry.displayName}</span>
+                    </div>
+                  ))
+                )}
+              </div>
+              <div className="flex justify-between items-center pt-2">
+                <p className="text-xs text-slate-400">{selectedAssignments.length} practice(s) selected</p>
+                <Button
+                  onClick={() => practiceUser && savePracticesMutation.mutate({ userId: practiceUser.id, assignments: selectedAssignments })}
+                  disabled={savePracticesMutation.isPending}
+                >
+                  {savePracticesMutation.isPending ? "Saving..." : "Save Assignments"}
+                </Button>
+              </div>
+            </>
+          )}
         </DialogContent>
       </Dialog>
 

@@ -1,5 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { Users, ClipboardList, LayoutDashboard, LogOut, Home, CheckSquare, Calendar, FileText, FormInput, Building2, FileSpreadsheet, Mic, Globe, Target, Bell, BarChart3, Eye } from "lucide-react";
+import lynkHealthLogo from "@assets/LOGO-Lynk_Health_1749182161866.png";
 import { getAdminUser, hasPermission, clearAdminAuth, adminFetch, updateAdminUser } from "@/lib/admin-auth";
 import TimeTracker from "@/components/clinical/time-tracker";
 import type { ReactNode } from "react";
@@ -160,7 +161,7 @@ export default function ClinicalLayout({ children }: { children: ReactNode }) {
     <div className="min-h-screen flex flex-col bg-slate-50">
       <header className="h-14 bg-white border-b border-slate-200 fixed top-0 left-0 right-0 z-20 flex items-center px-4 gap-4">
         <Link href="/clinical/dashboard" className="flex items-center gap-2 w-52 shrink-0">
-          <span className="text-2xl font-bold text-blue-700 cursor-pointer tracking-tight">Lynk<span className="text-slate-800">Health</span></span>
+          <img src={lynkHealthLogo} alt="Lynk Health" className="h-10 w-auto" />
         </Link>
         <div className="flex-1 flex items-center justify-end gap-3">
           {canSwitchPractice && availableOptions.length > 0 && (
