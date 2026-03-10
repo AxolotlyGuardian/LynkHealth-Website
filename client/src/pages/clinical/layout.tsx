@@ -161,7 +161,7 @@ export default function ClinicalLayout({ children }: { children: ReactNode }) {
     <div className="min-h-screen flex flex-col bg-slate-50">
       <header className="h-14 bg-white border-b border-slate-200 fixed top-0 left-0 right-0 z-20 flex items-center px-4 gap-4">
         <Link href="/clinical/dashboard" className="flex items-center gap-2 w-52 shrink-0">
-          <img src={lynkHealthLogo} alt="Lynk Health" className="h-10 w-auto" />
+          <img src={lynkHealthLogo} alt="Lynk Health" className="h-11 w-auto" />
         </Link>
         <div className="flex-1 flex items-center justify-end gap-3">
           {canSwitchPractice && availableOptions.length > 0 && (
