@@ -1241,7 +1241,7 @@ export default function PatientChart() {
           <div className="flex items-center gap-2">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 w-16 shrink-0 text-right pr-1 leading-none">Clinical</span>
             <div className="w-px h-4 bg-slate-300 shrink-0" />
-            <div className="flex flex-1 items-center justify-around">
+            <div className="grid grid-cols-7 flex-1 items-center">
               {[
                 { value: "overview", label: "Overview", icon: FileText },
                 { value: "conditions", label: "Conditions", icon: Heart },
@@ -1262,13 +1262,14 @@ export default function PatientChart() {
                   <Icon className="w-3.5 h-3.5" />{label}
                 </button>
               ))}
+              <div />
             </div>
           </div>
           {/* Row 2: Programs */}
           <div className="flex items-center gap-2">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 w-16 shrink-0 text-right pr-1 leading-none">Programs</span>
             <div className="w-px h-4 bg-slate-300 shrink-0" />
-            <div className="flex flex-1 items-center justify-around">
+            <div className="grid grid-cols-7 flex-1 items-center">
               {[
                 { value: "enrollments", label: "Enrollments", icon: ClipboardList },
                 { value: "care-plans", label: "Care Plans", icon: FileText },
@@ -1296,7 +1297,7 @@ export default function PatientChart() {
           <div className="flex items-center gap-2">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 w-16 shrink-0 text-right pr-1 leading-none">Records</span>
             <div className="w-px h-4 bg-slate-300 shrink-0" />
-            <div className="flex flex-1 items-center justify-around">
+            <div className="grid grid-cols-7 flex-1 items-center">
               {[
                 { value: "procedures", label: "Procedures", icon: Scissors },
                 { value: "immunizations", label: "Immunizations", icon: Syringe },
@@ -1317,6 +1318,7 @@ export default function PatientChart() {
                   <Icon className="w-3.5 h-3.5" />{label}
                 </button>
               ))}
+              <div />
             </div>
           </div>
         </div>
