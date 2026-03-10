@@ -44,6 +44,7 @@ import {
   timeLogs,
   clinicalTasks,
   sdohAssessments,
+  patientConditions,
 } from "@shared/schema";
 import { z } from "zod";
 import { db } from "./db";
@@ -90,6 +91,69 @@ export function registerClinicalRoutes(app: Express) {
       res.status(500).json({ error: "Failed to list patients" });
     }
   });
+
+  // ── Auto-assign hold reasons ──────────────────────────────────────────────
+  const HOME_HEALTH_ICD_PREFIXES = ["Z74", "Z75", "Z99", "Z96", "Z93", "Z94"];
+  const HOME_HEALTH_KEYWORDS = ["home health", "homebound", "skilled nursing", "home care"];
+
+  async function classifyHoldReason(patientId: number, engagementScore: number | null): Promise<string> {
+    const conditions = await db.select().from(patientConditions).where(eq(patientConditions.patientId, patientId));
+    const hasHomeHealth = conditions.some(c => {
+      const code = (c.icdCode || "").toUpperCase();
+      const desc = (c.description || "").toLowerCase();
+      return HOME_HEALTH_ICD_PREFIXES.some(prefix => code.startsWith(prefix)) ||
+             HOME_HEALTH_KEYWORDS.some(kw => desc.includes(kw));
+    });
+    if (hasHomeHealth) return "home_health_hold";
+    if (engagementScore !== null && engagementScore <= 3) return "poor_engagement_hold";
+    if (engagementScore === null) return "poor_engagement_hold";
+    return "general_hold";
+  }
+
+  app.get("/api/clinical/patients/auto-assign-hold-preview", ...clinicalAuth, async (req, res) => {
+    try {
+      const practiceId = getRequestPracticeId(req);
+      const conditions = [eq(patients.status, "inactive"), isNull(patients.holdReason)];
+      if (practiceId) conditions.push(eq(patients.practiceId, practiceId));
+
+      const unassigned = await db.select({ id: patients.id, engagementScore: patients.engagementScore })
+        .from(patients)
+        .where(and(...conditions));
+
+      const counts = { home_health_hold: 0, poor_engagement_hold: 0, general_hold: 0, total: unassigned.length };
+      for (const p of unassigned) {
+        const reason = await classifyHoldReason(p.id, p.engagementScore);
+        counts[reason as keyof typeof counts] = (counts[reason as keyof typeof counts] as number) + 1;
+      }
+      res.json(counts);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to preview hold assignments" });
+    }
+  });
+
+  app.post("/api/clinical/patients/auto-assign-hold", ...clinicalAuth, async (req, res) => {
+    try {
+      const practiceId = getRequestPracticeId(req);
+      const conditions = [eq(patients.status, "inactive"), isNull(patients.holdReason)];
+      if (practiceId) conditions.push(eq(patients.practiceId, practiceId));
+
+      const unassigned = await db.select({ id: patients.id, engagementScore: patients.engagementScore })
+        .from(patients)
+        .where(and(...conditions));
+
+      const results = { home_health_hold: 0, poor_engagement_hold: 0, general_hold: 0, total: 0 };
+      for (const p of unassigned) {
+        const reason = await classifyHoldReason(p.id, p.engagementScore);
+        await db.update(patients).set({ holdReason: reason }).where(eq(patients.id, p.id));
+        results[reason as keyof typeof results] = (results[reason as keyof typeof results] as number) + 1;
+        results.total++;
+      }
+      res.json({ success: true, ...results });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to assign hold reasons" });
+    }
+  });
+  // ──────────────────────────────────────────────────────────────────────────
 
   app.get("/api/clinical/patients/:id", ...clinicalAuth, async (req, res) => {
     try {

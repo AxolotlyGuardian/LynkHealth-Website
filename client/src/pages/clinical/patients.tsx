@@ -7,7 +7,7 @@ import { z } from "zod";
 import { queryClient } from "@/lib/queryClient";
 import { adminFetch } from "@/lib/admin-auth";
 import { useToast } from "@/hooks/use-toast";
-import { Search, Plus, ChevronLeft, ChevronRight, User, UserCheck, UserX, Phone, Clock, UserMinus, Star, ClipboardList } from "lucide-react";
+import { Search, Plus, ChevronLeft, ChevronRight, User, UserCheck, UserX, Phone, Clock, UserMinus, Star, ClipboardList, Wand2 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -149,7 +149,41 @@ export default function PatientsPage() {
   const [newStatus, setNewStatus] = useState("");
   const [unenrolledReason, setUnenrolledReason] = useState("");
   const [holdReason, setHoldReason] = useState("");
+  const [autoAssignOpen, setAutoAssignOpen] = useState(false);
+  const [autoAssignPreview, setAutoAssignPreview] = useState<{ home_health_hold: number; poor_engagement_hold: number; general_hold: number; total: number } | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
   const { toast } = useToast();
+
+  const loadAutoAssignPreview = async () => {
+    setPreviewLoading(true);
+    try {
+      const res = await adminFetch("/api/clinical/patients/auto-assign-hold-preview");
+      const data = await res.json();
+      setAutoAssignPreview(data);
+      setAutoAssignOpen(true);
+    } catch {
+      toast({ title: "Error", description: "Failed to load preview.", variant: "destructive" });
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const autoAssignMutation = useMutation({
+    mutationFn: async () => {
+      const res = await adminFetch("/api/clinical/patients/auto-assign-hold", { method: "POST" });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/clinical/patients"] });
+      setAutoAssignOpen(false);
+      setAutoAssignPreview(null);
+      toast({ title: "Hold reasons assigned", description: `${data.total} patients updated: ${data.home_health_hold} Home Health, ${data.poor_engagement_hold} Poor Engagement, ${data.general_hold} General.` });
+    },
+    onError: (err: Error) => {
+      toast({ title: "Error", description: err.message, variant: "destructive" });
+    },
+  });
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -443,24 +477,36 @@ export default function PatientsPage() {
       </Tabs>
 
       {statusFilter === "inactive" && (
-        <div className="flex gap-2 flex-wrap">
-          <Button
-            variant={holdReasonFilter === null ? "default" : "outline"}
-            size="sm"
-            onClick={() => { setHoldReasonFilter(null); setPage(1); }}
-          >
-            All Hold
-          </Button>
-          {HOLD_REASONS.map(r => (
+        <div className="flex items-center justify-between flex-wrap gap-2">
+          <div className="flex gap-2 flex-wrap">
             <Button
-              key={r.value}
-              variant={holdReasonFilter === r.value ? "default" : "outline"}
+              variant={holdReasonFilter === null ? "default" : "outline"}
               size="sm"
-              onClick={() => { setHoldReasonFilter(r.value); setPage(1); }}
+              onClick={() => { setHoldReasonFilter(null); setPage(1); }}
             >
-              {r.label}
+              All Hold
             </Button>
-          ))}
+            {HOLD_REASONS.map(r => (
+              <Button
+                key={r.value}
+                variant={holdReasonFilter === r.value ? "default" : "outline"}
+                size="sm"
+                onClick={() => { setHoldReasonFilter(r.value); setPage(1); }}
+              >
+                {r.label}
+              </Button>
+            ))}
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            className="gap-2 text-violet-700 border-violet-200 hover:bg-violet-50"
+            onClick={loadAutoAssignPreview}
+            disabled={previewLoading}
+          >
+            <Wand2 className="w-3.5 h-3.5" />
+            {previewLoading ? "Analyzing…" : "Auto-Assign Hold Reasons"}
+          </Button>
         </div>
       )}
 
@@ -710,6 +756,62 @@ export default function PatientsPage() {
               </Button>
             </div>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Auto-Assign Hold Reasons Dialog */}
+      <Dialog open={autoAssignOpen} onOpenChange={(o) => { if (!autoAssignMutation.isPending) setAutoAssignOpen(o); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Wand2 className="w-4 h-4 text-violet-600" />
+              Auto-Assign Hold Reasons
+            </DialogTitle>
+          </DialogHeader>
+          {autoAssignPreview && (
+            <div className="space-y-4">
+              {autoAssignPreview.total === 0 ? (
+                <p className="text-sm text-muted-foreground">All inactive patients already have hold reasons assigned. Nothing to update.</p>
+              ) : (
+                <>
+                  <p className="text-sm text-muted-foreground">
+                    The following hold reasons will be assigned to <strong>{autoAssignPreview.total}</strong> inactive patient{autoAssignPreview.total !== 1 ? "s" : ""} that currently have no hold reason:
+                  </p>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between rounded-md border px-3 py-2 bg-blue-50">
+                      <span className="text-sm font-medium text-blue-800">Home Health Hold</span>
+                      <span className="text-sm font-semibold text-blue-900">{autoAssignPreview.home_health_hold} patient{autoAssignPreview.home_health_hold !== 1 ? "s" : ""}</span>
+                    </div>
+                    <div className="flex items-center justify-between rounded-md border px-3 py-2 bg-orange-50">
+                      <span className="text-sm font-medium text-orange-800">Poor Engagement Hold</span>
+                      <span className="text-sm font-semibold text-orange-900">{autoAssignPreview.poor_engagement_hold} patient{autoAssignPreview.poor_engagement_hold !== 1 ? "s" : ""}</span>
+                    </div>
+                    <div className="flex items-center justify-between rounded-md border px-3 py-2 bg-gray-50">
+                      <span className="text-sm font-medium text-gray-700">General Hold</span>
+                      <span className="text-sm font-semibold text-gray-800">{autoAssignPreview.general_hold} patient{autoAssignPreview.general_hold !== 1 ? "s" : ""}</span>
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Rules: Home Health Hold if patient has home health-related diagnoses (ICD-10: Z74, Z75, Z93, Z94, Z96, Z99 or home health/skilled nursing descriptions). Poor Engagement Hold if engagement score ≤ 3 or unscored. General Hold otherwise.
+                  </p>
+                </>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <Button variant="outline" onClick={() => setAutoAssignOpen(false)} disabled={autoAssignMutation.isPending}>
+                  Cancel
+                </Button>
+                {autoAssignPreview.total > 0 && (
+                  <Button
+                    className="bg-violet-600 hover:bg-violet-700 text-white"
+                    onClick={() => autoAssignMutation.mutate()}
+                    disabled={autoAssignMutation.isPending}
+                  >
+                    {autoAssignMutation.isPending ? "Applying…" : `Apply to ${autoAssignPreview.total} Patients`}
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>
