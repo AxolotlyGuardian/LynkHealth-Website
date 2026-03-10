@@ -4667,7 +4667,7 @@ export default function AdminDashboard() {
     { id: "finance",       label: "Finance",           icon: DollarSign,      roles: ["super_admin", "billing_specialist"] },
     { id: "analytics",     label: "Analytics",         icon: BarChart3,       roles: ["super_admin", "admin", "billing_specialist"] },
     { id: "inquiries",     label: "Inquiries",         icon: Mail,            roles: ["super_admin", "admin", "enrollment_specialist"] },
-    { id: "practices",     label: "Practices",         icon: Building2,       roles: ["super_admin", "admin", "enrollment_specialist"] },
+    { id: "practices",     label: "Practices",         icon: Building2,       roles: ["super_admin", "admin", "care_coordinator", "enrollment_specialist", "billing_specialist"] },
     { id: "staffing",      label: "Staffing",          icon: Users,           roles: ["super_admin", "admin", "billing_specialist"] },
     { id: "flags",         label: "Patient Flags",     icon: Flag,            roles: ["super_admin", "admin"] },
     { id: "users",         label: "User Mgmt",         icon: UserCog,         roles: ["super_admin"] },
