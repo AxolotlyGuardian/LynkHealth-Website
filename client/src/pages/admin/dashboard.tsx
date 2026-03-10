@@ -4651,19 +4651,27 @@ export default function AdminDashboard() {
     setCurrentYear(newYear);
   };
 
+  const ADMIN_ROLE_LABELS: Record<string, string> = {
+    super_admin: "Super Admin",
+    admin: "Admin",
+    care_coordinator: "Care Coordinator",
+    enrollment_specialist: "Enrollment Specialist",
+    billing_specialist: "Billing Specialist",
+  };
+
   const allSidebarItems = [
-    { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, roles: ["super_admin", "admin"] },
-    { id: "calendar", label: "Calendar", icon: CalendarDays, roles: ["super_admin", "admin"] },
-    { id: "calls", label: "Call Recordings", icon: Mic, roles: ["super_admin", "admin"] },
-    { id: "time-tracking", label: "Time Tracking", icon: Clock, roles: ["super_admin", "admin"] },
-    { id: "finance", label: "Finance", icon: DollarSign, roles: ["super_admin"] },
-    { id: "analytics", label: "Analytics", icon: BarChart3, roles: ["super_admin", "admin"] },
-    { id: "inquiries", label: "Inquiries", icon: Mail, roles: ["super_admin", "admin"] },
-    { id: "practices", label: "Practices", icon: Building2, roles: ["super_admin", "admin"] },
-    { id: "staffing", label: "Staffing", icon: Users, roles: ["super_admin", "admin"] },
-    { id: "flags", label: "Patient Flags", icon: Flag, roles: ["super_admin", "admin"] },
-    { id: "users", label: "User Mgmt", icon: UserCog, roles: ["super_admin"] },
-    { id: "audit", label: "Audit Trail", icon: Shield, roles: ["super_admin"] },
+    { id: "dashboard",     label: "Dashboard",        icon: LayoutDashboard, roles: ["super_admin", "admin", "care_coordinator", "enrollment_specialist", "billing_specialist"] },
+    { id: "calendar",      label: "Calendar",          icon: CalendarDays,    roles: ["super_admin", "admin", "care_coordinator", "enrollment_specialist"] },
+    { id: "calls",         label: "Call Recordings",   icon: Mic,             roles: ["super_admin", "admin"] },
+    { id: "time-tracking", label: "Time Tracking",     icon: Clock,           roles: ["super_admin", "admin", "care_coordinator"] },
+    { id: "finance",       label: "Finance",           icon: DollarSign,      roles: ["super_admin", "billing_specialist"] },
+    { id: "analytics",     label: "Analytics",         icon: BarChart3,       roles: ["super_admin", "admin", "billing_specialist"] },
+    { id: "inquiries",     label: "Inquiries",         icon: Mail,            roles: ["super_admin", "admin", "enrollment_specialist"] },
+    { id: "practices",     label: "Practices",         icon: Building2,       roles: ["super_admin", "admin", "enrollment_specialist"] },
+    { id: "staffing",      label: "Staffing",          icon: Users,           roles: ["super_admin", "admin", "billing_specialist"] },
+    { id: "flags",         label: "Patient Flags",     icon: Flag,            roles: ["super_admin", "admin"] },
+    { id: "users",         label: "User Mgmt",         icon: UserCog,         roles: ["super_admin"] },
+    { id: "audit",         label: "Audit Trail",       icon: Shield,          roles: ["super_admin"] },
   ];
 
   const sidebarItems = allSidebarItems.filter(item =>
@@ -4707,14 +4715,15 @@ export default function AdminDashboard() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="super_admin" className="text-xs">Super Admin</SelectItem>
-                <SelectItem value="admin" className="text-xs">Admin</SelectItem>
+                {Object.entries(ADMIN_ROLE_LABELS).map(([value, label]) => (
+                  <SelectItem key={value} value={value} className="text-xs">{label}</SelectItem>
+                ))}
               </SelectContent>
             </Select>
             {isViewingAs && (
               <p className="text-[10px] text-amber-600 mt-1.5 font-medium flex items-center gap-1">
                 <Eye className="w-3 h-3" />
-                Previewing as Admin
+                Previewing as {ADMIN_ROLE_LABELS[viewAsRole]}
               </p>
             )}
           </div>
@@ -4889,7 +4898,7 @@ export default function AdminDashboard() {
         {isViewingAs && (
           <div className="bg-amber-50 border-b border-amber-200 px-6 py-2 flex items-center gap-2 text-xs text-amber-700 font-medium">
             <Eye className="w-3.5 h-3.5" />
-            You are previewing the admin platform as <strong className="ml-1">Admin</strong>. Navigation reflects that role's access. Your actual super admin permissions remain active for all data.
+            You are previewing the admin platform as <strong className="ml-1">{ADMIN_ROLE_LABELS[viewAsRole]}</strong>. Navigation reflects that role's access. Your actual super admin permissions remain active for all data.
           </div>
         )}
 
