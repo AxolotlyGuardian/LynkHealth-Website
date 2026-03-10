@@ -23,16 +23,40 @@ import { insertPatientConditionSchema, insertPatientMedicationSchema, insertPati
 import { ProceduresTab, ImmunizationsTab, LabResultsTab, ScreeningsTab, ReferralsTab, RpmTab } from "./chart-tabs";
 
 function getRiskBadge(level: string | null) {
-  if (level === "high") return <Badge variant="destructive">High</Badge>;
-  if (level === "medium") return <Badge className="bg-yellow-500 text-white">Medium</Badge>;
-  if (level === "low") return <Badge className="bg-green-500 text-white">Low</Badge>;
+  if (level === "high") return <Badge variant="destructive">High Risk</Badge>;
+  if (level === "medium") return <Badge className="bg-yellow-500 text-white">Medium Risk</Badge>;
+  if (level === "low") return <Badge className="bg-green-500 text-white">Low Risk</Badge>;
   return <Badge variant="secondary">{level || "N/A"}</Badge>;
+}
+
+function calculateAge(dob: string | null | undefined): number | null {
+  if (!dob) return null;
+  const birth = new Date(dob);
+  const now = new Date();
+  let age = now.getFullYear() - birth.getFullYear();
+  const m = now.getMonth() - birth.getMonth();
+  if (m < 0 || (m === 0 && now.getDate() < birth.getDate())) age--;
+  return age;
+}
+
+function PatientAvatar({ firstName, lastName, status }: { firstName: string | null; lastName: string | null; status: string }) {
+  const initials = ((firstName?.[0] ?? "") + (lastName?.[0] ?? "")).toUpperCase() || "?";
+  const colorClass =
+    status === "active" ? "bg-emerald-500" :
+    status === "inactive" ? "bg-slate-400" :
+    status === "eligible" ? "bg-blue-500" :
+    "bg-purple-400";
+  return (
+    <div className={`w-14 h-14 rounded-full flex items-center justify-center shrink-0 text-white text-xl font-bold shadow-sm ${colorClass}`}>
+      {initials}
+    </div>
+  );
 }
 
 function InfoRow({ label, value }: { label: string; value: string | null | undefined }) {
   return (
     <div>
-      <p className="text-xs text-slate-500">{label}</p>
+      <p className="text-xs text-slate-500 mb-0.5">{label}</p>
       <p className="text-sm font-medium text-slate-900">{value || "—"}</p>
     </div>
   );
@@ -52,58 +76,129 @@ function OverviewTab({ patient, id }: { patient: Patient; id: string }) {
     queryFn: async () => { const res = await adminFetch(`/api/clinical/patients/${id}/enrollments`); return res.json(); },
   });
 
+  const activeEnrollments = enrollments?.filter(e => e.status === "enrolled") ?? [];
+  const activeMeds = medications?.filter(m => m.status === "active") ?? [];
+  const primaryConditions = conditions?.filter(c => c.isPrimary) ?? [];
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
+      {/* At-a-Glance summary strip */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <div className="rounded-lg border border-slate-200 bg-white p-3 flex items-center gap-3">
+          <div className="w-9 h-9 rounded-full bg-red-100 flex items-center justify-center shrink-0">
+            <Heart className="w-4.5 h-4.5 text-red-500" />
+          </div>
+          <div>
+            <p className="text-xl font-bold text-slate-900 leading-none">{conditions?.length ?? 0}</p>
+            <p className="text-xs text-slate-500 mt-0.5">Conditions</p>
+          </div>
+        </div>
+        <div className="rounded-lg border border-slate-200 bg-white p-3 flex items-center gap-3">
+          <div className="w-9 h-9 rounded-full bg-blue-100 flex items-center justify-center shrink-0">
+            <Pill className="w-4.5 h-4.5 text-blue-500" />
+          </div>
+          <div>
+            <p className="text-xl font-bold text-slate-900 leading-none">{activeMeds.length}</p>
+            <p className="text-xs text-slate-500 mt-0.5">Active Medications</p>
+          </div>
+        </div>
+        <div className="rounded-lg border border-slate-200 bg-white p-3 flex items-center gap-3">
+          <div className="w-9 h-9 rounded-full bg-emerald-100 flex items-center justify-center shrink-0">
+            <ClipboardList className="w-4.5 h-4.5 text-emerald-600" />
+          </div>
+          <div>
+            <p className="text-xl font-bold text-slate-900 leading-none">{activeEnrollments.length}</p>
+            <p className="text-xs text-slate-500 mt-0.5">Active Programs</p>
+          </div>
+        </div>
+        <div className="rounded-lg border border-slate-200 bg-white p-3 flex items-center gap-3">
+          <div className="w-9 h-9 rounded-full bg-violet-100 flex items-center justify-center shrink-0">
+            <Shield className="w-4.5 h-4.5 text-violet-600" />
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-slate-900 leading-none capitalize">{patient.consentStatus || "—"}</p>
+            <p className="text-xs text-slate-500 mt-0.5">Consent Status</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Active programs pills */}
+      {activeEnrollments.length > 0 && (
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-xs text-slate-500 font-medium">Active programs:</span>
+          {activeEnrollments.map(e => (
+            <Badge key={e.id} variant="secondary" className="font-medium text-xs">{e.programType}</Badge>
+          ))}
+        </div>
+      )}
+
+      {/* Primary conditions */}
+      {primaryConditions.length > 0 && (
+        <div className="rounded-lg border border-slate-200 bg-white p-4">
+          <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Primary Conditions</p>
+          <div className="flex flex-wrap gap-2">
+            {primaryConditions.map(c => (
+              <span key={c.id} className="inline-flex items-center gap-1.5 text-sm bg-red-50 text-red-800 border border-red-200 rounded-md px-2.5 py-1">
+                <Heart className="w-3 h-3 text-red-400" />{c.icdCode} — {c.description}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Demographics card */}
       <Card>
-        <CardHeader><CardTitle className="text-base">Demographics</CardTitle></CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <InfoRow label="First Name" value={patient.firstName} />
-            <InfoRow label="Last Name" value={patient.lastName} />
-            <InfoRow label="Date of Birth" value={patient.dateOfBirth} />
-            <InfoRow label="Gender" value={patient.gender} />
-            <InfoRow label="Phone" value={patient.phone} />
-            <InfoRow label="Email" value={patient.email} />
-            <InfoRow label="Address" value={patient.address} />
-            <InfoRow label="City" value={patient.city} />
-            <InfoRow label="State" value={patient.state} />
-            <InfoRow label="Zip Code" value={patient.zipCode} />
-            <InfoRow label="Emergency Contact" value={patient.emergencyContactName} />
-            <InfoRow label="Emergency Phone" value={patient.emergencyContactPhone} />
-            <InfoRow label="Consent Status" value={patient.consentStatus} />
-            <InfoRow label="Risk Level" value={patient.riskLevel} />
+        <CardHeader className="pb-3">
+          <CardTitle className="text-sm font-semibold text-slate-700 uppercase tracking-wide">Demographics</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-5">
+          {/* Contact Info */}
+          <div>
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Contact Information</p>
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-4">
+              <InfoRow label="Phone" value={patient.phone} />
+              <InfoRow label="Email" value={patient.email} />
+              <InfoRow label="Emergency Contact" value={patient.emergencyContactName} />
+              <InfoRow label="Emergency Phone" value={patient.emergencyContactPhone} />
+            </div>
+          </div>
+          <div className="border-t border-slate-100" />
+          {/* Address */}
+          <div>
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Address</p>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-4">
+              <InfoRow label="Street Address" value={patient.address} />
+              <InfoRow label="City" value={patient.city} />
+              <InfoRow label="State" value={patient.state} />
+              <InfoRow label="Zip Code" value={patient.zipCode} />
+            </div>
+          </div>
+          <div className="border-t border-slate-100" />
+          {/* Clinical */}
+          <div>
+            <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Clinical & Administrative</p>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-4">
+              <InfoRow label="Date of Birth" value={patient.dateOfBirth} />
+              <InfoRow label="Gender" value={patient.gender} />
+              <InfoRow label="MRN" value={patient.mrn} />
+              <InfoRow label="Provider" value={patient.primaryProviderName} />
+              <InfoRow label="Risk Level" value={patient.riskLevel} />
+              <InfoRow label="Risk Score" value={patient.riskScore != null ? `${patient.riskScore}/10` : null} />
+              <InfoRow label="Engagement Score" value={patient.engagementScore != null ? `${patient.engagementScore}/10` : null} />
+              <InfoRow label="Consent Status" value={patient.consentStatus} />
+            </div>
           </div>
           {patient.notes && (
-            <div className="mt-4">
-              <p className="text-xs text-slate-500">Notes</p>
-              <p className="text-sm text-slate-700 mt-1">{patient.notes}</p>
-            </div>
+            <>
+              <div className="border-t border-slate-100" />
+              <div>
+                <p className="text-xs text-slate-400 uppercase tracking-wider font-semibold mb-2">Notes</p>
+                <p className="text-sm text-slate-700">{patient.notes}</p>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>
-      <div className="grid grid-cols-3 gap-4">
-        <Card>
-          <CardContent className="pt-6 text-center">
-            <Heart className="w-8 h-8 mx-auto text-red-500 mb-2" />
-            <p className="text-2xl font-bold">{conditions?.length ?? 0}</p>
-            <p className="text-xs text-slate-500">Conditions</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6 text-center">
-            <Pill className="w-8 h-8 mx-auto text-blue-500 mb-2" />
-            <p className="text-2xl font-bold">{medications?.filter(m => m.status === 'active').length ?? 0}</p>
-            <p className="text-xs text-slate-500">Active Medications</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="pt-6 text-center">
-            <ClipboardList className="w-8 h-8 mx-auto text-green-500 mb-2" />
-            <p className="text-2xl font-bold">{enrollments?.length ?? 0}</p>
-            <p className="text-xs text-slate-500">Enrollments</p>
-          </CardContent>
-        </Card>
-      </div>
     </div>
   );
 }
@@ -909,6 +1004,19 @@ export default function PatientChart() {
     onError: (e: Error) => toast({ title: "Error computing risk", description: e.message, variant: "destructive" }),
   });
 
+  const computeEngagementMut = useMutation({
+    mutationFn: async () => {
+      const res = await adminFetch(`/api/clinical/patients/${id}/compute-engagement`, { method: "POST" });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id] });
+      toast({ title: `Engagement score updated: ${data.engagementScore}/10` });
+    },
+    onError: (e: Error) => toast({ title: "Error computing engagement", description: e.message, variant: "destructive" }),
+  });
+
   const { data: smartAlerts } = useQuery<{ alerts: Array<{ type: string; severity: string; message: string; tab?: string }> }>({
     queryKey: ["/api/clinical/patients", id, "smart-alerts"],
     queryFn: () => adminFetch(`/api/clinical/patients/${id}/smart-alerts`).then(r => r.json()),
@@ -973,36 +1081,77 @@ export default function PatientChart() {
         </div>
       )}
 
-      <div className="flex items-center gap-4">
-        <Link href="/clinical/patients">
-          <Button variant="ghost" size="sm"><ArrowLeft className="w-4 h-4 mr-1" />Back</Button>
-        </Link>
-        <div className="flex-1">
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-bold text-slate-900">{patient.lastName}, {patient.firstName}</h1>
-            {patient.ehrSource === "athenaone" && (
-              <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-purple-100 text-purple-700 border border-purple-200">
-                AthenaOne
-              </span>
-            )}
+      {/* ── Patient Identity Card ── */}
+      <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div className="px-5 pt-3 pb-1">
+          <Link href="/clinical/patients">
+            <Button variant="ghost" size="sm" className="-ml-2 text-slate-400 hover:text-slate-600 text-xs h-7">
+              <ArrowLeft className="w-3.5 h-3.5 mr-1" />Back to Patients
+            </Button>
+          </Link>
+        </div>
+        <div className="px-5 pb-5 flex items-start gap-4">
+          <PatientAvatar firstName={patient.firstName} lastName={patient.lastName} status={patient.status} />
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <h1 className="text-2xl font-bold text-slate-900 leading-tight">{patient.lastName}, {patient.firstName}</h1>
+              {patient.ehrSource === "athenaone" && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-purple-100 text-purple-700 border border-purple-200">AthenaOne</span>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-x-4 gap-y-0.5 mt-1.5 text-sm text-slate-500">
+              {patient.dateOfBirth && (
+                <span>DOB: {patient.dateOfBirth}{calculateAge(patient.dateOfBirth) !== null ? ` · Age ${calculateAge(patient.dateOfBirth)}` : ""}</span>
+              )}
+              {patient.gender && <span className="capitalize">{patient.gender}</span>}
+              {patient.mrn && <span>MRN: {patient.mrn}</span>}
+              {patient.primaryProviderName && <span>Provider: {patient.primaryProviderName}</span>}
+              {patient.phone && <span>{patient.phone}</span>}
+            </div>
+            <div className="flex items-center gap-2 mt-3 flex-wrap">
+              <Badge
+                variant={patient.status === "active" ? "default" : "secondary"}
+                className="capitalize"
+              >
+                {patient.status}
+              </Badge>
+              {getRiskBadge(patient.riskLevel)}
+              {patient.riskScore != null && (
+                <span className="inline-flex items-center text-xs bg-slate-100 text-slate-600 px-2.5 py-0.5 rounded-full font-medium">
+                  Risk {patient.riskScore}/10
+                </span>
+              )}
+              {patient.engagementScore != null && (
+                <span className={`inline-flex items-center text-xs px-2.5 py-0.5 rounded-full font-medium ${
+                  patient.engagementScore >= 7 ? "bg-emerald-100 text-emerald-700" :
+                  patient.engagementScore >= 4 ? "bg-amber-100 text-amber-700" :
+                  "bg-red-100 text-red-700"
+                }`}>
+                  Engagement {patient.engagementScore}/10
+                </span>
+              )}
+            </div>
           </div>
-          <div className="flex items-center gap-3 mt-1 flex-wrap">
-            {patient.mrn && <span className="text-sm text-slate-500">MRN: {patient.mrn}</span>}
-            {patient.dateOfBirth && <span className="text-sm text-slate-500">DOB: {patient.dateOfBirth}</span>}
-            <Badge variant={patient.status === "active" ? "default" : "secondary"}>{patient.status}</Badge>
-            {getRiskBadge(patient.riskLevel)}
-            {patient.riskScore != null && (
-              <span className="text-xs font-mono text-slate-500">Score: {patient.riskScore}/10</span>
-            )}
+          <div className="flex flex-col gap-2 shrink-0 pt-1">
             <Button
               size="sm"
               variant="outline"
               onClick={() => computeRiskMut.mutate()}
               disabled={computeRiskMut.isPending}
-              className="h-6 text-xs gap-1 ml-1"
+              className="gap-1.5 text-xs h-8"
             >
-              <RefreshCw className={`w-3 h-3 ${computeRiskMut.isPending ? "animate-spin" : ""}`} />
-              {computeRiskMut.isPending ? "Computing..." : "Compute Risk"}
+              <RefreshCw className={`w-3.5 h-3.5 ${computeRiskMut.isPending ? "animate-spin" : ""}`} />
+              {computeRiskMut.isPending ? "Computing…" : "Compute Risk"}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => computeEngagementMut.mutate()}
+              disabled={computeEngagementMut.isPending}
+              className="gap-1.5 text-xs h-8"
+            >
+              <Zap className="w-3.5 h-3.5" />
+              {computeEngagementMut.isPending ? "Computing…" : "Compute Engagement"}
             </Button>
           </div>
         </div>
@@ -1086,27 +1235,85 @@ export default function PatientChart() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="flex-wrap">
-          <TabsTrigger value="overview"><FileText className="w-3.5 h-3.5 mr-1" />Overview</TabsTrigger>
-          <TabsTrigger value="conditions"><Heart className="w-3.5 h-3.5 mr-1" />Conditions</TabsTrigger>
-          <TabsTrigger value="medications"><Pill className="w-3.5 h-3.5 mr-1" />Medications</TabsTrigger>
-          <TabsTrigger value="allergies"><AlertTriangle className="w-3.5 h-3.5 mr-1" />Allergies</TabsTrigger>
-          <TabsTrigger value="vitals"><Activity className="w-3.5 h-3.5 mr-1" />Vitals</TabsTrigger>
-          <TabsTrigger value="insurance"><Shield className="w-3.5 h-3.5 mr-1" />Insurance</TabsTrigger>
-          <TabsTrigger value="procedures"><Scissors className="w-3.5 h-3.5 mr-1" />Procedures</TabsTrigger>
-          <TabsTrigger value="immunizations"><Syringe className="w-3.5 h-3.5 mr-1" />Immunizations</TabsTrigger>
-          <TabsTrigger value="labs"><FlaskConical className="w-3.5 h-3.5 mr-1" />Labs</TabsTrigger>
-          <TabsTrigger value="screenings"><Stethoscope className="w-3.5 h-3.5 mr-1" />Screenings</TabsTrigger>
-          <TabsTrigger value="enrollments"><ClipboardList className="w-3.5 h-3.5 mr-1" />Enrollments</TabsTrigger>
-          <TabsTrigger value="care-plans"><FileText className="w-3.5 h-3.5 mr-1" />Care Plans</TabsTrigger>
-          <TabsTrigger value="time-logs"><Clock className="w-3.5 h-3.5 mr-1" />Time Logs</TabsTrigger>
-          <TabsTrigger value="sdoh"><Home className="w-3.5 h-3.5 mr-1" />SDOH</TabsTrigger>
-          <TabsTrigger value="acp"><ScrollText className="w-3.5 h-3.5 mr-1" />ACP</TabsTrigger>
-          <TabsTrigger value="referrals"><Send className="w-3.5 h-3.5 mr-1" />Referrals</TabsTrigger>
-          <TabsTrigger value="rpm"><Zap className="w-3.5 h-3.5 mr-1" />RPM</TabsTrigger>
-          <TabsTrigger value="documents"><FolderOpen className="w-3.5 h-3.5 mr-1" />Documents</TabsTrigger>
-          <TabsTrigger value="team-notes"><MessageSquare className="w-3.5 h-3.5 mr-1" />Team Notes</TabsTrigger>
-        </TabsList>
+        {/* Grouped tab navigation */}
+        <div className="rounded-lg border border-slate-200 bg-slate-50 p-2 space-y-1.5">
+          {/* Row 1: Clinical Record */}
+          <div className="flex items-center gap-1 flex-wrap">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 w-14 shrink-0 text-right pr-1.5 leading-none">Clinical</span>
+            <div className="w-px h-4 bg-slate-300 shrink-0" />
+            {[
+              { value: "overview", label: "Overview", icon: FileText },
+              { value: "conditions", label: "Conditions", icon: Heart },
+              { value: "medications", label: "Medications", icon: Pill },
+              { value: "allergies", label: "Allergies", icon: AlertTriangle },
+              { value: "vitals", label: "Vitals", icon: Activity },
+              { value: "insurance", label: "Insurance", icon: Shield },
+            ].map(({ value, label, icon: Icon }) => (
+              <button
+                key={value}
+                onClick={() => setActiveTab(value)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                  activeTab === value
+                    ? "bg-white text-slate-900 shadow-sm border border-slate-200"
+                    : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />{label}
+              </button>
+            ))}
+          </div>
+          {/* Row 2: Programs & Care */}
+          <div className="flex items-center gap-1 flex-wrap">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 w-14 shrink-0 text-right pr-1.5 leading-none">Programs</span>
+            <div className="w-px h-4 bg-slate-300 shrink-0" />
+            {[
+              { value: "enrollments", label: "Enrollments", icon: ClipboardList },
+              { value: "care-plans", label: "Care Plans", icon: FileText },
+              { value: "time-logs", label: "Time Logs", icon: Clock },
+              { value: "sdoh", label: "SDOH", icon: Home },
+              { value: "acp", label: "ACP", icon: ScrollText },
+              { value: "screenings", label: "Screenings", icon: Stethoscope },
+              { value: "team-notes", label: "Team Notes", icon: MessageSquare },
+            ].map(({ value, label, icon: Icon }) => (
+              <button
+                key={value}
+                onClick={() => setActiveTab(value)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                  activeTab === value
+                    ? "bg-white text-slate-900 shadow-sm border border-slate-200"
+                    : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />{label}
+              </button>
+            ))}
+          </div>
+          {/* Row 3: Specialty Records */}
+          <div className="flex items-center gap-1 flex-wrap">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 w-14 shrink-0 text-right pr-1.5 leading-none">Records</span>
+            <div className="w-px h-4 bg-slate-300 shrink-0" />
+            {[
+              { value: "procedures", label: "Procedures", icon: Scissors },
+              { value: "immunizations", label: "Immunizations", icon: Syringe },
+              { value: "labs", label: "Labs", icon: FlaskConical },
+              { value: "referrals", label: "Referrals", icon: Send },
+              { value: "rpm", label: "RPM", icon: Zap },
+              { value: "documents", label: "Documents", icon: FolderOpen },
+            ].map(({ value, label, icon: Icon }) => (
+              <button
+                key={value}
+                onClick={() => setActiveTab(value)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                  activeTab === value
+                    ? "bg-white text-slate-900 shadow-sm border border-slate-200"
+                    : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />{label}
+              </button>
+            ))}
+          </div>
+        </div>
         <TabsContent value="overview"><OverviewTab patient={patient} id={id} /></TabsContent>
         <TabsContent value="conditions"><ConditionsTab id={id} /></TabsContent>
         <TabsContent value="medications"><MedicationsTab id={id} /></TabsContent>
