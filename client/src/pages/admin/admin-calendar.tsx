@@ -17,7 +17,6 @@ import {
   Filter,
   Building2,
   Users,
-  RefreshCw,
   Phone,
   Mail,
   Search,
@@ -288,7 +287,6 @@ const defaultFormData: EventFormData = {
 };
 
 type ViewMode = "week" | "month";
-type SourceFilter = "all" | "local" | "thoroughcare";
 
 interface Practice {
   id: number;
@@ -297,7 +295,6 @@ interface Practice {
 
 export default function AdminCalendar({ practices }: { practices: Practice[] }) {
   const [viewMode, setViewMode] = useState<ViewMode>("week");
-  const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
   const [practiceFilter, setPracticeFilter] = useState<string>("all");
   const [staffFilter, setStaffFilter] = useState<string>("all");
   const [eventTypeFilter, setEventTypeFilter] = useState<string>("all");
@@ -398,18 +395,12 @@ export default function AdminCalendar({ practices }: { practices: Practice[] }) 
   }, [adminUsers]);
 
   const filteredEvents = useMemo(() => {
-    let result = events;
-    if (sourceFilter !== "all") {
-      result = result.filter(e => e.source === sourceFilter);
-    }
+    let result = events.filter(e => e.source !== "thoroughcare");
     if (eventTypeFilter !== "all") {
       result = result.filter(e => e.eventType === eventTypeFilter);
     }
     return result;
-  }, [events, sourceFilter, eventTypeFilter]);
-
-  const tcCount = useMemo(() => events.filter(e => e.source === "thoroughcare").length, [events]);
-  const localCount = useMemo(() => events.filter(e => e.source === "local").length, [events]);
+  }, [events, eventTypeFilter]);
 
   function buildEventBody(data: EventFormData) {
     return {
@@ -485,24 +476,6 @@ export default function AdminCalendar({ practices }: { practices: Practice[] }) 
     },
     onError: (error: Error) => {
       toast({ title: "Error", description: error.message, variant: "destructive" });
-    },
-  });
-
-  const syncTcMutation = useMutation({
-    mutationFn: async () => {
-      const res = await adminFetch('/api/clinical/admin/calendar/sync-tc', { method: 'POST' });
-      if (!res.ok) {
-        const errData = await res.json().catch(() => ({ error: "Sync failed" }));
-        throw new Error(errData.error || "Sync failed");
-      }
-      return res.json() as Promise<{ synced: number; patientsProcessed: number; errors: number; total: number }>;
-    },
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ['/api/clinical/admin/calendar'] });
-      toast({ title: "Calendar synced", description: `${data.synced} appointments synced from ${data.patientsProcessed} patients` });
-    },
-    onError: (error: Error) => {
-      toast({ title: "Sync failed", description: error.message, variant: "destructive" });
     },
   });
 
@@ -663,10 +636,6 @@ export default function AdminCalendar({ practices }: { practices: Practice[] }) 
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Button variant="outline" className="gap-2 h-8 text-xs" onClick={() => syncTcMutation.mutate()} disabled={syncTcMutation.isPending}>
-            <RefreshCw className={`w-4 h-4 ${syncTcMutation.isPending ? "animate-spin" : ""}`} />
-            {syncTcMutation.isPending ? "Syncing..." : "Sync TC Calendar"}
-          </Button>
           <Button className="gap-2 h-8 text-xs" onClick={openCreate}>
             <Plus className="w-4 h-4" />
             New Event
@@ -724,21 +693,10 @@ export default function AdminCalendar({ practices }: { practices: Practice[] }) 
         <div className="flex items-center gap-2 ml-auto flex-wrap justify-end">
           {staffFilter !== "all" && (
             <span className="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-0.5">
-              TC appointments hidden — ThoroughCare does not include staff assignment on calls
+              Filtering by staff member
             </span>
           )}
-          <div className="flex items-center gap-1">
-            <Button variant={sourceFilter === "all" ? "default" : "outline"} size="sm" className="h-6 text-[11px] px-2" onClick={() => setSourceFilter("all")}>
-              All ({events.length})
-            </Button>
-            <Button variant={sourceFilter === "local" ? "default" : "outline"} size="sm" className="h-6 text-[11px] px-2" onClick={() => setSourceFilter("local")}>
-              Local ({localCount})
-            </Button>
-            <Button variant={sourceFilter === "thoroughcare" ? "default" : "outline"} size="sm" className="h-6 text-[11px] px-2 gap-1" onClick={() => setSourceFilter("thoroughcare")}>
-              <ExternalLink className="w-3 h-3" />
-              TC ({tcCount})
-            </Button>
-          </div>
+          <span className="text-[10px] text-slate-500 ml-auto">{filteredEvents.length} event{filteredEvents.length !== 1 ? "s" : ""}</span>
         </div>
       </div>
 
@@ -748,25 +706,26 @@ export default function AdminCalendar({ practices }: { practices: Practice[] }) 
         </div>
       ) : viewMode === "week" ? (
         <div className="overflow-hidden rounded-lg border border-slate-200">
-          {/* Day headers */}
-          <div className="grid border-b border-slate-200 bg-slate-50" style={{ gridTemplateColumns: "52px repeat(7, 1fr)" }}>
-            <div className="border-r border-slate-200" />
-            {weekDays.map((day) => {
-              const isToday = isSameDay(day, today);
-              return (
-                <div key={day.toISOString()} className={`text-center py-2 border-r border-slate-200 last:border-r-0 ${isToday ? "bg-blue-600" : ""}`}>
-                  <div className={`text-xs font-medium uppercase tracking-wide ${isToday ? "text-blue-100" : "text-slate-500"}`}>
-                    {formatDayName(day)}
+          {/* Scrollable container — header is sticky inside so columns always align */}
+          <div className="overflow-y-auto" style={{ maxHeight: "668px" }}>
+            {/* Sticky day headers */}
+            <div className="sticky top-0 z-20 grid border-b border-slate-200 bg-slate-50" style={{ gridTemplateColumns: "52px repeat(7, 1fr)" }}>
+              <div className="border-r border-slate-200" />
+              {weekDays.map((day) => {
+                const isToday = isSameDay(day, today);
+                return (
+                  <div key={day.toISOString()} className={`text-center py-2 border-r border-slate-200 last:border-r-0 ${isToday ? "bg-blue-600" : ""}`}>
+                    <div className={`text-xs font-medium uppercase tracking-wide ${isToday ? "text-blue-100" : "text-slate-500"}`}>
+                      {formatDayName(day)}
+                    </div>
+                    <div className={`text-lg font-bold ${isToday ? "text-white" : "text-slate-900"}`}>
+                      {day.getDate()}
+                    </div>
                   </div>
-                  <div className={`text-lg font-bold ${isToday ? "text-white" : "text-slate-900"}`}>
-                    {day.getDate()}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          {/* Scrollable time grid */}
-          <div className="overflow-y-auto" style={{ maxHeight: "620px" }}>
+                );
+              })}
+            </div>
+            {/* Time grid */}
             <div className="relative" style={{ display: "grid", gridTemplateColumns: "52px repeat(7, 1fr)", height: `${TOTAL_HOURS * HOUR_HEIGHT}px` }}>
               {/* Time gutter */}
               <div className="relative border-r border-slate-200 bg-white">
