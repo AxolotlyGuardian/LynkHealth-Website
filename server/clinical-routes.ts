@@ -3650,6 +3650,172 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
     }
   });
 
+  // ─── Billing Report ───────────────────────────────────────────────────────────
+
+  app.get("/api/clinical/analytics/billing-report", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const practiceId = getRequestPracticeId(req);
+      const month = (req.query.month as string) || new Date().toISOString().slice(0, 7);
+
+      const [yearStr, monthStr] = month.split("-");
+      const year = parseInt(yearStr);
+      const monthNum = parseInt(monthStr);
+
+      const startOfMonth = new Date(year, monthNum - 1, 1);
+      const endOfMonth = new Date(year, monthNum, 0, 23, 59, 59, 999);
+
+      const prevDate = new Date(year, monthNum - 2, 1);
+      const prevYear = prevDate.getFullYear();
+      const prevMonthNum = prevDate.getMonth() + 1;
+      const startOfPrevMonth = new Date(prevYear, prevMonthNum - 1, 1);
+      const endOfPrevMonth = new Date(prevYear, prevMonthNum, 0, 23, 59, 59, 999);
+
+      const CPT_INFO: Record<string, { description: string; program: string; rate: number }> = {
+        "99490": { description: "CCM 20+ min", program: "CCM", rate: 6200 },
+        "99439": { description: "CCM Additional 20 min", program: "CCM", rate: 4700 },
+        "99487": { description: "Complex CCM 60+ min", program: "CCM", rate: 13000 },
+        "99457": { description: "RPM 20+ min", program: "RPM", rate: 5100 },
+        "99458": { description: "RPM Additional 20 min", program: "RPM", rate: 4200 },
+        "99454": { description: "RPM Device (16+ days)", program: "RPM", rate: 5500 },
+        "99484": { description: "BHI 20+ min", program: "BHI", rate: 4900 },
+      };
+
+      function calcCodes(programs: string[], minutes: number, conditionCount: number): string[] {
+        const codes: string[] = [];
+        for (const prog of programs) {
+          if (["CCM", "PCM", "BHI", "APCM"].includes(prog)) {
+            if (minutes >= 20) codes.push("99490");
+            if (minutes >= 40) codes.push("99439");
+            if (minutes >= 60 && conditionCount >= 2) codes.push("99487");
+          }
+          if (["RPM", "RTM"].includes(prog)) {
+            if (minutes >= 20) codes.push("99457");
+            if (minutes >= 40) codes.push("99458");
+            codes.push("99454");
+          }
+          if (prog === "BHI" && minutes >= 20) codes.push("99484");
+        }
+        return [...new Set(codes)];
+      }
+
+      const { patients: activePatients } = await storage.listPatients(practiceId, undefined, 1, 1000, "active");
+
+      const cptCurrent: Record<string, { patientCount: number; revenue: number }> = {};
+      const cptPrev: Record<string, { patientCount: number; revenue: number }> = {};
+      const patientRows: any[] = [];
+      let totalRevenueCurrent = 0;
+      let totalRevenuePrev = 0;
+      let billablePatientsCurrent = 0;
+
+      for (const p of activePatients) {
+        const [timeLogs, enrollments] = await Promise.all([
+          storage.getTimeLogs(p.id),
+          storage.getEnrollments(p.id),
+        ]);
+
+        const programs = enrollments
+          .filter((e: any) => e.status === "enrolled")
+          .map((e: any) => e.programType);
+
+        const conditionCount = (p as any).conditionCount ?? 0;
+
+        const currLogs = timeLogs.filter((t: any) => {
+          const d = new Date(t.logDate || t.createdAt);
+          return d >= startOfMonth && d <= endOfMonth;
+        });
+        const currMinutes = Math.floor(currLogs.reduce((s: number, t: any) => s + (t.durationSeconds || 0), 0) / 60);
+
+        const prevLogs = timeLogs.filter((t: any) => {
+          const d = new Date(t.logDate || t.createdAt);
+          return d >= startOfPrevMonth && d <= endOfPrevMonth;
+        });
+        const prevMinutes = Math.floor(prevLogs.reduce((s: number, t: any) => s + (t.durationSeconds || 0), 0) / 60);
+
+        const currCodes = calcCodes(programs, currMinutes, conditionCount);
+        const prevCodes = calcCodes(programs, prevMinutes, conditionCount);
+
+        for (const code of currCodes) {
+          const info = CPT_INFO[code];
+          if (!info) continue;
+          if (!cptCurrent[code]) cptCurrent[code] = { patientCount: 0, revenue: 0 };
+          cptCurrent[code].patientCount++;
+          cptCurrent[code].revenue += info.rate;
+          totalRevenueCurrent += info.rate;
+        }
+        if (currCodes.length > 0) billablePatientsCurrent++;
+
+        for (const code of prevCodes) {
+          const info = CPT_INFO[code];
+          if (!info) continue;
+          if (!cptPrev[code]) cptPrev[code] = { patientCount: 0, revenue: 0 };
+          cptPrev[code].patientCount++;
+          cptPrev[code].revenue += info.rate;
+          totalRevenuePrev += info.rate;
+        }
+
+        for (const code of currCodes) {
+          const info = CPT_INFO[code];
+          if (!info) continue;
+          patientRows.push({
+            patientId: p.id,
+            patientName: `${p.lastName}, ${p.firstName}`,
+            mrn: p.mrn ?? null,
+            programs,
+            minutesLogged: currMinutes,
+            cptCode: code,
+            description: info.description,
+            program: info.program,
+            projectedRevenue: info.rate,
+          });
+        }
+      }
+
+      const allCodes = new Set([...Object.keys(cptCurrent), ...Object.keys(cptPrev)]);
+      const byCptCode = Array.from(allCodes).map(code => {
+        const curr = cptCurrent[code] || { patientCount: 0, revenue: 0 };
+        const prev = cptPrev[code] || { patientCount: 0, revenue: 0 };
+        const info = CPT_INFO[code] || { description: code, program: "—", rate: 0 };
+        return {
+          cptCode: code,
+          description: info.description,
+          program: info.program,
+          patientCount: curr.patientCount,
+          projectedRevenue: curr.revenue,
+          prevPatientCount: prev.patientCount,
+          prevRevenue: prev.revenue,
+          change: curr.revenue - prev.revenue,
+          changePct: prev.revenue > 0 ? Math.round(((curr.revenue - prev.revenue) / prev.revenue) * 100) : null,
+          ratePerPatient: info.rate,
+        };
+      }).sort((a, b) => b.projectedRevenue - a.projectedRevenue);
+
+      patientRows.sort((a, b) => b.projectedRevenue - a.projectedRevenue);
+
+      const revenueChange = totalRevenueCurrent - totalRevenuePrev;
+      const revenueChangePct = totalRevenuePrev > 0
+        ? Math.round((revenueChange / totalRevenuePrev) * 100)
+        : null;
+
+      res.json({
+        month,
+        prevMonth: `${prevYear}-${String(prevMonthNum).padStart(2, "0")}`,
+        summary: {
+          totalPatients: activePatients.length,
+          totalBillablePatients: billablePatientsCurrent,
+          totalProjectedRevenue: totalRevenueCurrent,
+          prevMonthRevenue: totalRevenuePrev,
+          revenueChange,
+          revenueChangePct,
+        },
+        byCptCode,
+        patients: patientRows,
+      });
+    } catch (error) {
+      console.error("Billing report error:", error);
+      res.status(500).json({ error: "Failed to generate billing report" });
+    }
+  });
+
   // ─── Clinical Automation Rules ────────────────────────────────────────────────
 
   app.get("/api/clinical/automation-rules", ...clinicalAuth, async (req, res) => {

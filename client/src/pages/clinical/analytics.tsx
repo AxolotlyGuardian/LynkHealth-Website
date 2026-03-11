@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import {
@@ -7,9 +8,12 @@ import {
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Button } from "@/components/ui/button";
 import {
-  TrendingUp, Users, ShieldCheck, Target, AlertTriangle,
-  Clock, BarChart3, Activity, DollarSign,
+  TrendingUp, TrendingDown, Users, ShieldCheck, Target, AlertTriangle,
+  Clock, BarChart3, Activity, DollarSign, FileSpreadsheet, Download,
+  ArrowUpRight, ArrowDownRight, Minus,
 } from "lucide-react";
 import { Link } from "wouter";
 
@@ -72,6 +76,42 @@ interface TimeTrend {
   uniquePatients: number;
 }
 
+interface BillingReport {
+  month: string;
+  prevMonth: string;
+  summary: {
+    totalPatients: number;
+    totalBillablePatients: number;
+    totalProjectedRevenue: number;
+    prevMonthRevenue: number;
+    revenueChange: number;
+    revenueChangePct: number | null;
+  };
+  byCptCode: Array<{
+    cptCode: string;
+    description: string;
+    program: string;
+    patientCount: number;
+    projectedRevenue: number;
+    prevPatientCount: number;
+    prevRevenue: number;
+    change: number;
+    changePct: number | null;
+    ratePerPatient: number;
+  }>;
+  patients: Array<{
+    patientId: number;
+    patientName: string;
+    mrn: string | null;
+    programs: string[];
+    minutesLogged: number;
+    cptCode: string;
+    description: string;
+    program: string;
+    projectedRevenue: number;
+  }>;
+}
+
 const STATUS_COLORS: Record<string, string> = {
   active: "#3b82f6",
   eligible: "#f59e0b",
@@ -86,31 +126,30 @@ const RISK_COLORS: Record<string, string> = {
   critical: "#7c3aed",
 };
 
-const PROGRAM_COLORS = ["#3b82f6", "#8b5cf6", "#f59e0b", "#10b981", "#f43f5e", "#0ea5e9"];
+const PROGRAM_COLORS = ["#3b82f6", "#22c55e", "#8b5cf6", "#f59e0b", "#ec4899", "#06b6d4"];
 
-function MetricCard({
-  icon: Icon,
-  label,
-  value,
-  sub,
-  color = "text-blue-600",
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  value: string | number;
-  sub?: string;
-  color?: string;
+const PROGRAM_BADGE_COLORS: Record<string, string> = {
+  CCM: "bg-blue-100 text-blue-700",
+  RPM: "bg-green-100 text-green-700",
+  BHI: "bg-purple-100 text-purple-700",
+  TCM: "bg-amber-100 text-amber-700",
+  APCM: "bg-cyan-100 text-cyan-700",
+  PCM: "bg-pink-100 text-pink-700",
+};
+
+function MetricCard({ icon: Icon, label, value, sub, color }: {
+  icon: React.ElementType; label: string; value: string | number; sub?: string; color: string;
 }) {
   return (
     <Card>
-      <CardContent className="pt-4 pb-4">
-        <div className="flex items-center gap-3">
-          <div className={`p-2 rounded-lg bg-slate-100 ${color}`}>
-            <Icon className="w-5 h-5" />
+      <CardContent className="pt-4 pb-3">
+        <div className="flex items-start gap-3">
+          <div className={`p-2 rounded-lg bg-slate-50`}>
+            <Icon className={`w-4 h-4 ${color}`} />
           </div>
           <div>
-            <p className="text-xs text-slate-500">{label}</p>
-            <p className="text-2xl font-bold text-slate-900">{value}</p>
+            <p className="text-xs text-slate-500 font-medium">{label}</p>
+            <p className={`text-2xl font-bold ${color}`}>{value}</p>
             {sub && <p className="text-xs text-slate-400">{sub}</p>}
           </div>
         </div>
@@ -120,28 +159,77 @@ function MetricCard({
 }
 
 function RateGauge({ value, label, color }: { value: number; label: string; color: string }) {
+  const pct = Math.round(value);
+  const r = 36;
+  const circ = 2 * Math.PI * r;
+  const dash = (pct / 100) * circ;
   return (
     <div className="flex flex-col items-center gap-1">
-      <div className="relative w-20 h-20">
-        <svg className="w-full h-full -rotate-90" viewBox="0 0 36 36">
-          <circle cx="18" cy="18" r="15.9" fill="none" stroke="#e2e8f0" strokeWidth="3" />
-          <circle
-            cx="18" cy="18" r="15.9" fill="none"
-            stroke={color} strokeWidth="3"
-            strokeDasharray={`${value} ${100 - value}`}
-            strokeLinecap="round"
-          />
-        </svg>
-        <span className="absolute inset-0 flex items-center justify-center text-sm font-bold text-slate-900">
-          {value}%
-        </span>
-      </div>
-      <p className="text-xs text-slate-500 text-center">{label}</p>
+      <svg width="90" height="90" viewBox="0 0 90 90">
+        <circle cx="45" cy="45" r={r} fill="none" stroke="#e2e8f0" strokeWidth="8" />
+        <circle
+          cx="45" cy="45" r={r} fill="none" stroke={color} strokeWidth="8"
+          strokeDasharray={`${dash} ${circ}`} strokeLinecap="round"
+          transform="rotate(-90 45 45)"
+        />
+        <text x="45" y="50" textAnchor="middle" fontSize="16" fontWeight="700" fill="#1e293b">{pct}%</text>
+      </svg>
+      <p className="text-xs text-slate-500 font-medium text-center">{label}</p>
     </div>
   );
 }
 
+function ChangeChip({ pct, change }: { pct: number | null; change: number }) {
+  if (pct === null || change === 0) return <span className="text-xs text-slate-400 flex items-center gap-0.5"><Minus className="w-3 h-3" />—</span>;
+  if (change > 0) return (
+    <span className="text-xs text-green-600 font-medium flex items-center gap-0.5">
+      <ArrowUpRight className="w-3 h-3" />+{pct}%
+    </span>
+  );
+  return (
+    <span className="text-xs text-red-500 font-medium flex items-center gap-0.5">
+      <ArrowDownRight className="w-3 h-3" />{pct}%
+    </span>
+  );
+}
+
+function fmtDollars(cents: number) {
+  return `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+}
+
+function fmtMonthLabel(ym: string) {
+  if (!ym) return "";
+  const [y, m] = ym.split("-");
+  const d = new Date(parseInt(y), parseInt(m) - 1, 1);
+  return d.toLocaleDateString("en-US", { month: "long", year: "numeric" });
+}
+
+function downloadCsv(rows: BillingReport["patients"], month: string) {
+  const headers = ["Patient Name", "MRN", "Program", "Minutes Logged", "CPT Code", "Description", "Projected Revenue"];
+  const lines = [
+    headers.join(","),
+    ...rows.map(r => [
+      `"${r.patientName}"`,
+      r.mrn || "",
+      r.program,
+      r.minutesLogged,
+      r.cptCode,
+      `"${r.description}"`,
+      (r.projectedRevenue / 100).toFixed(2),
+    ].join(",")),
+  ];
+  const blob = new Blob([lines.join("\n")], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `billing-report-${month}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export default function ClinicalAnalytics() {
+  const [billingMonth, setBillingMonth] = useState(() => new Date().toISOString().slice(0, 7));
+
   const { data: panel, isLoading: panelLoading } = useQuery<PanelData>({
     queryKey: ["/api/clinical/analytics/panel"],
     queryFn: () => apiRequest("GET", "/api/clinical/analytics/panel").then(r => r.json()),
@@ -172,6 +260,11 @@ export default function ClinicalAnalytics() {
     queryFn: () => apiRequest("GET", "/api/clinical/revenue-projections").then(r => r.json()),
   });
 
+  const { data: billingReport, isLoading: billingLoading } = useQuery<BillingReport>({
+    queryKey: ["/api/clinical/analytics/billing-report", billingMonth],
+    queryFn: () => apiRequest("GET", `/api/clinical/analytics/billing-report?month=${billingMonth}`).then(r => r.json()),
+  });
+
   const totalPatients = panel?.statusDistribution.reduce((s, r) => s + Number(r.count), 0) ?? 0;
   const activeCount = panel?.statusDistribution.find(r => r.status === "active")?.count ?? 0;
 
@@ -194,8 +287,6 @@ export default function ClinicalAnalytics() {
     Patients: Number(t.uniquePatients),
   }));
 
-  const fmtDollars = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
-
   const cptBreakdown = revenue ? Object.entries(revenue.byCode).map(([code, d]) => ({
     code,
     patients: d.count,
@@ -207,375 +298,625 @@ export default function ClinicalAnalytics() {
     revenue: rev,
   })).sort((a, b) => b.revenue - a.revenue) : [];
 
+  const bs = billingReport?.summary;
+
   return (
-    <div className="p-6 space-y-6">
+    <div className="p-6 space-y-4">
       <div>
         <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
           <BarChart3 className="w-6 h-6 text-blue-600" />
           Clinical Analytics
         </h1>
-        <p className="text-slate-500 text-sm mt-1">Panel composition, quality metrics, staff productivity, and care gap intelligence</p>
+        <p className="text-slate-500 text-sm mt-1">Panel composition, quality metrics, staff productivity, and billing intelligence</p>
       </div>
 
-      {/* KPI Row */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {panelLoading ? (
-          Array(4).fill(0).map((_, i) => <Skeleton key={i} className="h-24" />)
-        ) : (
-          <>
-            <MetricCard icon={Users} label="Total Patients" value={totalPatients} sub={`${activeCount} active`} color="text-blue-600" />
-            <MetricCard icon={Activity} label="Avg Risk Score" value={panel?.avgRiskScore ?? "—"} sub="across active patients" color="text-red-500" />
-            <MetricCard icon={TrendingUp} label="Avg Engagement" value={panel?.avgEngagementScore ?? "—"} sub="1–10 scale" color="text-amber-500" />
-            <MetricCard icon={AlertTriangle} label="Churn Risk" value={churnRisk.length} sub="patients needing outreach" color="text-orange-500" />
-          </>
-        )}
-      </div>
+      <Tabs defaultValue="overview" className="w-full">
+        <TabsList className="mb-4">
+          <TabsTrigger value="overview" className="gap-1.5">
+            <Activity className="w-3.5 h-3.5" />
+            Overview
+          </TabsTrigger>
+          <TabsTrigger value="billing" className="gap-1.5">
+            <FileSpreadsheet className="w-3.5 h-3.5" />
+            Billing Report
+          </TabsTrigger>
+        </TabsList>
 
-      {/* Quality Metrics */}
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-green-600" />
-            Care Quality Metrics
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {qualityLoading ? (
-            <Skeleton className="h-28 w-full" />
-          ) : (
-            <div className="flex flex-wrap gap-8 justify-around py-2">
-              <RateGauge value={quality?.consentRate ?? 0} label="Consent Rate" color="#22c55e" />
-              <RateGauge value={quality?.sdohScreeningRate ?? 0} label="SDOH Screened" color="#3b82f6" />
-              <RateGauge value={quality?.goalCompletionRate ?? 0} label="Goals Achieved" color="#8b5cf6" />
-              <div className="flex flex-col items-center justify-center gap-1">
-                <p className="text-3xl font-bold text-slate-900">{quality?.metGoals ?? 0}</p>
-                <p className="text-xs text-slate-500">of {quality?.totalGoals ?? 0} goals met</p>
-              </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Panel Composition + Program Mix */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm text-slate-600">Patient Status Distribution</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {panelLoading ? <Skeleton className="h-48 w-full" /> : (
-              <ResponsiveContainer width="100%" height={200}>
-                <PieChart>
-                  <Pie data={panel?.statusDistribution.map(r => ({ name: r.status, value: Number(r.count) }))} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={70} label={({ name, value }) => `${name}: ${value}`} labelLine={false}>
-                    {panel?.statusDistribution.map((r, i) => (
-                      <Cell key={i} fill={STATUS_COLORS[r.status] ?? "#cbd5e1"} />
-                    ))}
-                  </Pie>
-                  <Tooltip />
-                </PieChart>
-              </ResponsiveContainer>
+        {/* ── OVERVIEW TAB ─────────────────────────────────────────────────── */}
+        <TabsContent value="overview" className="space-y-6 mt-0">
+          {/* KPI Row */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            {panelLoading ? (
+              Array(4).fill(0).map((_, i) => <Skeleton key={i} className="h-24" />)
+            ) : (
+              <>
+                <MetricCard icon={Users} label="Total Patients" value={totalPatients} sub={`${activeCount} active`} color="text-blue-600" />
+                <MetricCard icon={Activity} label="Avg Risk Score" value={panel?.avgRiskScore ?? "—"} sub="across active patients" color="text-red-500" />
+                <MetricCard icon={TrendingUp} label="Avg Engagement" value={panel?.avgEngagementScore ?? "—"} sub="1–10 scale" color="text-amber-500" />
+                <MetricCard icon={AlertTriangle} label="Churn Risk" value={churnRisk.length} sub="patients needing outreach" color="text-orange-500" />
+              </>
             )}
-          </CardContent>
-        </Card>
+          </div>
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-sm text-slate-600">Active Program Mix</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {panelLoading ? <Skeleton className="h-48 w-full" /> : (
-              <ResponsiveContainer width="100%" height={200}>
-                <BarChart data={programData} layout="vertical" margin={{ left: 8 }}>
-                  <CartesianGrid strokeDasharray="3 3" />
-                  <XAxis type="number" tick={{ fontSize: 11 }} />
-                  <YAxis dataKey="name" type="category" tick={{ fontSize: 11 }} width={55} />
-                  <Tooltip />
-                  <Bar dataKey="patients" radius={[0, 4, 4, 0]}>
-                    {programData.map((p, i) => <Cell key={i} fill={p.fill} />)}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Risk Distribution */}
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-sm text-slate-600">Risk Level Distribution (Active Patients)</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {panelLoading ? <Skeleton className="h-40 w-full" /> : riskData.length === 0 ? (
-            <p className="text-sm text-slate-400 py-4 text-center">No risk scores computed yet. Use "Compute Risk" on patient charts.</p>
-          ) : (
-            <ResponsiveContainer width="100%" height={160}>
-              <BarChart data={riskData}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="name" tick={{ fontSize: 12 }} />
-                <YAxis tick={{ fontSize: 11 }} />
-                <Tooltip />
-                <Bar dataKey="value" radius={[4, 4, 0, 0]}>
-                  {riskData.map((d, i) => <Cell key={i} fill={d.color} />)}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Care Time Trend */}
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base flex items-center gap-2">
-            <Clock className="w-4 h-4 text-blue-600" />
-            Care Time Trend — Last 6 Months
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {trendLoading ? <Skeleton className="h-56 w-full" /> : trendData.length === 0 ? (
-            <p className="text-sm text-slate-400 py-8 text-center">No time log data available yet.</p>
-          ) : (
-            <ResponsiveContainer width="100%" height={220}>
-              <LineChart data={trendData}>
-                <CartesianGrid strokeDasharray="3 3" />
-                <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-                <YAxis yAxisId="left" tick={{ fontSize: 11 }} />
-                <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11 }} />
-                <Tooltip />
-                <Legend />
-                <Line yAxisId="left" type="monotone" dataKey="Minutes" stroke="#3b82f6" strokeWidth={2} dot={{ r: 4 }} />
-                <Line yAxisId="right" type="monotone" dataKey="Patients" stroke="#8b5cf6" strokeWidth={2} dot={{ r: 4 }} strokeDasharray="4 2" />
-              </LineChart>
-            </ResponsiveContainer>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Staff Productivity */}
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base flex items-center gap-2">
-            <Target className="w-4 h-4 text-blue-600" />
-            Staff Productivity — This Month
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {staffLoading ? <Skeleton className="h-40 w-full" /> : staff.length === 0 ? (
-            <p className="text-sm text-slate-400 py-4 text-center">No staff time logged this month.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="text-slate-500 text-left border-b">
-                    <th className="pb-2 font-medium">Staff Member</th>
-                    <th className="pb-2 font-medium text-right">Minutes</th>
-                    <th className="pb-2 font-medium text-right">Sessions</th>
-                    <th className="pb-2 font-medium text-right">Tasks Done</th>
-                    <th className="pb-2 font-medium">Efficiency</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {staff.map((s, i) => {
-                    const effPct = Math.min(100, Math.round((s.minutesThisMonth / 600) * 100));
-                    return (
-                      <tr key={i} className="border-b border-slate-50 hover:bg-slate-50">
-                        <td className="py-2 font-medium text-slate-800">{s.name}</td>
-                        <td className="py-2 text-right text-slate-600">{s.minutesThisMonth}</td>
-                        <td className="py-2 text-right text-slate-600">{s.sessionCount}</td>
-                        <td className="py-2 text-right text-slate-600">{s.tasksCompleted}</td>
-                        <td className="py-2 pl-4">
-                          <div className="flex items-center gap-2">
-                            <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
-                              <div className="h-full bg-blue-500 rounded-full" style={{ width: `${effPct}%` }} />
-                            </div>
-                            <span className="text-xs text-slate-400 w-8">{effPct}%</span>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Revenue Projections */}
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base flex items-center gap-2">
-            <DollarSign className="w-4 h-4 text-green-600" />
-            Monthly Revenue Projections
-          </CardTitle>
-          <p className="text-xs text-slate-400">Estimated billable revenue based on time logged this month and CPT qualification thresholds</p>
-        </CardHeader>
-        <CardContent>
-          {revenueLoading ? <Skeleton className="h-64 w-full" /> : !revenue ? (
-            <p className="text-sm text-slate-400 py-8 text-center">Unable to load revenue data.</p>
-          ) : (
-            <div className="space-y-6">
-              {/* Revenue KPIs */}
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                <div className="bg-green-50 border border-green-100 rounded-lg p-3 text-center">
-                  <p className="text-xs text-green-600 font-medium">Projected Revenue</p>
-                  <p className="text-2xl font-bold text-green-700">{fmtDollars(revenue.totalProjectedRevenue)}</p>
-                </div>
-                <div className="bg-blue-50 border border-blue-100 rounded-lg p-3 text-center">
-                  <p className="text-xs text-blue-600 font-medium">Billable Patients</p>
-                  <p className="text-2xl font-bold text-blue-700">{revenue.totalBillablePatients}</p>
-                  <p className="text-xs text-blue-400">of {revenue.totalActivePatients} active</p>
-                </div>
-                <div className="bg-purple-50 border border-purple-100 rounded-lg p-3 text-center">
-                  <p className="text-xs text-purple-600 font-medium">Avg / Billable Patient</p>
-                  <p className="text-2xl font-bold text-purple-700">
-                    {revenue.totalBillablePatients > 0 ? fmtDollars(Math.round(revenue.totalProjectedRevenue / revenue.totalBillablePatients)) : "$0"}
-                  </p>
-                </div>
-                <div className="bg-amber-50 border border-amber-100 rounded-lg p-3 text-center">
-                  <p className="text-xs text-amber-600 font-medium">Billing Rate</p>
-                  <p className="text-2xl font-bold text-amber-700">
-                    {revenue.totalActivePatients > 0 ? Math.round((revenue.totalBillablePatients / revenue.totalActivePatients) * 100) : 0}%
-                  </p>
-                </div>
-              </div>
-
-              {/* CPT Code Breakdown + Program Breakdown */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {/* CPT Codes */}
-                <div>
-                  <h4 className="text-sm font-medium text-slate-700 mb-2">Revenue by CPT Code</h4>
-                  {cptBreakdown.length === 0 ? (
-                    <p className="text-xs text-slate-400">No billable codes qualified yet.</p>
-                  ) : (
-                    <div className="space-y-2">
-                      {cptBreakdown.map(c => (
-                        <div key={c.code} className="flex items-center justify-between bg-slate-50 rounded px-3 py-2">
-                          <div>
-                            <span className="font-mono text-sm font-medium text-slate-800">{c.code}</span>
-                            <span className="text-xs text-slate-400 ml-2">{c.patients} patient{c.patients !== 1 ? "s" : ""}</span>
-                          </div>
-                          <span className="font-semibold text-sm text-green-700">{fmtDollars(c.revenue)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* By Program */}
-                <div>
-                  <h4 className="text-sm font-medium text-slate-700 mb-2">Revenue by Program</h4>
-                  {programBreakdown.length === 0 ? (
-                    <p className="text-xs text-slate-400">No program revenue yet.</p>
-                  ) : (
-                    <ResponsiveContainer width="100%" height={160}>
-                      <BarChart data={programBreakdown} layout="vertical" margin={{ left: 8 }}>
-                        <CartesianGrid strokeDasharray="3 3" />
-                        <XAxis type="number" tick={{ fontSize: 11 }} tickFormatter={(v) => `$${(v / 100).toLocaleString()}`} />
-                        <YAxis dataKey="name" type="category" tick={{ fontSize: 11 }} width={55} />
-                        <Tooltip formatter={(v: number) => fmtDollars(v)} />
-                        <Bar dataKey="revenue" radius={[0, 4, 4, 0]} fill="#22c55e" />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  )}
-                </div>
-              </div>
-
-              {/* Per-Patient Table */}
-              {revenue.patients.length > 0 && (
-                <div>
-                  <h4 className="text-sm font-medium text-slate-700 mb-2">Top Patients by Projected Revenue</h4>
-                  <div className="overflow-x-auto max-h-72 overflow-y-auto">
-                    <table className="w-full text-sm">
-                      <thead className="sticky top-0 bg-white">
-                        <tr className="text-slate-500 text-left border-b">
-                          <th className="pb-2 font-medium">Patient</th>
-                          <th className="pb-2 font-medium">Programs</th>
-                          <th className="pb-2 font-medium text-right">Minutes</th>
-                          <th className="pb-2 font-medium">CPT Codes</th>
-                          <th className="pb-2 font-medium text-right">Revenue</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {revenue.patients.map(p => (
-                          <tr key={p.patientId} className="border-b border-slate-50 hover:bg-slate-50">
-                            <td className="py-2">
-                              <Link href={`/clinical/patients/${p.patientId}`} className="font-medium text-slate-800 hover:text-blue-600">
-                                {p.patientName}
-                              </Link>
-                              {p.mrn && <span className="text-xs text-slate-400 ml-1">({p.mrn})</span>}
-                            </td>
-                            <td className="py-2">
-                              <div className="flex gap-1 flex-wrap">
-                                {p.programs.map(pr => (
-                                  <Badge key={pr} variant="outline" className="text-xs">{pr}</Badge>
-                                ))}
-                              </div>
-                            </td>
-                            <td className="py-2 text-right text-slate-600">{p.minutesThisMonth}</td>
-                            <td className="py-2">
-                              <div className="flex gap-1 flex-wrap">
-                                {p.qualifiedCodes.map((c, i) => (
-                                  <Badge key={i} className="text-xs bg-green-100 text-green-700">{c.code}</Badge>
-                                ))}
-                                {p.qualifiedCodes.length === 0 && <span className="text-xs text-slate-400">—</span>}
-                              </div>
-                            </td>
-                            <td className="py-2 text-right font-semibold text-green-700">{fmtDollars(p.projectedRevenue)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
+          {/* Quality Metrics */}
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-green-600" />
+                Care Quality Metrics
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {qualityLoading ? (
+                <Skeleton className="h-28 w-full" />
+              ) : (
+                <div className="flex flex-wrap gap-8 justify-around py-2">
+                  <RateGauge value={quality?.consentRate ?? 0} label="Consent Rate" color="#22c55e" />
+                  <RateGauge value={quality?.sdohScreeningRate ?? 0} label="SDOH Screened" color="#3b82f6" />
+                  <RateGauge value={quality?.goalCompletionRate ?? 0} label="Goals Achieved" color="#8b5cf6" />
+                  <div className="flex flex-col items-center justify-center gap-1">
+                    <p className="text-3xl font-bold text-slate-900">{quality?.metGoals ?? 0}</p>
+                    <p className="text-xs text-slate-500">of {quality?.totalGoals ?? 0} goals met</p>
                   </div>
                 </div>
               )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+            </CardContent>
+          </Card>
 
-      {/* Churn Risk Patients */}
-      {churnRisk.length > 0 && (
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-orange-500" />
-              Patients at Risk of Disengagement
-              <Badge className="bg-orange-100 text-orange-700 ml-1">{churnRisk.length}</Badge>
-            </CardTitle>
-            <p className="text-xs text-slate-400">Active patients with engagement score ≤ 3 — consider proactive outreach</p>
-          </CardHeader>
-          <CardContent>
-            {churnLoading ? <Skeleton className="h-32 w-full" /> : (
-              <div className="space-y-2">
-                {churnRisk.map(p => (
-                  <div key={p.id} className="flex items-center justify-between p-2 rounded-lg border border-orange-100 bg-orange-50">
-                    <div>
-                      <Link href={`/clinical/patients/${p.id}`} className="font-medium text-slate-800 hover:text-blue-600 text-sm">
-                        {p.firstName} {p.lastName}
-                      </Link>
-                      {p.mrn && <span className="text-xs text-slate-400 ml-2">MRN: {p.mrn}</span>}
+          {/* Panel Composition + Program Mix */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm text-slate-600">Patient Status Distribution</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {panelLoading ? <Skeleton className="h-48 w-full" /> : (
+                  <ResponsiveContainer width="100%" height={200}>
+                    <PieChart>
+                      <Pie data={panel?.statusDistribution.map(r => ({ name: r.status, value: Number(r.count) }))} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={70} label={({ name, value }) => `${name}: ${value}`} labelLine={false}>
+                        {panel?.statusDistribution.map((r, i) => (
+                          <Cell key={i} fill={STATUS_COLORS[r.status] ?? "#cbd5e1"} />
+                        ))}
+                      </Pie>
+                      <Tooltip />
+                    </PieChart>
+                  </ResponsiveContainer>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm text-slate-600">Active Program Mix</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {panelLoading ? <Skeleton className="h-48 w-full" /> : (
+                  <ResponsiveContainer width="100%" height={200}>
+                    <BarChart data={programData} layout="vertical" margin={{ left: 8 }}>
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis type="number" tick={{ fontSize: 11 }} />
+                      <YAxis dataKey="name" type="category" tick={{ fontSize: 11 }} width={55} />
+                      <Tooltip />
+                      <Bar dataKey="patients" radius={[0, 4, 4, 0]}>
+                        {programData.map((p, i) => <Cell key={i} fill={p.fill} />)}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Risk Distribution */}
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm text-slate-600">Risk Level Distribution (Active Patients)</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {panelLoading ? <Skeleton className="h-40 w-full" /> : riskData.length === 0 ? (
+                <p className="text-sm text-slate-400 py-4 text-center">No risk scores computed yet. Use "Compute Risk" on patient charts.</p>
+              ) : (
+                <ResponsiveContainer width="100%" height={160}>
+                  <BarChart data={riskData}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="name" tick={{ fontSize: 12 }} />
+                    <YAxis tick={{ fontSize: 11 }} />
+                    <Tooltip />
+                    <Bar dataKey="value" radius={[4, 4, 0, 0]}>
+                      {riskData.map((d, i) => <Cell key={i} fill={d.color} />)}
+                    </Bar>
+                  </BarChart>
+                </ResponsiveContainer>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Care Time Trend */}
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base flex items-center gap-2">
+                <Clock className="w-4 h-4 text-blue-600" />
+                Care Time Trend — Last 6 Months
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {trendLoading ? <Skeleton className="h-56 w-full" /> : trendData.length === 0 ? (
+                <p className="text-sm text-slate-400 py-8 text-center">No time log data available yet.</p>
+              ) : (
+                <ResponsiveContainer width="100%" height={220}>
+                  <LineChart data={trendData}>
+                    <CartesianGrid strokeDasharray="3 3" />
+                    <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+                    <YAxis yAxisId="left" tick={{ fontSize: 11 }} />
+                    <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 11 }} />
+                    <Tooltip />
+                    <Legend />
+                    <Line yAxisId="left" type="monotone" dataKey="Minutes" stroke="#3b82f6" strokeWidth={2} dot={{ r: 4 }} />
+                    <Line yAxisId="right" type="monotone" dataKey="Patients" stroke="#8b5cf6" strokeWidth={2} dot={{ r: 4 }} strokeDasharray="4 2" />
+                  </LineChart>
+                </ResponsiveContainer>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Staff Productivity */}
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base flex items-center gap-2">
+                <Target className="w-4 h-4 text-blue-600" />
+                Staff Productivity — This Month
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {staffLoading ? <Skeleton className="h-40 w-full" /> : staff.length === 0 ? (
+                <p className="text-sm text-slate-400 py-4 text-center">No staff time logged this month.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="text-slate-500 text-left border-b">
+                        <th className="pb-2 font-medium">Staff Member</th>
+                        <th className="pb-2 font-medium text-right">Minutes</th>
+                        <th className="pb-2 font-medium text-right">Sessions</th>
+                        <th className="pb-2 font-medium text-right">Tasks Done</th>
+                        <th className="pb-2 font-medium">Efficiency</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {staff.map((s, i) => {
+                        const effPct = Math.min(100, Math.round((s.minutesThisMonth / 600) * 100));
+                        return (
+                          <tr key={i} className="border-b border-slate-50 hover:bg-slate-50">
+                            <td className="py-2 font-medium text-slate-800">{s.name}</td>
+                            <td className="py-2 text-right text-slate-600">{s.minutesThisMonth}</td>
+                            <td className="py-2 text-right text-slate-600">{s.sessionCount}</td>
+                            <td className="py-2 text-right text-slate-600">{s.tasksCompleted}</td>
+                            <td className="py-2 pl-4">
+                              <div className="flex items-center gap-2">
+                                <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+                                  <div className="h-full bg-blue-500 rounded-full" style={{ width: `${effPct}%` }} />
+                                </div>
+                                <span className="text-xs text-slate-400 w-8">{effPct}%</span>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Revenue Projections */}
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base flex items-center gap-2">
+                <DollarSign className="w-4 h-4 text-green-600" />
+                Monthly Revenue Projections
+              </CardTitle>
+              <p className="text-xs text-slate-400">Estimated billable revenue based on time logged this month and CPT qualification thresholds</p>
+            </CardHeader>
+            <CardContent>
+              {revenueLoading ? <Skeleton className="h-64 w-full" /> : !revenue ? (
+                <p className="text-sm text-slate-400 py-8 text-center">Unable to load revenue data.</p>
+              ) : (
+                <div className="space-y-6">
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <div className="bg-green-50 border border-green-100 rounded-lg p-3 text-center">
+                      <p className="text-xs text-green-600 font-medium">Projected Revenue</p>
+                      <p className="text-2xl font-bold text-green-700">{fmtDollars(revenue.totalProjectedRevenue)}</p>
                     </div>
-                    <div className="flex items-center gap-3 text-xs">
-                      {p.riskLevel && (
-                        <span className={`px-2 py-0.5 rounded-full font-medium ${
-                          p.riskLevel === "high" || p.riskLevel === "critical" ? "bg-red-100 text-red-700" :
-                          p.riskLevel === "moderate" ? "bg-amber-100 text-amber-700" :
-                          "bg-green-100 text-green-700"
-                        }`}>{p.riskLevel} risk</span>
-                      )}
-                      <span className="text-slate-500">
-                        Engagement: <strong>{p.engagementScore ?? "—"}</strong>/10
-                      </span>
+                    <div className="bg-blue-50 border border-blue-100 rounded-lg p-3 text-center">
+                      <p className="text-xs text-blue-600 font-medium">Billable Patients</p>
+                      <p className="text-2xl font-bold text-blue-700">{revenue.totalBillablePatients}</p>
+                      <p className="text-xs text-blue-400">of {revenue.totalActivePatients} active</p>
+                    </div>
+                    <div className="bg-purple-50 border border-purple-100 rounded-lg p-3 text-center">
+                      <p className="text-xs text-purple-600 font-medium">Avg / Billable Patient</p>
+                      <p className="text-2xl font-bold text-purple-700">
+                        {revenue.totalBillablePatients > 0 ? fmtDollars(Math.round(revenue.totalProjectedRevenue / revenue.totalBillablePatients)) : "$0"}
+                      </p>
+                    </div>
+                    <div className="bg-amber-50 border border-amber-100 rounded-lg p-3 text-center">
+                      <p className="text-xs text-amber-600 font-medium">Billing Rate</p>
+                      <p className="text-2xl font-bold text-amber-700">
+                        {revenue.totalActivePatients > 0 ? Math.round((revenue.totalBillablePatients / revenue.totalActivePatients) * 100) : 0}%
+                      </p>
                     </div>
                   </div>
-                ))}
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <h4 className="text-sm font-medium text-slate-700 mb-2">Revenue by CPT Code</h4>
+                      {cptBreakdown.length === 0 ? (
+                        <p className="text-xs text-slate-400">No billable codes qualified yet.</p>
+                      ) : (
+                        <div className="space-y-2">
+                          {cptBreakdown.map(c => (
+                            <div key={c.code} className="flex items-center justify-between bg-slate-50 rounded px-3 py-2">
+                              <div>
+                                <span className="font-mono text-sm font-medium text-slate-800">{c.code}</span>
+                                <span className="text-xs text-slate-400 ml-2">{c.patients} patient{c.patients !== 1 ? "s" : ""}</span>
+                              </div>
+                              <span className="font-semibold text-sm text-green-700">{fmtDollars(c.revenue)}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-medium text-slate-700 mb-2">Revenue by Program</h4>
+                      {programBreakdown.length === 0 ? (
+                        <p className="text-xs text-slate-400">No program revenue yet.</p>
+                      ) : (
+                        <ResponsiveContainer width="100%" height={160}>
+                          <BarChart data={programBreakdown} layout="vertical" margin={{ left: 8 }}>
+                            <CartesianGrid strokeDasharray="3 3" />
+                            <XAxis type="number" tick={{ fontSize: 11 }} tickFormatter={(v) => `$${(v / 100).toLocaleString()}`} />
+                            <YAxis dataKey="name" type="category" tick={{ fontSize: 11 }} width={55} />
+                            <Tooltip formatter={(v: number) => fmtDollars(v)} />
+                            <Bar dataKey="revenue" radius={[0, 4, 4, 0]} fill="#22c55e" />
+                          </BarChart>
+                        </ResponsiveContainer>
+                      )}
+                    </div>
+                  </div>
+
+                  {revenue.patients.length > 0 && (
+                    <div>
+                      <h4 className="text-sm font-medium text-slate-700 mb-2">Top Patients by Projected Revenue</h4>
+                      <div className="overflow-x-auto max-h-72 overflow-y-auto">
+                        <table className="w-full text-sm">
+                          <thead className="sticky top-0 bg-white">
+                            <tr className="text-slate-500 text-left border-b">
+                              <th className="pb-2 font-medium">Patient</th>
+                              <th className="pb-2 font-medium">Programs</th>
+                              <th className="pb-2 font-medium text-right">Minutes</th>
+                              <th className="pb-2 font-medium">CPT Codes</th>
+                              <th className="pb-2 font-medium text-right">Revenue</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {revenue.patients.map(p => (
+                              <tr key={p.patientId} className="border-b border-slate-50 hover:bg-slate-50">
+                                <td className="py-2">
+                                  <Link href={`/clinical/patients/${p.patientId}`} className="font-medium text-slate-800 hover:text-blue-600">
+                                    {p.patientName}
+                                  </Link>
+                                  {p.mrn && <span className="text-xs text-slate-400 ml-1">({p.mrn})</span>}
+                                </td>
+                                <td className="py-2">
+                                  <div className="flex gap-1 flex-wrap">
+                                    {p.programs.map(pr => (
+                                      <Badge key={pr} variant="outline" className="text-xs">{pr}</Badge>
+                                    ))}
+                                  </div>
+                                </td>
+                                <td className="py-2 text-right text-slate-600">{p.minutesThisMonth}</td>
+                                <td className="py-2">
+                                  <div className="flex gap-1 flex-wrap">
+                                    {p.qualifiedCodes.map((c, i) => (
+                                      <Badge key={i} className="text-xs bg-green-100 text-green-700">{c.code}</Badge>
+                                    ))}
+                                    {p.qualifiedCodes.length === 0 && <span className="text-xs text-slate-400">—</span>}
+                                  </div>
+                                </td>
+                                <td className="py-2 text-right font-semibold text-green-700">{fmtDollars(p.projectedRevenue)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Churn Risk Patients */}
+          {churnRisk.length > 0 && (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <AlertTriangle className="w-4 h-4 text-orange-500" />
+                  Patients at Risk of Disengagement
+                  <Badge className="bg-orange-100 text-orange-700 ml-1">{churnRisk.length}</Badge>
+                </CardTitle>
+                <p className="text-xs text-slate-400">Active patients with engagement score ≤ 3 — consider proactive outreach</p>
+              </CardHeader>
+              <CardContent>
+                {churnLoading ? <Skeleton className="h-32 w-full" /> : (
+                  <div className="space-y-2">
+                    {churnRisk.map(p => (
+                      <div key={p.id} className="flex items-center justify-between p-2 rounded-lg border border-orange-100 bg-orange-50">
+                        <div>
+                          <Link href={`/clinical/patients/${p.id}`} className="font-medium text-slate-800 hover:text-blue-600 text-sm">
+                            {p.firstName} {p.lastName}
+                          </Link>
+                          {p.mrn && <span className="text-xs text-slate-400 ml-2">MRN: {p.mrn}</span>}
+                        </div>
+                        <div className="flex items-center gap-3 text-xs">
+                          {p.riskLevel && (
+                            <span className={`px-2 py-0.5 rounded-full font-medium ${
+                              p.riskLevel === "high" || p.riskLevel === "critical" ? "bg-red-100 text-red-700" :
+                              p.riskLevel === "moderate" ? "bg-amber-100 text-amber-700" :
+                              "bg-green-100 text-green-700"
+                            }`}>{p.riskLevel} risk</span>
+                          )}
+                          <span className="text-slate-500">
+                            Engagement: <strong>{p.engagementScore ?? "—"}</strong>/10
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
+        </TabsContent>
+
+        {/* ── BILLING REPORT TAB ───────────────────────────────────────────── */}
+        <TabsContent value="billing" className="space-y-5 mt-0">
+          {/* Header row */}
+          <div className="flex items-center justify-between flex-wrap gap-3">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
+                <FileSpreadsheet className="w-5 h-5 text-green-600" />
+                Billing Report
+                {billingReport && (
+                  <span className="text-sm font-normal text-slate-400 ml-1">
+                    — {fmtMonthLabel(billingReport.month)}
+                  </span>
+                )}
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Projected CPT code billing based on enrolled programs and time logged.
+                {billingReport?.prevMonth && ` Compared with ${fmtMonthLabel(billingReport.prevMonth)}.`}
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <label className="text-xs text-slate-500 font-medium">Month:</label>
+              <input
+                type="month"
+                value={billingMonth}
+                onChange={e => setBillingMonth(e.target.value)}
+                className="text-sm border border-slate-200 rounded-md px-2 py-1 focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+              {billingReport && billingReport.patients.length > 0 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5 h-8 text-xs"
+                  onClick={() => downloadCsv(billingReport.patients, billingReport.month)}
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Export CSV
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {billingLoading ? (
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                {Array(4).fill(0).map((_, i) => <Skeleton key={i} className="h-24" />)}
               </div>
-            )}
-          </CardContent>
-        </Card>
-      )}
+              <Skeleton className="h-48 w-full" />
+              <Skeleton className="h-64 w-full" />
+            </div>
+          ) : !billingReport ? (
+            <Card>
+              <CardContent className="py-12 text-center">
+                <p className="text-slate-400 text-sm">Unable to load billing report data.</p>
+              </CardContent>
+            </Card>
+          ) : (
+            <>
+              {/* Summary KPI Cards */}
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div className="bg-green-50 border border-green-100 rounded-lg p-3">
+                  <p className="text-xs text-green-600 font-medium">Projected Revenue</p>
+                  <p className="text-2xl font-bold text-green-700">{fmtDollars(bs?.totalProjectedRevenue ?? 0)}</p>
+                  <div className="mt-1">
+                    <ChangeChip pct={bs?.revenueChangePct ?? null} change={bs?.revenueChange ?? 0} />
+                    <span className="text-xs text-slate-400 ml-1">vs prior month</span>
+                  </div>
+                </div>
+                <div className="bg-blue-50 border border-blue-100 rounded-lg p-3">
+                  <p className="text-xs text-blue-600 font-medium">Billable Patients</p>
+                  <p className="text-2xl font-bold text-blue-700">{bs?.totalBillablePatients ?? 0}</p>
+                  <p className="text-xs text-blue-400">of {bs?.totalPatients ?? 0} active</p>
+                </div>
+                <div className="bg-purple-50 border border-purple-100 rounded-lg p-3">
+                  <p className="text-xs text-purple-600 font-medium">Avg / Billable Patient</p>
+                  <p className="text-2xl font-bold text-purple-700">
+                    {(bs?.totalBillablePatients ?? 0) > 0
+                      ? fmtDollars(Math.round((bs?.totalProjectedRevenue ?? 0) / (bs?.totalBillablePatients ?? 1)))
+                      : "—"}
+                  </p>
+                </div>
+                <div className="bg-amber-50 border border-amber-100 rounded-lg p-3">
+                  <p className="text-xs text-amber-600 font-medium">Billing Rate</p>
+                  <p className="text-2xl font-bold text-amber-700">
+                    {(bs?.totalPatients ?? 0) > 0
+                      ? `${Math.round(((bs?.totalBillablePatients ?? 0) / (bs?.totalPatients ?? 1)) * 100)}%`
+                      : "—"}
+                  </p>
+                  <p className="text-xs text-amber-400">{bs?.totalBillablePatients ?? 0} of {bs?.totalPatients ?? 0} qualify</p>
+                </div>
+              </div>
+
+              {/* CPT Code Summary Table */}
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-medium text-slate-700 flex items-center gap-2">
+                    <DollarSign className="w-4 h-4 text-green-600" />
+                    CPT Code Summary — {fmtMonthLabel(billingReport.month)}
+                  </CardTitle>
+                  <p className="text-xs text-slate-400">Month-over-month comparison vs {fmtMonthLabel(billingReport.prevMonth)}</p>
+                </CardHeader>
+                <CardContent>
+                  {billingReport.byCptCode.length === 0 ? (
+                    <p className="text-sm text-slate-400 py-6 text-center">No billable CPT codes qualified for this month yet.</p>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-sm">
+                        <thead>
+                          <tr className="text-slate-500 text-left border-b text-xs uppercase tracking-wide">
+                            <th className="pb-2 font-medium">CPT Code</th>
+                            <th className="pb-2 font-medium">Description</th>
+                            <th className="pb-2 font-medium">Program</th>
+                            <th className="pb-2 font-medium text-right"># Patients</th>
+                            <th className="pb-2 font-medium text-right">Rate/Patient</th>
+                            <th className="pb-2 font-medium text-right">Projected Revenue</th>
+                            <th className="pb-2 font-medium text-right">Prior Month</th>
+                            <th className="pb-2 font-medium text-right">Change</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-50">
+                          {billingReport.byCptCode.map(row => (
+                            <tr key={row.cptCode} className="hover:bg-slate-50">
+                              <td className="py-2.5 font-mono font-semibold text-slate-800">{row.cptCode}</td>
+                              <td className="py-2.5 text-slate-600">{row.description}</td>
+                              <td className="py-2.5">
+                                <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${PROGRAM_BADGE_COLORS[row.program] ?? "bg-slate-100 text-slate-600"}`}>
+                                  {row.program}
+                                </span>
+                              </td>
+                              <td className="py-2.5 text-right text-slate-700 font-medium">{row.patientCount}</td>
+                              <td className="py-2.5 text-right text-slate-500">{fmtDollars(row.ratePerPatient)}</td>
+                              <td className="py-2.5 text-right font-bold text-green-700">{fmtDollars(row.projectedRevenue)}</td>
+                              <td className="py-2.5 text-right text-slate-400">
+                                {row.prevRevenue > 0 ? fmtDollars(row.prevRevenue) : "—"}
+                              </td>
+                              <td className="py-2.5 text-right">
+                                <ChangeChip pct={row.changePct} change={row.change} />
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                        <tfoot className="border-t-2 border-slate-200">
+                          <tr className="font-semibold">
+                            <td colSpan={5} className="pt-2.5 text-slate-700">Total</td>
+                            <td className="pt-2.5 text-right text-green-700 font-bold">{fmtDollars(bs?.totalProjectedRevenue ?? 0)}</td>
+                            <td className="pt-2.5 text-right text-slate-400">{bs?.prevMonthRevenue ? fmtDollars(bs.prevMonthRevenue) : "—"}</td>
+                            <td className="pt-2.5 text-right">
+                              <ChangeChip pct={bs?.revenueChangePct ?? null} change={bs?.revenueChange ?? 0} />
+                            </td>
+                          </tr>
+                        </tfoot>
+                      </table>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Patient-Level Charge Detail */}
+              <Card>
+                <CardHeader className="pb-2">
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-sm font-medium text-slate-700 flex items-center gap-2">
+                      <Users className="w-4 h-4 text-blue-600" />
+                      Patient-Level Charge Detail
+                      <Badge variant="outline" className="ml-1 text-xs">{billingReport.patients.length} charges</Badge>
+                    </CardTitle>
+                    {billingReport.patients.length > 0 && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="gap-1.5 h-7 text-xs text-slate-500"
+                        onClick={() => downloadCsv(billingReport.patients, billingReport.month)}
+                      >
+                        <Download className="w-3 h-3" />
+                        CSV
+                      </Button>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-400">One row per qualifying CPT code per patient for {fmtMonthLabel(billingReport.month)}</p>
+                </CardHeader>
+                <CardContent>
+                  {billingReport.patients.length === 0 ? (
+                    <p className="text-sm text-slate-400 py-6 text-center">No qualifying charges for this month.</p>
+                  ) : (
+                    <div className="overflow-x-auto max-h-96 overflow-y-auto">
+                      <table className="w-full text-sm">
+                        <thead className="sticky top-0 bg-white border-b z-10">
+                          <tr className="text-slate-500 text-left text-xs uppercase tracking-wide">
+                            <th className="pb-2 font-medium">Patient</th>
+                            <th className="pb-2 font-medium">MRN</th>
+                            <th className="pb-2 font-medium">Program</th>
+                            <th className="pb-2 font-medium text-right">Min Logged</th>
+                            <th className="pb-2 font-medium">CPT Code</th>
+                            <th className="pb-2 font-medium">Description</th>
+                            <th className="pb-2 font-medium text-right">Projected Revenue</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-50">
+                          {billingReport.patients.map((row, i) => (
+                            <tr key={i} className="hover:bg-slate-50">
+                              <td className="py-2">
+                                <Link
+                                  href={`/clinical/patients/${row.patientId}`}
+                                  className="font-medium text-slate-800 hover:text-blue-600"
+                                >
+                                  {row.patientName}
+                                </Link>
+                              </td>
+                              <td className="py-2 text-slate-400 font-mono text-xs">{row.mrn || "—"}</td>
+                              <td className="py-2">
+                                <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${PROGRAM_BADGE_COLORS[row.program] ?? "bg-slate-100 text-slate-600"}`}>
+                                  {row.program}
+                                </span>
+                              </td>
+                              <td className="py-2 text-right text-slate-600">{row.minutesLogged}</td>
+                              <td className="py-2 font-mono font-semibold text-slate-800">{row.cptCode}</td>
+                              <td className="py-2 text-slate-500 text-xs">{row.description}</td>
+                              <td className="py-2 text-right font-semibold text-green-700">{fmtDollars(row.projectedRevenue)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+
+              {/* Note about projected vs actual */}
+              <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-700">
+                <TrendingUp className="w-4 h-4 mt-0.5 shrink-0" />
+                <p>
+                  <strong>Note:</strong> Figures above are projected based on time logged and CPT qualification thresholds — not actual submitted or collected amounts.
+                  To compare with actual charges, pull an ERA/EOB report from AthenaOne or your billing clearinghouse and match by patient MRN and service month.
+                </p>
+              </div>
+            </>
+          )}
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
