@@ -311,7 +311,7 @@ export default function ClinicalAnalytics() {
       </div>
 
       <Tabs defaultValue="overview" className="w-full">
-        <TabsList className="mb-4">
+        <TabsList className="w-full grid grid-cols-2 mb-4">
           <TabsTrigger value="overview" className="gap-1.5">
             <Activity className="w-3.5 h-3.5" />
             Overview
