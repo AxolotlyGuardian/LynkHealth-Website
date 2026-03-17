@@ -1,5 +1,7 @@
 import type { Express, Request, Response, NextFunction } from "express";
 import express from "express";
+import { readFileSync } from "fs";
+import { join } from "path";
 import { storage } from "./storage";
 import { adminAuth, requireRole } from "./admin-routes";
 import { requirePermission, Permission } from "./rbac";
@@ -70,6 +72,56 @@ export function registerClinicalRoutes(app: Express) {
   app.use("/api/clinical", phiAuditMiddleware("clinical"));
 
   const clinicalAuth = [adminAuth, practiceContext()];
+
+  // ============================================================
+  // ICD-10 Code Search (CCIR v2026.1 — 75,725 codes)
+  // ============================================================
+
+  // Load once into memory: [[code, description, chronic], ...]
+  let icd10Codes: [string, string, number][] = [];
+  try {
+    const raw = readFileSync(join(process.cwd(), "server/data/icd10_codes.json"), "utf8");
+    icd10Codes = JSON.parse(raw);
+    console.log(`[ICD-10] Loaded ${icd10Codes.length} codes into memory`);
+  } catch (e) {
+    console.warn("[ICD-10] Could not load icd10_codes.json — search will return empty results", e);
+  }
+
+  app.get("/api/clinical/icd10/search", ...clinicalAuth, (req, res) => {
+    const q = ((req.query.q as string) || "").trim().toLowerCase();
+    const chronicOnly = req.query.chronic_only === "true";
+    const limit = Math.min(parseInt(req.query.limit as string) || 20, 50);
+
+    if (q.length < 2) return res.json([]);
+
+    const results: { code: string; description: string; chronic: number }[] = [];
+    const qUpper = q.toUpperCase();
+
+    // First pass: exact code prefix matches (highest priority)
+    for (const [code, desc, chronic] of icd10Codes) {
+      if (results.length >= limit) break;
+      if (chronicOnly && chronic !== 1) continue;
+      if (code.replace(".", "").startsWith(qUpper.replace(".", "")) || code.startsWith(qUpper)) {
+        results.push({ code, description: desc, chronic });
+      }
+    }
+
+    // Second pass: description keyword matches (if still room)
+    if (results.length < limit) {
+      const existing = new Set(results.map(r => r.code));
+      for (const [code, desc, chronic] of icd10Codes) {
+        if (results.length >= limit) break;
+        if (chronicOnly && chronic !== 1) continue;
+        if (existing.has(code)) continue;
+        if (desc.toLowerCase().includes(q)) {
+          results.push({ code, description: desc, chronic });
+          existing.add(code);
+        }
+      }
+    }
+
+    res.json(results);
+  });
 
   // ============================================================
   // Patients

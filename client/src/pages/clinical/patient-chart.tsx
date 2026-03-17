@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { useRoute, Link } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useForm } from "react-hook-form";
@@ -7,7 +7,7 @@ import { z } from "zod";
 import { queryClient } from "@/lib/queryClient";
 import { adminFetch } from "@/lib/admin-auth";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, Heart, Pill, AlertTriangle, Activity, Shield, ClipboardList, Clock, FileText, Plus, Trash2, Edit, Home, Truck, Zap, ShieldAlert, Apple, CheckCircle2, XCircle, HelpCircle, MinusCircle, Save, RefreshCw, ClipboardCheck, ScrollText, UserCheck, MessageSquare, Pin, Send, X, Syringe, FlaskConical, Stethoscope, Scissors, Download, Pencil, ChevronDown, ChevronUp, FolderOpen, Upload, Stamp, NotebookPen } from "lucide-react";
+import { ArrowLeft, Heart, Pill, AlertTriangle, Activity, Shield, ClipboardList, Clock, FileText, Plus, Trash2, Edit, Home, Truck, Zap, ShieldAlert, Apple, CheckCircle2, XCircle, HelpCircle, MinusCircle, Save, RefreshCw, ClipboardCheck, ScrollText, UserCheck, MessageSquare, Pin, Send, X, Syringe, FlaskConical, Stethoscope, Scissors, Download, Pencil, ChevronDown, ChevronUp, FolderOpen, Upload, Stamp, NotebookPen, Search } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -203,10 +203,77 @@ function OverviewTab({ patient, id }: { patient: Patient; id: string }) {
   );
 }
 
+interface Icd10Result { code: string; description: string; chronic: number; }
+
+function Icd10SearchField({ onSelect, resetKey }: { onSelect: (code: string, desc: string) => void; resetKey?: number }) {
+  const [query, setQuery] = useState("");
+  const [debouncedQ, setDebouncedQ] = useState("");
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => { setQuery(""); setDebouncedQ(""); setOpen(false); }, [resetKey]);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQ(query), 300);
+    return () => clearTimeout(t);
+  }, [query]);
+
+  const { data: results = [] } = useQuery<Icd10Result[]>({
+    queryKey: ["/api/clinical/icd10/search", debouncedQ],
+    queryFn: () => adminFetch(`/api/clinical/icd10/search?q=${encodeURIComponent(debouncedQ)}`).then(r => r.json()),
+    enabled: debouncedQ.length >= 2,
+  });
+
+  useEffect(() => {
+    setOpen(debouncedQ.length >= 2 && results.length > 0);
+  }, [results, debouncedQ]);
+
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", onClick);
+    return () => document.removeEventListener("mousedown", onClick);
+  }, []);
+
+  return (
+    <div className="relative" ref={ref}>
+      <div className="relative">
+        <Search className="absolute left-2.5 top-2.5 w-4 h-4 text-slate-400 pointer-events-none" />
+        <Input
+          placeholder="Search ICD-10 code or condition name…"
+          value={query}
+          onChange={e => { setQuery(e.target.value); if (!e.target.value) setOpen(false); }}
+          className="pl-8 text-sm"
+          autoComplete="off"
+        />
+      </div>
+      {open && (
+        <div className="absolute z-50 top-full mt-1 left-0 right-0 bg-white border border-slate-200 rounded-lg shadow-xl max-h-64 overflow-y-auto">
+          {results.map(r => (
+            <button
+              key={r.code}
+              type="button"
+              className="w-full text-left px-3 py-2.5 hover:bg-blue-50 flex items-center gap-2 border-b border-slate-50 last:border-0 transition-colors"
+              onMouseDown={e => e.preventDefault()}
+              onClick={() => { onSelect(r.code, r.description); setQuery(r.code + " — " + r.description); setOpen(false); }}
+            >
+              <span className="font-mono text-sm font-bold text-blue-700 shrink-0 w-16">{r.code}</span>
+              <span className="text-sm text-slate-700 flex-1 leading-tight">{r.description}</span>
+              {r.chronic === 1 && (
+                <span className="text-xs bg-amber-100 text-amber-700 px-1.5 py-0.5 rounded font-medium shrink-0 border border-amber-200">Chronic</span>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ConditionsTab({ id }: { id: string }) {
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
   const [editItem, setEditItem] = useState<PatientCondition | null>(null);
+  const [searchResetKey, setSearchResetKey] = useState(0);
   const { data: conditions, isLoading } = useQuery<PatientCondition[]>({
     queryKey: ['/api/clinical/patients', id, 'conditions'],
     queryFn: async () => { const res = await adminFetch(`/api/clinical/patients/${id}/conditions`); return res.json(); },
@@ -214,7 +281,7 @@ function ConditionsTab({ id }: { id: string }) {
   const form = useForm({ resolver: zodResolver(insertPatientConditionSchema.omit({ patientId: true })), defaultValues: { icdCode: "", description: "", status: "active", onsetDate: "", isPrimary: 0 } });
   const addMut = useMutation({
     mutationFn: async (vals: Record<string, string | number>) => { const res = await adminFetch(`/api/clinical/patients/${id}/conditions`, { method: 'POST', body: JSON.stringify(vals) }); if (!res.ok) throw new Error(await res.text()); },
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'conditions'] }); toast({ title: "Condition added" }); setOpen(false); form.reset(); },
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'conditions'] }); toast({ title: "Condition added" }); setOpen(false); form.reset(); setSearchResetKey(k => k + 1); },
     onError: (e: Error) => { toast({ title: "Error", description: e.message, variant: "destructive" }); },
   });
   const editMut = useMutation({
@@ -238,7 +305,20 @@ function ConditionsTab({ id }: { id: string }) {
   const conditionForm = (
     <Form {...form}>
       <form onSubmit={form.handleSubmit((v) => editItem ? editMut.mutate(v) : addMut.mutate(v))} className="space-y-3">
-        <FormField control={form.control} name="icdCode" render={({ field }) => (<FormItem><FormLabel>ICD Code</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
+        {!editItem && (
+          <div>
+            <p className="text-xs font-medium text-slate-600 mb-1">Search ICD-10 Library</p>
+            <Icd10SearchField
+              resetKey={searchResetKey}
+              onSelect={(code, desc) => {
+                form.setValue("icdCode", code);
+                form.setValue("description", desc);
+              }}
+            />
+            <p className="text-xs text-slate-400 mt-1">Select a result to auto-fill the fields below, or type manually.</p>
+          </div>
+        )}
+        <FormField control={form.control} name="icdCode" render={({ field }) => (<FormItem><FormLabel>ICD Code</FormLabel><FormControl><Input {...field} className="font-mono" /></FormControl><FormMessage /></FormItem>)} />
         <FormField control={form.control} name="description" render={({ field }) => (<FormItem><FormLabel>Description</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>)} />
         <FormField control={form.control} name="status" render={({ field }) => (<FormItem><FormLabel>Status</FormLabel><Select onValueChange={field.onChange} value={field.value}><FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl><SelectContent><SelectItem value="active">Active</SelectItem><SelectItem value="resolved">Resolved</SelectItem><SelectItem value="inactive">Inactive</SelectItem></SelectContent></Select><FormMessage /></FormItem>)} />
         <FormField control={form.control} name="onsetDate" render={({ field }) => (<FormItem><FormLabel>Onset Date</FormLabel><FormControl><Input type="date" {...field} value={field.value || ""} /></FormControl><FormMessage /></FormItem>)} />
