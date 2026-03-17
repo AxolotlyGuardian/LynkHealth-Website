@@ -714,12 +714,16 @@ export async function registerAdminRoutes(app: Express) {
       const lastDayIso = lastDay.toISOString();
       const enrollResult = await db.execute(sql`
         SELECT
-          practice_id::int            AS "practiceId",
-          program_type                AS "programType",
-          COUNT(DISTINCT CASE WHEN inactive_at IS NULL OR inactive_at > ${lastDayIso}::timestamptz THEN patient_id END)::int AS enrolled,
-          COUNT(DISTINCT CASE WHEN inactive_at IS NOT NULL AND inactive_at <= ${lastDayIso}::timestamptz THEN patient_id END)::int AS inactive
+          practice_id::int  AS "practiceId",
+          program_type      AS "programType",
+          COUNT(DISTINCT CASE WHEN status = 'enrolled'
+            AND enrolled_at <= ${lastDayIso}::timestamptz
+            AND (inactive_at IS NULL OR inactive_at > ${lastDayIso}::timestamptz)
+            THEN patient_id END)::int AS enrolled,
+          COUNT(DISTINCT CASE WHEN status = 'inactive'
+            AND enrolled_at <= ${lastDayIso}::timestamptz
+            THEN patient_id END)::int AS inactive
         FROM program_enrollments
-        WHERE enrolled_at <= ${lastDayIso}::timestamptz
         GROUP BY practice_id, program_type
       `);
       const dynamicEnrollments = enrollResult.rows as { practiceId: number; programType: string; enrolled: number; inactive: number }[];
