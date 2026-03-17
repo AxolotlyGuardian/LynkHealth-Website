@@ -303,12 +303,16 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
   );
 }
 
-function ProgramCard({ title, icon: Icon, programType, snapshots, color }: {
+type DynEnrollment = { practiceId: number; programType: string; enrolled: number; inactive: number };
+
+function ProgramCard({ title, icon: Icon, programType, snapshots, color, dynamicEnrollments, filteredPracticeIds }: {
   title: string;
   icon: any;
   programType: string;
   snapshots: ProgramSnapshot[];
   color: string;
+  dynamicEnrollments?: DynEnrollment[];
+  filteredPracticeIds?: Set<number>;
 }) {
   const data = snapshots.filter((s) => s.programType === programType);
   const totals = data.reduce(
@@ -351,6 +355,14 @@ function ProgramCard({ title, icon: Icon, programType, snapshots, color }: {
       readyToFinalize: 0, unknownDates: 0, mins40Plus: 0,
     }
   );
+
+  if (dynamicEnrollments) {
+    const dynRows = dynamicEnrollments.filter(
+      d => d.programType === programType && (!filteredPracticeIds || filteredPracticeIds.has(d.practiceId))
+    );
+    totals.patientsEnrolled = dynRows.reduce((s, d) => s + (d.enrolled || 0), 0);
+    totals.inactive = dynRows.reduce((s, d) => s + (d.inactive || 0), 0);
+  }
 
   const getColumns = () => {
     switch (programType) {
@@ -4342,6 +4354,7 @@ export default function AdminDashboard() {
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("dashboard");
   const [snapshots, setSnapshots] = useState<ProgramSnapshot[]>([]);
+  const [dynamicEnrollments, setDynamicEnrollments] = useState<DynEnrollment[]>([]);
   const [practices, setPractices] = useState<Practice[]>([]);
   const [inquiries, setInquiries] = useState<{
     contactInquiries: ContactInquiry[];
@@ -4417,6 +4430,7 @@ export default function AdminDashboard() {
       const inquiryData = await inquiryRes.json();
       if (dashData.success) {
         setSnapshots(dashData.snapshots);
+        setDynamicEnrollments(dashData.dynamicEnrollments || []);
         setPractices(dashData.practices);
         setDepartmentsByPractice(dashData.departmentsByPractice || {});
         const lynk = (dashData.practices as Practice[]).find((p: Practice) => p.name.toLowerCase() === "lynk healthcare");
@@ -4960,6 +4974,16 @@ export default function AdminDashboard() {
                     } else {
                       filtered = snapshots.filter((s) => s.practiceId === selectedPracticeId && s.department === selectedDepartment);
                     }
+
+                    const filteredPracticeIds: Set<number> = selectedPracticeId === "all"
+                      ? activePracticeIds
+                      : new Set([selectedPracticeId as number]);
+
+                    const dynCount = (programType: string) =>
+                      dynamicEnrollments
+                        .filter(d => d.programType === programType && filteredPracticeIds.has(d.practiceId))
+                        .reduce((s, d) => s + (d.enrolled || 0), 0);
+
                     const selectedName = selectedPracticeId === "all"
                       ? "All Practices"
                       : selectedDepartment !== "all" ? selectedDepartment
@@ -4983,7 +5007,7 @@ export default function AdminDashboard() {
                           <Card>
                             <CardContent className="p-4 text-center">
                               <p className="text-2xl font-bold text-green-600">
-                                {filtered.filter((s) => s.programType === "CCM").reduce((sum, s) => sum + (s.patientsEnrolled || 0), 0)}
+                                {dynCount("CCM").toLocaleString()}
                               </p>
                               <p className="text-xs text-slate-500 mt-1">CCM Enrolled</p>
                             </CardContent>
@@ -4991,7 +5015,7 @@ export default function AdminDashboard() {
                           <Card>
                             <CardContent className="p-4 text-center">
                               <p className="text-2xl font-bold text-purple-600">
-                                {filtered.filter((s) => s.programType === "BHI").reduce((sum, s) => sum + (s.patientsEnrolled || 0), 0)}
+                                {dynCount("BHI").toLocaleString()}
                               </p>
                               <p className="text-xs text-slate-500 mt-1">BHI Enrolled</p>
                             </CardContent>
@@ -4999,22 +5023,22 @@ export default function AdminDashboard() {
                           <Card>
                             <CardContent className="p-4 text-center">
                               <p className="text-2xl font-bold text-teal-600">
-                                {filtered.filter((s) => s.programType === "RPM").reduce((sum, s) => sum + (s.patientsEnrolled || 0), 0)}
+                                {dynCount("RPM").toLocaleString()}
                               </p>
                               <p className="text-xs text-slate-500 mt-1">RPM Enrolled</p>
                             </CardContent>
                           </Card>
                         </div>
 
-                        <ProgramCard title="Chronic Care Management" icon={Heart} programType="CCM" snapshots={filtered} color="text-red-500" />
-                        <ProgramCard title="Principal Care Management" icon={ClipboardCheck} programType="PCM" snapshots={filtered} color="text-blue-500" />
-                        <ProgramCard title="Behavioral Health Integration" icon={Brain} programType="BHI" snapshots={filtered} color="text-purple-500" />
-                        <ProgramCard title="Remote Patient Monitoring" icon={Monitor} programType="RPM" snapshots={filtered} color="text-teal-500" />
-                        <ProgramCard title="Remote Therapeutic Monitoring" icon={Activity} programType="RTM" snapshots={filtered} color="text-orange-500" />
-                        <ProgramCard title="Advanced Primary Care Mgmt" icon={Shield} programType="APCM" snapshots={filtered} color="text-indigo-500" />
-                        <ProgramCard title="Complex Chronic Care Mgmt" icon={Stethoscope} programType="CCCM" snapshots={filtered} color="text-rose-500" />
-                        <ProgramCard title="Chronic Care Optimization" icon={Zap} programType="CCO" snapshots={filtered} color="text-amber-500" />
-                        <ProgramCard title="Annual Wellness Visit" icon={FileText} programType="AWV" snapshots={filtered} color="text-green-500" />
+                        <ProgramCard title="Chronic Care Management" icon={Heart} programType="CCM" snapshots={filtered} color="text-red-500" dynamicEnrollments={dynamicEnrollments} filteredPracticeIds={filteredPracticeIds} />
+                        <ProgramCard title="Principal Care Management" icon={ClipboardCheck} programType="PCM" snapshots={filtered} color="text-blue-500" dynamicEnrollments={dynamicEnrollments} filteredPracticeIds={filteredPracticeIds} />
+                        <ProgramCard title="Behavioral Health Integration" icon={Brain} programType="BHI" snapshots={filtered} color="text-purple-500" dynamicEnrollments={dynamicEnrollments} filteredPracticeIds={filteredPracticeIds} />
+                        <ProgramCard title="Remote Patient Monitoring" icon={Monitor} programType="RPM" snapshots={filtered} color="text-teal-500" dynamicEnrollments={dynamicEnrollments} filteredPracticeIds={filteredPracticeIds} />
+                        <ProgramCard title="Remote Therapeutic Monitoring" icon={Activity} programType="RTM" snapshots={filtered} color="text-orange-500" dynamicEnrollments={dynamicEnrollments} filteredPracticeIds={filteredPracticeIds} />
+                        <ProgramCard title="Advanced Primary Care Mgmt" icon={Shield} programType="APCM" snapshots={filtered} color="text-indigo-500" dynamicEnrollments={dynamicEnrollments} filteredPracticeIds={filteredPracticeIds} />
+                        <ProgramCard title="Complex Chronic Care Mgmt" icon={Stethoscope} programType="CCCM" snapshots={filtered} color="text-rose-500" dynamicEnrollments={dynamicEnrollments} filteredPracticeIds={filteredPracticeIds} />
+                        <ProgramCard title="Chronic Care Optimization" icon={Zap} programType="CCO" snapshots={filtered} color="text-amber-500" dynamicEnrollments={dynamicEnrollments} filteredPracticeIds={filteredPracticeIds} />
+                        <ProgramCard title="Annual Wellness Visit" icon={FileText} programType="AWV" snapshots={filtered} color="text-green-500" dynamicEnrollments={dynamicEnrollments} filteredPracticeIds={filteredPracticeIds} />
                       </>
                     );
                   })()}

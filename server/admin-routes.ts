@@ -3,7 +3,7 @@ import type { Express, Request, Response, NextFunction } from "express";
 import rateLimit from "express-rate-limit";
 import { encryptField } from "./encryption";
 import { storage } from "./storage";
-import { adminLoginSchema, changePasswordSchema, adminPasswordSchema, cptBillingCodes, staffRoleOverrides, tcStaffTimeLogs, programSnapshots, practices, patients, eraUploads, eraLineItems, adminUsers, transcripts, soapNotes, tcCareTeams, tcAppointments, tcClinicalImpressions, tcDocumentReferences, tcPatientFlags, tcRiskAssessments, tcClaims, tcCarePlanNotes, patientFlagDefinitions, patientFlagAssignments, FLAG_COLORS, rpmThresholdConfigs, rpmThresholdAlerts, patientVitals, patientImmunizations, patientLabResults, patientScreenings, patientCareTeamMembers } from "@shared/schema";
+import { adminLoginSchema, changePasswordSchema, adminPasswordSchema, cptBillingCodes, staffRoleOverrides, tcStaffTimeLogs, programSnapshots, practices, patients, eraUploads, eraLineItems, adminUsers, transcripts, soapNotes, tcCareTeams, tcAppointments, tcClinicalImpressions, tcDocumentReferences, tcPatientFlags, tcRiskAssessments, tcClaims, tcCarePlanNotes, patientFlagDefinitions, patientFlagAssignments, FLAG_COLORS, rpmThresholdConfigs, rpmThresholdAlerts, patientVitals, patientImmunizations, patientLabResults, patientScreenings, patientCareTeamMembers, programEnrollments } from "@shared/schema";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { z } from "zod";
@@ -707,7 +707,24 @@ export async function registerAdminRoutes(app: Express) {
         const desc = bc.description.replace(/^[A-Z]+ - /, '');
         codeDescriptions[bc.code] = desc;
       }
-      res.json({ success: true, snapshots, practices: practicesList, departmentsByPractice, inquiries, month, year, revenue: revenueData, revenueByCode: revenueByCodeData, codeDescriptions });
+
+      const MONTH_IDX: Record<string, number> = { JAN:0,FEB:1,MAR:2,APR:3,MAY:4,JUN:5,JUL:6,AUG:7,SEP:8,OCT:9,NOV:10,DEC:11 };
+      const mIdx = MONTH_IDX[month] ?? now.getMonth();
+      const lastDay = new Date(year, mIdx + 1, 0, 23, 59, 59, 999);
+      const lastDayIso = lastDay.toISOString();
+      const enrollResult = await db.execute(sql`
+        SELECT
+          practice_id::int            AS "practiceId",
+          program_type                AS "programType",
+          COUNT(DISTINCT CASE WHEN inactive_at IS NULL OR inactive_at > ${lastDayIso}::timestamptz THEN patient_id END)::int AS enrolled,
+          COUNT(DISTINCT CASE WHEN inactive_at IS NOT NULL AND inactive_at <= ${lastDayIso}::timestamptz THEN patient_id END)::int AS inactive
+        FROM program_enrollments
+        WHERE enrolled_at <= ${lastDayIso}::timestamptz
+        GROUP BY practice_id, program_type
+      `);
+      const dynamicEnrollments = enrollResult.rows as { practiceId: number; programType: string; enrolled: number; inactive: number }[];
+
+      res.json({ success: true, snapshots, practices: practicesList, departmentsByPractice, inquiries, month, year, revenue: revenueData, revenueByCode: revenueByCodeData, codeDescriptions, dynamicEnrollments });
     } catch (error) {
       console.error("Dashboard error:", error);
       res.status(500).json({ success: false, message: "Failed to load dashboard" });
