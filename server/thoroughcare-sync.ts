@@ -545,7 +545,7 @@ async function syncEnrollments(patientData: PatientData): Promise<EnrollmentData
   let storedEnrollments = 0;
   let unmatchedPatients = 0;
   let skippedNoRef = 0;
-  const enrollmentByKey = new Map<string, { patientId: number; practiceId: number; programType: string; status: string; enrolledAt: Date }>();
+  const enrollmentByKey = new Map<string, { patientId: number; practiceId: number; programType: string; status: string; enrolledAt: Date; inactiveReason: string | null; inactiveAt: Date | null }>();
 
   for (const enrollment of enrollments) {
     const patientRef = enrollment.patient?.reference;
@@ -588,6 +588,7 @@ async function syncEnrollments(patientData: PatientData): Promise<EnrollmentData
     }
 
     const periodStart = enrollment.period?.start;
+    const periodEnd = enrollment.period?.end;
     const enrolledAt = periodStart ? new Date(periodStart) : new Date();
 
     const dbPatient = tcToDb.get(patientId);
@@ -595,6 +596,8 @@ async function syncEnrollments(patientData: PatientData): Promise<EnrollmentData
       unmatchedPatients++;
     } else {
       const enrollStatus = (isActive && !isPatientInactive) ? "enrolled" : "inactive";
+      const rawTcStatus = enrollment.status || null;
+      const inactiveAt = (!isActive || isPatientInactive) && periodEnd ? new Date(periodEnd) : null;
       const key = `${dbPatient.dbId}:${programCode}`;
       const existing = enrollmentByKey.get(key);
       if (!existing || (enrollStatus === "enrolled" && existing.status !== "enrolled")) {
@@ -604,6 +607,8 @@ async function syncEnrollments(patientData: PatientData): Promise<EnrollmentData
           programType: programCode,
           status: enrollStatus,
           enrolledAt,
+          inactiveReason: enrollStatus === "inactive" ? rawTcStatus : null,
+          inactiveAt: enrollStatus === "inactive" ? inactiveAt : null,
         });
       }
     }
@@ -616,20 +621,25 @@ async function syncEnrollments(patientData: PatientData): Promise<EnrollmentData
       patientId: programEnrollments.patientId,
       programType: programEnrollments.programType,
       id: programEnrollments.id,
+      status: programEnrollments.status,
     }).from(programEnrollments);
     const existingSet = new Map<string, number>();
+    const existingStatusMap = new Map<number, string>();
     for (const e of existingEnrollments) {
       existingSet.set(`${e.patientId}:${e.programType}`, e.id);
+      existingStatusMap.set(e.id, e.status || "");
     }
 
     const toInsert: typeof enrollmentBatch = [];
-    const toUpdate: Array<{ id: number; status: string }> = [];
+    const toUpdate: Array<{ id: number; status: string; inactiveReason: string | null; inactiveAt: Date | null }> = [];
 
     for (const e of enrollmentBatch) {
       const key = `${e.patientId}:${e.programType}`;
       const existingId = existingSet.get(key);
       if (existingId) {
-        toUpdate.push({ id: existingId, status: e.status });
+        const currentStatus = existingStatusMap.get(existingId) || "";
+        const inactiveAt = e.inactiveAt ?? (e.status === "inactive" && currentStatus === "enrolled" ? new Date() : null);
+        toUpdate.push({ id: existingId, status: e.status, inactiveReason: e.inactiveReason, inactiveAt, currentStatus });
       } else {
         toInsert.push(e);
       }
@@ -645,6 +655,8 @@ async function syncEnrollments(patientData: PatientData): Promise<EnrollmentData
           programType: e.programType,
           status: e.status,
           enrolledAt: e.enrolledAt,
+          inactiveReason: e.inactiveReason,
+          inactiveAt: e.inactiveAt,
         })));
         storedEnrollments += batch.length;
       } catch (err: any) {
@@ -656,6 +668,8 @@ async function syncEnrollments(patientData: PatientData): Promise<EnrollmentData
               programType: e.programType,
               status: e.status,
               enrolledAt: e.enrolledAt,
+              inactiveReason: e.inactiveReason,
+              inactiveAt: e.inactiveAt,
             });
             storedEnrollments++;
           } catch (innerErr: any) {
@@ -667,8 +681,11 @@ async function syncEnrollments(patientData: PatientData): Promise<EnrollmentData
 
     for (const u of toUpdate) {
       try {
+        const updateFields: Record<string, any> = { status: u.status, updatedAt: new Date() };
+        if (u.inactiveReason !== undefined) updateFields.inactiveReason = u.inactiveReason;
+        if (u.inactiveAt !== null && u.inactiveAt !== undefined) updateFields.inactiveAt = u.inactiveAt;
         await db.update(programEnrollments)
-          .set({ status: u.status, updatedAt: new Date() })
+          .set(updateFields)
           .where(eq(programEnrollments.id, u.id));
         storedEnrollments++;
       } catch (err: any) {
@@ -1286,20 +1303,38 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
   const existingEnrollments = await db.select({
     id: programEnrollments.id,
     programType: programEnrollments.programType,
+    status: programEnrollments.status,
   }).from(programEnrollments).where(eq(programEnrollments.patientId, dbPatientId));
-  const existingEnrollmentSet = new Map<string, number>();
+  const existingEnrollmentSet = new Map<string, { id: number; status: string }>();
   for (const e of existingEnrollments) {
-    existingEnrollmentSet.set(e.programType, e.id);
+    existingEnrollmentSet.set(e.programType, { id: e.id, status: e.status || "" });
   }
 
   for (const enrollment of tcEnrollments) {
     const enrolledDate = enrollment.periodStart ? new Date(enrollment.periodStart) : new Date();
-    const existingId = existingEnrollmentSet.get(enrollment.programCode);
-    if (existingId) {
+    const tcStatus = enrollment.status || "";
+    const isActive = tcStatus === "enrolled";
+    const mappedStatus = isActive ? "enrolled" : "inactive";
+    const rawTcStatus = enrollment.rawTcStatus || tcStatus;
+    const inactiveReason = isActive ? null : rawTcStatus;
+    const inactiveAt = !isActive && enrollment.periodEnd ? new Date(enrollment.periodEnd) : null;
+    const existing = existingEnrollmentSet.get(enrollment.programCode);
+
+    if (existing) {
       try {
+        const wasEnrolled = existing.status === "enrolled";
+        const nowInactive = mappedStatus === "inactive";
+        const resolvedInactiveAt = inactiveAt ?? (wasEnrolled && nowInactive ? new Date() : null);
+        const updateFields: Record<string, any> = {
+          status: mappedStatus,
+          enrolledAt: enrolledDate,
+          updatedAt: new Date(),
+          inactiveReason,
+        };
+        if (resolvedInactiveAt) updateFields.inactiveAt = resolvedInactiveAt;
         await db.update(programEnrollments)
-          .set({ status: enrollment.status, enrolledAt: enrolledDate, updatedAt: new Date() })
-          .where(eq(programEnrollments.id, existingId));
+          .set(updateFields)
+          .where(eq(programEnrollments.id, existing.id));
         result.enrollments.synced++;
       } catch (err: any) {
         result.errors.push(`Update enrollment ${enrollment.programCode}: ${err.message}`);
@@ -1310,10 +1345,12 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
           patientId: dbPatientId,
           practiceId: patient.practiceId,
           programType: enrollment.programCode,
-          status: enrollment.status,
+          status: mappedStatus,
           enrolledAt: enrolledDate,
+          inactiveReason,
+          inactiveAt,
         }).returning();
-        existingEnrollmentSet.set(enrollment.programCode, newEnrollment.id);
+        existingEnrollmentSet.set(enrollment.programCode, { id: newEnrollment.id, status: mappedStatus });
         result.enrollments.synced++;
       } catch (err: any) {
         result.errors.push(`Insert enrollment ${enrollment.programCode}: ${err.message}`);

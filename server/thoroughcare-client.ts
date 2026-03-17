@@ -594,17 +594,19 @@ export async function fetchEnrollmentsForPatient(tcPatientId: string): Promise<A
     const data = await tryFetch({ patient: tcPatientId })
       || await tryFetch({ patient_id: tcPatientId })
       || await tryFetch({ patient: `Patient/${tcPatientId}` });
-    const results: Array<{ programCode: string; status: string; tcEpisodeId: string; periodStart?: string; periodEnd?: string }> = [];
+    const results: Array<{ programCode: string; status: string; rawTcStatus: string; tcEpisodeId: string; periodStart?: string; periodEnd?: string }> = [];
     if (!data?.entry) return results;
     for (const entry of data.entry) {
       const resource = entry.resource;
       if (!resource) continue;
       const programCode = resource.type?.coding?.[0]?.code?.toUpperCase();
       if (!programCode) continue;
-      const status = resource.status?.toLowerCase() === "active" ? "enrolled" : "inactive";
+      const rawTcStatus = resource.status || "";
+      const status = rawTcStatus.toLowerCase() === "active" ? "enrolled" : "inactive";
       results.push({
         programCode,
         status,
+        rawTcStatus,
         tcEpisodeId: String(resource.id || ""),
         periodStart: resource.period?.start || undefined,
         periodEnd: resource.period?.end || undefined,
