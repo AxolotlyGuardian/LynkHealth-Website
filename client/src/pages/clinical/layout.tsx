@@ -1,8 +1,9 @@
 import { Link, useLocation } from "wouter";
-import { Users, ClipboardList, LayoutDashboard, LogOut, Home, CheckSquare, Calendar, FileText, FormInput, Building2, FileSpreadsheet, Mic, Globe, Target, Zap, Bell, BarChart3, Workflow } from "lucide-react";
+import { Users, ClipboardList, LayoutDashboard, LogOut, Home, CheckSquare, Calendar, FileText, FormInput, Building2, FileSpreadsheet, Mic, Globe, Target, Zap, Bell, BarChart3, Workflow, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getAdminUser, hasPermission, clearAdminAuth, adminFetch, updateAdminUser } from "@/lib/admin-auth";
 import TimeTracker from "@/components/clinical/time-tracker";
+import { VoiceProvider, VoicePanel } from "@/components/voice";
 import type { ReactNode } from "react";
 import { useState, useEffect } from "react";
 import {
@@ -124,7 +125,10 @@ export default function ClinicalLayout({ children }: { children: ReactNode }) {
     return labels[role] || role;
   };
 
+  const showVoice = hasPermission("MAKE_VOICE_CALLS");
+
   return (
+    <VoiceProvider>
     <div className="min-h-screen flex flex-col bg-slate-50">
       <header className="h-14 bg-white border-b border-slate-200 fixed top-0 left-0 right-0 z-20 flex items-center px-4 gap-4">
         <Link href="/clinical/dashboard" className="flex items-center gap-2 w-52 shrink-0">
@@ -181,6 +185,7 @@ export default function ClinicalLayout({ children }: { children: ReactNode }) {
           </nav>
         </aside>
         <main className="flex-1 ml-56 min-h-[calc(100vh-56px)]">
+          {showVoice && <VoicePanel />}
           <div className="p-6">
             {children}
           </div>
@@ -188,5 +193,6 @@ export default function ClinicalLayout({ children }: { children: ReactNode }) {
       </div>
       <TimeTracker />
     </div>
+    </VoiceProvider>
   );
 }
