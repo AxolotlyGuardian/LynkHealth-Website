@@ -2007,3 +2007,116 @@ export const schedulerLog = pgTable("scheduler_log", {
 });
 export type SchedulerLogEntry = typeof schedulerLog.$inferSelect;
 
+// ============================================================
+// Twilio Voice — Clinic Phone Configuration
+// ============================================================
+export const INBOUND_ROUTING_TYPES = ['ring_assigned_user', 'ring_group', 'voicemail', 'ivr'] as const;
+export type InboundRoutingType = typeof INBOUND_ROUTING_TYPES[number];
+
+export const clinicPhoneConfig = pgTable("clinic_phone_config", {
+  id: serial("id").primaryKey(),
+  clinicId: integer("clinic_id").notNull(),
+  twilioPhoneNumber: text("twilio_phone_number").notNull(),
+  twilioPhoneSid: text("twilio_phone_sid"),
+  cnamDisplayName: text("cnam_display_name"),
+  cnamRegistered: boolean("cnam_registered").default(false),
+  phoneLabel: text("phone_label").default("Main Outreach Line"),
+  isDefaultOutbound: boolean("is_default_outbound").default(true),
+  inboundRouting: text("inbound_routing").notNull().default("ring_assigned_user"),
+  inboundRingGroup: jsonb("inbound_ring_group"),
+  voicemailGreetingUrl: text("voicemail_greeting_url"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertClinicPhoneConfigSchema = createInsertSchema(clinicPhoneConfig).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertClinicPhoneConfig = z.infer<typeof insertClinicPhoneConfigSchema>;
+export type ClinicPhoneConfig = typeof clinicPhoneConfig.$inferSelect;
+
+// ============================================================
+// Twilio Voice — Voice Call Logs (separate from ambient call_logs)
+// ============================================================
+export const VOICE_CALL_DIRECTIONS = ['outbound', 'inbound'] as const;
+export type VoiceCallDirection = typeof VOICE_CALL_DIRECTIONS[number];
+
+export const VOICE_CALL_TYPES = ['outreach', 'outreach_returning', 'follow_up', 'care_management', 'patient_callback'] as const;
+export type VoiceCallType = typeof VOICE_CALL_TYPES[number];
+
+export const VOICE_CALL_PURPOSES = ['outreach_call', 'outreach_returning_call', 'care_plan_review', 'rpm_check', 'patient_initiated', 'other'] as const;
+export type VoiceCallPurpose = typeof VOICE_CALL_PURPOSES[number];
+
+export const VOICE_CALL_PROGRAMS = ['CCM', 'RPM', 'BHI', 'ACCESS', 'other'] as const;
+export type VoiceCallProgram = typeof VOICE_CALL_PROGRAMS[number];
+
+export const VOICE_CALL_STATUSES = ['initiated', 'ringing', 'in_progress', 'completed', 'busy', 'no_answer', 'failed', 'canceled', 'voicemail'] as const;
+export type VoiceCallStatus = typeof VOICE_CALL_STATUSES[number];
+
+export const VOICE_CALL_OUTCOMES = ['reached', 'callback_requested', 'left_voicemail', 'unable_to_leave_message', 'phone_inactive', 'unable_to_reach', 'consented', 'declined', 'ineligible'] as const;
+export type VoiceCallOutcome = typeof VOICE_CALL_OUTCOMES[number];
+
+export const voiceCallLogs = pgTable("voice_call_logs", {
+  id: serial("id").primaryKey(),
+  twilioCallSid: text("twilio_call_sid").unique(),
+  patientId: integer("patient_id"),
+  clinicId: integer("clinic_id").notNull(),
+  callerUserId: integer("caller_user_id"),
+  fromNumber: text("from_number").notNull(),
+  toNumber: text("to_number").notNull(),
+  direction: text("direction").notNull().default("outbound"),
+  callType: text("call_type"),
+  purpose: text("purpose"),
+  program: text("program"),
+  status: text("status").notNull().default("initiated"),
+  outcome: text("outcome"),
+  durationSeconds: integer("duration_seconds"),
+  notes: text("notes"),
+  startedAt: timestamp("started_at"),
+  endedAt: timestamp("ended_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertVoiceCallLogSchema = createInsertSchema(voiceCallLogs).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertVoiceCallLog = z.infer<typeof insertVoiceCallLogSchema>;
+export type VoiceCallLog = typeof voiceCallLogs.$inferSelect;
+
+// ============================================================
+// Twilio Voice — Call Schedules (follow-up attempt scheduling)
+// ============================================================
+export const CALL_SCHEDULE_STATUSES = ['scheduled', 'completed', 'canceled'] as const;
+export type CallScheduleStatus = typeof CALL_SCHEDULE_STATUSES[number];
+
+export const voiceCallSchedules = pgTable("voice_call_schedules", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  clinicId: integer("clinic_id").notNull(),
+  assignedTo: integer("assigned_to").notNull(),
+  scheduledDate: date("scheduled_date").notNull(),
+  scheduledTime: text("scheduled_time"),
+  attemptNumber: integer("attempt_number").notNull().default(1),
+  maxAttempts: integer("max_attempts").notNull().default(3),
+  status: text("status").notNull().default("scheduled"),
+  relatedCallLogId: integer("related_call_log_id"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertVoiceCallScheduleSchema = createInsertSchema(voiceCallSchedules).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertVoiceCallSchedule = z.infer<typeof insertVoiceCallScheduleSchema>;
+export type VoiceCallSchedule = typeof voiceCallSchedules.$inferSelect;
+

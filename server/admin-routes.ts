@@ -27,6 +27,12 @@ import { generateSoapNote, createBlankSoapNote, isSoapGenerationConfigured } fro
 import { generateEncounterSummary, isEncounterSummarizationConfigured } from "./encounter-summarizer";
 import { ensureCompatibleFormat } from "./replit_integrations/audio/client";
 
+/** Return a safe error message for client responses, logging the real error server-side. */
+function safeErrorMessage(error: any, fallback: string): string {
+  if (error) console.error(`[SafeError] ${fallback}:`, error.message || error);
+  return fallback;
+}
+
 const INACTIVITY_TIMEOUT_MS = 15 * 60 * 1000;
 const MAX_SESSION_LIFETIME_MS = 4 * 60 * 60 * 1000;
 const MAX_FAILED_ATTEMPTS = 5;
@@ -293,7 +299,7 @@ export async function registerAdminRoutes(app: Express) {
       });
     } catch (error) {
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ success: false, message: "Invalid login data", errors: error.errors });
+        return res.status(400).json({ success: false, message: "Invalid login data" });
       }
       console.error("Admin login error:", error);
       res.status(500).json({ success: false, message: "Login failed" });
@@ -813,7 +819,8 @@ export async function registerAdminRoutes(app: Express) {
       const result = await testAthenaConnection(practice.athenaPracticeId);
       res.json({ success: result.success, message: result.message });
     } catch (error: any) {
-      res.status(500).json({ success: false, message: error.message || "Connection test failed" });
+      console.error("Athena connection test error:", error);
+      res.status(500).json({ success: false, message: "Connection test failed" });
     }
   });
 
@@ -854,7 +861,7 @@ export async function registerAdminRoutes(app: Express) {
       });
     } catch (error: any) {
       console.error("AthenaOne sync error:", error);
-      res.status(500).json({ success: false, message: error.message || "Failed to sync patients from AthenaOne" });
+      res.status(500).json({ success: false, message: "Failed to sync patients from AthenaOne" });
     }
   });
 
@@ -1126,7 +1133,7 @@ export async function registerAdminRoutes(app: Express) {
       res.json(result);
     } catch (error: any) {
       console.error("[Admin] Patient sync error:", error);
-      res.status(500).json({ error: error.message || "Patient sync failed" });
+      res.status(500).json({ error: "Patient sync failed" });
     }
   });
 
@@ -1145,7 +1152,7 @@ export async function registerAdminRoutes(app: Express) {
       }));
       res.json({ success: true, samples });
     } catch (error: any) {
-      res.status(500).json({ success: false, message: error.message });
+      res.status(500).json({ success: false, message: "Internal server error" });
     }
   });
 
@@ -1698,7 +1705,7 @@ export async function registerAdminRoutes(app: Express) {
       });
     } catch (error: any) {
       console.error("ERA upload error:", error);
-      res.status(500).json({ success: false, message: error.message || "Failed to process ERA file" });
+      res.status(500).json({ success: false, message: "Failed to process ERA file" });
     }
   });
 
@@ -1733,7 +1740,7 @@ export async function registerAdminRoutes(app: Express) {
 
       res.json({ success: true, uploads: results });
     } catch (error: any) {
-      res.status(500).json({ success: false, message: error.message });
+      res.status(500).json({ success: false, message: "Internal server error" });
     }
   });
 
@@ -1748,7 +1755,7 @@ export async function registerAdminRoutes(app: Express) {
 
       res.json({ success: true, upload: { ...upload, rawContent: undefined }, lineItems });
     } catch (error: any) {
-      res.status(500).json({ success: false, message: error.message });
+      res.status(500).json({ success: false, message: "Internal server error" });
     }
   });
 
@@ -1807,7 +1814,7 @@ export async function registerAdminRoutes(app: Express) {
         })),
       });
     } catch (error: any) {
-      res.status(500).json({ success: false, message: error.message });
+      res.status(500).json({ success: false, message: "Internal server error" });
     }
   });
 
@@ -1818,7 +1825,7 @@ export async function registerAdminRoutes(app: Express) {
       await db.delete(eraUploads).where(eq(eraUploads.id, id));
       res.json({ success: true });
     } catch (error: any) {
-      res.status(500).json({ success: false, message: error.message });
+      res.status(500).json({ success: false, message: "Internal server error" });
     }
   });
 
@@ -2328,7 +2335,7 @@ export async function registerAdminRoutes(app: Express) {
       res.json({ success: true, soapNote });
     } catch (error: any) {
       console.error("SOAP generation error:", error);
-      res.status(500).json({ success: false, message: error.message || "SOAP note generation failed" });
+      res.status(500).json({ success: false, message: "SOAP note generation failed" });
     }
   });
 
@@ -2408,7 +2415,7 @@ export async function registerAdminRoutes(app: Express) {
       res.json({ success: true, session, transcript });
     } catch (error: any) {
       console.error("Get call session error:", error);
-      res.status(500).json({ success: false, message: error.message });
+      res.status(500).json({ success: false, message: "Internal server error" });
     }
   });
 
@@ -2459,7 +2466,7 @@ export async function registerAdminRoutes(app: Express) {
       res.json({ success: true, summary });
     } catch (error: any) {
       console.error("Encounter summary generation error:", error);
-      res.status(500).json({ success: false, message: error.message || "Summary generation failed" });
+      res.status(500).json({ success: false, message: "Summary generation failed" });
     }
   });
 
@@ -2582,7 +2589,7 @@ export async function registerAdminRoutes(app: Express) {
       }
     } catch (error: any) {
       console.error("Audio upload error:", error);
-      res.status(500).json({ success: false, message: error.message || "Audio upload and transcription failed" });
+      res.status(500).json({ success: false, message: "Audio upload and transcription failed" });
     }
   });
 
@@ -3016,7 +3023,7 @@ export async function registerAdminRoutes(app: Express) {
       res.json(vital);
     } catch (error: any) {
       console.error("Error creating patient vital:", error);
-      res.status(500).json({ message: error.message || "Failed to create vital" });
+      res.status(500).json({ message: "Failed to create vital" });
     }
   });
 
@@ -3042,7 +3049,7 @@ export async function registerAdminRoutes(app: Express) {
       res.json({ success: true });
     } catch (error: any) {
       console.error("Error deleting patient vital:", error);
-      res.status(500).json({ message: error.message || "Failed to delete vital" });
+      res.status(500).json({ message: "Failed to delete vital" });
     }
   });
 
@@ -3099,7 +3106,7 @@ export async function registerAdminRoutes(app: Express) {
       res.json(devices);
     } catch (error: any) {
       console.error("Error fetching Tenovi devices:", error);
-      res.status(500).json({ message: error.message || "Failed to fetch Tenovi devices" });
+      res.status(500).json({ message: "Failed to fetch Tenovi devices" });
     }
   });
 
@@ -3116,7 +3123,7 @@ export async function registerAdminRoutes(app: Express) {
       res.json(measurements);
     } catch (error: any) {
       console.error("Error fetching Tenovi measurements:", error);
-      res.status(500).json({ message: error.message || "Failed to fetch Tenovi measurements" });
+      res.status(500).json({ message: "Failed to fetch Tenovi measurements" });
     }
   });
 
@@ -3127,7 +3134,7 @@ export async function registerAdminRoutes(app: Express) {
       res.json(deviceTypes);
     } catch (error: any) {
       console.error("Error fetching Tenovi device types:", error);
-      res.status(500).json({ message: error.message || "Failed to fetch Tenovi device types" });
+      res.status(500).json({ message: "Failed to fetch Tenovi device types" });
     }
   });
 
@@ -3165,7 +3172,7 @@ export async function registerAdminRoutes(app: Express) {
       res.json(result);
     } catch (error: any) {
       console.error("Error ordering Tenovi device:", error);
-      res.status(500).json({ message: error.message || "Failed to order device" });
+      res.status(500).json({ message: "Failed to order device" });
     }
   });
 
@@ -3197,7 +3204,7 @@ export async function registerAdminRoutes(app: Express) {
       res.json(result);
     } catch (error: any) {
       console.error("Error ordering Tenovi replacement:", error);
-      res.status(500).json({ message: error.message || "Failed to order replacement" });
+      res.status(500).json({ message: "Failed to order replacement" });
     }
   });
 
@@ -3211,7 +3218,7 @@ export async function registerAdminRoutes(app: Express) {
       res.json(result);
     } catch (error: any) {
       console.error("Error fetching Tenovi bulk orders:", error);
-      res.status(500).json({ message: error.message || "Failed to fetch bulk orders" });
+      res.status(500).json({ message: "Failed to fetch bulk orders" });
     }
   });
 
@@ -3222,7 +3229,7 @@ export async function registerAdminRoutes(app: Express) {
         .where(eq(rpmThresholdConfigs.patientId, patientId));
       res.json(configs);
     } catch (error: any) {
-      res.status(500).json({ message: error.message });
+      res.status(500).json({ message: "Internal server error" });
     }
   });
 
@@ -3267,7 +3274,7 @@ export async function registerAdminRoutes(app: Express) {
       }).returning();
       res.json(config);
     } catch (error: any) {
-      res.status(500).json({ message: error.message });
+      res.status(500).json({ message: "Internal server error" });
     }
   });
 
@@ -3282,7 +3289,7 @@ export async function registerAdminRoutes(app: Express) {
         ));
       res.json({ success: true });
     } catch (error: any) {
-      res.status(500).json({ message: error.message });
+      res.status(500).json({ message: "Internal server error" });
     }
   });
 
@@ -3298,7 +3305,7 @@ export async function registerAdminRoutes(app: Express) {
         .limit(50);
       res.json(alerts);
     } catch (error: any) {
-      res.status(500).json({ message: error.message });
+      res.status(500).json({ message: "Internal server error" });
     }
   });
 
@@ -3310,7 +3317,7 @@ export async function registerAdminRoutes(app: Express) {
         .where(eq(rpmThresholdAlerts.id, alertId));
       res.json({ success: true });
     } catch (error: any) {
-      res.status(500).json({ message: error.message });
+      res.status(500).json({ message: "Internal server error" });
     }
   });
 
@@ -3322,7 +3329,7 @@ export async function registerAdminRoutes(app: Express) {
         .where(eq(rpmThresholdAlerts.patientId, patientId));
       res.json({ success: true });
     } catch (error: any) {
-      res.status(500).json({ message: error.message });
+      res.status(500).json({ message: "Internal server error" });
     }
   });
 
@@ -3411,7 +3418,7 @@ export async function registerAdminRoutes(app: Express) {
       }
       res.json({ alerts: newAlerts, totalChecked: measurements.length });
     } catch (error: any) {
-      res.status(500).json({ message: error.message });
+      res.status(500).json({ message: "Internal server error" });
     }
   });
 

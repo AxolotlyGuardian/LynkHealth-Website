@@ -38,8 +38,8 @@ app.use(helmet({
       styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
       fontSrc: ["'self'", "https://fonts.gstatic.com"],
       imgSrc: ["'self'", "data:", "https:", "blob:"],
-      connectSrc: ["'self'", "https://www.google-analytics.com", "https://api.secure.thoroughcare.com"],
-      mediaSrc: ["'self'", "blob:"],
+      connectSrc: ["'self'", "https://www.google-analytics.com", "https://api.secure.thoroughcare.com", "wss://*.twilio.com", "https://*.twilio.com", "https://eventgw.twilio.com"],
+      mediaSrc: ["'self'", "blob:", "https://media.twiliocdn.com"],
       frameSrc: ["'none'"],
       objectSrc: ["'none'"],
       baseUri: ["'self'"],
@@ -127,6 +127,8 @@ const PHI_ENDPOINTS = [
   "/api/admin/audit-logs",
   "/api/admin/calls",
   "/api/admin/time-entries",
+  "/api/voice/call-logs",
+  "/api/voice/patient-lookup",
 ];
 
 app.use((req, res, next) => {
