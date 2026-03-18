@@ -3,6 +3,7 @@ import { Users, ClipboardList, LayoutDashboard, LogOut, Home, CheckSquare, Calen
 import lynkHealthLogo from "@assets/LOGO-Lynk_Health_1749182161866.png";
 import { getAdminUser, hasPermission, clearAdminAuth, adminFetch, updateAdminUser } from "@/lib/admin-auth";
 import TimeTracker from "@/components/clinical/time-tracker";
+import { VoiceProvider, VoicePanel } from "@/components/voice";
 import type { ReactNode } from "react";
 import { useState } from "react";
 import {
@@ -159,7 +160,10 @@ export default function ClinicalLayout({ children }: { children: ReactNode }) {
     window.location.href = "/admin/login";
   };
 
+  const showVoice = hasPermission("MAKE_VOICE_CALLS");
+
   return (
+    <VoiceProvider>
     <div className="min-h-screen flex flex-col bg-slate-50">
       <header className="h-14 bg-white border-b border-slate-200 fixed top-0 left-0 right-0 z-20 flex items-center px-4 gap-4">
         <Link href="/clinical/dashboard" className="flex items-center gap-2 w-52 shrink-0">
@@ -273,5 +277,6 @@ export default function ClinicalLayout({ children }: { children: ReactNode }) {
       </div>
       {isCareManager && <TimeTracker />}
     </div>
+    </VoiceProvider>
   );
 }

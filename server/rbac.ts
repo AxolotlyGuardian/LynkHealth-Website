@@ -58,6 +58,11 @@ export enum Permission {
   VIEW_FORMS = "VIEW_FORMS",
   MANAGE_FORMS = "MANAGE_FORMS",
 
+  // Twilio Voice — Click-to-Call
+  VIEW_VOICE_CALLS = "VIEW_VOICE_CALLS",
+  MAKE_VOICE_CALLS = "MAKE_VOICE_CALLS",
+  MANAGE_CLINIC_PHONES = "MANAGE_CLINIC_PHONES",
+
   MANAGE_SUPER_ADMINS = "MANAGE_SUPER_ADMINS",
   DROP_IN_ANY_PRACTICE = "DROP_IN_ANY_PRACTICE",
   DROP_IN_ASSIGNED_PRACTICES = "DROP_IN_ASSIGNED_PRACTICES",
@@ -108,6 +113,8 @@ const ROLE_DEFAULT_PERMISSIONS: Record<string, Permission[]> = {
     Permission.VIEW_TIME_ENTRIES,
     Permission.MANAGE_TIME_ENTRIES,
     Permission.VIEW_ENROLLMENT,
+    Permission.VIEW_VOICE_CALLS,
+    Permission.MAKE_VOICE_CALLS,
     Permission.DROP_IN_ASSIGNED_PRACTICES,
   ],
 
@@ -117,6 +124,8 @@ const ROLE_DEFAULT_PERMISSIONS: Record<string, Permission[]> = {
     Permission.MANAGE_ENROLLMENT,
     Permission.MANAGE_PATIENTS,
     Permission.VIEW_INQUIRIES,
+    Permission.VIEW_VOICE_CALLS,
+    Permission.MAKE_VOICE_CALLS,
     Permission.DROP_IN_ASSIGNED_PRACTICES,
   ],
 

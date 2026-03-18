@@ -109,7 +109,7 @@ export function registerEligibilityImportRoutes(app: Express) {
         try {
           rows = parse(csvText, { columns: true, skip_empty_lines: true, trim: true });
         } catch (parseErr: any) {
-          return res.status(400).json({ error: `CSV parse error: ${parseErr.message}` });
+          return res.status(400).json({ error: "CSV file could not be parsed. Please check the format and try again." });
         }
 
         if (rows.length === 0) return res.status(400).json({ error: "CSV file is empty" });
@@ -176,7 +176,7 @@ export function registerEligibilityImportRoutes(app: Express) {
         try {
           rows = parse(csvText, { columns: true, skip_empty_lines: true, trim: true });
         } catch (parseErr: any) {
-          return res.status(400).json({ error: `CSV parse error: ${parseErr.message}` });
+          return res.status(400).json({ error: "CSV file could not be parsed. Please check the format and try again." });
         }
 
         if (rows.length === 0) return res.status(400).json({ error: "CSV file is empty" });

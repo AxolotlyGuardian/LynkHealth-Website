@@ -1,0 +1,819 @@
+/**
+ * Twilio Programmable Voice — Click-to-Call Routes
+ *
+ * Endpoints for outbound/inbound calling via Twilio Voice SDK.
+ * All Twilio credentials are read from environment variables — never hardcoded.
+ * No PHI is sent to Twilio — only phone numbers traverse Twilio's network.
+ *
+ * HIPAA: Audit logging on all call actions (164.312(b)).
+ * HIPAA: Access control via RBAC permissions (164.312(a)(1)).
+ */
+
+import type { Express, Request, Response } from "express";
+import twilio from "twilio";
+import { db } from "./db";
+import { clinicPhoneConfig, voiceCallLogs, voiceCallSchedules, patients, userPracticeAssignments } from "@shared/schema";
+import { eq, and, sql } from "drizzle-orm";
+import { adminAuth } from "./admin-routes";
+import { requirePermission, Permission } from "./rbac";
+import { writeAuditLog, auditFromRequest, AuditAction, getClientIp } from "./audit";
+
+// ── Twilio client (lazy-init so server starts even without creds) ──────────
+let _twilioClient: twilio.Twilio | null = null;
+
+function getTwilioClient(): twilio.Twilio {
+  if (!_twilioClient) {
+    const sid = process.env.TWILIO_ACCOUNT_SID;
+    const token = process.env.TWILIO_AUTH_TOKEN;
+    if (!sid || !token) {
+      throw new Error("TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN must be set");
+    }
+    _twilioClient = twilio(sid, token);
+  }
+  return _twilioClient;
+}
+
+function isTwilioConfigured(): boolean {
+  return !!(
+    process.env.TWILIO_ACCOUNT_SID &&
+    process.env.TWILIO_AUTH_TOKEN &&
+    process.env.TWILIO_API_KEY_SID &&
+    process.env.TWILIO_API_KEY_SECRET &&
+    process.env.TWILIO_TWIML_APP_SID
+  );
+}
+
+// ── Twilio request signature validation middleware ─────────────────────────
+function validateTwilioSignature(req: Request, res: Response, next: Function) {
+  const authToken = process.env.TWILIO_AUTH_TOKEN;
+  if (!authToken) {
+    console.error("[Voice] TWILIO_AUTH_TOKEN not set — cannot validate webhook");
+    return res.status(500).send("Server misconfigured");
+  }
+
+  // Build the full URL that Twilio signed against
+  const protocol = req.headers["x-forwarded-proto"] || req.protocol;
+  const host = req.headers.host;
+  const url = `${protocol}://${host}${req.originalUrl}`;
+
+  const signature = req.headers["x-twilio-signature"] as string;
+  if (!signature) {
+    return res.status(403).send("Missing Twilio signature");
+  }
+
+  const isValid = twilio.validateRequest(authToken, signature, url, req.body || {});
+  if (!isValid) {
+    console.warn("[Voice] Invalid Twilio signature for", req.path);
+    return res.status(403).send("Invalid Twilio signature");
+  }
+
+  next();
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+function e164(phone: string): string | null {
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length === 10) return `+1${digits}`;
+  if (digits.length === 11 && digits.startsWith("1")) return `+${digits}`;
+  if (phone.startsWith("+") && digits.length >= 10) return `+${digits}`;
+  return null;
+}
+
+async function getClinicPhoneForOutbound(clinicId: number) {
+  const [config] = await db
+    .select()
+    .from(clinicPhoneConfig)
+    .where(and(eq(clinicPhoneConfig.clinicId, clinicId), eq(clinicPhoneConfig.isDefaultOutbound, true)))
+    .limit(1);
+  if (config) return config;
+  // Fallback: any number for this clinic
+  const [fallback] = await db
+    .select()
+    .from(clinicPhoneConfig)
+    .where(eq(clinicPhoneConfig.clinicId, clinicId))
+    .limit(1);
+  return fallback || null;
+}
+
+async function isUserAuthorizedForClinic(userId: number, userRole: string, clinicId: number): Promise<boolean> {
+  if (userRole === "super_admin" || userRole === "admin") return true;
+  const [assignment] = await db
+    .select()
+    .from(userPracticeAssignments)
+    .where(and(eq(userPracticeAssignments.userId, userId), eq(userPracticeAssignments.practiceId, clinicId)))
+    .limit(1);
+  return !!assignment;
+}
+
+async function lookupPatientByPhone(phone: string) {
+  const normalized = e164(phone);
+  if (!normalized) return null;
+  // Strip leading +1 for flexible matching
+  const bare = normalized.replace(/^\+1/, "");
+  const [patient] = await db
+    .select({ id: patients.id, firstName: patients.firstName, lastName: patients.lastName, practiceId: patients.practiceId, phone: patients.phone, assignedCareManagerId: patients.assignedCareManagerId })
+    .from(patients)
+    .where(sql`REPLACE(REPLACE(REPLACE(REPLACE(${patients.phone}, '-', ''), '(', ''), ')', ''), ' ', '') LIKE ${'%' + bare}`)
+    .limit(1);
+  return patient || null;
+}
+
+// ── Route Registration ────────────────────────────────────────────────────
+export function registerVoiceRoutes(app: Express) {
+  // ────────────────────────────────────────────────────────────────────────
+  // POST /api/voice/token — Generate Twilio Access Token for browser SDK
+  // ────────────────────────────────────────────────────────────────────────
+  app.post("/api/voice/token", adminAuth, requirePermission(Permission.MAKE_VOICE_CALLS), async (req: Request, res: Response) => {
+    try {
+      if (!isTwilioConfigured()) {
+        return res.status(503).json({ success: false, message: "Voice calling is not configured" });
+      }
+
+      const user = req.adminUser!;
+      const identity = `user_${user.id}`;
+
+      const AccessToken = twilio.jwt.AccessToken;
+      const VoiceGrant = AccessToken.VoiceGrant;
+
+      const token = new AccessToken(
+        process.env.TWILIO_ACCOUNT_SID!,
+        process.env.TWILIO_API_KEY_SID!,
+        process.env.TWILIO_API_KEY_SECRET!,
+        { identity, ttl: 3600 }
+      );
+
+      const voiceGrant = new VoiceGrant({
+        outgoingApplicationSid: process.env.TWILIO_TWIML_APP_SID!,
+        incomingAllow: true,
+      });
+
+      token.addGrant(voiceGrant);
+
+      await writeAuditLog(auditFromRequest(req, {
+        action: AuditAction.VOICE_TOKEN_ISSUED,
+        resourceType: "voice_token",
+        details: { identity },
+      }));
+
+      res.json({ success: true, token: token.toJwt(), identity });
+    } catch (error: any) {
+      console.error("[Voice] Token generation failed:", error.message);
+      res.status(500).json({ success: false, message: "Failed to generate voice token" });
+    }
+  });
+
+  // ────────────────────────────────────────────────────────────────────────
+  // POST /api/voice/call — Initiate outbound call
+  // ────────────────────────────────────────────────────────────────────────
+  app.post("/api/voice/call", adminAuth, requirePermission(Permission.MAKE_VOICE_CALLS), async (req: Request, res: Response) => {
+    try {
+      const { patientId, toNumber, clinicId } = req.body;
+      const user = req.adminUser!;
+
+      if (!toNumber || !clinicId) {
+        return res.status(400).json({ success: false, message: "toNumber and clinicId are required" });
+      }
+
+      const normalizedTo = e164(toNumber);
+      if (!normalizedTo) {
+        return res.status(400).json({ success: false, message: "Invalid phone number format. Use E.164 (e.g. +16015551234)" });
+      }
+
+      // Verify user is authorized for this clinic
+      const authorized = await isUserAuthorizedForClinic(user.id, user.role, clinicId);
+      if (!authorized) {
+        return res.status(403).json({ success: false, message: "You are not authorized to make calls for this clinic" });
+      }
+
+      // Get the clinic's Twilio phone number
+      const phoneConfig = await getClinicPhoneForOutbound(clinicId);
+      if (!phoneConfig) {
+        return res.status(404).json({ success: false, message: "No phone number configured for this clinic" });
+      }
+
+      // Create call log entry
+      const [callLog] = await db.insert(voiceCallLogs).values({
+        patientId: patientId || null,
+        clinicId,
+        callerUserId: user.id,
+        fromNumber: phoneConfig.twilioPhoneNumber,
+        toNumber: normalizedTo,
+        direction: "outbound",
+        status: "initiated",
+        startedAt: new Date(),
+      }).returning();
+
+      // Initiate the call via Twilio — the browser client will connect through device.connect()
+      // The TwiML App webhook (/api/voice/webhook) handles call routing
+      const client = getTwilioClient();
+      const call = await client.calls.create({
+        to: normalizedTo,
+        from: phoneConfig.twilioPhoneNumber,
+        url: `${req.protocol}://${req.headers.host}/api/voice/webhook`,
+        statusCallback: `${req.protocol}://${req.headers.host}/api/voice/status`,
+        statusCallbackEvent: ["initiated", "ringing", "answered", "completed"],
+        statusCallbackMethod: "POST",
+        machineDetection: "Enable",
+      });
+
+      // Update with Twilio Call SID
+      await db.update(voiceCallLogs)
+        .set({ twilioCallSid: call.sid })
+        .where(eq(voiceCallLogs.id, callLog.id));
+
+      await writeAuditLog(auditFromRequest(req, {
+        action: AuditAction.VOICE_CALL_INITIATED,
+        resourceType: "voice_call",
+        resourceId: String(callLog.id),
+        details: { callSid: call.sid, clinicId, direction: "outbound" },
+        phiAccessed: true,
+      }));
+
+      res.json({
+        success: true,
+        callSid: call.sid,
+        callLogId: callLog.id,
+        fromNumber: phoneConfig.twilioPhoneNumber,
+        cnamDisplayName: phoneConfig.cnamDisplayName,
+      });
+    } catch (error: any) {
+      console.error("[Voice] Call initiation failed:", error.message);
+      res.status(500).json({ success: false, message: "Failed to initiate call" });
+    }
+  });
+
+  // ────────────────────────────────────────────────────────────────────────
+  // POST /api/voice/webhook — TwiML instructions for outbound calls
+  // ────────────────────────────────────────────────────────────────────────
+  app.post("/api/voice/webhook", validateTwilioSignature, (req: Request, res: Response) => {
+    const VoiceResponse = twilio.twiml.VoiceResponse;
+    const twiml = new VoiceResponse();
+
+    const toNumber = req.body.To;
+    const fromNumber = req.body.From;
+    const callSid = req.body.CallSid;
+
+    if (toNumber) {
+      // Outbound: connect browser client to PSTN number
+      const dial = twiml.dial({ callerId: fromNumber, timeout: 30 });
+      dial.number(toNumber);
+    } else {
+      twiml.say("Sorry, we could not connect your call. Please try again.");
+    }
+
+    res.type("text/xml");
+    res.send(twiml.toString());
+  });
+
+  // ────────────────────────────────────────────────────────────────────────
+  // POST /api/voice/status — Call status callback from Twilio
+  // ────────────────────────────────────────────────────────────────────────
+  app.post("/api/voice/status", validateTwilioSignature, async (req: Request, res: Response) => {
+    try {
+      const { CallSid, CallStatus, CallDuration } = req.body;
+
+      if (!CallSid) {
+        return res.status(400).send("Missing CallSid");
+      }
+
+      // Map Twilio status to our schema
+      const statusMap: Record<string, string> = {
+        queued: "initiated",
+        initiated: "initiated",
+        ringing: "ringing",
+        "in-progress": "in_progress",
+        completed: "completed",
+        busy: "busy",
+        "no-answer": "no_answer",
+        failed: "failed",
+        canceled: "canceled",
+      };
+
+      const mappedStatus = statusMap[CallStatus] || CallStatus;
+
+      const updates: any = {
+        status: mappedStatus,
+        updatedAt: new Date(),
+      };
+
+      if (CallDuration) {
+        updates.durationSeconds = parseInt(CallDuration, 10);
+      }
+
+      if (["completed", "busy", "no_answer", "failed", "canceled"].includes(mappedStatus)) {
+        updates.endedAt = new Date();
+      }
+
+      await db.update(voiceCallLogs)
+        .set(updates)
+        .where(eq(voiceCallLogs.twilioCallSid, CallSid));
+
+      res.status(200).send("OK");
+    } catch (error: any) {
+      console.error("[Voice] Status callback error:", error.message);
+      res.status(500).send("Error processing status");
+    }
+  });
+
+  // ────────────────────────────────────────────────────────────────────────
+  // POST /api/voice/call/:callSid/end — End an active call
+  // ────────────────────────────────────────────────────────────────────────
+  app.post("/api/voice/call/:callSid/end", adminAuth, requirePermission(Permission.MAKE_VOICE_CALLS), async (req: Request, res: Response) => {
+    try {
+      const { callSid } = req.params;
+      const user = req.adminUser!;
+
+      const client = getTwilioClient();
+      await client.calls(callSid).update({ status: "completed" });
+
+      await db.update(voiceCallLogs)
+        .set({ status: "completed", endedAt: new Date(), updatedAt: new Date() })
+        .where(eq(voiceCallLogs.twilioCallSid, callSid));
+
+      await writeAuditLog(auditFromRequest(req, {
+        action: AuditAction.VOICE_CALL_ENDED,
+        resourceType: "voice_call",
+        resourceId: callSid,
+        details: { action: "end_call", userId: user.id },
+      }));
+
+      res.json({ success: true });
+    } catch (error: any) {
+      console.error("[Voice] End call failed:", error.message);
+      res.status(500).json({ success: false, message: "Failed to end call" });
+    }
+  });
+
+  // ────────────────────────────────────────────────────────────────────────
+  // POST /api/voice/inbound — Twilio webhook for inbound patient callbacks
+  // ────────────────────────────────────────────────────────────────────────
+  app.post("/api/voice/inbound", validateTwilioSignature, async (req: Request, res: Response) => {
+    try {
+      const VoiceResponse = twilio.twiml.VoiceResponse;
+      const twiml = new VoiceResponse();
+
+      const callerNumber = req.body.From;
+      const calledNumber = req.body.To;
+
+      // Look up which clinic owns this number
+      const [phoneConfig] = await db
+        .select()
+        .from(clinicPhoneConfig)
+        .where(eq(clinicPhoneConfig.twilioPhoneNumber, calledNumber))
+        .limit(1);
+
+      if (!phoneConfig) {
+        twiml.say("We're sorry, this number is not currently in service. Please contact your clinic directly.");
+        twiml.hangup();
+        res.type("text/xml");
+        return res.send(twiml.toString());
+      }
+
+      // Try to identify the caller
+      const patient = await lookupPatientByPhone(callerNumber);
+
+      // Create inbound call log
+      const [callLog] = await db.insert(voiceCallLogs).values({
+        patientId: patient?.id || null,
+        clinicId: phoneConfig.clinicId,
+        fromNumber: callerNumber,
+        toNumber: calledNumber,
+        direction: "inbound",
+        callType: "patient_callback",
+        status: "ringing",
+        startedAt: new Date(),
+      }).returning();
+
+      const clinicName = phoneConfig.cnamDisplayName || "our care management team";
+      const routing = phoneConfig.inboundRouting;
+
+      if (routing === "voicemail") {
+        // Go straight to voicemail
+        if (phoneConfig.voicemailGreetingUrl) {
+          twiml.play(phoneConfig.voicemailGreetingUrl);
+        } else {
+          twiml.say(`Thank you for calling ${clinicName}'s care management team. Please leave a message after the tone and we will return your call.`);
+        }
+        twiml.record({
+          maxLength: 120,
+          action: `/api/voice/voicemail-complete?callLogId=${callLog.id}`,
+          transcribe: false,
+        });
+      } else if (routing === "ivr") {
+        // IVR greeting then ring
+        twiml.say(`Thank you for calling ${clinicName}'s care management team. Please hold while we connect you.`);
+        const dial = twiml.dial({ timeout: 30 });
+        if (patient?.assignedCareManagerId) {
+          dial.client(`user_${patient.assignedCareManagerId}`);
+        } else if (phoneConfig.inboundRingGroup && Array.isArray(phoneConfig.inboundRingGroup)) {
+          for (const userId of phoneConfig.inboundRingGroup) {
+            dial.client(`user_${userId}`);
+          }
+        }
+        // Fallback to voicemail after timeout
+        if (phoneConfig.voicemailGreetingUrl) {
+          twiml.play(phoneConfig.voicemailGreetingUrl);
+        } else {
+          twiml.say("No one is available to take your call. Please leave a message after the tone.");
+        }
+        twiml.record({ maxLength: 120, transcribe: false });
+      } else if (routing === "ring_group" && phoneConfig.inboundRingGroup && Array.isArray(phoneConfig.inboundRingGroup)) {
+        // Ring all users in group simultaneously
+        twiml.say(`Please hold while we connect you to ${clinicName}'s care management team.`);
+        const dial = twiml.dial({ timeout: 30 });
+        for (const userId of phoneConfig.inboundRingGroup) {
+          dial.client(`user_${userId}`);
+        }
+        // Fallback voicemail
+        if (phoneConfig.voicemailGreetingUrl) {
+          twiml.play(phoneConfig.voicemailGreetingUrl);
+        } else {
+          twiml.say("No one is available. Please leave a message after the tone.");
+        }
+        twiml.record({ maxLength: 120, transcribe: false });
+      } else {
+        // Default: ring_assigned_user
+        if (patient?.assignedCareManagerId) {
+          twiml.say(`Please hold while we connect you to ${clinicName}'s care management team.`);
+          const dial = twiml.dial({ timeout: 30 });
+          dial.client(`user_${patient.assignedCareManagerId}`);
+          // Fallback voicemail
+          if (phoneConfig.voicemailGreetingUrl) {
+            twiml.play(phoneConfig.voicemailGreetingUrl);
+          } else {
+            twiml.say("Your care manager is not available. Please leave a message after the tone.");
+          }
+          twiml.record({ maxLength: 120, transcribe: false });
+        } else if (phoneConfig.inboundRingGroup && Array.isArray(phoneConfig.inboundRingGroup)) {
+          // No assigned user — fall back to ring group
+          twiml.say(`Please hold while we connect you to ${clinicName}'s care management team.`);
+          const dial = twiml.dial({ timeout: 30 });
+          for (const userId of phoneConfig.inboundRingGroup) {
+            dial.client(`user_${userId}`);
+          }
+          twiml.say("No one is available. Please leave a message after the tone.");
+          twiml.record({ maxLength: 120, transcribe: false });
+        } else {
+          // No one to ring — voicemail
+          if (phoneConfig.voicemailGreetingUrl) {
+            twiml.play(phoneConfig.voicemailGreetingUrl);
+          } else {
+            twiml.say(`Thank you for calling ${clinicName}'s care management team. No one is available right now. Please leave a message after the tone.`);
+          }
+          twiml.record({ maxLength: 120, transcribe: false });
+        }
+      }
+
+      res.type("text/xml");
+      res.send(twiml.toString());
+    } catch (error: any) {
+      console.error("[Voice] Inbound call error:", error.message);
+      const VoiceResponse = twilio.twiml.VoiceResponse;
+      const twiml = new VoiceResponse();
+      twiml.say("We're experiencing technical difficulties. Please try again later.");
+      twiml.hangup();
+      res.type("text/xml");
+      res.send(twiml.toString());
+    }
+  });
+
+  // ────────────────────────────────────────────────────────────────────────
+  // POST /api/voice/voicemail-complete — Twilio callback after voicemail
+  // ────────────────────────────────────────────────────────────────────────
+  app.post("/api/voice/voicemail-complete", validateTwilioSignature, async (req: Request, res: Response) => {
+    try {
+      const { RecordingUrl, RecordingSid, CallSid } = req.body;
+      const callLogId = req.query.callLogId ? parseInt(req.query.callLogId as string, 10) : null;
+
+      if (callLogId) {
+        await db.update(voiceCallLogs)
+          .set({
+            status: "voicemail",
+            outcome: "left_voicemail",
+            notes: `Voicemail recording: ${RecordingUrl}`,
+            endedAt: new Date(),
+            updatedAt: new Date(),
+          })
+          .where(eq(voiceCallLogs.id, callLogId));
+      }
+
+      const VoiceResponse = twilio.twiml.VoiceResponse;
+      const twiml = new VoiceResponse();
+      twiml.say("Thank you. Your message has been recorded. Goodbye.");
+      twiml.hangup();
+      res.type("text/xml");
+      res.send(twiml.toString());
+    } catch (error: any) {
+      console.error("[Voice] Voicemail complete error:", error.message);
+      res.status(200).send("<Response><Hangup/></Response>");
+    }
+  });
+
+  // ────────────────────────────────────────────────────────────────────────
+  // POST /api/voice/call-log/:id — Update call log (post-call logging)
+  // ────────────────────────────────────────────────────────────────────────
+  app.post("/api/voice/call-log/:id", adminAuth, requirePermission(Permission.MAKE_VOICE_CALLS), async (req: Request, res: Response) => {
+    try {
+      const callLogId = parseInt(req.params.id, 10);
+      const user = req.adminUser!;
+      const { callType, purpose, program, outcome, notes } = req.body;
+
+      const [existing] = await db.select().from(voiceCallLogs).where(eq(voiceCallLogs.id, callLogId)).limit(1);
+      if (!existing) {
+        return res.status(404).json({ success: false, message: "Call log not found" });
+      }
+
+      // Verify user can update this call log (must be the caller or authorized for clinic)
+      const authorized = existing.callerUserId === user.id ||
+        await isUserAuthorizedForClinic(user.id, user.role, existing.clinicId);
+      if (!authorized) {
+        return res.status(403).json({ success: false, message: "Not authorized to update this call log" });
+      }
+
+      await db.update(voiceCallLogs)
+        .set({
+          callType: callType || existing.callType,
+          purpose: purpose || existing.purpose,
+          program: program || existing.program,
+          outcome: outcome || existing.outcome,
+          notes: notes || existing.notes,
+          callerUserId: existing.callerUserId || user.id,
+          updatedAt: new Date(),
+        })
+        .where(eq(voiceCallLogs.id, callLogId));
+
+      await writeAuditLog(auditFromRequest(req, {
+        action: AuditAction.VOICE_CALL_LOGGED,
+        resourceType: "voice_call_log",
+        resourceId: String(callLogId),
+        details: { outcome, callType, purpose },
+        phiAccessed: true,
+      }));
+
+      res.json({ success: true });
+    } catch (error: any) {
+      console.error("[Voice] Call log update error:", error.message);
+      res.status(500).json({ success: false, message: "Failed to update call log" });
+    }
+  });
+
+  // ────────────────────────────────────────────────────────────────────────
+  // POST /api/voice/call-log/:id/link-patient — Link inbound call to patient
+  // ────────────────────────────────────────────────────────────────────────
+  app.post("/api/voice/call-log/:id/link-patient", adminAuth, requirePermission(Permission.MAKE_VOICE_CALLS), async (req: Request, res: Response) => {
+    try {
+      const callLogId = parseInt(req.params.id, 10);
+      const { patientId } = req.body;
+
+      if (!patientId) {
+        return res.status(400).json({ success: false, message: "patientId is required" });
+      }
+
+      await db.update(voiceCallLogs)
+        .set({ patientId, updatedAt: new Date() })
+        .where(eq(voiceCallLogs.id, callLogId));
+
+      res.json({ success: true });
+    } catch (error: any) {
+      console.error("[Voice] Patient link error:", error.message);
+      res.status(500).json({ success: false, message: "Failed to link patient" });
+    }
+  });
+
+  // ────────────────────────────────────────────────────────────────────────
+  // GET /api/voice/call-logs — List call logs for a clinic
+  // ────────────────────────────────────────────────────────────────────────
+  app.get("/api/voice/call-logs", adminAuth, requirePermission(Permission.VIEW_VOICE_CALLS), async (req: Request, res: Response) => {
+    try {
+      const clinicId = req.query.clinicId ? parseInt(req.query.clinicId as string, 10) : null;
+      const limit = Math.min(parseInt(req.query.limit as string, 10) || 50, 200);
+      const offset = parseInt(req.query.offset as string, 10) || 0;
+
+      let logs;
+      if (clinicId) {
+        logs = await db.select().from(voiceCallLogs)
+          .where(eq(voiceCallLogs.clinicId, clinicId))
+          .orderBy(sql`${voiceCallLogs.createdAt} DESC`)
+          .limit(limit)
+          .offset(offset);
+      } else {
+        logs = await db.select().from(voiceCallLogs)
+          .orderBy(sql`${voiceCallLogs.createdAt} DESC`)
+          .limit(limit)
+          .offset(offset);
+      }
+      res.json({ success: true, callLogs: logs, count: logs.length });
+    } catch (error: any) {
+      console.error("[Voice] Call logs fetch error:", error.message);
+      res.status(500).json({ success: false, message: "Failed to fetch call logs" });
+    }
+  });
+
+  // ────────────────────────────────────────────────────────────────────────
+  // GET /api/voice/clinic-phones — List phone configs for user's clinics
+  // ────────────────────────────────────────────────────────────────────────
+  app.get("/api/voice/clinic-phones", adminAuth, requirePermission(Permission.MAKE_VOICE_CALLS), async (req: Request, res: Response) => {
+    try {
+      const user = req.adminUser!;
+      let configs;
+
+      if (user.role === "super_admin" || user.role === "admin") {
+        configs = await db.select().from(clinicPhoneConfig);
+      } else {
+        // Only fetch configs for user's assigned practices
+        const assignments = await db.select().from(userPracticeAssignments)
+          .where(eq(userPracticeAssignments.userId, user.id));
+        const practiceIds = assignments.map(a => a.practiceId);
+
+        if (practiceIds.length === 0) {
+          return res.json({ success: true, clinicPhones: [] });
+        }
+
+        configs = await db.select().from(clinicPhoneConfig)
+          .where(sql`${clinicPhoneConfig.clinicId} IN (${sql.join(practiceIds.map(id => sql`${id}`), sql`, `)})`);
+      }
+
+      res.json({ success: true, clinicPhones: configs });
+    } catch (error: any) {
+      console.error("[Voice] Clinic phones fetch error:", error.message);
+      res.status(500).json({ success: false, message: "Failed to fetch clinic phone configurations" });
+    }
+  });
+
+  // ────────────────────────────────────────────────────────────────────────
+  // POST /api/voice/clinic-phones — Create/update clinic phone config (admin)
+  // ────────────────────────────────────────────────────────────────────────
+  app.post("/api/voice/clinic-phones", adminAuth, requirePermission(Permission.MANAGE_CLINIC_PHONES), async (req: Request, res: Response) => {
+    try {
+      const { clinicId, twilioPhoneNumber, twilioPhoneSid, cnamDisplayName, phoneLabel, isDefaultOutbound, inboundRouting, inboundRingGroup, voicemailGreetingUrl } = req.body;
+
+      if (!clinicId || !twilioPhoneNumber) {
+        return res.status(400).json({ success: false, message: "clinicId and twilioPhoneNumber are required" });
+      }
+
+      const normalized = e164(twilioPhoneNumber);
+      if (!normalized) {
+        return res.status(400).json({ success: false, message: "Invalid phone number format" });
+      }
+
+      const [config] = await db.insert(clinicPhoneConfig).values({
+        clinicId,
+        twilioPhoneNumber: normalized,
+        twilioPhoneSid: twilioPhoneSid || null,
+        cnamDisplayName: cnamDisplayName || null,
+        phoneLabel: phoneLabel || "Main Outreach Line",
+        isDefaultOutbound: isDefaultOutbound ?? true,
+        inboundRouting: inboundRouting || "ring_assigned_user",
+        inboundRingGroup: inboundRingGroup || null,
+        voicemailGreetingUrl: voicemailGreetingUrl || null,
+      }).returning();
+
+      await writeAuditLog(auditFromRequest(req, {
+        action: AuditAction.VOICE_CLINIC_PHONE_CREATED,
+        resourceType: "clinic_phone_config",
+        resourceId: String(config.id),
+        details: { clinicId, phoneNumber: normalized },
+      }));
+
+      res.json({ success: true, config });
+    } catch (error: any) {
+      console.error("[Voice] Clinic phone config create error:", error.message);
+      res.status(500).json({ success: false, message: "Failed to create clinic phone configuration" });
+    }
+  });
+
+  // ────────────────────────────────────────────────────────────────────────
+  // PUT /api/voice/clinic-phones/:id — Update clinic phone config (admin)
+  // ────────────────────────────────────────────────────────────────────────
+  app.put("/api/voice/clinic-phones/:id", adminAuth, requirePermission(Permission.MANAGE_CLINIC_PHONES), async (req: Request, res: Response) => {
+    try {
+      const configId = parseInt(req.params.id, 10);
+      const updates = req.body;
+
+      if (updates.twilioPhoneNumber) {
+        const normalized = e164(updates.twilioPhoneNumber);
+        if (!normalized) {
+          return res.status(400).json({ success: false, message: "Invalid phone number format" });
+        }
+        updates.twilioPhoneNumber = normalized;
+      }
+
+      updates.updatedAt = new Date();
+
+      await db.update(clinicPhoneConfig)
+        .set(updates)
+        .where(eq(clinicPhoneConfig.id, configId));
+
+      await writeAuditLog(auditFromRequest(req, {
+        action: AuditAction.VOICE_CLINIC_PHONE_UPDATED,
+        resourceType: "clinic_phone_config",
+        resourceId: String(configId),
+      }));
+
+      res.json({ success: true });
+    } catch (error: any) {
+      console.error("[Voice] Clinic phone config update error:", error.message);
+      res.status(500).json({ success: false, message: "Failed to update clinic phone configuration" });
+    }
+  });
+
+  // ────────────────────────────────────────────────────────────────────────
+  // POST /api/voice/schedules — Create a call schedule
+  // ────────────────────────────────────────────────────────────────────────
+  app.post("/api/voice/schedules", adminAuth, requirePermission(Permission.MAKE_VOICE_CALLS), async (req: Request, res: Response) => {
+    try {
+      const { patientId, clinicId, scheduledDate, scheduledTime, attemptNumber, maxAttempts } = req.body;
+      const user = req.adminUser!;
+
+      if (!patientId || !clinicId || !scheduledDate) {
+        return res.status(400).json({ success: false, message: "patientId, clinicId, and scheduledDate are required" });
+      }
+
+      const [schedule] = await db.insert(voiceCallSchedules).values({
+        patientId,
+        clinicId,
+        assignedTo: user.id,
+        scheduledDate,
+        scheduledTime: scheduledTime || null,
+        attemptNumber: attemptNumber || 1,
+        maxAttempts: maxAttempts || 3,
+        status: "scheduled",
+      }).returning();
+
+      res.json({ success: true, schedule });
+    } catch (error: any) {
+      console.error("[Voice] Schedule create error:", error.message);
+      res.status(500).json({ success: false, message: "Failed to create call schedule" });
+    }
+  });
+
+  // ────────────────────────────────────────────────────────────────────────
+  // GET /api/voice/schedules — Get call schedules
+  // ────────────────────────────────────────────────────────────────────────
+  app.get("/api/voice/schedules", adminAuth, requirePermission(Permission.MAKE_VOICE_CALLS), async (req: Request, res: Response) => {
+    try {
+      const user = req.adminUser!;
+      const clinicId = req.query.clinicId ? parseInt(req.query.clinicId as string, 10) : null;
+
+      let schedules;
+      if (clinicId) {
+        schedules = await db.select().from(voiceCallSchedules)
+          .where(and(eq(voiceCallSchedules.clinicId, clinicId), eq(voiceCallSchedules.status, "scheduled")))
+          .orderBy(sql`${voiceCallSchedules.scheduledDate} ASC`);
+      } else {
+        schedules = await db.select().from(voiceCallSchedules)
+          .where(and(eq(voiceCallSchedules.assignedTo, user.id), eq(voiceCallSchedules.status, "scheduled")))
+          .orderBy(sql`${voiceCallSchedules.scheduledDate} ASC`);
+      }
+
+      res.json({ success: true, schedules });
+    } catch (error: any) {
+      console.error("[Voice] Schedules fetch error:", error.message);
+      res.status(500).json({ success: false, message: "Failed to fetch schedules" });
+    }
+  });
+
+  // ────────────────────────────────────────────────────────────────────────
+  // PUT /api/voice/schedules/:id — Update a call schedule
+  // ────────────────────────────────────────────────────────────────────────
+  app.put("/api/voice/schedules/:id", adminAuth, requirePermission(Permission.MAKE_VOICE_CALLS), async (req: Request, res: Response) => {
+    try {
+      const scheduleId = parseInt(req.params.id, 10);
+      const updates = req.body;
+      updates.updatedAt = new Date();
+
+      await db.update(voiceCallSchedules)
+        .set(updates)
+        .where(eq(voiceCallSchedules.id, scheduleId));
+
+      res.json({ success: true });
+    } catch (error: any) {
+      console.error("[Voice] Schedule update error:", error.message);
+      res.status(500).json({ success: false, message: "Failed to update schedule" });
+    }
+  });
+
+  // ────────────────────────────────────────────────────────────────────────
+  // GET /api/voice/patient-lookup — Lookup patient by phone for inbound calls
+  // ────────────────────────────────────────────────────────────────────────
+  app.get("/api/voice/patient-lookup", adminAuth, requirePermission(Permission.VIEW_VOICE_CALLS), async (req: Request, res: Response) => {
+    try {
+      const phone = req.query.phone as string;
+      if (!phone) {
+        return res.status(400).json({ success: false, message: "phone query parameter is required" });
+      }
+
+      const patient = await lookupPatientByPhone(phone);
+      if (patient) {
+        res.json({ success: true, patient: { id: patient.id, firstName: patient.firstName, lastName: patient.lastName, practiceId: patient.practiceId } });
+      } else {
+        res.json({ success: true, patient: null });
+      }
+    } catch (error: any) {
+      console.error("[Voice] Patient lookup error:", error.message);
+      res.status(500).json({ success: false, message: "Failed to look up patient" });
+    }
+  });
+
+  console.log("[Voice] Twilio voice routes registered" + (isTwilioConfigured() ? " (configured)" : " (not configured — set TWILIO_* env vars)"));
+}

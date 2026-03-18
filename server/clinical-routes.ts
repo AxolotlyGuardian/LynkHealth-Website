@@ -3158,7 +3158,7 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
       const rule = await storage.createOutreachRule(data);
       res.status(201).json(rule);
     } catch (error: any) {
-      res.status(400).json({ error: error.message });
+      res.status(400).json({ error: "Invalid request" });
     }
   });
 
@@ -3168,7 +3168,7 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
       const rule = await storage.updateOutreachRule(id, req.body);
       res.json(rule);
     } catch (error: any) {
-      res.status(400).json({ error: error.message });
+      res.status(400).json({ error: "Invalid request" });
     }
   });
 
@@ -3177,7 +3177,7 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
       await storage.deleteOutreachRule(parseInt(req.params.id));
       res.json({ success: true });
     } catch (error: any) {
-      res.status(400).json({ error: error.message });
+      res.status(400).json({ error: "Invalid request" });
     }
   });
 

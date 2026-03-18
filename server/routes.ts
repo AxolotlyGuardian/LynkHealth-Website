@@ -14,6 +14,7 @@ import { registerMfaRoutes } from "./mfa";
 import { registerEligibilityImportRoutes } from "./eligibility-import-routes";
 import { registerConsentRoutes } from "./consent-routes";
 import { registerTenoviWebhook } from "./tenovi-webhook";
+import { registerVoiceRoutes } from "./voice-routes";
 import { writeAuditLog, AuditAction, getClientIp } from "./audit";
 
 // Initialize Mailchimp
@@ -309,6 +310,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerPortalRoutes(app);
   registerReportsRoutes(app);
   registerMfaRoutes(app);
+  registerVoiceRoutes(app);
   await seedAdminUsers();
   await seedBillingCodes();
 
