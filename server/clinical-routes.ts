@@ -4026,4 +4026,124 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
     }
   });
 
+  // ============================================================
+  // Calls Center — cross-patient call log
+  // ============================================================
+
+  app.get("/api/clinical/calls", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const practiceId: number | null = req.practiceId ?? null;
+      const { outcome, contactType, from, to, limit: limitParam } = req.query as Record<string, string>;
+      const limitVal = Math.min(parseInt(limitParam || "200"), 500);
+
+      let query = db
+        .select({
+          id: callLogs.id,
+          patientId: callLogs.patientId,
+          patientName: sql<string>`${patients.firstName} || ' ' || ${patients.lastName}`,
+          practiceId: callLogs.practiceId,
+          userId: callLogs.userId,
+          programType: callLogs.programType,
+          contactType: callLogs.contactType,
+          outcome: callLogs.outcome,
+          phoneNumber: callLogs.phoneNumber,
+          callDurationSeconds: callLogs.callDurationSeconds,
+          notes: callLogs.notes,
+          callStartedAt: callLogs.callStartedAt,
+          createdAt: callLogs.createdAt,
+        })
+        .from(callLogs)
+        .leftJoin(patients, eq(callLogs.patientId, patients.id))
+        .orderBy(desc(callLogs.createdAt))
+        .limit(limitVal) as any;
+
+      const rows = await query;
+
+      let filtered = rows as any[];
+      if (practiceId) filtered = filtered.filter((r: any) => r.practiceId === practiceId);
+      if (outcome) filtered = filtered.filter((r: any) => r.outcome === outcome);
+      if (contactType) filtered = filtered.filter((r: any) => r.contactType === contactType);
+      if (from) filtered = filtered.filter((r: any) => r.createdAt >= new Date(from));
+      if (to) filtered = filtered.filter((r: any) => r.createdAt <= new Date(to));
+
+      res.json(filtered);
+    } catch (error) {
+      console.error("Error fetching calls:", error);
+      res.status(500).json({ error: "Failed to fetch calls" });
+    }
+  });
+
+  app.post("/api/clinical/calls", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const user = req.adminUser;
+      const practiceId = req.practiceId ?? req.body.practiceId ?? 0;
+      const data = insertCallLogSchema.parse({
+        ...req.body,
+        userId: user?.id ?? 0,
+        practiceId,
+      });
+      const log = await storage.createCallLog(data);
+      res.status(201).json(log);
+    } catch (error) {
+      if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
+      res.status(500).json({ error: "Failed to create call log" });
+    }
+  });
+
+  // ============================================================
+  // Messages Inbox — cross-patient unified messages
+  // ============================================================
+
+  app.get("/api/clinical/messages-inbox", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const practiceId: number | null = req.practiceId ?? null;
+      const { messageType, pinned, limit: limitParam } = req.query as Record<string, string>;
+      const limitVal = Math.min(parseInt(limitParam || "200"), 500);
+
+      const rows = await db
+        .select({
+          id: careTeamMessages.id,
+          patientId: careTeamMessages.patientId,
+          patientName: sql<string>`${patients.firstName} || ' ' || ${patients.lastName}`,
+          practiceId: patients.practiceId,
+          authorId: careTeamMessages.authorId,
+          authorName: careTeamMessages.authorName,
+          message: careTeamMessages.message,
+          messageType: careTeamMessages.messageType,
+          isPinned: careTeamMessages.isPinned,
+          createdAt: careTeamMessages.createdAt,
+        })
+        .from(careTeamMessages)
+        .leftJoin(patients, eq(careTeamMessages.patientId, patients.id))
+        .orderBy(desc(careTeamMessages.createdAt))
+        .limit(limitVal);
+
+      let filtered = rows as any[];
+      if (practiceId) filtered = filtered.filter((r: any) => r.practiceId === practiceId);
+      if (messageType) filtered = filtered.filter((r: any) => r.messageType === messageType);
+      if (pinned === "true") filtered = filtered.filter((r: any) => r.isPinned);
+
+      res.json(filtered);
+    } catch (error) {
+      console.error("Error fetching messages inbox:", error);
+      res.status(500).json({ error: "Failed to fetch messages inbox" });
+    }
+  });
+
+  app.post("/api/clinical/messages-inbox", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const user = req.adminUser;
+      const data = insertCareTeamMessageSchema.parse({
+        ...req.body,
+        authorId: user?.id ?? 1,
+        authorName: user ? `${user.firstName || ""} ${user.lastName || ""}`.trim() || user.username : "Unknown",
+      });
+      const msg = await storage.createCareTeamMessage(data);
+      res.status(201).json(msg);
+    } catch (error) {
+      if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
+      res.status(500).json({ error: "Failed to create message" });
+    }
+  });
+
 }
