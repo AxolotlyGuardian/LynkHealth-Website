@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { adminFetch, getAdminUser, clearAdminAuth } from "@/lib/admin-auth";
 import PatientChart from "./patient-chart";
 import {
@@ -305,7 +306,146 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
 
 type DynEnrollment = { practiceId: number; programType: string; enrolled: number; inactive: number };
 
-function ProgramCard({ title, icon: Icon, programType, snapshots, color, dynamicEnrollments, filteredPracticeIds }: {
+interface DrilldownTarget {
+  programType: string;
+  programLabel: string;
+  metric: string;
+  metricLabel: string;
+  month: string;
+  year: number;
+  practiceIds: string;
+}
+
+function DrilldownModal({ target, onClose }: { target: DrilldownTarget; onClose: () => void }) {
+  const [search, setSearch] = useState("");
+  const MONTH_NAMES_LOCAL: Record<string, string> = {
+    JAN: "January", FEB: "February", MAR: "March", APR: "April",
+    MAY: "May", JUN: "June", JUL: "July", AUG: "August",
+    SEP: "September", OCT: "October", NOV: "November", DEC: "December",
+  };
+
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["/api/admin/dashboard/drilldown", target.programType, target.metric, target.month, target.year, target.practiceIds],
+    queryFn: async () => {
+      const params = new URLSearchParams({
+        programType: target.programType,
+        metric: target.metric,
+        month: target.month,
+        year: String(target.year),
+        practiceIds: target.practiceIds,
+      });
+      const res = await adminFetch(`/api/admin/dashboard/drilldown?${params}`);
+      return res.json();
+    },
+    staleTime: 30000,
+  });
+
+  const patients: any[] = data?.patients ?? [];
+  const filtered = search.trim()
+    ? patients.filter(p => {
+        const q = search.toLowerCase();
+        return (`${p.firstName} ${p.lastName}`).toLowerCase().includes(q)
+          || (p.mrn || "").toLowerCase().includes(q)
+          || (p.practiceName || "").toLowerCase().includes(q);
+      })
+    : patients;
+
+  const isMinMetric = target.metric.startsWith("mins") || target.metric === "enrolled";
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-w-4xl max-h-[85vh] flex flex-col">
+        <DialogHeader>
+          <DialogTitle className="text-base">
+            {target.programLabel} — {target.metricLabel}
+            <span className="text-slate-500 font-normal ml-2 text-sm">
+              ({MONTH_NAMES_LOCAL[target.month]} {target.year})
+            </span>
+          </DialogTitle>
+          <DialogDescription className="sr-only">
+            Patient list for {target.programLabel} {target.metricLabel} in {MONTH_NAMES_LOCAL[target.month]} {target.year}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex items-center gap-2 mb-3">
+          <div className="relative flex-1">
+            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
+            <Input
+              className="pl-8 h-9"
+              placeholder="Search by name, MRN, or practice…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          {!isLoading && (
+            <span className="text-sm text-slate-500 whitespace-nowrap">
+              {filtered.length.toLocaleString()} patient{filtered.length !== 1 ? "s" : ""}
+            </span>
+          )}
+        </div>
+        <div className="overflow-y-auto flex-1">
+          {isLoading ? (
+            <div className="flex items-center justify-center py-12 gap-2 text-slate-500">
+              <Loader2 className="h-5 w-5 animate-spin" />
+              <span>Loading patients…</span>
+            </div>
+          ) : isError ? (
+            <div className="text-center py-12 text-red-500">Failed to load patients.</div>
+          ) : filtered.length === 0 ? (
+            <div className="text-center py-12 text-slate-400">No patients found.</div>
+          ) : (
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 bg-white border-b">
+                <tr>
+                  <th className="text-left py-2 px-3 font-medium text-slate-600">Patient</th>
+                  <th className="text-left py-2 px-3 font-medium text-slate-600">DOB</th>
+                  <th className="text-left py-2 px-3 font-medium text-slate-600">MRN</th>
+                  <th className="text-left py-2 px-3 font-medium text-slate-600">Practice</th>
+                  {isMinMetric && <th className="text-right py-2 px-3 font-medium text-slate-600">Mins This Month</th>}
+                  {target.metric === "inactive" && <th className="text-left py-2 px-3 font-medium text-slate-600">Inactive Since</th>}
+                  <th className="text-right py-2 px-3 font-medium text-slate-600">Chart</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((p: any) => (
+                  <tr key={p.id} className="border-b hover:bg-slate-50">
+                    <td className="py-2 px-3 font-medium">{p.firstName} {p.lastName}</td>
+                    <td className="py-2 px-3 text-slate-600">{p.dateOfBirth || "—"}</td>
+                    <td className="py-2 px-3 text-slate-600">{p.mrn || "—"}</td>
+                    <td className="py-2 px-3 text-slate-500 text-xs">{p.practiceName}</td>
+                    {isMinMetric && (
+                      <td className="py-2 px-3 text-right font-medium">
+                        <span className={p.totalMins >= 20 ? "text-green-600" : p.totalMins > 0 ? "text-orange-500" : "text-red-500"}>
+                          {p.totalMins}
+                        </span>
+                      </td>
+                    )}
+                    {target.metric === "inactive" && (
+                      <td className="py-2 px-3 text-slate-500 text-xs">
+                        {p.inactiveAt ? new Date(p.inactiveAt).toLocaleDateString() : "—"}
+                      </td>
+                    )}
+                    <td className="py-2 px-3 text-right">
+                      <a
+                        href={`/clinical/patients/${p.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-blue-600 hover:underline text-xs font-medium"
+                      >
+                        View →
+                      </a>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ProgramCard({ title, icon: Icon, programType, snapshots, color, dynamicEnrollments, filteredPracticeIds, onDrilldown }: {
   title: string;
   icon: any;
   programType: string;
@@ -313,6 +453,7 @@ function ProgramCard({ title, icon: Icon, programType, snapshots, color, dynamic
   color: string;
   dynamicEnrollments?: DynEnrollment[];
   filteredPracticeIds?: Set<number>;
+  onDrilldown?: (metric: string, metricLabel: string) => void;
 }) {
   const data = snapshots.filter((s) => s.programType === programType);
   const totals = data.reduce(
@@ -368,25 +509,25 @@ function ProgramCard({ title, icon: Icon, programType, snapshots, color, dynamic
     switch (programType) {
       case "CCM":
         return [
-          { label: "Patients Enrolled", value: totals.patientsEnrolled, highlight: true },
-          { label: "60+ Mins", value: totals.mins60Plus, color: "text-green-600" },
-          { label: "40-59 Mins", value: totals.mins40to59, color: "text-green-600" },
-          { label: "20-39 Mins", value: totals.mins20to39, color: "text-yellow-600" },
-          { label: "10-19 Mins", value: totals.mins10to19, color: "text-orange-500" },
-          { label: "1-9 Mins", value: totals.mins1to9, color: "text-red-500" },
-          { label: "0 Mins", value: totals.mins0, color: "text-red-600" },
-          { label: "Inactive", value: totals.inactive },
-          { label: "Not Enrolled", value: totals.notEnrolled },
+          { label: "Patients Enrolled", value: totals.patientsEnrolled, highlight: true, metric: "enrolled" },
+          { label: "60+ Mins", value: totals.mins60Plus, color: "text-green-600", metric: "mins60Plus" },
+          { label: "40-59 Mins", value: totals.mins40to59, color: "text-green-600", metric: "mins40to59" },
+          { label: "20-39 Mins", value: totals.mins20to39, color: "text-yellow-600", metric: "mins20to39" },
+          { label: "10-19 Mins", value: totals.mins10to19, color: "text-orange-500", metric: "mins10to19" },
+          { label: "1-9 Mins", value: totals.mins1to9, color: "text-red-500", metric: "mins1to9" },
+          { label: "0 Mins", value: totals.mins0, color: "text-red-600", metric: "mins0" },
+          { label: "Inactive", value: totals.inactive, metric: "inactive" },
+          { label: "Not Enrolled", value: totals.notEnrolled, metric: "notEnrolled" },
         ];
       case "PCM":
         return [
-          { label: "Patients Enrolled", value: totals.patientsEnrolled, highlight: true },
-          { label: "60+ Mins", value: totals.mins60Plus, color: "text-green-600" },
-          { label: "30-59 Mins", value: totals.mins30to59, color: "text-yellow-600" },
-          { label: "1-29 Mins", value: totals.mins1to29, color: "text-orange-500" },
-          { label: "0 Mins", value: totals.mins0, color: "text-red-600" },
-          { label: "Inactive", value: totals.inactive },
-          { label: "Not Enrolled", value: totals.notEnrolled },
+          { label: "Patients Enrolled", value: totals.patientsEnrolled, highlight: true, metric: "enrolled" },
+          { label: "60+ Mins", value: totals.mins60Plus, color: "text-green-600", metric: "mins60Plus" },
+          { label: "30-59 Mins", value: totals.mins30to59, color: "text-yellow-600", metric: "mins30to59" },
+          { label: "1-29 Mins", value: totals.mins1to29, color: "text-orange-500", metric: "mins1to29" },
+          { label: "0 Mins", value: totals.mins0, color: "text-red-600", metric: "mins0" },
+          { label: "Inactive", value: totals.inactive, metric: "inactive" },
+          { label: "Not Enrolled", value: totals.notEnrolled, metric: "notEnrolled" },
         ];
       case "AWV":
         return [
@@ -399,76 +540,76 @@ function ProgramCard({ title, icon: Icon, programType, snapshots, color, dynamic
         ];
       case "BHI":
         return [
-          { label: "Patients Enrolled", value: totals.patientsEnrolled, highlight: true },
-          { label: "20+ Mins", value: totals.mins20Plus, color: "text-green-600" },
-          { label: "15-19 Mins", value: totals.mins15to19, color: "text-green-600" },
-          { label: "10-14 Mins", value: totals.mins10to14, color: "text-yellow-600" },
-          { label: "5-9 Mins", value: totals.mins5to9, color: "text-orange-500" },
-          { label: "1-4 Mins", value: totals.mins1to4, color: "text-red-500" },
-          { label: "0 Mins", value: totals.mins0, color: "text-red-600" },
-          { label: "Inactive", value: totals.inactive },
-          { label: "Not Enrolled", value: totals.notEnrolled },
+          { label: "Patients Enrolled", value: totals.patientsEnrolled, highlight: true, metric: "enrolled" },
+          { label: "20+ Mins", value: totals.mins20Plus, color: "text-green-600", metric: "mins20Plus" },
+          { label: "15-19 Mins", value: totals.mins15to19, color: "text-green-600", metric: "mins15to19" },
+          { label: "10-14 Mins", value: totals.mins10to14, color: "text-yellow-600", metric: "mins10to14" },
+          { label: "5-9 Mins", value: totals.mins5to9, color: "text-orange-500", metric: "mins5to9" },
+          { label: "1-4 Mins", value: totals.mins1to4, color: "text-red-500", metric: "mins1to4" },
+          { label: "0 Mins", value: totals.mins0, color: "text-red-600", metric: "mins0" },
+          { label: "Inactive", value: totals.inactive, metric: "inactive" },
+          { label: "Not Enrolled", value: totals.notEnrolled, metric: "notEnrolled" },
         ];
       case "RPM":
         return [
-          { label: "Patients Enrolled", value: totals.patientsEnrolled, highlight: true },
+          { label: "Patients Enrolled", value: totals.patientsEnrolled, highlight: true, metric: "enrolled" },
           { label: "With Devices", value: totals.patientsWithDevices },
           { label: "Taking Readings", value: totals.patientsTakingReadings },
           { label: "Qualified Device", value: totals.qualifiedSuppliedDevice },
-          { label: "40+ Mins", value: totals.mins40Plus, color: "text-green-600" },
-          { label: "20-39 Mins", value: totals.mins20to39, color: "text-yellow-600" },
-          { label: "10-19 Mins", value: totals.mins10to19, color: "text-orange-500" },
-          { label: "1-9 Mins", value: totals.mins1to9, color: "text-red-500" },
-          { label: "0 Mins", value: totals.mins0, color: "text-red-600" },
-          { label: "Inactive", value: totals.inactive },
-          { label: "Not Enrolled", value: totals.notEnrolled },
+          { label: "40+ Mins", value: totals.mins40Plus, color: "text-green-600", metric: "mins40Plus" },
+          { label: "20-39 Mins", value: totals.mins20to39, color: "text-yellow-600", metric: "mins20to39" },
+          { label: "10-19 Mins", value: totals.mins10to19, color: "text-orange-500", metric: "mins10to19" },
+          { label: "1-9 Mins", value: totals.mins1to9, color: "text-red-500", metric: "mins1to9" },
+          { label: "0 Mins", value: totals.mins0, color: "text-red-600", metric: "mins0" },
+          { label: "Inactive", value: totals.inactive, metric: "inactive" },
+          { label: "Not Enrolled", value: totals.notEnrolled, metric: "notEnrolled" },
         ];
       case "RTM":
         return [
-          { label: "Patients Enrolled", value: totals.patientsEnrolled, highlight: true },
-          { label: "40+ Mins", value: totals.mins40Plus, color: "text-green-600" },
-          { label: "20-39 Mins", value: totals.mins20to39, color: "text-yellow-600" },
-          { label: "10-19 Mins", value: totals.mins10to19, color: "text-orange-500" },
-          { label: "1-9 Mins", value: totals.mins1to9, color: "text-red-500" },
-          { label: "0 Mins", value: totals.mins0, color: "text-red-600" },
-          { label: "Inactive", value: totals.inactive },
+          { label: "Patients Enrolled", value: totals.patientsEnrolled, highlight: true, metric: "enrolled" },
+          { label: "40+ Mins", value: totals.mins40Plus, color: "text-green-600", metric: "mins40Plus" },
+          { label: "20-39 Mins", value: totals.mins20to39, color: "text-yellow-600", metric: "mins20to39" },
+          { label: "10-19 Mins", value: totals.mins10to19, color: "text-orange-500", metric: "mins10to19" },
+          { label: "1-9 Mins", value: totals.mins1to9, color: "text-red-500", metric: "mins1to9" },
+          { label: "0 Mins", value: totals.mins0, color: "text-red-600", metric: "mins0" },
+          { label: "Inactive", value: totals.inactive, metric: "inactive" },
         ];
       case "APCM":
         return [
-          { label: "Patients Enrolled", value: totals.patientsEnrolled, highlight: true },
-          { label: "60+ Mins", value: totals.mins60Plus, color: "text-green-600" },
-          { label: "40-59 Mins", value: totals.mins40to59, color: "text-green-600" },
-          { label: "20-39 Mins", value: totals.mins20to39, color: "text-yellow-600" },
-          { label: "10-19 Mins", value: totals.mins10to19, color: "text-orange-500" },
-          { label: "1-9 Mins", value: totals.mins1to9, color: "text-red-500" },
-          { label: "0 Mins", value: totals.mins0, color: "text-red-600" },
-          { label: "Inactive", value: totals.inactive },
+          { label: "Patients Enrolled", value: totals.patientsEnrolled, highlight: true, metric: "enrolled" },
+          { label: "60+ Mins", value: totals.mins60Plus, color: "text-green-600", metric: "mins60Plus" },
+          { label: "40-59 Mins", value: totals.mins40to59, color: "text-green-600", metric: "mins40to59" },
+          { label: "20-39 Mins", value: totals.mins20to39, color: "text-yellow-600", metric: "mins20to39" },
+          { label: "10-19 Mins", value: totals.mins10to19, color: "text-orange-500", metric: "mins10to19" },
+          { label: "1-9 Mins", value: totals.mins1to9, color: "text-red-500", metric: "mins1to9" },
+          { label: "0 Mins", value: totals.mins0, color: "text-red-600", metric: "mins0" },
+          { label: "Inactive", value: totals.inactive, metric: "inactive" },
         ];
       case "CCCM":
         return [
-          { label: "Patients Enrolled", value: totals.patientsEnrolled, highlight: true },
-          { label: "60+ Mins", value: totals.mins60Plus, color: "text-green-600" },
-          { label: "40-59 Mins", value: totals.mins40to59, color: "text-green-600" },
-          { label: "20-39 Mins", value: totals.mins20to39, color: "text-yellow-600" },
-          { label: "10-19 Mins", value: totals.mins10to19, color: "text-orange-500" },
-          { label: "1-9 Mins", value: totals.mins1to9, color: "text-red-500" },
-          { label: "0 Mins", value: totals.mins0, color: "text-red-600" },
-          { label: "Inactive", value: totals.inactive },
+          { label: "Patients Enrolled", value: totals.patientsEnrolled, highlight: true, metric: "enrolled" },
+          { label: "60+ Mins", value: totals.mins60Plus, color: "text-green-600", metric: "mins60Plus" },
+          { label: "40-59 Mins", value: totals.mins40to59, color: "text-green-600", metric: "mins40to59" },
+          { label: "20-39 Mins", value: totals.mins20to39, color: "text-yellow-600", metric: "mins20to39" },
+          { label: "10-19 Mins", value: totals.mins10to19, color: "text-orange-500", metric: "mins10to19" },
+          { label: "1-9 Mins", value: totals.mins1to9, color: "text-red-500", metric: "mins1to9" },
+          { label: "0 Mins", value: totals.mins0, color: "text-red-600", metric: "mins0" },
+          { label: "Inactive", value: totals.inactive, metric: "inactive" },
         ];
       case "CCO":
         return [
-          { label: "Patients Enrolled", value: totals.patientsEnrolled, highlight: true },
-          { label: "60+ Mins", value: totals.mins60Plus, color: "text-green-600" },
-          { label: "40-59 Mins", value: totals.mins40to59, color: "text-green-600" },
-          { label: "20-39 Mins", value: totals.mins20to39, color: "text-yellow-600" },
-          { label: "1-9 Mins", value: totals.mins1to9, color: "text-red-500" },
-          { label: "0 Mins", value: totals.mins0, color: "text-red-600" },
-          { label: "Inactive", value: totals.inactive },
+          { label: "Patients Enrolled", value: totals.patientsEnrolled, highlight: true, metric: "enrolled" },
+          { label: "60+ Mins", value: totals.mins60Plus, color: "text-green-600", metric: "mins60Plus" },
+          { label: "40-59 Mins", value: totals.mins40to59, color: "text-green-600", metric: "mins40to59" },
+          { label: "20-39 Mins", value: totals.mins20to39, color: "text-yellow-600", metric: "mins20to39" },
+          { label: "1-9 Mins", value: totals.mins1to9, color: "text-red-500", metric: "mins1to9" },
+          { label: "0 Mins", value: totals.mins0, color: "text-red-600", metric: "mins0" },
+          { label: "Inactive", value: totals.inactive, metric: "inactive" },
         ];
       default:
         return [
-          { label: "Patients Enrolled", value: totals.patientsEnrolled, highlight: true },
-          { label: "Inactive", value: totals.inactive },
+          { label: "Patients Enrolled", value: totals.patientsEnrolled, highlight: true, metric: "enrolled" },
+          { label: "Inactive", value: totals.inactive, metric: "inactive" },
         ];
     }
   };
@@ -506,7 +647,17 @@ function ProgramCard({ title, icon: Icon, programType, snapshots, color, dynamic
               <tr>
                 {columns.map((col) => (
                   <td key={col.label} className={`px-3 py-3 text-center text-lg font-bold ${col.color || (col.highlight ? "text-blue-600" : "text-slate-700")}`}>
-                    {col.value.toLocaleString()}
+                    {(col as any).metric && onDrilldown && col.value > 0 ? (
+                      <button
+                        onClick={() => onDrilldown((col as any).metric, col.label)}
+                        className={`hover:underline hover:opacity-75 cursor-pointer transition-opacity ${col.color || (col.highlight ? "text-blue-600" : "text-slate-700")}`}
+                        title={`View ${col.label} patients`}
+                      >
+                        {col.value.toLocaleString()}
+                      </button>
+                    ) : (
+                      col.value.toLocaleString()
+                    )}
                   </td>
                 ))}
               </tr>
@@ -4380,6 +4531,7 @@ export default function AdminDashboard() {
     return MONTHS[now.getMonth()];
   });
   const [currentYear, setCurrentYear] = useState(() => new Date().getFullYear());
+  const [drilldownTarget, setDrilldownTarget] = useState<DrilldownTarget | null>(null);
 
   const user = getAdminUser();
   const isSuperAdmin = user?.role === "super_admin";
@@ -4988,6 +5140,15 @@ export default function AdminDashboard() {
                       ? "All Practices"
                       : selectedDepartment !== "all" ? selectedDepartment
                       : practices.find((p) => p.id === selectedPracticeId)?.name || "";
+
+                    const practiceIdsStr = selectedPracticeId === "all"
+                      ? "all"
+                      : Array.from(filteredPracticeIds).join(",");
+
+                    const openDrilldown = (programType: string, programLabel: string, metric: string, metricLabel: string) => {
+                      setDrilldownTarget({ programType, programLabel, metric, metricLabel, month: currentMonth, year: currentYear, practiceIds: practiceIdsStr });
+                    };
+
                     return (
                       <>
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
@@ -5004,25 +5165,25 @@ export default function AdminDashboard() {
                               </p>
                             </CardContent>
                           </Card>
-                          <Card>
+                          <Card className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => openDrilldown("CCM", "Chronic Care Management", "enrolled", "Patients Enrolled")}>
                             <CardContent className="p-4 text-center">
-                              <p className="text-2xl font-bold text-green-600">
+                              <p className="text-2xl font-bold text-green-600 hover:underline">
                                 {dynCount("CCM").toLocaleString()}
                               </p>
                               <p className="text-xs text-slate-500 mt-1">CCM Enrolled</p>
                             </CardContent>
                           </Card>
-                          <Card>
+                          <Card className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => openDrilldown("BHI", "Behavioral Health Integration", "enrolled", "Patients Enrolled")}>
                             <CardContent className="p-4 text-center">
-                              <p className="text-2xl font-bold text-purple-600">
+                              <p className="text-2xl font-bold text-purple-600 hover:underline">
                                 {dynCount("BHI").toLocaleString()}
                               </p>
                               <p className="text-xs text-slate-500 mt-1">BHI Enrolled</p>
                             </CardContent>
                           </Card>
-                          <Card>
+                          <Card className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => openDrilldown("RPM", "Remote Patient Monitoring", "enrolled", "Patients Enrolled")}>
                             <CardContent className="p-4 text-center">
-                              <p className="text-2xl font-bold text-teal-600">
+                              <p className="text-2xl font-bold text-teal-600 hover:underline">
                                 {dynCount("RPM").toLocaleString()}
                               </p>
                               <p className="text-xs text-slate-500 mt-1">RPM Enrolled</p>
@@ -5030,14 +5191,14 @@ export default function AdminDashboard() {
                           </Card>
                         </div>
 
-                        <ProgramCard title="Chronic Care Management" icon={Heart} programType="CCM" snapshots={filtered} color="text-red-500" dynamicEnrollments={dynamicEnrollments} filteredPracticeIds={filteredPracticeIds} />
-                        <ProgramCard title="Principal Care Management" icon={ClipboardCheck} programType="PCM" snapshots={filtered} color="text-blue-500" dynamicEnrollments={dynamicEnrollments} filteredPracticeIds={filteredPracticeIds} />
-                        <ProgramCard title="Behavioral Health Integration" icon={Brain} programType="BHI" snapshots={filtered} color="text-purple-500" dynamicEnrollments={dynamicEnrollments} filteredPracticeIds={filteredPracticeIds} />
-                        <ProgramCard title="Remote Patient Monitoring" icon={Monitor} programType="RPM" snapshots={filtered} color="text-teal-500" dynamicEnrollments={dynamicEnrollments} filteredPracticeIds={filteredPracticeIds} />
-                        <ProgramCard title="Remote Therapeutic Monitoring" icon={Activity} programType="RTM" snapshots={filtered} color="text-orange-500" dynamicEnrollments={dynamicEnrollments} filteredPracticeIds={filteredPracticeIds} />
-                        <ProgramCard title="Advanced Primary Care Mgmt" icon={Shield} programType="APCM" snapshots={filtered} color="text-indigo-500" dynamicEnrollments={dynamicEnrollments} filteredPracticeIds={filteredPracticeIds} />
-                        <ProgramCard title="Complex Chronic Care Mgmt" icon={Stethoscope} programType="CCCM" snapshots={filtered} color="text-rose-500" dynamicEnrollments={dynamicEnrollments} filteredPracticeIds={filteredPracticeIds} />
-                        <ProgramCard title="Chronic Care Optimization" icon={Zap} programType="CCO" snapshots={filtered} color="text-amber-500" dynamicEnrollments={dynamicEnrollments} filteredPracticeIds={filteredPracticeIds} />
+                        <ProgramCard title="Chronic Care Management" icon={Heart} programType="CCM" snapshots={filtered} color="text-red-500" dynamicEnrollments={dynamicEnrollments} filteredPracticeIds={filteredPracticeIds} onDrilldown={(metric, label) => openDrilldown("CCM", "Chronic Care Management", metric, label)} />
+                        <ProgramCard title="Principal Care Management" icon={ClipboardCheck} programType="PCM" snapshots={filtered} color="text-blue-500" dynamicEnrollments={dynamicEnrollments} filteredPracticeIds={filteredPracticeIds} onDrilldown={(metric, label) => openDrilldown("PCM", "Principal Care Management", metric, label)} />
+                        <ProgramCard title="Behavioral Health Integration" icon={Brain} programType="BHI" snapshots={filtered} color="text-purple-500" dynamicEnrollments={dynamicEnrollments} filteredPracticeIds={filteredPracticeIds} onDrilldown={(metric, label) => openDrilldown("BHI", "Behavioral Health Integration", metric, label)} />
+                        <ProgramCard title="Remote Patient Monitoring" icon={Monitor} programType="RPM" snapshots={filtered} color="text-teal-500" dynamicEnrollments={dynamicEnrollments} filteredPracticeIds={filteredPracticeIds} onDrilldown={(metric, label) => openDrilldown("RPM", "Remote Patient Monitoring", metric, label)} />
+                        <ProgramCard title="Remote Therapeutic Monitoring" icon={Activity} programType="RTM" snapshots={filtered} color="text-orange-500" dynamicEnrollments={dynamicEnrollments} filteredPracticeIds={filteredPracticeIds} onDrilldown={(metric, label) => openDrilldown("RTM", "Remote Therapeutic Monitoring", metric, label)} />
+                        <ProgramCard title="Advanced Primary Care Mgmt" icon={Shield} programType="APCM" snapshots={filtered} color="text-indigo-500" dynamicEnrollments={dynamicEnrollments} filteredPracticeIds={filteredPracticeIds} onDrilldown={(metric, label) => openDrilldown("APCM", "Advanced Primary Care Mgmt", metric, label)} />
+                        <ProgramCard title="Complex Chronic Care Mgmt" icon={Stethoscope} programType="CCCM" snapshots={filtered} color="text-rose-500" dynamicEnrollments={dynamicEnrollments} filteredPracticeIds={filteredPracticeIds} onDrilldown={(metric, label) => openDrilldown("CCCM", "Complex Chronic Care Mgmt", metric, label)} />
+                        <ProgramCard title="Chronic Care Optimization" icon={Zap} programType="CCO" snapshots={filtered} color="text-amber-500" dynamicEnrollments={dynamicEnrollments} filteredPracticeIds={filteredPracticeIds} onDrilldown={(metric, label) => openDrilldown("CCO", "Chronic Care Optimization", metric, label)} />
                         <ProgramCard title="Annual Wellness Visit" icon={FileText} programType="AWV" snapshots={filtered} color="text-green-500" dynamicEnrollments={dynamicEnrollments} filteredPracticeIds={filteredPracticeIds} />
                       </>
                     );
@@ -5306,6 +5467,9 @@ export default function AdminDashboard() {
           )}
         </div>
       </main>
+      {drilldownTarget && (
+        <DrilldownModal target={drilldownTarget} onClose={() => setDrilldownTarget(null)} />
+      )}
     </div>
   );
 }

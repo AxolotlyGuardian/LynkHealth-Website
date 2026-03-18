@@ -741,6 +741,153 @@ export async function registerAdminRoutes(app: Express) {
     }
   });
 
+  app.get("/api/admin/dashboard/drilldown", adminAuth, requirePermission(Permission.VIEW_DASHBOARD), async (req, res) => {
+    try {
+      const { programType, metric, month, year, practiceIds } = req.query as Record<string, string>;
+      if (!programType || !metric) return res.status(400).json({ success: false, message: "programType and metric required" });
+      const yr = parseInt(year) || new Date().getFullYear();
+      const mo = month || ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"][new Date().getMonth()];
+
+      const MONTH_IDX: Record<string, number> = { JAN:0,FEB:1,MAR:2,APR:3,MAY:4,JUN:5,JUL:6,AUG:7,SEP:8,OCT:9,NOV:10,DEC:11 };
+      const mIdx = MONTH_IDX[mo] ?? new Date().getMonth();
+      const lastDay = new Date(yr, mIdx + 1, 0, 23, 59, 59, 999);
+      const lastDayIso = lastDay.toISOString();
+
+      // Resolve allowed practice IDs
+      let allowedIds: number[] = [];
+      if (practiceIds && practiceIds !== "all") {
+        allowedIds = practiceIds.split(",").map(Number).filter(Boolean);
+      } else {
+        const activePractices = await db.execute(sql`SELECT id FROM practices WHERE status = 'active'`);
+        allowedIds = (activePractices.rows as any[]).map(r => r.id as number);
+      }
+      if (allowedIds.length === 0) {
+        return res.json({ success: true, patients: [], count: 0, programType, metric, month: mo, year: yr });
+      }
+      const practiceFilter = sql`pe.practice_id = ANY(ARRAY[${sql.raw(allowedIds.join(","))}]::int[])`;
+      const patientPracticeFilter = sql`p.practice_id = ANY(ARRAY[${sql.raw(allowedIds.join(","))}]::int[])`;
+
+      // Compute minute range bounds
+      type MinBound = { minMins: number; maxMins: number };
+      const METRIC_RANGES: Record<string, MinBound | null> = {
+        mins60Plus: { minMins: 60, maxMins: 99999 },
+        mins40Plus: { minMins: 40, maxMins: 99999 },
+        mins40to59: { minMins: 40, maxMins: 59 },
+        mins30to59: { minMins: 30, maxMins: 59 },
+        mins20to39: { minMins: 20, maxMins: 39 },
+        mins20Plus:  { minMins: 20, maxMins: 99999 },
+        mins15to19: { minMins: 15, maxMins: 19 },
+        mins10to19: { minMins: 10, maxMins: 19 },
+        mins10to14: { minMins: 10, maxMins: 14 },
+        mins5to9:   { minMins: 5,  maxMins: 9 },
+        mins1to29:  { minMins: 1,  maxMins: 29 },
+        mins1to9:   { minMins: 1,  maxMins: 9 },
+        mins1to4:   { minMins: 1,  maxMins: 4 },
+        mins0:      { minMins: 0,  maxMins: 0 },
+      };
+
+      let rows: any[] = [];
+
+      if (metric === "enrolled") {
+        // All currently-enrolled patients at end of month
+        const result = await db.execute(sql`
+          SELECT p.id, p.first_name AS "firstName", p.last_name AS "lastName",
+                 p.date_of_birth AS "dateOfBirth", p.mrn, p.status AS "patientStatus",
+                 pe.practice_id AS "practiceId", pr.name AS "practiceName",
+                 pe.enrolled_at AS "enrolledAt",
+                 COALESCE(tl.total_mins, 0)::int AS "totalMins"
+          FROM patients p
+          JOIN program_enrollments pe ON pe.patient_id = p.id
+            AND pe.program_type = ${programType}
+            AND pe.status = 'enrolled'
+            AND pe.enrolled_at <= ${lastDayIso}::timestamptz
+            AND (pe.inactive_at IS NULL OR pe.inactive_at > ${lastDayIso}::timestamptz)
+            AND ${practiceFilter}
+          JOIN practices pr ON pr.id = pe.practice_id
+          LEFT JOIN (
+            SELECT patient_tc_id, SUM(minutes)::int AS total_mins
+            FROM tc_staff_time_logs
+            WHERE program_type = ${programType} AND month = ${mo} AND year = ${yr}
+            GROUP BY patient_tc_id
+          ) tl ON tl.patient_tc_id = p.thoroughcare_id
+          ORDER BY p.last_name, p.first_name
+        `);
+        rows = result.rows as any[];
+      } else if (metric === "inactive") {
+        const result = await db.execute(sql`
+          SELECT p.id, p.first_name AS "firstName", p.last_name AS "lastName",
+                 p.date_of_birth AS "dateOfBirth", p.mrn, p.status AS "patientStatus",
+                 pe.practice_id AS "practiceId", pr.name AS "practiceName",
+                 pe.enrolled_at AS "enrolledAt", pe.inactive_at AS "inactiveAt",
+                 pe.inactive_reason AS "inactiveReason", 0 AS "totalMins"
+          FROM patients p
+          JOIN program_enrollments pe ON pe.patient_id = p.id
+            AND pe.program_type = ${programType}
+            AND pe.status = 'inactive'
+            AND pe.enrolled_at <= ${lastDayIso}::timestamptz
+            AND ${practiceFilter}
+          JOIN practices pr ON pr.id = pe.practice_id
+          ORDER BY pe.inactive_at DESC NULLS LAST
+        `);
+        rows = result.rows as any[];
+      } else if (metric === "notEnrolled") {
+        // Patients in the practice with no active enrollment for this program
+        const result = await db.execute(sql`
+          SELECT p.id, p.first_name AS "firstName", p.last_name AS "lastName",
+                 p.date_of_birth AS "dateOfBirth", p.mrn, p.status AS "patientStatus",
+                 p.practice_id AS "practiceId", pr.name AS "practiceName",
+                 NULL AS "enrolledAt", 0 AS "totalMins"
+          FROM patients p
+          JOIN practices pr ON pr.id = p.practice_id
+          WHERE p.status NOT IN ('inactive', 'unenrolled')
+            AND ${patientPracticeFilter}
+            AND NOT EXISTS (
+              SELECT 1 FROM program_enrollments pe2
+              WHERE pe2.patient_id = p.id AND pe2.program_type = ${programType}
+                AND pe2.status = 'enrolled'
+            )
+          ORDER BY p.last_name, p.first_name
+          LIMIT 500
+        `);
+        rows = result.rows as any[];
+      } else if (METRIC_RANGES[metric]) {
+        const range = METRIC_RANGES[metric]!;
+        const result = await db.execute(sql`
+          SELECT p.id, p.first_name AS "firstName", p.last_name AS "lastName",
+                 p.date_of_birth AS "dateOfBirth", p.mrn, p.status AS "patientStatus",
+                 pe.practice_id AS "practiceId", pr.name AS "practiceName",
+                 pe.enrolled_at AS "enrolledAt",
+                 COALESCE(tl.total_mins, 0)::int AS "totalMins"
+          FROM patients p
+          JOIN program_enrollments pe ON pe.patient_id = p.id
+            AND pe.program_type = ${programType}
+            AND pe.status = 'enrolled'
+            AND pe.enrolled_at <= ${lastDayIso}::timestamptz
+            AND (pe.inactive_at IS NULL OR pe.inactive_at > ${lastDayIso}::timestamptz)
+            AND ${practiceFilter}
+          JOIN practices pr ON pr.id = pe.practice_id
+          LEFT JOIN (
+            SELECT patient_tc_id, SUM(minutes)::int AS total_mins
+            FROM tc_staff_time_logs
+            WHERE program_type = ${programType} AND month = ${mo} AND year = ${yr}
+            GROUP BY patient_tc_id
+          ) tl ON tl.patient_tc_id = p.thoroughcare_id
+          WHERE COALESCE(tl.total_mins, 0) >= ${range.minMins}
+            AND COALESCE(tl.total_mins, 0) <= ${range.maxMins}
+          ORDER BY COALESCE(tl.total_mins, 0) DESC, p.last_name, p.first_name
+        `);
+        rows = result.rows as any[];
+      } else {
+        return res.status(400).json({ success: false, message: `Unknown metric: ${metric}` });
+      }
+
+      res.json({ success: true, patients: rows, count: rows.length, programType, metric, month: mo, year: yr });
+    } catch (error: any) {
+      console.error("Drilldown error:", error);
+      res.status(500).json({ success: false, message: "Failed to load drilldown data", error: error.message });
+    }
+  });
+
   app.get("/api/admin/practices", adminAuth, requirePermission(Permission.VIEW_PRACTICES), async (req, res) => {
     try {
       const practices = await storage.getPractices();
