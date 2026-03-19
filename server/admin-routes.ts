@@ -926,7 +926,14 @@ export async function registerAdminRoutes(app: Express) {
               AND year = ${yr}
             GROUP BY patient_tc_id
           ) tl
-          JOIN patients p ON p.thoroughcare_id = tl.patient_tc_id
+          -- Deduplicate patients on thoroughcare_id (keep oldest record per TC ID)
+          -- so a duplicate patient row doesn't inflate the count vs the KPI card.
+          JOIN (
+            SELECT DISTINCT ON (thoroughcare_id) *
+            FROM patients
+            WHERE thoroughcare_id IS NOT NULL
+            ORDER BY thoroughcare_id, id ASC
+          ) p ON p.thoroughcare_id = tl.patient_tc_id
           JOIN practices pr ON pr.id = p.practice_id
           WHERE ${patientPracticeFilter}
             AND tl.total_mins >= ${minMins}
