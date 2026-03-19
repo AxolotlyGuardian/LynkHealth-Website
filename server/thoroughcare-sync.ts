@@ -3372,3 +3372,69 @@ function categorizeMinutes(programType: string, minutesList: number[]): Record<s
 
   return buckets;
 }
+
+export interface BulkSyncProgress {
+  status: "idle" | "running" | "completed" | "error";
+  total: number;
+  completed: number;
+  failed: number;
+  currentPatientId?: number;
+  startedAt?: Date;
+  finishedAt?: Date;
+  errors: string[];
+}
+
+let bulkSyncProgress: BulkSyncProgress = {
+  status: "idle",
+  total: 0,
+  completed: 0,
+  failed: 0,
+  errors: [],
+};
+
+export function getBulkSyncProgress(): BulkSyncProgress {
+  return { ...bulkSyncProgress };
+}
+
+export async function runBulkPatientSync(practiceId?: number): Promise<void> {
+  if (bulkSyncProgress.status === "running") {
+    throw new Error("A bulk sync is already in progress");
+  }
+
+  const patientRows = await db
+    .select({ id: patients.id, thoroughcareId: patients.thoroughcareId })
+    .from(patients)
+    .where(sql`${patients.thoroughcareId} IS NOT NULL${practiceId ? sql` AND ${patients.practiceId} = ${practiceId}` : sql``}`);
+
+  bulkSyncProgress = {
+    status: "running",
+    total: patientRows.length,
+    completed: 0,
+    failed: 0,
+    startedAt: new Date(),
+    errors: [],
+  };
+
+  console.log(`[Bulk Sync] Starting bulk sync for ${patientRows.length} patients${practiceId ? ` in practice ${practiceId}` : ""}`);
+
+  for (const p of patientRows) {
+    bulkSyncProgress.currentPatientId = p.id;
+    try {
+      await syncSinglePatient(p.id);
+      bulkSyncProgress.completed++;
+      console.log(`[Bulk Sync] ${bulkSyncProgress.completed}/${bulkSyncProgress.total} — patient ${p.id} done`);
+    } catch (err: any) {
+      bulkSyncProgress.failed++;
+      const msg = `Patient ${p.id}: ${err.message}`;
+      bulkSyncProgress.errors.push(msg);
+      console.error(`[Bulk Sync] Failed: ${msg}`);
+    }
+    // Small delay between patients to avoid flooding TC API
+    await new Promise((r) => setTimeout(r, 300));
+  }
+
+  bulkSyncProgress.status = "completed";
+  bulkSyncProgress.finishedAt = new Date();
+  bulkSyncProgress.currentPatientId = undefined;
+  console.log(`[Bulk Sync] Done — ${bulkSyncProgress.completed} succeeded, ${bulkSyncProgress.failed} failed`);
+}

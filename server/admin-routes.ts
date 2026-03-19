@@ -7,7 +7,7 @@ import { adminLoginSchema, changePasswordSchema, adminPasswordSchema, cptBilling
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { z } from "zod";
-import { runFullSync, runHistoricalSync, runRevenueSync, runHistoricalRevenueSync, getSyncStatus, syncSinglePatient } from "./thoroughcare-sync";
+import { runFullSync, runHistoricalSync, runRevenueSync, runHistoricalRevenueSync, getSyncStatus, syncSinglePatient, runBulkPatientSync, getBulkSyncProgress } from "./thoroughcare-sync";
 import { testConnection } from "./thoroughcare-client";
 import { db } from "./db";
 import { eq, and, desc, sql } from "drizzle-orm";
@@ -1297,6 +1297,27 @@ export async function registerAdminRoutes(app: Express) {
       console.error("[Admin] Patient sync error:", error);
       res.status(500).json({ error: "Patient sync failed" });
     }
+  });
+
+  app.post("/api/admin/tc/sync-bulk-patients", adminAuth, requirePermission(Permission.TRIGGER_SYNC), async (req, res) => {
+    try {
+      const { practiceId } = req.body || {};
+      const pid = practiceId ? parseInt(practiceId) : undefined;
+      const progress = getBulkSyncProgress();
+      if (progress.status === "running") {
+        return res.status(409).json({ error: "A bulk sync is already in progress", progress });
+      }
+      res.json({ success: true, message: "Bulk patient sync started" });
+      runBulkPatientSync(pid).catch((err) => {
+        console.error("[Bulk Sync] Background error:", err);
+      });
+    } catch (error: any) {
+      res.status(500).json({ error: "Failed to start bulk patient sync" });
+    }
+  });
+
+  app.get("/api/admin/tc/bulk-sync-status", adminAuth, async (_req, res) => {
+    res.json(getBulkSyncProgress());
   });
 
   app.get("/api/admin/tc/sample-enrollments", adminAuth, requirePermission(Permission.VIEW_TC_SAMPLES), async (_req, res) => {

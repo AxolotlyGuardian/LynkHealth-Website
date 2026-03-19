@@ -4731,6 +4731,44 @@ export default function AdminDashboard() {
     }
   };
 
+  const [bulkSyncOpen, setBulkSyncOpen] = useState(false);
+  const [bulkSyncPracticeId, setBulkSyncPracticeId] = useState<string>("all");
+  const [bulkSyncStatus, setBulkSyncStatus] = useState<any>(null);
+  const bulkSyncPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const stopBulkPoll = () => {
+    if (bulkSyncPollRef.current) { clearInterval(bulkSyncPollRef.current); bulkSyncPollRef.current = null; }
+  };
+
+  const pollBulkStatus = useCallback(async () => {
+    try {
+      const res = await adminFetch("/api/admin/tc/bulk-sync-status");
+      const data = await res.json();
+      setBulkSyncStatus(data);
+      if (data.status !== "running") stopBulkPoll();
+    } catch {}
+  }, []);
+
+  const handleBulkSync = async () => {
+    const pid = bulkSyncPracticeId !== "all" ? parseInt(bulkSyncPracticeId) : undefined;
+    try {
+      const res = await adminFetch("/api/admin/tc/sync-bulk-patients", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ practiceId: pid }),
+      });
+      const data = await res.json();
+      if (!res.ok) { setBulkSyncStatus({ status: "error", errors: [data.error || "Failed to start"] }); return; }
+      await pollBulkStatus();
+      stopBulkPoll();
+      bulkSyncPollRef.current = setInterval(pollBulkStatus, 2500);
+    } catch (err: any) {
+      setBulkSyncStatus({ status: "error", errors: [err.message] });
+    }
+  };
+
+  useEffect(() => { return () => stopBulkPoll(); }, []);
+
   function AuditTrailViewer() {
     const [actionFilter, setActionFilter] = useState("all");
     const [auditPage, setAuditPage] = useState(0);
@@ -5092,6 +5130,16 @@ export default function AdminDashboard() {
                 Revenue 24 Mo
               </Button>
               <div className="w-px h-5 bg-slate-200 mx-1" />
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => { setBulkSyncOpen(!bulkSyncOpen); if (!bulkSyncOpen) pollBulkStatus(); }}
+                className="gap-1.5 text-xs text-violet-700 border-violet-200 hover:bg-violet-50"
+              >
+                <Users className="w-3.5 h-3.5" />
+                Bulk Patient Sync
+              </Button>
+              <div className="w-px h-5 bg-slate-200 mx-1" />
               <select
                 value={selectedPracticeId === "all" ? "all" : selectedDepartment !== "all" ? `dept:${selectedDepartment}` : String(selectedPracticeId)}
                 onChange={(e) => {
@@ -5182,6 +5230,81 @@ export default function AdminDashboard() {
                         <AlertCircle className="w-4 h-4 text-red-600" />
                         <span className="text-sm text-red-800">{syncStatus.details}</span>
                         <Button variant="ghost" size="sm" className="ml-auto text-xs" onClick={() => setSyncStatus(null)}>Dismiss</Button>
+                      </CardContent>
+                    </Card>
+                  )}
+                  {bulkSyncOpen && (
+                    <Card className="border-violet-200 bg-violet-50/50">
+                      <CardContent className="p-4">
+                        <div className="flex items-center justify-between mb-3">
+                          <div className="flex items-center gap-2">
+                            <Users className="w-4 h-4 text-violet-600" />
+                            <span className="text-sm font-semibold text-violet-800">Bulk Patient Sync</span>
+                            <span className="text-xs text-violet-500">— syncs full clinical data for all matched patients from ThoroughCare</span>
+                          </div>
+                          <Button variant="ghost" size="sm" className="text-xs h-6 px-2" onClick={() => setBulkSyncOpen(false)}>✕</Button>
+                        </div>
+                        <div className="flex items-center gap-3 flex-wrap">
+                          <div className="flex items-center gap-2">
+                            <label className="text-xs font-medium text-slate-600">Practice:</label>
+                            <select
+                              className="text-xs border border-slate-200 rounded px-2 py-1 bg-white"
+                              value={bulkSyncPracticeId}
+                              onChange={(e) => setBulkSyncPracticeId(e.target.value)}
+                              disabled={bulkSyncStatus?.status === "running"}
+                            >
+                              <option value="all">All Practices</option>
+                              {practices.filter(p => p.status === "active").map(p => (
+                                <option key={p.id} value={String(p.id)}>{p.name}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <Button
+                            size="sm"
+                            className="text-xs bg-violet-600 hover:bg-violet-700 text-white"
+                            onClick={handleBulkSync}
+                            disabled={bulkSyncStatus?.status === "running"}
+                          >
+                            {bulkSyncStatus?.status === "running" ? (
+                              <><Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />Syncing...</>
+                            ) : (
+                              <><RefreshCw className="w-3.5 h-3.5 mr-1.5" />Start Bulk Sync</>
+                            )}
+                          </Button>
+                          {bulkSyncStatus?.status === "running" && (
+                            <span className="text-xs text-violet-600">
+                              {bulkSyncStatus.completed} / {bulkSyncStatus.total} patients synced
+                            </span>
+                          )}
+                        </div>
+                        {bulkSyncStatus && bulkSyncStatus.status === "running" && (
+                          <div className="mt-3">
+                            <div className="w-full bg-violet-100 rounded-full h-2">
+                              <div
+                                className="bg-violet-600 h-2 rounded-full transition-all duration-500"
+                                style={{ width: `${bulkSyncStatus.total > 0 ? Math.round((bulkSyncStatus.completed / bulkSyncStatus.total) * 100) : 0}%` }}
+                              />
+                            </div>
+                            <p className="text-xs text-violet-500 mt-1">
+                              {Math.round((bulkSyncStatus.completed / Math.max(bulkSyncStatus.total, 1)) * 100)}% complete · {bulkSyncStatus.failed} failed
+                            </p>
+                          </div>
+                        )}
+                        {bulkSyncStatus?.status === "completed" && (
+                          <div className="mt-3 flex items-center gap-2 text-xs text-green-700">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            Completed — {bulkSyncStatus.completed} patients synced, {bulkSyncStatus.failed} failed.
+                            {bulkSyncStatus.errors?.length > 0 && (
+                              <span className="text-red-600 ml-1">({bulkSyncStatus.errors.length} errors)</span>
+                            )}
+                          </div>
+                        )}
+                        {bulkSyncStatus?.status === "error" && (
+                          <p className="mt-2 text-xs text-red-600">{bulkSyncStatus.errors?.[0] || "An error occurred"}</p>
+                        )}
+                        <p className="text-xs text-slate-400 mt-3">
+                          Note: This runs in the background. Each patient is synced sequentially to respect ThoroughCare's rate limits. Large syncs may take several hours.
+                        </p>
                       </CardContent>
                     </Card>
                   )}
