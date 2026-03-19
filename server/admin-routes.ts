@@ -7,7 +7,7 @@ import { adminLoginSchema, changePasswordSchema, adminPasswordSchema, cptBilling
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { z } from "zod";
-import { runFullSync, runHistoricalSync, runRevenueSync, runHistoricalRevenueSync, getSyncStatus, syncSinglePatient, runBulkPatientSync, getBulkSyncProgress } from "./thoroughcare-sync";
+import { runFullSync, runHistoricalSync, runRevenueSync, runHistoricalRevenueSync, getSyncStatus, syncSinglePatient, runBulkPatientSync, getBulkSyncProgress, runResyncAffectedPatients, getResyncAffectedProgress } from "./thoroughcare-sync";
 import { testConnection } from "./thoroughcare-client";
 import { db } from "./db";
 import { eq, and, desc, sql } from "drizzle-orm";
@@ -1375,6 +1375,26 @@ export async function registerAdminRoutes(app: Express) {
 
   app.get("/api/admin/tc/bulk-sync-status", adminAuth, async (_req, res) => {
     res.json(getBulkSyncProgress());
+  });
+
+  app.post("/api/admin/tc/resync-affected", adminAuth, requirePermission(Permission.TRIGGER_SYNC), async (req, res) => {
+    try {
+      const progress = getResyncAffectedProgress();
+      if (progress.status === "running") {
+        return res.status(409).json({ error: "Resync already in progress" });
+      }
+      const lookbackHours = parseInt(req.body.lookbackHours) || 6;
+      runResyncAffectedPatients(lookbackHours).catch((err) => {
+        console.error("[Resync Affected] Background error:", err);
+      });
+      res.json({ started: true });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.get("/api/admin/tc/resync-affected-status", adminAuth, async (_req, res) => {
+    res.json(getResyncAffectedProgress());
   });
 
   app.get("/api/admin/tc/sample-enrollments", adminAuth, requirePermission(Permission.VIEW_TC_SAMPLES), async (_req, res) => {

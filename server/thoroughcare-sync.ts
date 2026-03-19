@@ -3396,6 +3396,72 @@ export function getBulkSyncProgress(): BulkSyncProgress {
   return { ...bulkSyncProgress };
 }
 
+let resyncAffectedProgress: BulkSyncProgress = {
+  status: "idle",
+  total: 0,
+  completed: 0,
+  failed: 0,
+  errors: [],
+};
+
+export function getResyncAffectedProgress(): BulkSyncProgress {
+  return { ...resyncAffectedProgress };
+}
+
+export async function runResyncAffectedPatients(lookbackHours = 6): Promise<void> {
+  if (resyncAffectedProgress.status === "running") {
+    throw new Error("A resync of affected patients is already in progress");
+  }
+
+  // Find patients whose time logs (outside the current month) were re-written recently.
+  // These are patients synced with the pre-pagination-fix code whose time logs may be incomplete.
+  const now = new Date();
+  const monthNames = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+  const currentMonth = monthNames[now.getMonth()];
+  const currentYear = now.getFullYear();
+
+  const rows = await db.execute(sql`
+    SELECT DISTINCT p.id
+    FROM tc_staff_time_logs tl
+    JOIN patients p ON p.thoroughcare_id = tl.patient_tc_id
+    WHERE tl.synced_at >= NOW() - INTERVAL '${sql.raw(String(lookbackHours))} hours'
+      AND NOT (tl.month = ${currentMonth} AND tl.year = ${currentYear})
+    ORDER BY p.id
+  `);
+
+  const patientIds = (rows.rows as any[]).map((r) => r.id as number);
+
+  resyncAffectedProgress = {
+    status: "running",
+    total: patientIds.length,
+    completed: 0,
+    failed: 0,
+    startedAt: new Date(),
+    errors: [],
+  };
+
+  console.log(`[Resync Affected] Starting resync for ${patientIds.length} patients affected by pagination bug`);
+
+  for (const id of patientIds) {
+    resyncAffectedProgress.currentPatientId = id;
+    try {
+      await syncSinglePatient(id);
+      resyncAffectedProgress.completed++;
+      console.log(`[Resync Affected] ${resyncAffectedProgress.completed}/${resyncAffectedProgress.total} — patient ${id} done`);
+    } catch (err: any) {
+      resyncAffectedProgress.failed++;
+      resyncAffectedProgress.errors.push(`Patient ${id}: ${err.message}`);
+      console.error(`[Resync Affected] Failed patient ${id}: ${err.message}`);
+    }
+    await new Promise((r) => setTimeout(r, 300));
+  }
+
+  resyncAffectedProgress.status = "completed";
+  resyncAffectedProgress.finishedAt = new Date();
+  resyncAffectedProgress.currentPatientId = undefined;
+  console.log(`[Resync Affected] Done — ${resyncAffectedProgress.completed} succeeded, ${resyncAffectedProgress.failed} failed`);
+}
+
 export async function runBulkPatientSync(practiceId?: number): Promise<void> {
   if (bulkSyncProgress.status === "running") {
     throw new Error("A bulk sync is already in progress");

@@ -4769,6 +4769,42 @@ export default function AdminDashboard() {
 
   useEffect(() => { return () => stopBulkPoll(); }, []);
 
+  const [resyncAffectedOpen, setResyncAffectedOpen] = useState(false);
+  const [resyncAffectedStatus, setResyncAffectedStatus] = useState<any>(null);
+  const resyncAffectedPollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const stopResyncAffectedPoll = () => {
+    if (resyncAffectedPollRef.current) { clearInterval(resyncAffectedPollRef.current); resyncAffectedPollRef.current = null; }
+  };
+
+  const pollResyncAffectedStatus = useCallback(async () => {
+    try {
+      const res = await adminFetch("/api/admin/tc/resync-affected-status");
+      const data = await res.json();
+      setResyncAffectedStatus(data);
+      if (data.status !== "running") stopResyncAffectedPoll();
+    } catch {}
+  }, []);
+
+  const handleResyncAffected = async () => {
+    try {
+      const res = await adminFetch("/api/admin/tc/resync-affected", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lookbackHours: 6 }),
+      });
+      const data = await res.json();
+      if (!res.ok) { setResyncAffectedStatus({ status: "error", errors: [data.error || "Failed to start"] }); return; }
+      await pollResyncAffectedStatus();
+      stopResyncAffectedPoll();
+      resyncAffectedPollRef.current = setInterval(pollResyncAffectedStatus, 2500);
+    } catch (err: any) {
+      setResyncAffectedStatus({ status: "error", errors: [(err as any).message] });
+    }
+  };
+
+  useEffect(() => { return () => stopResyncAffectedPoll(); }, []);
+
   function AuditTrailViewer() {
     const [actionFilter, setActionFilter] = useState("all");
     const [auditPage, setAuditPage] = useState(0);
@@ -5139,6 +5175,15 @@ export default function AdminDashboard() {
                 <Users className="w-3.5 h-3.5" />
                 Bulk Patient Sync
               </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => { setResyncAffectedOpen(!resyncAffectedOpen); if (!resyncAffectedOpen) pollResyncAffectedStatus(); }}
+                className="gap-1.5 text-xs text-amber-700 border-amber-200 hover:bg-amber-50"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+                Re-sync Affected
+              </Button>
               <div className="w-px h-5 bg-slate-200 mx-1" />
               <select
                 value={selectedPracticeId === "all" ? "all" : selectedDepartment !== "all" ? `dept:${selectedDepartment}` : String(selectedPracticeId)}
@@ -5304,6 +5349,67 @@ export default function AdminDashboard() {
                         )}
                         <p className="text-xs text-slate-400 mt-3">
                           Note: This runs in the background. Each patient is synced sequentially to respect ThoroughCare's rate limits. Large syncs may take several hours.
+                        </p>
+                      </CardContent>
+                    </Card>
+                  )}
+                  {resyncAffectedOpen && (
+                    <Card className="border-amber-200 bg-amber-50/50">
+                      <CardContent className="p-4">
+                        <div className="flex items-center justify-between mb-3">
+                          <div className="flex items-center gap-2">
+                            <RefreshCw className="w-4 h-4 text-amber-600" />
+                            <span className="text-sm font-semibold text-amber-800">Re-sync Affected Patients</span>
+                            <span className="text-xs text-amber-500">— fixes patients synced before the full-pagination fix was deployed</span>
+                          </div>
+                          <Button variant="ghost" size="sm" className="text-xs h-6 px-2" onClick={() => setResyncAffectedOpen(false)}>✕</Button>
+                        </div>
+                        <div className="flex items-center gap-3 flex-wrap">
+                          <Button
+                            size="sm"
+                            className="text-xs bg-amber-600 hover:bg-amber-700 text-white"
+                            onClick={handleResyncAffected}
+                            disabled={resyncAffectedStatus?.status === "running"}
+                          >
+                            {resyncAffectedStatus?.status === "running" ? (
+                              <><Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" />Re-syncing...</>
+                            ) : (
+                              <><RefreshCw className="w-3.5 h-3.5 mr-1.5" />Start Re-sync</>
+                            )}
+                          </Button>
+                          {resyncAffectedStatus?.status === "running" && (
+                            <span className="text-xs text-amber-600">
+                              {resyncAffectedStatus.completed} / {resyncAffectedStatus.total} patients re-synced
+                            </span>
+                          )}
+                        </div>
+                        {resyncAffectedStatus?.status === "running" && (
+                          <div className="mt-3">
+                            <div className="w-full bg-amber-100 rounded-full h-2">
+                              <div
+                                className="bg-amber-500 h-2 rounded-full transition-all duration-500"
+                                style={{ width: `${resyncAffectedStatus.total > 0 ? Math.round((resyncAffectedStatus.completed / resyncAffectedStatus.total) * 100) : 0}%` }}
+                              />
+                            </div>
+                            <p className="text-xs text-amber-600 mt-1">
+                              {Math.round((resyncAffectedStatus.completed / Math.max(resyncAffectedStatus.total, 1)) * 100)}% complete · {resyncAffectedStatus.failed} failed
+                            </p>
+                          </div>
+                        )}
+                        {resyncAffectedStatus?.status === "completed" && (
+                          <div className="mt-3 flex items-center gap-2 text-xs text-green-700">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            Completed — {resyncAffectedStatus.completed} patients re-synced, {resyncAffectedStatus.failed} failed.
+                            {resyncAffectedStatus.errors?.length > 0 && (
+                              <span className="text-red-600 ml-1">({resyncAffectedStatus.errors.length} errors)</span>
+                            )}
+                          </div>
+                        )}
+                        {resyncAffectedStatus?.status === "error" && (
+                          <p className="mt-2 text-xs text-red-600">{resyncAffectedStatus.errors?.[0] || "An error occurred"}</p>
+                        )}
+                        <p className="text-xs text-slate-400 mt-3">
+                          Automatically detects patients synced in the last 6 hours and re-syncs them using the corrected full-pagination fetch. Each patient takes ~10–15 seconds.
                         </p>
                       </CardContent>
                     </Card>
