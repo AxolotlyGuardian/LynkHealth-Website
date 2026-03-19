@@ -325,6 +325,9 @@ interface DrilldownTarget {
 
 function DrilldownModal({ target, onClose }: { target: DrilldownTarget; onClose: () => void }) {
   const [search, setSearch] = useState("");
+  const [sortCol, setSortCol] = useState<string>("name");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+
   const MONTH_NAMES_LOCAL: Record<string, string> = {
     JAN: "January", FEB: "February", MAR: "March", APR: "April",
     MAY: "May", JUN: "June", JUL: "July", AUG: "August",
@@ -347,17 +350,49 @@ function DrilldownModal({ target, onClose }: { target: DrilldownTarget; onClose:
     staleTime: 30000,
   });
 
-  const patients: any[] = data?.patients ?? [];
+  const allPatients: any[] = data?.patients ?? [];
+  const isMinMetric = target.metric.startsWith("mins") || target.metric === "enrolled";
+
+  const toggleSort = (col: string) => {
+    if (sortCol === col) {
+      setSortDir(d => d === "asc" ? "desc" : "asc");
+    } else {
+      setSortCol(col);
+      setSortDir("asc");
+    }
+  };
+
+  const SortIcon = ({ col }: { col: string }) => {
+    if (sortCol !== col) return <span className="ml-1 text-slate-300">↕</span>;
+    return <span className="ml-1 text-blue-500">{sortDir === "asc" ? "↑" : "↓"}</span>;
+  };
+
+  const thClass = "py-2 px-3 font-medium text-slate-600 cursor-pointer select-none hover:text-slate-900 whitespace-nowrap";
+
   const filtered = search.trim()
-    ? patients.filter(p => {
+    ? allPatients.filter(p => {
         const q = search.toLowerCase();
         return (`${p.firstName} ${p.lastName}`).toLowerCase().includes(q)
           || (p.mrn || "").toLowerCase().includes(q)
           || (p.practiceName || "").toLowerCase().includes(q);
       })
-    : patients;
+    : allPatients;
 
-  const isMinMetric = target.metric.startsWith("mins") || target.metric === "enrolled";
+  const sorted = [...filtered].sort((a, b) => {
+    let aVal: any, bVal: any;
+    switch (sortCol) {
+      case "name": aVal = `${a.lastName} ${a.firstName}`.toLowerCase(); bVal = `${b.lastName} ${b.firstName}`.toLowerCase(); break;
+      case "dob": aVal = a.dateOfBirth || ""; bVal = b.dateOfBirth || ""; break;
+      case "mrn": aVal = a.mrn || ""; bVal = b.mrn || ""; break;
+      case "practice": aVal = (a.practiceName || "").toLowerCase(); bVal = (b.practiceName || "").toLowerCase(); break;
+      case "mins": aVal = a.totalMins ?? 0; bVal = b.totalMins ?? 0; break;
+      case "inactive": aVal = a.inactiveAt || ""; bVal = b.inactiveAt || ""; break;
+      default: aVal = ""; bVal = "";
+    }
+    if (aVal < bVal) return sortDir === "asc" ? -1 : 1;
+    if (aVal > bVal) return sortDir === "asc" ? 1 : -1;
+    return 0;
+  });
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -385,7 +420,7 @@ function DrilldownModal({ target, onClose }: { target: DrilldownTarget; onClose:
           </div>
           {!isLoading && (
             <span className="text-sm text-slate-500 whitespace-nowrap">
-              {filtered.length.toLocaleString()} patient{filtered.length !== 1 ? "s" : ""}
+              {sorted.length.toLocaleString()} patient{sorted.length !== 1 ? "s" : ""}
             </span>
           )}
         </div>
@@ -397,25 +432,49 @@ function DrilldownModal({ target, onClose }: { target: DrilldownTarget; onClose:
             </div>
           ) : isError ? (
             <div className="text-center py-12 text-red-500">Failed to load patients.</div>
-          ) : filtered.length === 0 ? (
+          ) : sorted.length === 0 ? (
             <div className="text-center py-12 text-slate-400">No patients found.</div>
           ) : (
             <table className="w-full text-sm">
               <thead className="sticky top-0 bg-white border-b">
                 <tr>
-                  <th className="text-left py-2 px-3 font-medium text-slate-600">Patient</th>
-                  <th className="text-left py-2 px-3 font-medium text-slate-600">DOB</th>
-                  <th className="text-left py-2 px-3 font-medium text-slate-600">MRN</th>
-                  <th className="text-left py-2 px-3 font-medium text-slate-600">Practice</th>
-                  {isMinMetric && <th className="text-right py-2 px-3 font-medium text-slate-600">Mins This Month</th>}
-                  {target.metric === "inactive" && <th className="text-left py-2 px-3 font-medium text-slate-600">Inactive Since</th>}
-                  <th className="text-right py-2 px-3 font-medium text-slate-600">Chart</th>
+                  <th className={`text-left ${thClass}`} onClick={() => toggleSort("name")}>
+                    Patient <SortIcon col="name" />
+                  </th>
+                  <th className={`text-left ${thClass}`} onClick={() => toggleSort("dob")}>
+                    DOB <SortIcon col="dob" />
+                  </th>
+                  <th className={`text-left ${thClass}`} onClick={() => toggleSort("mrn")}>
+                    MRN <SortIcon col="mrn" />
+                  </th>
+                  <th className={`text-left ${thClass}`} onClick={() => toggleSort("practice")}>
+                    Practice <SortIcon col="practice" />
+                  </th>
+                  {isMinMetric && (
+                    <th className={`text-right ${thClass}`} onClick={() => toggleSort("mins")}>
+                      Mins This Month <SortIcon col="mins" />
+                    </th>
+                  )}
+                  {target.metric === "inactive" && (
+                    <th className={`text-left ${thClass}`} onClick={() => toggleSort("inactive")}>
+                      Inactive Since <SortIcon col="inactive" />
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((p: any) => (
+                {sorted.map((p: any) => (
                   <tr key={p.id} className="border-b hover:bg-slate-50">
-                    <td className="py-2 px-3 font-medium">{p.firstName} {p.lastName}</td>
+                    <td className="py-2 px-3 font-medium">
+                      <a
+                        href={`/clinical/patients/${p.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-blue-600 hover:underline"
+                      >
+                        {p.firstName} {p.lastName}
+                      </a>
+                    </td>
                     <td className="py-2 px-3 text-slate-600">{p.dateOfBirth || "—"}</td>
                     <td className="py-2 px-3 text-slate-600">{p.mrn || "—"}</td>
                     <td className="py-2 px-3 text-slate-500 text-xs">{p.practiceName}</td>
@@ -431,16 +490,6 @@ function DrilldownModal({ target, onClose }: { target: DrilldownTarget; onClose:
                         {p.inactiveAt ? new Date(p.inactiveAt).toLocaleDateString() : "—"}
                       </td>
                     )}
-                    <td className="py-2 px-3 text-right">
-                      <a
-                        href={`/clinical/patients/${p.id}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-blue-600 hover:underline text-xs font-medium"
-                      >
-                        View →
-                      </a>
-                    </td>
                   </tr>
                 ))}
               </tbody>
