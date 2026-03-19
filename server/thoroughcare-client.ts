@@ -961,12 +961,14 @@ export async function fetchObservationsForPatient(tcPatientId: string): Promise<
 
 export async function fetchTasksForPatient(tcPatientId: string): Promise<any[]> {
   try {
-    let data = await tcFetch("/v1/Task", { patient: `Patient/${tcPatientId}` });
-    if (!data.entry || data.entry.length === 0) {
-      data = await tcFetch("/v1/Task", { "for": `Patient/${tcPatientId}` });
+    // Use full pagination so ALL time log tasks are retrieved — not just the first page.
+    // A single page fetch would silently drop tasks beyond page 1, causing those time
+    // log entries to be deleted and not re-inserted during a patient sync.
+    let results = await fetchAllPages("/v1/Task", { patient: `Patient/${tcPatientId}` });
+    if (results.length === 0) {
+      results = await fetchAllPages("/v1/Task", { "for": `Patient/${tcPatientId}` });
     }
-    if (!data.entry) return [];
-    return data.entry.map((e: any) => e.resource).filter(Boolean);
+    return results.filter(Boolean);
   } catch (err: any) {
     console.error(`[TC API] Error fetching tasks for patient ${tcPatientId}: ${err.message}`);
     return [];
