@@ -68,10 +68,13 @@ app.use(cors({
   maxAge: 86400,
 }));
 
-// Global rate limiter - 100 requests per 15 minutes per IP
+// Global rate limiter — 1000 requests per 15 minutes per IP.
+// The admin dashboard polls sync status every 2.5 s and makes several
+// API calls per page interaction, so 100 was far too restrictive.
+// The login endpoint has its own tighter limit (5/15 min) for security.
 app.use(rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 100,
+  max: 1000,
   standardHeaders: true,
   legacyHeaders: false,
   message: { success: false, message: "Too many requests, please try again later." },
