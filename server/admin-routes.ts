@@ -705,6 +705,62 @@ export async function registerAdminRoutes(app: Express) {
         departmentsByPractice[Number(key)].sort();
       }
 
+      // Compute live minute-bucket counts from tc_staff_time_logs so KPI cards
+      // always reflect the current data even after individual patient syncs.
+      const liveBucketResult = await db.execute(sql`
+        SELECT
+          practice_id                                                                   AS "practiceId",
+          program_type                                                                  AS "programType",
+          COUNT(DISTINCT CASE WHEN total >= 1  AND total <= 4   THEN patient_tc_id END)::int AS "mins1to4",
+          COUNT(DISTINCT CASE WHEN total >= 1  AND total <= 9   THEN patient_tc_id END)::int AS "mins1to9",
+          COUNT(DISTINCT CASE WHEN total >= 1  AND total <= 29  THEN patient_tc_id END)::int AS "mins1to29",
+          COUNT(DISTINCT CASE WHEN total >= 5  AND total <= 9   THEN patient_tc_id END)::int AS "mins5to9",
+          COUNT(DISTINCT CASE WHEN total >= 10 AND total <= 14  THEN patient_tc_id END)::int AS "mins10to14",
+          COUNT(DISTINCT CASE WHEN total >= 10 AND total <= 19  THEN patient_tc_id END)::int AS "mins10to19",
+          COUNT(DISTINCT CASE WHEN total >= 15 AND total <= 19  THEN patient_tc_id END)::int AS "mins15to19",
+          COUNT(DISTINCT CASE WHEN total >= 20 AND total <= 39  THEN patient_tc_id END)::int AS "mins20to39",
+          COUNT(DISTINCT CASE WHEN total >= 20               THEN patient_tc_id END)::int AS "mins20Plus",
+          COUNT(DISTINCT CASE WHEN total >= 30 AND total <= 59  THEN patient_tc_id END)::int AS "mins30to59",
+          COUNT(DISTINCT CASE WHEN total >= 40 AND total <= 59  THEN patient_tc_id END)::int AS "mins40to59",
+          COUNT(DISTINCT CASE WHEN total >= 40               THEN patient_tc_id END)::int AS "mins40Plus",
+          COUNT(DISTINCT CASE WHEN total >= 60               THEN patient_tc_id END)::int AS "mins60Plus",
+          COUNT(DISTINCT CASE WHEN total = 0                THEN patient_tc_id END)::int AS "mins0"
+        FROM (
+          SELECT patient_tc_id, practice_id, program_type, SUM(minutes)::int AS total
+          FROM tc_staff_time_logs
+          WHERE month = ${month} AND year = ${year}
+          GROUP BY patient_tc_id, practice_id, program_type
+        ) t
+        GROUP BY practice_id, program_type
+      `);
+      // Build a lookup keyed by "practiceId|programType" for fast merging
+      const liveBucketMap = new Map<string, Record<string, number>>();
+      for (const row of liveBucketResult.rows as any[]) {
+        liveBucketMap.set(`${row.practiceId}|${row.programType}`, row);
+      }
+      // Merge live bucket counts into the snapshot objects, overriding stale values
+      const snapshotsWithLive = snapshots.map((s: any) => {
+        const live = liveBucketMap.get(`${s.practiceId}|${s.programType}`);
+        if (!live) return s;
+        return {
+          ...s,
+          mins1to4:   live.mins1to4,
+          mins1to9:   live.mins1to9,
+          mins1to29:  live.mins1to29,
+          mins5to9:   live.mins5to9,
+          mins10to14: live.mins10to14,
+          mins10to19: live.mins10to19,
+          mins15to19: live.mins15to19,
+          mins20to39: live.mins20to39,
+          mins20Plus: live.mins20Plus,
+          mins30to59: live.mins30to59,
+          mins40to59: live.mins40to59,
+          mins40Plus: live.mins40Plus,
+          mins60Plus: live.mins60Plus,
+          mins0:      live.mins0,
+        };
+      });
+
       const revenueData = await storage.getRevenueSnapshots(month, year);
       const revenueByCodeData = await storage.getRevenueByCode(month, year);
       const billingCodes = await storage.getCptBillingCodes(year);
@@ -734,7 +790,7 @@ export async function registerAdminRoutes(app: Express) {
       `);
       const dynamicEnrollments = enrollResult.rows as { practiceId: number; programType: string; enrolled: number; inactive: number }[];
 
-      res.json({ success: true, snapshots, practices: practicesList, departmentsByPractice, inquiries, month, year, revenue: revenueData, revenueByCode: revenueByCodeData, codeDescriptions, dynamicEnrollments });
+      res.json({ success: true, snapshots: snapshotsWithLive, practices: practicesList, departmentsByPractice, inquiries, month, year, revenue: revenueData, revenueByCode: revenueByCodeData, codeDescriptions, dynamicEnrollments });
     } catch (error) {
       console.error("Dashboard error:", error);
       res.status(500).json({ success: false, message: "Failed to load dashboard" });
