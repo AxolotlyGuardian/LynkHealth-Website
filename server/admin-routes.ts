@@ -42,7 +42,7 @@ const PASSWORD_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
 
 const loginRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 5,
+  max: 20,
   standardHeaders: true,
   legacyHeaders: false,
   message: { success: false, message: "Too many login attempts. Please try again later." },
