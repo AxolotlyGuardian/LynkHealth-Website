@@ -852,29 +852,28 @@ export async function registerAdminRoutes(app: Express) {
         rows = result.rows as any[];
       } else if (METRIC_RANGES[metric]) {
         const range = METRIC_RANGES[metric]!;
+        // Drive from tc_staff_time_logs (same source as the snapshot bucket counts)
+        // so the drilldown count always matches the KPI card number exactly.
         const result = await db.execute(sql`
           SELECT p.id, p.first_name AS "firstName", p.last_name AS "lastName",
                  p.date_of_birth AS "dateOfBirth", p.mrn, p.status AS "patientStatus",
-                 pe.practice_id AS "practiceId", pr.name AS "practiceName",
-                 pe.enrolled_at AS "enrolledAt",
-                 COALESCE(tl.total_mins, 0)::int AS "totalMins"
-          FROM patients p
-          JOIN program_enrollments pe ON pe.patient_id = p.id
-            AND pe.program_type = ${programType}
-            AND pe.status = 'enrolled'
-            AND pe.enrolled_at <= ${lastDayIso}::timestamptz
-            AND (pe.inactive_at IS NULL OR pe.inactive_at > ${lastDayIso}::timestamptz)
-            AND ${practiceFilter}
-          JOIN practices pr ON pr.id = pe.practice_id
-          LEFT JOIN (
+                 p.practice_id AS "practiceId", pr.name AS "practiceName",
+                 NULL AS "enrolledAt",
+                 tl.total_mins::int AS "totalMins"
+          FROM (
             SELECT patient_tc_id, SUM(minutes)::int AS total_mins
             FROM tc_staff_time_logs
-            WHERE program_type = ${programType} AND month = ${mo} AND year = ${yr}
+            WHERE program_type = ${programType}
+              AND month = ${mo}
+              AND year = ${yr}
             GROUP BY patient_tc_id
-          ) tl ON tl.patient_tc_id = p.thoroughcare_id
-          WHERE COALESCE(tl.total_mins, 0) >= ${range.minMins}
-            AND COALESCE(tl.total_mins, 0) <= ${range.maxMins}
-          ORDER BY COALESCE(tl.total_mins, 0) DESC, p.last_name, p.first_name
+            HAVING SUM(minutes) >= ${range.minMins}
+              AND SUM(minutes) <= ${range.maxMins}
+          ) tl
+          JOIN patients p ON p.thoroughcare_id = tl.patient_tc_id
+          JOIN practices pr ON pr.id = p.practice_id
+          WHERE ${patientPracticeFilter}
+          ORDER BY tl.total_mins DESC, p.last_name, p.first_name
         `);
         rows = result.rows as any[];
       } else {
