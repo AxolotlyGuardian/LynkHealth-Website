@@ -323,6 +323,24 @@ interface DrilldownTarget {
   practiceIds: string;
 }
 
+function DrilldownPatientOverlay({ practiceId, patientId, onBack }: { practiceId: number; patientId: number; onBack: () => void }) {
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = prev; };
+  }, []);
+
+  return (
+    <div className="fixed inset-0 z-50 bg-white flex flex-col">
+      <div className="flex-1 overflow-y-auto">
+        <div className="p-6">
+          <PatientChart practiceId={practiceId} patientId={patientId} onBack={onBack} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function DrilldownModal({ target, onClose, onOpenAdminChart }: { target: DrilldownTarget; onClose: () => void; onOpenAdminChart: (patientId: number, practiceId: number) => void }) {
   const [search, setSearch] = useState("");
   const [sortCol, setSortCol] = useState<string>("name");
@@ -5533,13 +5551,11 @@ export default function AdminDashboard() {
         />
       )}
       {drilldownChartPatient && (
-        <div className="fixed inset-0 z-50 bg-white overflow-auto">
-          <PatientChart
-            practiceId={drilldownChartPatient.practiceId}
-            patientId={drilldownChartPatient.patientId}
-            onBack={() => setDrilldownChartPatient(null)}
-          />
-        </div>
+        <DrilldownPatientOverlay
+          practiceId={drilldownChartPatient.practiceId}
+          patientId={drilldownChartPatient.patientId}
+          onBack={() => setDrilldownChartPatient(null)}
+        />
       )}
     </div>
   );
