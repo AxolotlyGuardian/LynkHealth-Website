@@ -323,7 +323,7 @@ interface DrilldownTarget {
   practiceIds: string;
 }
 
-function DrilldownModal({ target, onClose }: { target: DrilldownTarget; onClose: () => void }) {
+function DrilldownModal({ target, onClose, onOpenAdminChart }: { target: DrilldownTarget; onClose: () => void; onOpenAdminChart: (patientId: number, practiceId: number) => void }) {
   const [search, setSearch] = useState("");
   const [sortCol, setSortCol] = useState<string>("name");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
@@ -466,14 +466,12 @@ function DrilldownModal({ target, onClose }: { target: DrilldownTarget; onClose:
                 {sorted.map((p: any) => (
                   <tr key={p.id} className="border-b hover:bg-slate-50">
                     <td className="py-2 px-3 font-medium">
-                      <a
-                        href={`/clinical/patients/${p.id}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-blue-600 hover:underline"
+                      <button
+                        onClick={() => { onOpenAdminChart(p.id, p.practiceId); onClose(); }}
+                        className="text-blue-600 hover:underline text-left"
                       >
                         {p.firstName} {p.lastName}
-                      </a>
+                      </button>
                     </td>
                     <td className="py-2 px-3 text-slate-600">{p.dateOfBirth || "—"}</td>
                     <td className="py-2 px-3 text-slate-600">{p.mrn || "—"}</td>
@@ -4588,6 +4586,7 @@ export default function AdminDashboard() {
   });
   const [currentYear, setCurrentYear] = useState(() => new Date().getFullYear());
   const [drilldownTarget, setDrilldownTarget] = useState<DrilldownTarget | null>(null);
+  const [drilldownChartPatient, setDrilldownChartPatient] = useState<{ patientId: number; practiceId: number } | null>(null);
 
   const user = getAdminUser();
   const isSuperAdmin = user?.role === "super_admin";
@@ -5524,7 +5523,23 @@ export default function AdminDashboard() {
         </div>
       </main>
       {drilldownTarget && (
-        <DrilldownModal target={drilldownTarget} onClose={() => setDrilldownTarget(null)} />
+        <DrilldownModal
+          target={drilldownTarget}
+          onClose={() => setDrilldownTarget(null)}
+          onOpenAdminChart={(patientId, practiceId) => {
+            setDrilldownTarget(null);
+            setDrilldownChartPatient({ patientId, practiceId });
+          }}
+        />
+      )}
+      {drilldownChartPatient && (
+        <div className="fixed inset-0 z-50 bg-white overflow-auto">
+          <PatientChart
+            practiceId={drilldownChartPatient.practiceId}
+            patientId={drilldownChartPatient.patientId}
+            onBack={() => setDrilldownChartPatient(null)}
+          />
+        </div>
       )}
     </div>
   );
