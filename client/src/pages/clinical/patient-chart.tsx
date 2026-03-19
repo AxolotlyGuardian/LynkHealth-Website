@@ -43,8 +43,14 @@ function PatientAvatar({ firstName, lastName, status }: { firstName: string | nu
   const initials = ((firstName?.[0] ?? "") + (lastName?.[0] ?? "")).toUpperCase() || "?";
   const colorClass =
     status === "active" ? "bg-emerald-500" :
-    status === "inactive" ? "bg-slate-400" :
+    status === "prn" ? "bg-teal-500" :
+    status === "inactive" ? "bg-amber-400" :
     status === "eligible" ? "bg-blue-500" :
+    status === "considering" ? "bg-violet-400" :
+    status === "declined" ? "bg-red-400" :
+    status === "revoked" ? "bg-orange-400" :
+    status === "failed_contact" ? "bg-slate-400" :
+    status === "unenrolled" ? "bg-gray-400" :
     "bg-purple-400";
   return (
     <div className={`w-14 h-14 rounded-full flex items-center justify-center shrink-0 text-white text-xl font-bold shadow-sm ${colorClass}`}>

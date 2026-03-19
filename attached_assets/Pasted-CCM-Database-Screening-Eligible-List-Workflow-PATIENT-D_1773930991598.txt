@@ -1,0 +1,82 @@
+CCM 
+Database/Screening/Eligible List: Workflow
+PATIENT DATABASE: 
+Similar to a CSV file that contains all patients associated with a clinic. This will be uploaded 
+to our system upon finalized contract. We want to capture a full database of every 
+associated patient at this clinic. 
+THIS CSV FILE WILL INCLUDE BASED INFORMATION: NAME; DOB/AGE; LAST CLINIC VISIT DATE; PROVIDER; 
+INSURANCE; Next scheduled vist. 
+PRE-SCREENED PATIENT POPULATION:
+The system will review the above CSV file of the patient database and generate a prescreened patient population list based on the following basic criteria: 
+Basic Criteria: 
+Is the patient DOB/AGE (>65); 
+Has the patient been seen in the LAST CLINC 12 MONTHS TO DATE; 
+Is the patient seen by program PROVIDER SELECTION (not all providers are 
+participating)
+*Of note, those patients who did not meet the basic criteria are not moved to the new list. 
+They remain in the prior list (the patient database list) to run again at another time to see if 
+they are eligible to move to the pre-screen list (for example: someone who is >65 but has 
+not been seen for 18 months) they are not lost but we can re-run the remaining patient 
+database list quarterly to capture those and others. 
+It is important that those who meet the criteria are removed from the previous list to 
+prevent duplication and time-consuming procedures later. See Example at end.
+FINAL ELIGIBILITY LIST: 
+The Prescreened list is then manually scrubbed for the following required criteria to create 
+a FINAL eligibility list for outreach or in-clinic enrollment. 
+Required Criteria: 
+INSURANCE VERIFICATION and 1 (for PCM) or >2 for CCM- CHRONIC CONDITIONS
+*Of note, any patient who does not meet the required criteria at this time will remain on the 
+previous list (PRE-SCREENED LIST) to review and run again to see if later they meet 
+criteria. This ensures no patient is lost due to a limited one-time screening/scrubbing
+process. 
+Example: 
+Clinic: Williams Clinic
+Initial Database List contains 1200 csv file patients
+The system identifies 600 that meet the basic criteria and moves them to the Pre-screening 
+list. 
+The manual scrubbing identifies 450 that meet the required criteria and moves them to the 
+Final Eligibility list. 
+*At the end of this process you have 600 still in the database list to run again later; 150 still 
+in the Pre-screened list to run again later; and 450 in the final eligible list to be your active 
+working list. 
+*This ensures someone who is 64 will be eligible when 65 and not lost. Also, someone who 
+is self-pay may obtain insurance and will become eligible when re-run/re-viewed later. 
+_________________________________________________________________________________________________________
+Patient Status for Non-Enrolled, Active, 
+and Not Enrolled– Summary & 
+Definitions
+NOT ENROLLED STATUS CATEGORIES: 
+This is the list that is used to conduct outreach, in clinic enrollment, and/or flagged in clinic
+chart as eligible for services. These patients will convert to one of the following statuses: 
+ACTIVE
+DECLINED
+CONSIDERING
+REVOKED
+FAILED CONTACT
+Definition of status:
+ACTIVE: Those who consent to service and enroll. 
+DECLINED: Those who are contacted but declined services after discussed. 
+CONSIDERING: Those who are contacted but wish to (discuss with provider, request more 
+information, thinking about it). 
+REVOKED: Other factors that disqualify the patient for admission that are identified during 
+the outreach process. (Example: No longer has insurance, moving out of state, or no longer 
+plans to attend the contracted clinic) 
+FAILED CONTACT: Those who have been contacted by outreach and meet the criteria for 
+attempts. They are moved to failed contact status to consider re-attempt later. 
+ACTIVE STATUS CATEGORIES/SUBCATEGORIES: 
+ACTIVE: STANDARD- Actively enrolled. 
+SUBCATEGORIES:
+PATIENT HOLD: Temporary hold for various reasons: Home Health, facility 
+admission, temporary pause- clinic or patient causing or Insurance verification or 
+conflict. 
+PRN: Low engagement or poor engagement but still active
+INACTIVE (previously active, now inactive) CATEGORIES AND REASONS:
+- Financial concerns
+- No longer interested
+- Graduated
+- Enrolled elsewhere
+- Insurance change
+- Poor patient engagement
+- Deceased
+- Clinic Contract Terminated (wording? For those we make inactive because the contract 
+was terminated)

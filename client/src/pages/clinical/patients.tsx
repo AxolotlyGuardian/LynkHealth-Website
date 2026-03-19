@@ -7,7 +7,7 @@ import { z } from "zod";
 import { queryClient } from "@/lib/queryClient";
 import { adminFetch } from "@/lib/admin-auth";
 import { useToast } from "@/hooks/use-toast";
-import { Search, Plus, ChevronLeft, ChevronRight, User, UserCheck, UserX, Phone, Clock, UserMinus, Star, ClipboardList, Wand2 } from "lucide-react";
+import { Search, Plus, ChevronLeft, ChevronRight, User, UserCheck, UserX, Phone, Clock, UserMinus, Star, ClipboardList, Wand2, ThumbsDown, HelpCircle, Ban, PhoneMissed, Activity } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -61,43 +61,68 @@ type CreatePatientForm = z.infer<typeof createPatientSchema>;
 const PATIENT_STATUSES = [
   { value: "all", label: "All Patients", icon: User },
   { value: "active", label: "Active", icon: UserCheck },
-  { value: "eligible", label: "Eligible", icon: Star },
-  { value: "inactive", label: "Hold", icon: Clock },
-  { value: "unenrolled", label: "Unenrolled", icon: UserMinus },
+  { value: "not_enrolled", label: "Not Enrolled", icon: Star },
+  { value: "inactive", label: "Patient Hold", icon: Clock },
+  { value: "unenrolled", label: "Inactive", icon: UserMinus },
+];
+
+const OUTREACH_STATUSES = [
+  { value: "eligible", label: "Eligible", color: "blue" },
+  { value: "considering", label: "Considering", color: "violet" },
+  { value: "declined", label: "Declined", color: "red" },
+  { value: "revoked", label: "Revoked", color: "orange" },
+  { value: "failed_contact", label: "Failed Contact", color: "slate" },
 ];
 
 const HOLD_REASONS = [
-  { value: "home_health_hold", label: "Home Health Hold" },
-  { value: "poor_engagement_hold", label: "Poor Engagement Hold" },
-  { value: "general_hold", label: "General Hold" },
+  { value: "home_health", label: "Home Health" },
+  { value: "facility_admission", label: "Facility Admission" },
+  { value: "temporary_pause_clinic", label: "Temporary Pause – Clinic" },
+  { value: "temporary_pause_patient", label: "Temporary Pause – Patient" },
+  { value: "insurance_verification", label: "Insurance Verification/Conflict" },
 ];
 
-const UNENROLLED_REASONS = [
-  { value: "opted_out", label: "Opted Out" },
+const INACTIVE_REASONS = [
+  { value: "financial_concerns", label: "Financial Concerns" },
+  { value: "not_interested", label: "No Longer Interested" },
+  { value: "graduated", label: "Graduated" },
+  { value: "enrolled_elsewhere", label: "Enrolled Elsewhere" },
+  { value: "insurance_change", label: "Insurance Change" },
+  { value: "poor_engagement", label: "Poor Patient Engagement" },
   { value: "deceased", label: "Deceased" },
-  { value: "other", label: "Other" },
+  { value: "contract_terminated", label: "Clinic Contract Terminated" },
 ];
 
 function getStatusBadge(status: string | null, unenrolledReason?: string | null, holdReason?: string | null) {
   switch (status) {
     case "active":
       return <Badge className="bg-green-100 text-green-800 hover:bg-green-200">Active</Badge>;
+    case "prn":
+      return <Badge className="bg-teal-100 text-teal-800 hover:bg-teal-200">PRN</Badge>;
     case "eligible":
       return <Badge className="bg-blue-100 text-blue-800 hover:bg-blue-200">Eligible</Badge>;
+    case "considering":
+      return <Badge className="bg-violet-100 text-violet-800 hover:bg-violet-200">Considering</Badge>;
+    case "declined":
+      return <Badge className="bg-red-100 text-red-800 hover:bg-red-200">Declined</Badge>;
+    case "revoked":
+      return <Badge className="bg-orange-100 text-orange-800 hover:bg-orange-200">Revoked</Badge>;
+    case "failed_contact":
+      return <Badge className="bg-slate-100 text-slate-700 hover:bg-slate-200">Failed Contact</Badge>;
     case "inactive": {
       const holdLabel = HOLD_REASONS.find(r => r.value === holdReason)?.label;
       return (
         <div className="flex flex-col gap-0.5">
-          <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-200">Hold</Badge>
+          <Badge className="bg-amber-100 text-amber-800 hover:bg-amber-200">Patient Hold</Badge>
           {holdLabel && <span className="text-xs text-slate-500">{holdLabel}</span>}
         </div>
       );
     }
     case "unenrolled": {
-      const reasonLabel = UNENROLLED_REASONS.find(r => r.value === unenrolledReason)?.label || unenrolledReason;
+      const reasonLabel = INACTIVE_REASONS.find(r => r.value === unenrolledReason)?.label || unenrolledReason;
       return (
         <div className="flex flex-col gap-0.5">
-          <Badge className="bg-red-100 text-red-800 hover:bg-red-200">Unenrolled</Badge>
+          <Badge className="bg-red-100 text-red-800 hover:bg-red-200">Inactive</Badge>
           {reasonLabel && <span className="text-xs text-slate-500">{reasonLabel}</span>}
         </div>
       );
@@ -138,6 +163,7 @@ export default function PatientsPage() {
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [outreachFilter, setOutreachFilter] = useState<string | null>(null);
   const [unenrolledReasonFilter, setUnenrolledReasonFilter] = useState<string | null>(null);
   const [holdReasonFilter, setHoldReasonFilter] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -150,7 +176,7 @@ export default function PatientsPage() {
   const [unenrolledReason, setUnenrolledReason] = useState("");
   const [holdReason, setHoldReason] = useState("");
   const [autoAssignOpen, setAutoAssignOpen] = useState(false);
-  const [autoAssignPreview, setAutoAssignPreview] = useState<{ home_health_hold: number; poor_engagement_hold: number; general_hold: number; total: number } | null>(null);
+  const [autoAssignPreview, setAutoAssignPreview] = useState<{ home_health: number; facility_admission: number; total: number } | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const { toast } = useToast();
 
@@ -194,11 +220,17 @@ export default function PatientsPage() {
   }, [searchInput]);
 
   const { data, isLoading } = useQuery({
-    queryKey: ['/api/clinical/patients', page, search, statusFilter, unenrolledReasonFilter, holdReasonFilter],
+    queryKey: ['/api/clinical/patients', page, search, statusFilter, outreachFilter, unenrolledReasonFilter, holdReasonFilter],
     queryFn: async () => {
       const params = new URLSearchParams({ page: String(page), limit: '25' });
       if (search) params.set('search', search);
-      if (statusFilter && statusFilter !== "all") params.set('status', statusFilter);
+      if (statusFilter && statusFilter !== "all") {
+        if (statusFilter === "not_enrolled") {
+          params.set('status', outreachFilter || 'not_enrolled');
+        } else {
+          params.set('status', statusFilter);
+        }
+      }
       if (unenrolledReasonFilter) params.set('unenrolledReason', unenrolledReasonFilter);
       if (holdReasonFilter) params.set('holdReason', holdReasonFilter);
       const res = await adminFetch(`/api/clinical/patients?${params}`);
@@ -311,6 +343,8 @@ export default function PatientsPage() {
   const totalPages = Math.ceil(total / 25);
   const statusCounts = data?.statusCounts || {};
   const allCount = Object.values(statusCounts).reduce((a: number, b: number) => a + b, 0);
+  const NOT_ENROLLED_STATUSES_VALUES = ["eligible", "declined", "considering", "revoked", "failed_contact"];
+  const notEnrolledCount = NOT_ENROLLED_STATUSES_VALUES.reduce((sum, s) => sum + (statusCounts[s] || 0), 0);
 
   return (
     <div className="p-6 space-y-6">
@@ -462,19 +496,46 @@ export default function PatientsPage() {
         </div>
       </div>
 
-      <Tabs value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setUnenrolledReasonFilter(null); setHoldReasonFilter(null); setPage(1); }}>
+      <Tabs value={statusFilter} onValueChange={(v) => { setStatusFilter(v); setOutreachFilter(null); setUnenrolledReasonFilter(null); setHoldReasonFilter(null); setPage(1); }}>
         <TabsList className="grid w-full grid-cols-5">
           {PATIENT_STATUSES.map(({ value, label, icon: Icon }) => (
             <TabsTrigger key={value} value={value} className="gap-2">
               <Icon className="w-4 h-4" />
               {label}
               <span className="ml-1 text-xs bg-slate-200 px-1.5 py-0.5 rounded-full">
-                {value === "all" ? allCount : (statusCounts[value] || 0)}
+                {value === "all" ? allCount : value === "not_enrolled" ? notEnrolledCount : (statusCounts[value] || 0)}
               </span>
             </TabsTrigger>
           ))}
         </TabsList>
       </Tabs>
+
+      {statusFilter === "not_enrolled" && (
+        <div className="space-y-2">
+          <p className="text-xs text-slate-500 font-medium uppercase tracking-wide">Outreach Status</p>
+          <div className="flex gap-2 flex-wrap">
+            <Button
+              variant={outreachFilter === null ? "default" : "outline"}
+              size="sm"
+              onClick={() => { setOutreachFilter(null); setPage(1); }}
+            >
+              All Not Enrolled
+              <span className="ml-1.5 text-xs opacity-70">({notEnrolledCount})</span>
+            </Button>
+            {OUTREACH_STATUSES.map(r => (
+              <Button
+                key={r.value}
+                variant={outreachFilter === r.value ? "default" : "outline"}
+                size="sm"
+                onClick={() => { setOutreachFilter(r.value); setPage(1); }}
+              >
+                {r.label}
+                <span className="ml-1.5 text-xs opacity-70">({statusCounts[r.value] || 0})</span>
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {statusFilter === "inactive" && (
         <div className="flex items-center justify-between flex-wrap gap-2">
@@ -484,7 +545,7 @@ export default function PatientsPage() {
               size="sm"
               onClick={() => { setHoldReasonFilter(null); setPage(1); }}
             >
-              All Hold
+              All Hold Reasons
             </Button>
             {HOLD_REASONS.map(r => (
               <Button
@@ -511,24 +572,27 @@ export default function PatientsPage() {
       )}
 
       {statusFilter === "unenrolled" && (
-        <div className="flex gap-2 flex-wrap">
-          <Button
-            variant={unenrolledReasonFilter === null ? "default" : "outline"}
-            size="sm"
-            onClick={() => { setUnenrolledReasonFilter(null); setPage(1); }}
-          >
-            All Unenrolled
-          </Button>
-          {UNENROLLED_REASONS.map(r => (
+        <div className="space-y-2">
+          <p className="text-xs text-slate-500 font-medium uppercase tracking-wide">Reason for Inactivation</p>
+          <div className="flex gap-2 flex-wrap">
             <Button
-              key={r.value}
-              variant={unenrolledReasonFilter === r.value ? "default" : "outline"}
+              variant={unenrolledReasonFilter === null ? "default" : "outline"}
               size="sm"
-              onClick={() => { setUnenrolledReasonFilter(r.value); setPage(1); }}
+              onClick={() => { setUnenrolledReasonFilter(null); setPage(1); }}
             >
-              {r.label}
+              All Reasons
             </Button>
-          ))}
+            {INACTIVE_REASONS.map(r => (
+              <Button
+                key={r.value}
+                variant={unenrolledReasonFilter === r.value ? "default" : "outline"}
+                size="sm"
+                onClick={() => { setUnenrolledReasonFilter(r.value); setPage(1); }}
+              >
+                {r.label}
+              </Button>
+            ))}
+          </div>
         </div>
       )}
 
@@ -661,7 +725,7 @@ export default function PatientsPage() {
       </Card>
 
       <Dialog open={statusDialogOpen} onOpenChange={setStatusDialogOpen}>
-        <DialogContent className="sm:max-w-[400px]">
+        <DialogContent className="sm:max-w-[440px]">
           <DialogHeader>
             <DialogTitle>
               Change Status: {selectedPatient?.firstName} {selectedPatient?.lastName}
@@ -670,21 +734,41 @@ export default function PatientsPage() {
           <div className="space-y-4">
             <div>
               <label className="text-sm font-medium">New Status</label>
-              <Select value={newStatus} onValueChange={setNewStatus}>
+              <Select value={newStatus} onValueChange={(v) => { setNewStatus(v); setHoldReason(""); setUnenrolledReason(""); }}>
                 <SelectTrigger className="mt-1">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="active">Active</SelectItem>
-                  <SelectItem value="eligible">Eligible</SelectItem>
-                  <SelectItem value="inactive">Hold</SelectItem>
-                  <SelectItem value="unenrolled">Unenrolled</SelectItem>
+                  <div className="px-2 py-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Active</div>
+                  <SelectItem value="active">Active – Standard</SelectItem>
+                  <SelectItem value="prn">Active – PRN (Low Engagement)</SelectItem>
+                  <SelectItem value="inactive">Patient Hold (Temporary)</SelectItem>
+                  <div className="px-2 py-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mt-1">Not Enrolled / Outreach</div>
+                  <SelectItem value="eligible">Eligible (Final Eligibility List)</SelectItem>
+                  <SelectItem value="considering">Considering (Thinking About It)</SelectItem>
+                  <SelectItem value="declined">Declined (Refused Services)</SelectItem>
+                  <SelectItem value="revoked">Revoked (Disqualified During Outreach)</SelectItem>
+                  <SelectItem value="failed_contact">Failed Contact (Unable to Reach)</SelectItem>
+                  <div className="px-2 py-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mt-1">Inactive</div>
+                  <SelectItem value="unenrolled">Inactive (Previously Active)</SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
-            {newStatus === "eligible" && (
-              <p className="text-xs text-slate-500">Patient profile created, ready for outreach and consent.</p>
+            {(newStatus === "eligible" || newStatus === "considering" || newStatus === "declined" || newStatus === "revoked" || newStatus === "failed_contact") && (
+              <p className="text-xs text-slate-500 bg-blue-50 border border-blue-100 rounded p-2">
+                {newStatus === "eligible" && "Patient is on the final eligibility list and ready for outreach."}
+                {newStatus === "considering" && "Patient was contacted and is thinking about enrollment."}
+                {newStatus === "declined" && "Patient was contacted and declined services after discussion."}
+                {newStatus === "revoked" && "Patient was disqualified during outreach (e.g., no longer has insurance, moved out of state)."}
+                {newStatus === "failed_contact" && "Patient could not be reached after required contact attempts."}
+              </p>
+            )}
+
+            {newStatus === "prn" && (
+              <p className="text-xs text-slate-500 bg-teal-50 border border-teal-100 rounded p-2">
+                PRN patients have low or poor engagement but remain enrolled and active.
+              </p>
             )}
 
             {newStatus === "inactive" && (
@@ -706,17 +790,18 @@ export default function PatientsPage() {
 
             {newStatus === "unenrolled" && (
               <div>
-                <label className="text-sm font-medium">Reason for Unenrollment</label>
+                <label className="text-sm font-medium">Reason for Inactivation <span className="text-red-500">*</span></label>
                 <Select value={unenrolledReason} onValueChange={setUnenrolledReason}>
                   <SelectTrigger className="mt-1">
                     <SelectValue placeholder="Select reason" />
                   </SelectTrigger>
                   <SelectContent>
-                    {UNENROLLED_REASONS.map(r => (
+                    {INACTIVE_REASONS.map(r => (
                       <SelectItem key={r.value} value={r.value}>{r.label}</SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
+                <p className="text-xs text-slate-500 mt-1">This marks the patient as permanently inactive (was previously active).</p>
               </div>
             )}
 
@@ -724,7 +809,7 @@ export default function PatientsPage() {
               <Button variant="outline" onClick={() => setStatusDialogOpen(false)}>Cancel</Button>
               <Button
                 onClick={handleStatusChange}
-                disabled={statusMutation.isPending || (newStatus === "unenrolled" && !unenrolledReason)}
+                disabled={statusMutation.isPending || (newStatus === "unenrolled" && !unenrolledReason) || !newStatus}
               >
                 {statusMutation.isPending ? "Updating..." : "Update Status"}
               </Button>

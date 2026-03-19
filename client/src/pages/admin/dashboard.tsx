@@ -187,39 +187,46 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
           {[
             { value: "all", label: "All Patients" },
             { value: "active", label: "Active" },
-            { value: "eligible", label: "Eligible" },
-            { value: "inactive", label: "Inactive (PRN)" },
-            { value: "unenrolled", label: "Unenrolled" },
-          ].map(tab => (
-            <button
-              key={tab.value}
-              onClick={() => handleTabChange(tab.value)}
-              className={`px-3 py-1.5 text-sm font-medium border-b-2 transition-colors ${statusTab === tab.value ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500 hover:text-slate-700"}`}
-            >
-              {tab.label} <span className="ml-1 text-xs text-slate-400">({tab.value === "all" ? allCount : (statusCounts[tab.value] || 0)})</span>
-            </button>
-          ))}
+            { value: "not_enrolled", label: "Not Enrolled" },
+            { value: "inactive", label: "Patient Hold" },
+            { value: "unenrolled", label: "Inactive" },
+          ].map(tab => {
+            const NOT_ENROLLED_VALS = ["eligible", "declined", "considering", "revoked", "failed_contact"];
+            const count = tab.value === "all" ? allCount : tab.value === "not_enrolled"
+              ? NOT_ENROLLED_VALS.reduce((s, v) => s + (statusCounts[v] || 0), 0)
+              : (statusCounts[tab.value] || 0);
+            return (
+              <button
+                key={tab.value}
+                onClick={() => handleTabChange(tab.value)}
+                className={`px-3 py-1.5 text-sm font-medium border-b-2 transition-colors ${statusTab === tab.value ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500 hover:text-slate-700"}`}
+              >
+                {tab.label} <span className="ml-1 text-xs text-slate-400">({count})</span>
+              </button>
+            );
+          })}
         </div>
         {statusTab === "unenrolled" && (
-          <div className="flex gap-2 mt-2">
-            <button
-              onClick={() => { setUnenrolledReasonFilter(null); setPage(1); }}
-              className={`px-2.5 py-1 text-xs font-medium rounded-full transition-colors ${unenrolledReasonFilter === null ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
-            >
-              All
-            </button>
-            <button
-              onClick={() => { setUnenrolledReasonFilter("opted_out"); setPage(1); }}
-              className={`px-2.5 py-1 text-xs font-medium rounded-full transition-colors ${unenrolledReasonFilter === "opted_out" ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
-            >
-              Opted Out
-            </button>
-            <button
-              onClick={() => { setUnenrolledReasonFilter("deceased"); setPage(1); }}
-              className={`px-2.5 py-1 text-xs font-medium rounded-full transition-colors ${unenrolledReasonFilter === "deceased" ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
-            >
-              Deceased
-            </button>
+          <div className="flex gap-2 mt-2 flex-wrap">
+            {[
+              { value: null, label: "All" },
+              { value: "financial_concerns", label: "Financial Concerns" },
+              { value: "not_interested", label: "No Longer Interested" },
+              { value: "graduated", label: "Graduated" },
+              { value: "enrolled_elsewhere", label: "Enrolled Elsewhere" },
+              { value: "insurance_change", label: "Insurance Change" },
+              { value: "poor_engagement", label: "Poor Engagement" },
+              { value: "deceased", label: "Deceased" },
+              { value: "contract_terminated", label: "Contract Terminated" },
+            ].map(r => (
+              <button
+                key={r.label}
+                onClick={() => { setUnenrolledReasonFilter(r.value); setPage(1); }}
+                className={`px-2.5 py-1 text-xs font-medium rounded-full transition-colors ${unenrolledReasonFilter === r.value ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
+              >
+                {r.label}
+              </button>
+            ))}
           </div>
         )}
         <div className="relative mt-2">

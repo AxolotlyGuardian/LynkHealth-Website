@@ -2077,8 +2077,8 @@ export function registerClinicalRoutes(app: Express) {
     try {
       const patientId = parseInt(req.params.id);
       if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
-      const { status, inactiveReason, inactiveReasonDetail, unenrolledReason, holdReason } = req.body;
-      const validStatuses = ["active", "eligible", "inactive", "unenrolled"];
+      const { status, inactiveReason, inactiveReasonDetail, unenrolledReason, holdReason, outreachNote } = req.body;
+      const validStatuses = ["active", "eligible", "inactive", "unenrolled", "prn", "declined", "considering", "revoked", "failed_contact"];
       if (!status || !validStatuses.includes(status)) {
         return res.status(400).json({ error: "Invalid status" });
       }
