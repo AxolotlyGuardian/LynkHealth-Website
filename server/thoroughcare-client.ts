@@ -960,15 +960,24 @@ export async function fetchObservationsForPatient(tcPatientId: string): Promise<
 }
 
 export async function fetchTasksForPatient(tcPatientId: string): Promise<any[]> {
+  // IMPORTANT: TC's /v1/Task API does NOT reliably filter by patient across pagination pages.
+  // Fetching all pages returns the entire system's task corpus attributed to the wrong patient,
+  // which causes catastrophic data corruption. Use single-page (first-page only) fetch and
+  // post-filter by the task's actual patient reference to ensure correctness.
+  const patientRef = `Patient/${tcPatientId}`;
   try {
-    // Use full pagination so ALL time log tasks are retrieved — not just the first page.
-    // A single page fetch would silently drop tasks beyond page 1, causing those time
-    // log entries to be deleted and not re-inserted during a patient sync.
-    let results = await fetchAllPages("/v1/Task", { patient: `Patient/${tcPatientId}` });
-    if (results.length === 0) {
-      results = await fetchAllPages("/v1/Task", { "for": `Patient/${tcPatientId}` });
-    }
-    return results.filter(Boolean);
+    const data = await tcFetch("/v1/Task", { patient: patientRef, _count: "500" });
+    const tasks = (data.entry || []).map((e: any) => e.resource).filter(Boolean);
+    const filtered = tasks.filter((task: any) =>
+      task.for?.reference === patientRef || task.subject?.reference === patientRef
+    );
+    if (filtered.length > 0) return filtered;
+    // Try alternate parameter if first returned nothing useful
+    const data2 = await tcFetch("/v1/Task", { for: patientRef, _count: "500" });
+    const tasks2 = (data2.entry || []).map((e: any) => e.resource).filter(Boolean);
+    return tasks2.filter((task: any) =>
+      task.for?.reference === patientRef || task.subject?.reference === patientRef
+    );
   } catch (err: any) {
     console.error(`[TC API] Error fetching tasks for patient ${tcPatientId}: ${err.message}`);
     return [];

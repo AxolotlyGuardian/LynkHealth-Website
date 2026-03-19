@@ -1892,96 +1892,124 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     }
   }
 
-  // Sync time logs from TC Tasks
-  result.timeLogs.total = tcTasks.length;
-  if (tcTasks.length > 0) {
-    const practMap = await getPractitionerMap();
-    const roleOverrides = await db.select().from(staffRoleOverrides);
-    const roleOverrideMap = new Map<string, string>();
-    for (const o of roleOverrides) {
-      roleOverrideMap.set(o.staffTcId, o.overrideRole);
-    }
+  // Sync time logs from TC Tasks — current month ONLY.
+  // SAFETY: TC's /v1/Task API does NOT reliably filter by patient across pages. The fetched
+  // tasks have already been pre-filtered by patient reference in fetchTasksForPatient, but
+  // we re-filter here as an additional guard. We also cap at 300 tasks: a legitimate patient
+  // will never have >300 care-manager time entries in a single fetch (first 500 from TC).
+  // If we get an unreasonably large set it means TC returned system-wide data — skip to
+  // protect the database.
+  const patientRef = `Patient/${tcId}`;
+  const guardedTasks = tcTasks.filter((task: any) =>
+    task.for?.reference === patientRef || task.subject?.reference === patientRef
+  );
+  const now = new Date();
+  const currentMonth = MONTHS[now.getMonth()];
+  const currentYear = now.getFullYear();
 
-    await db.delete(tcStaffTimeLogs).where(eq(tcStaffTimeLogs.patientTcId, tcId));
-
-    const logBatch: any[] = [];
-    for (const task of tcTasks) {
-      let programCode = task.code?.coding?.[0]?.code;
-      const taskDescription = task.description || "";
-      const categoryDisplay = task.code?.coding?.[0]?.display || "";
-      if (!programCode) continue;
-      programCode = programCode.toUpperCase();
-
-      let minutes = 0;
-      const secondsMatch = taskDescription.match(/(\d+)\s*seconds/);
-      if (secondsMatch) {
-        minutes = Math.round(parseInt(secondsMatch[1]) / 60);
-      } else if (task.executionPeriod?.start && task.executionPeriod?.end) {
-        const start = new Date(task.executionPeriod.start).getTime();
-        const end = new Date(task.executionPeriod.end).getTime();
-        minutes = Math.round((end - start) / 60000);
+  if (guardedTasks.length > 300) {
+    console.warn(`[TC Patient Sync] SAFETY GUARD: Patient ${tcId} returned ${guardedTasks.length} tasks (even after patient filter) — skipping time log sync to prevent data corruption.`);
+    result.errors.push(`time logs: safety guard triggered (${guardedTasks.length} tasks, expected <300)`);
+  } else {
+    result.timeLogs.total = guardedTasks.length;
+    if (guardedTasks.length > 0) {
+      const practMap = await getPractitionerMap();
+      const roleOverrides = await db.select().from(staffRoleOverrides);
+      const roleOverrideMap = new Map<string, string>();
+      for (const o of roleOverrides) {
+        roleOverrideMap.set(o.staffTcId, o.overrideRole);
       }
-      if (minutes <= 0) continue;
 
-      let staffTcId: string | null = null;
-      let staffName: string | null = null;
-      let staffRole: string | null = null;
-      const performedBy = task.performer?.find((p: any) => p.function?.coding?.[0]?.code === "performed-by");
-      const loggedByPerf = task.performer?.find((p: any) => p.function?.coding?.[0]?.code === "logged-by");
-      const performerRef = performedBy?.actor?.reference || task.performer?.[0]?.actor?.reference || "";
-      if (performerRef) {
-        staffTcId = performerRef.replace("Practitioner/", "").replace("PractitionerRole/", "") || null;
-        if (staffTcId) {
-          const practInfo = practMap.get(staffTcId);
-          if (practInfo) {
-            staffName = practInfo.name;
-            staffRole = roleOverrideMap.get(staffTcId) || practInfo.role;
+      // Only delete current-month records — historical data is managed by the nightly/historical sync.
+      await db.delete(tcStaffTimeLogs).where(
+        and(
+          eq(tcStaffTimeLogs.patientTcId, tcId),
+          eq(tcStaffTimeLogs.month, currentMonth),
+          eq(tcStaffTimeLogs.year, currentYear)
+        )
+      );
+
+      const logBatch: any[] = [];
+      for (const task of guardedTasks) {
+        let programCode = task.code?.coding?.[0]?.code;
+        const taskDescription = task.description || "";
+        const categoryDisplay = task.code?.coding?.[0]?.display || "";
+        if (!programCode) continue;
+        programCode = programCode.toUpperCase();
+
+        let minutes = 0;
+        const secondsMatch = taskDescription.match(/(\d+)\s*seconds/);
+        if (secondsMatch) {
+          minutes = Math.round(parseInt(secondsMatch[1]) / 60);
+        } else if (task.executionPeriod?.start && task.executionPeriod?.end) {
+          const start = new Date(task.executionPeriod.start).getTime();
+          const end = new Date(task.executionPeriod.end).getTime();
+          minutes = Math.round((end - start) / 60000);
+        }
+        if (minutes <= 0) continue;
+
+        let staffTcId: string | null = null;
+        let staffName: string | null = null;
+        let staffRole: string | null = null;
+        const performedBy = task.performer?.find((p: any) => p.function?.coding?.[0]?.code === "performed-by");
+        const loggedByPerf = task.performer?.find((p: any) => p.function?.coding?.[0]?.code === "logged-by");
+        const performerRef = performedBy?.actor?.reference || task.performer?.[0]?.actor?.reference || "";
+        if (performerRef) {
+          staffTcId = performerRef.replace("Practitioner/", "").replace("PractitionerRole/", "") || null;
+          if (staffTcId) {
+            const practInfo = practMap.get(staffTcId);
+            if (practInfo) {
+              staffName = practInfo.name;
+              staffRole = roleOverrideMap.get(staffTcId) || practInfo.role;
+            }
           }
         }
+
+        let loggedByName: string | null = null;
+        const loggedByRef = loggedByPerf?.actor?.reference || "";
+        if (loggedByRef) {
+          const loggedByTcId = loggedByRef.replace("Practitioner/", "").replace("PractitionerRole/", "");
+          if (loggedByTcId) {
+            const practInfo = practMap.get(loggedByTcId);
+            if (practInfo) loggedByName = practInfo.name;
+          }
+        }
+
+        const logDate = task.executionPeriod?.start ? new Date(task.executionPeriod.start).toISOString().split("T")[0] : new Date().toISOString().split("T")[0];
+        const logDateObj = new Date(logDate);
+        const month = MONTHS[logDateObj.getMonth()];
+        const year = logDateObj.getFullYear();
+        const taskId = String(task.id || `${tcId}-${programCode}-${logDate}-${staffTcId || "unknown"}-${minutes}`);
+
+        logBatch.push({
+          tcTaskId: taskId,
+          practiceId: patient.practiceId,
+          department: null,
+          patientTcId: tcId,
+          programType: programCode,
+          description: categoryDisplay || null,
+          staffTcId,
+          staffName,
+          staffRole,
+          loggedByName: loggedByName || staffName,
+          minutes,
+          logDate,
+          month,
+          year,
+        });
       }
 
-      let loggedByName: string | null = null;
-      const loggedByRef = loggedByPerf?.actor?.reference || "";
-      if (loggedByRef) {
-        const loggedByTcId = loggedByRef.replace("Practitioner/", "").replace("PractitionerRole/", "");
-        if (loggedByTcId) {
-          const practInfo = practMap.get(loggedByTcId);
-          if (practInfo) loggedByName = practInfo.name;
+      if (logBatch.length > 0) {
+        try {
+          for (let i = 0; i < logBatch.length; i += 500) {
+            await db.insert(tcStaffTimeLogs)
+              .values(logBatch.slice(i, i + 500))
+              .onConflictDoNothing();
+          }
+          result.timeLogs.synced = logBatch.length;
+        } catch (err: any) {
+          result.errors.push(`Insert time logs: ${err.message}`);
         }
-      }
-
-      const logDate = task.executionPeriod?.start ? new Date(task.executionPeriod.start).toISOString().split("T")[0] : new Date().toISOString().split("T")[0];
-      const logDateObj = new Date(logDate);
-      const month = MONTHS[logDateObj.getMonth()];
-      const year = logDateObj.getFullYear();
-      const taskId = String(task.id || `${tcId}-${programCode}-${logDate}-${staffTcId || "unknown"}-${minutes}`);
-
-      logBatch.push({
-        tcTaskId: taskId,
-        practiceId: patient.practiceId,
-        department: null,
-        patientTcId: tcId,
-        programType: programCode,
-        description: categoryDisplay || null,
-        staffTcId,
-        staffName,
-        staffRole,
-        loggedByName: loggedByName || staffName,
-        minutes,
-        logDate,
-        month,
-        year,
-      });
-    }
-
-    if (logBatch.length > 0) {
-      try {
-        for (let i = 0; i < logBatch.length; i += 500) {
-          await db.insert(tcStaffTimeLogs).values(logBatch.slice(i, i + 500));
-        }
-        result.timeLogs.synced = logBatch.length;
-      } catch (err: any) {
-        result.errors.push(`Insert time logs: ${err.message}`);
       }
     }
   }
