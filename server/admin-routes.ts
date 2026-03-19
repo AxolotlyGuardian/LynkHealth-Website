@@ -854,12 +854,14 @@ export async function registerAdminRoutes(app: Express) {
         const range = METRIC_RANGES[metric]!;
         // Drive from tc_staff_time_logs (same source as the snapshot bucket counts)
         // so the drilldown count always matches the KPI card number exactly.
+        const minMins = range.minMins;
+        const maxMins = range.maxMins;
         const result = await db.execute(sql`
           SELECT p.id, p.first_name AS "firstName", p.last_name AS "lastName",
                  p.date_of_birth AS "dateOfBirth", p.mrn, p.status AS "patientStatus",
                  p.practice_id AS "practiceId", pr.name AS "practiceName",
                  NULL AS "enrolledAt",
-                 tl.total_mins::int AS "totalMins"
+                 tl.total_mins AS "totalMins"
           FROM (
             SELECT patient_tc_id, SUM(minutes)::int AS total_mins
             FROM tc_staff_time_logs
@@ -867,12 +869,12 @@ export async function registerAdminRoutes(app: Express) {
               AND month = ${mo}
               AND year = ${yr}
             GROUP BY patient_tc_id
-            HAVING SUM(minutes) >= ${range.minMins}
-              AND SUM(minutes) <= ${range.maxMins}
           ) tl
           JOIN patients p ON p.thoroughcare_id = tl.patient_tc_id
           JOIN practices pr ON pr.id = p.practice_id
           WHERE ${patientPracticeFilter}
+            AND tl.total_mins >= ${minMins}
+            AND tl.total_mins <= ${maxMins}
           ORDER BY tl.total_mins DESC, p.last_name, p.first_name
         `);
         rows = result.rows as any[];
