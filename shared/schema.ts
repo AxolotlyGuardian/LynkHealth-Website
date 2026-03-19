@@ -2152,3 +2152,41 @@ export const insertVoiceCallScheduleSchema = createInsertSchema(voiceCallSchedul
 export type InsertVoiceCallSchedule = z.infer<typeof insertVoiceCallScheduleSchema>;
 export type VoiceCallSchedule = typeof voiceCallSchedules.$inferSelect;
 
+// ============================================================
+// Twilio SMS — Message Logs (inbound/outbound patient texts)
+// ============================================================
+export const MESSAGE_DIRECTIONS = ['outbound', 'inbound'] as const;
+export type MessageDirection = typeof MESSAGE_DIRECTIONS[number];
+
+export const MESSAGE_STATUSES = ['queued', 'sent', 'delivered', 'undelivered', 'failed', 'received'] as const;
+export type MessageStatus = typeof MESSAGE_STATUSES[number];
+
+export const messageLogs = pgTable("message_logs", {
+  id: serial("id").primaryKey(),
+  twilioMessageSid: text("twilio_message_sid").unique(),
+  patientId: integer("patient_id"),
+  clinicId: integer("clinic_id").notNull(),
+  senderUserId: integer("sender_user_id"),
+  fromNumber: text("from_number").notNull(),
+  toNumber: text("to_number").notNull(),
+  direction: text("direction").notNull(),
+  body: text("body"),
+  mediaUrls: jsonb("media_urls").default([]),
+  status: text("status").notNull().default("queued"),
+  program: text("program"),
+  sentAt: timestamp("sent_at"),
+  receivedAt: timestamp("received_at"),
+  deliveredAt: timestamp("delivered_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertMessageLogSchema = createInsertSchema(messageLogs).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertMessageLog = z.infer<typeof insertMessageLogSchema>;
+export type MessageLog = typeof messageLogs.$inferSelect;
+

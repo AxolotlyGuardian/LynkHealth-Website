@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Users, ClipboardList, LayoutDashboard, LogOut, Home, CheckSquare, Calendar, FileText, FormInput, Building2, FileSpreadsheet, Mic, Globe, Target, Bell, BarChart3, Eye, Phone, MessageSquare } from "lucide-react";
+import { Users, ClipboardList, LayoutDashboard, LogOut, Home, CheckSquare, Calendar, FileText, FormInput, Building2, FileSpreadsheet, Mic, Globe, Target, Bell, BarChart3, Eye, Phone, MessageSquare, Headphones } from "lucide-react";
 import lynkHealthLogo from "@assets/LOGO-Lynk_Health_1749182161866.png";
 import { getAdminUser, hasPermission, clearAdminAuth, adminFetch, updateAdminUser } from "@/lib/admin-auth";
 import TimeTracker from "@/components/clinical/time-tracker";
@@ -74,6 +74,7 @@ const navItems = [
   { label: "Dashboard", path: "/clinical/dashboard", icon: Home },
   { label: "Calls", path: "/clinical/calls", icon: Phone, permission: "VIEW_PATIENTS" },
   { label: "Messages", path: "/clinical/messages", icon: MessageSquare, permission: "VIEW_PATIENTS" },
+  { label: "Communications", path: "/clinical/communications", icon: Headphones, permission: "VIEW_PATIENTS" },
   { label: "Patients", path: "/clinical/patients", icon: Users, permission: "VIEW_PATIENTS" },
   { label: "Worklists", path: "/clinical/worklists", icon: ClipboardList, permission: "VIEW_CLINICAL" },
   { label: "Tasks", path: "/clinical/tasks", icon: CheckSquare, permission: "VIEW_TASKS" },

@@ -46,6 +46,7 @@ import Worklists from "@/pages/clinical/worklists";
 import TaskManagement from "@/pages/clinical/tasks";
 import CallsCenter from "@/pages/clinical/calls";
 import MessagesInbox from "@/pages/clinical/messages";
+import CommunicationsHub from "@/pages/clinical/communications";
 import Schedule from "@/pages/clinical/schedule";
 import CarePlanTemplates from "@/pages/clinical/templates";
 import UserManagement from "@/pages/clinical/users";
@@ -91,6 +92,7 @@ function Router() {
           <Route path="/clinical/tasks" component={TaskManagement} />
           <Route path="/clinical/calls" component={CallsCenter} />
           <Route path="/clinical/messages" component={MessagesInbox} />
+          <Route path="/clinical/communications" component={CommunicationsHub} />
           <Route path="/clinical/schedule" component={Schedule} />
           <Route path="/clinical/templates" component={CarePlanTemplates} />
           <Route path="/clinical/forms" component={ClinicalForms} />

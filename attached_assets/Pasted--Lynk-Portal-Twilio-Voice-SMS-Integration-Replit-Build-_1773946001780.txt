@@ -1,0 +1,622 @@
+# Lynk Portal — Twilio Voice + SMS Integration (Replit Build Prompt)
+
+## Project Context
+
+Lynk Health (TelehealthOne, LLC d/b/a Lynk Health) operates a care management platform that manages CCM/RPM/BHI patients on behalf of medical practice clients. We need to build phone calling AND text messaging directly into the portal using Twilio.
+
+**Architecture:**
+- One Twilio account owned by Lynk Health
+- One backend server (this portal) handling all webhooks
+- Multiple Twilio phone numbers — one per clinic client (~$1.15/month each)
+- Each clinic number has CNAM registered to display the clinic's practice name
+- All outbound calls and texts dynamically set the From number based on which clinic the user has selected
+- All inbound calls and texts route to the same webhook endpoints — the portal identifies the clinic from the number called/texted, identifies the patient from their phone number, and routes to the right person
+
+**Key user workflow:**
+1. Care Manager / Enrollment Specialist logs into the portal
+2. Selects their clinic for the day (e.g., "Blackwell Family Medicine")
+3. Portal displays the clinic's Twilio number and name: "Calling/texting as: Blackwell Family Medicine (601-555-1234)"
+4. User clicks a patient's phone number to call OR opens a text conversation
+5. Patient sees the clinic name and number on their phone
+6. Patient can call or text that number back and it routes to the portal
+
+---
+
+## Feature 1: Outbound Voice Calling (Browser-to-Phone)
+
+### How it works
+The user's browser connects to Twilio via WebRTC using the Twilio Voice JS SDK. When they click a phone number, the portal calls the Twilio API to place an outbound call with the From number set to the selected clinic's Twilio number. The patient's phone rings, shows the clinic name (via CNAM), and the call connects through the browser.
+
+### Backend Endpoints
+
+#### POST `/api/voice/token`
+Generate a Twilio Access Token with Voice Grant for the browser client.
+```javascript
+// Uses Twilio Node SDK
+const AccessToken = require('twilio').jwt.AccessToken;
+const VoiceGrant = AccessToken.VoiceGrant;
+
+// Create token scoped to this user
+const token = new AccessToken(
+  process.env.TWILIO_ACCOUNT_SID,
+  process.env.TWILIO_API_KEY_SID,
+  process.env.TWILIO_API_KEY_SECRET,
+  { identity: userId } // unique user ID from portal session
+);
+
+// Grant voice capability
+const voiceGrant = new VoiceGrant({
+  outgoingApplicationSid: process.env.TWILIO_TWIML_APP_SID,
+  incomingAllow: true // allow incoming calls to this browser client
+});
+token.addGrant(voiceGrant);
+
+// Return token to frontend (expires in 1 hour)
+res.json({ token: token.toJwt() });
+```
+- Auth: Requires authenticated portal session
+- Token expires in 1 hour — frontend should refresh before expiry
+
+#### POST `/api/voice/webhook`
+Twilio hits this when an outbound call is initiated from the browser. Return TwiML to connect the call.
+```javascript
+// Twilio sends the parameters you passed from device.connect()
+const toNumber = req.body.To;
+const clinicId = req.body.clinicId;
+
+// Look up the clinic's Twilio number
+const clinic = await getClinicPhoneConfig(clinicId);
+
+// Return TwiML to dial the patient
+const VoiceResponse = require('twilio').twiml.VoiceResponse;
+const response = new VoiceResponse();
+const dial = response.dial({ callerId: clinic.twilio_phone_number });
+dial.number(toNumber);
+
+res.type('text/xml');
+res.send(response.toString());
+```
+- Auth: Validate Twilio request signature (X-Twilio-Signature header)
+
+#### POST `/api/voice/inbound`
+Twilio hits this when a patient calls one of the clinic numbers.
+```javascript
+const fromNumber = req.body.From; // patient's phone number
+const toNumber = req.body.To;     // which clinic number was called
+
+// Identify clinic from the number called
+const clinic = await getClinicByTwilioNumber(toNumber);
+
+// Identify patient from caller's number
+const patient = await getPatientByPhone(fromNumber, clinic.id);
+
+// Route to assigned care manager or ring group
+const response = new VoiceResponse();
+
+if (patient && patient.assigned_care_manager) {
+  // Ring the assigned care manager's browser client
+  const dial = response.dial();
+  dial.client(patient.assigned_care_manager.portal_user_id);
+} else {
+  // Ring the clinic's default ring group
+  const dial = response.dial();
+  for (const userId of clinic.ring_group_user_ids) {
+    dial.client(userId);
+  }
+}
+
+// If no answer after 30 seconds, go to voicemail
+// (configure timeout on the <Dial>)
+
+res.type('text/xml');
+res.send(response.toString());
+```
+- Auth: Validate Twilio request signature
+- Create a call_log entry with direction: 'inbound'
+
+#### POST `/api/voice/status`
+Twilio sends call status updates here.
+```javascript
+const callSid = req.body.CallSid;
+const status = req.body.CallStatus; // initiated, ringing, in-progress, completed, busy, no-answer, failed, canceled
+const duration = req.body.CallDuration; // seconds (only on completed)
+
+// Update the call_log record
+await updateCallLog(callSid, { status, duration_seconds: duration });
+```
+- Auth: Validate Twilio request signature
+
+#### POST `/api/voice/call/:callSid/end`
+User clicks "End Call" — terminate the active call.
+```javascript
+const client = require('twilio')(accountSid, authToken);
+await client.calls(req.params.callSid).update({ status: 'completed' });
+```
+- Auth: Requires authenticated portal session
+
+---
+
+## Feature 2: SMS/MMS Messaging
+
+### How it works
+Text messages are sent and received via Twilio's Messaging API. No browser SDK needed — it's all REST API calls from the backend. The portal displays a chat-style messaging interface per patient, and messages are sent from the selected clinic's Twilio number.
+
+### Backend Endpoints
+
+#### POST `/api/messaging/send`
+Send an outbound text message.
+```javascript
+const client = require('twilio')(accountSid, authToken);
+
+// Look up the clinic's Twilio number
+const clinic = await getClinicPhoneConfig(req.body.clinicId);
+
+const message = await client.messages.create({
+  body: req.body.messageText,
+  from: clinic.twilio_phone_number, // clinic's number
+  to: req.body.toNumber,            // patient's phone number
+  statusCallback: `https://${domain}/api/messaging/status` // delivery status updates
+});
+
+// Log the message
+await createMessageLog({
+  twilio_message_sid: message.sid,
+  patient_id: req.body.patientId,
+  clinic_id: req.body.clinicId,
+  sender_user_id: authenticatedUserId,
+  from_number: clinic.twilio_phone_number,
+  to_number: req.body.toNumber,
+  direction: 'outbound',
+  body: req.body.messageText,
+  status: message.status, // 'queued' initially
+  sent_at: new Date()
+});
+
+res.json({ success: true, messageSid: message.sid });
+```
+- Auth: Requires authenticated portal session
+- Verify user is authorized to message patients in this clinic
+
+#### POST `/api/messaging/inbound`
+Twilio hits this when a patient texts one of the clinic numbers.
+```javascript
+const fromNumber = req.body.From;  // patient's phone number
+const toNumber = req.body.To;      // which clinic number was texted
+const messageBody = req.body.Body; // the text message content
+const numMedia = req.body.NumMedia; // number of media attachments (MMS)
+
+// Identify clinic and patient
+const clinic = await getClinicByTwilioNumber(toNumber);
+const patient = await getPatientByPhone(fromNumber, clinic.id);
+
+// Log the inbound message
+await createMessageLog({
+  twilio_message_sid: req.body.MessageSid,
+  patient_id: patient?.id || null,
+  clinic_id: clinic.id,
+  from_number: fromNumber,
+  to_number: toNumber,
+  direction: 'inbound',
+  body: messageBody,
+  media_urls: getMediaUrls(req.body, numMedia), // extract MMS attachment URLs
+  status: 'received',
+  received_at: new Date()
+});
+
+// Notify the assigned care manager (real-time via WebSocket or polling)
+if (patient && patient.assigned_care_manager) {
+  await notifyUser(patient.assigned_care_manager.portal_user_id, {
+    type: 'new_message',
+    patient_id: patient.id,
+    clinic_id: clinic.id,
+    preview: messageBody.substring(0, 100)
+  });
+}
+
+// Create a To-Do if the message needs follow-up
+// (Could be automated based on keywords or always created)
+
+// Return empty TwiML (don't auto-reply — let the care manager respond manually)
+const MessagingResponse = require('twilio').twiml.MessagingResponse;
+const response = new MessagingResponse();
+res.type('text/xml');
+res.send(response.toString());
+```
+- Auth: Validate Twilio request signature
+- If patient is unrecognized, log with patient_id: null — user can link later
+
+#### POST `/api/messaging/status`
+Twilio sends delivery status updates here.
+```javascript
+const messageSid = req.body.MessageSid;
+const status = req.body.MessageStatus; // queued, sent, delivered, undelivered, failed
+
+await updateMessageLog(messageSid, { status });
+```
+- Auth: Validate Twilio request signature
+
+#### GET `/api/messaging/conversation/:patientId`
+Retrieve the message thread for a specific patient.
+```javascript
+const messages = await getMessagesByPatient(req.params.patientId, {
+  clinic_id: req.query.clinicId,
+  limit: req.query.limit || 50,
+  offset: req.query.offset || 0,
+  order: 'DESC' // newest first
+});
+
+res.json({ messages });
+```
+- Auth: Requires authenticated portal session
+- Verify user is authorized to view this patient's messages
+
+---
+
+## Feature 3: Data Models
+
+### Clinic Phone Configuration
+```sql
+CREATE TABLE clinic_phone_config (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  clinic_id UUID NOT NULL REFERENCES clinics(id),
+  twilio_phone_number VARCHAR(20) NOT NULL, -- E.164 format: +16015551234
+  twilio_phone_sid VARCHAR(40),             -- Twilio Phone Number SID: PNxxxxxxxxx
+  cnam_display_name VARCHAR(15),            -- CNAM has ~15 char limit on many carriers
+  phone_label VARCHAR(50) DEFAULT 'Main',   -- "Main Outreach Line"
+  is_default_outbound BOOLEAN DEFAULT true,
+  voice_enabled BOOLEAN DEFAULT true,
+  sms_enabled BOOLEAN DEFAULT true,
+  inbound_voice_routing VARCHAR(20) DEFAULT 'ring_group', -- ring_assigned_user | ring_group | voicemail
+  inbound_sms_routing VARCHAR(20) DEFAULT 'assigned_user', -- assigned_user | ring_group
+  ring_group_user_ids JSONB DEFAULT '[]',   -- array of user IDs for ring group
+  voicemail_greeting_url TEXT,              -- URL to recorded greeting
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW(),
+  UNIQUE(twilio_phone_number)
+);
+```
+
+### Call Log
+```sql
+CREATE TABLE call_log (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  twilio_call_sid VARCHAR(40) UNIQUE,
+  patient_id UUID REFERENCES patients(id),           -- nullable for unrecognized inbound
+  clinic_id UUID NOT NULL REFERENCES clinics(id),
+  user_id UUID REFERENCES users(id),                  -- who placed/answered the call
+  from_number VARCHAR(20) NOT NULL,
+  to_number VARCHAR(20) NOT NULL,
+  direction VARCHAR(10) NOT NULL,                      -- outbound | inbound
+  call_type VARCHAR(30),                               -- outreach | outreach_returning | follow_up | care_management | patient_callback
+  purpose VARCHAR(30),                                 -- outreach_call | care_plan_review | rpm_check | patient_initiated | other
+  program VARCHAR(10),                                 -- CCM | RPM | BHI | ACCESS | other
+  status VARCHAR(20) DEFAULT 'initiated',              -- initiated | ringing | in_progress | completed | busy | no_answer | failed | canceled
+  outcome VARCHAR(30),                                 -- reached | callback_requested | left_voicemail | unable_to_leave_message | phone_inactive | unable_to_reach | consented | declined | ineligible
+  duration_seconds INTEGER,
+  notes TEXT,
+  started_at TIMESTAMPTZ,
+  ended_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX idx_call_log_patient ON call_log(patient_id);
+CREATE INDEX idx_call_log_clinic ON call_log(clinic_id);
+CREATE INDEX idx_call_log_user ON call_log(user_id);
+CREATE INDEX idx_call_log_twilio_sid ON call_log(twilio_call_sid);
+```
+
+### Message Log
+```sql
+CREATE TABLE message_log (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  twilio_message_sid VARCHAR(40) UNIQUE,
+  patient_id UUID REFERENCES patients(id),             -- nullable for unrecognized inbound
+  clinic_id UUID NOT NULL REFERENCES clinics(id),
+  user_id UUID REFERENCES users(id),                    -- who sent (outbound) or was notified (inbound)
+  from_number VARCHAR(20) NOT NULL,
+  to_number VARCHAR(20) NOT NULL,
+  direction VARCHAR(10) NOT NULL,                        -- outbound | inbound
+  body TEXT,
+  media_urls JSONB DEFAULT '[]',                         -- MMS attachment URLs
+  status VARCHAR(20) DEFAULT 'queued',                   -- queued | sent | delivered | undelivered | failed | received
+  program VARCHAR(10),                                   -- CCM | RPM | BHI | ACCESS | other
+  sent_at TIMESTAMPTZ,
+  received_at TIMESTAMPTZ,
+  delivered_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX idx_message_log_patient ON message_log(patient_id);
+CREATE INDEX idx_message_log_clinic ON message_log(clinic_id);
+CREATE INDEX idx_message_log_conversation ON message_log(patient_id, clinic_id, created_at DESC);
+```
+
+### Call Schedule (for follow-up attempts)
+```sql
+CREATE TABLE call_schedule (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  patient_id UUID NOT NULL REFERENCES patients(id),
+  clinic_id UUID NOT NULL REFERENCES clinics(id),
+  assigned_to UUID NOT NULL REFERENCES users(id),
+  scheduled_date DATE NOT NULL,
+  scheduled_time TIME,
+  attempt_number INTEGER DEFAULT 1,
+  max_attempts INTEGER DEFAULT 3,              -- configurable per clinic
+  status VARCHAR(20) DEFAULT 'scheduled',      -- scheduled | completed | canceled
+  related_call_log_id UUID REFERENCES call_log(id),
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE INDEX idx_call_schedule_assigned ON call_schedule(assigned_to, scheduled_date);
+CREATE INDEX idx_call_schedule_patient ON call_schedule(patient_id);
+```
+
+---
+
+## Feature 4: Frontend — Voice Calling UI
+
+### Dependencies
+```json
+{
+  "@twilio/voice-sdk": "^2.x"
+}
+```
+
+### Twilio Device Initialization
+When a user navigates to a page with calling capability:
+1. Fetch an Access Token from `/api/voice/token`
+2. Initialize the Twilio Device:
+```javascript
+import { Device } from '@twilio/voice-sdk';
+
+const device = new Device(token, {
+  edge: 'ashburn',  // closest Twilio edge location
+  logLevel: 'warn'
+});
+
+device.register(); // register to receive incoming calls
+
+device.on('registered', () => { /* show "Phone Ready" indicator */ });
+device.on('error', (error) => { /* show error, allow retry */ });
+device.on('tokenWillExpire', () => { /* fetch new token and update */ });
+device.on('incoming', (call) => { /* show incoming call UI */ });
+```
+
+### Click-to-Call
+```javascript
+async function placeCall(toNumber, patientId, clinicId) {
+  const call = await device.connect({
+    params: {
+      To: toNumber,
+      patientId: patientId,
+      clinicId: clinicId
+    }
+  });
+
+  call.on('ringing', () => { /* show "Ringing..." */ });
+  call.on('accept', () => { /* start call timer, show "Connected" */ });
+  call.on('disconnect', () => { /* stop timer, show post-call form */ });
+  call.on('error', (error) => { /* handle error */ });
+
+  // Store call reference for mute/hangup
+  setActiveCall(call);
+}
+
+function endCall() {
+  activeCall.disconnect();
+}
+
+function toggleMute() {
+  activeCall.mute(!activeCall.isMuted());
+}
+```
+
+### Incoming Call Handler
+```javascript
+device.on('incoming', (call) => {
+  // Show incoming call notification with caller info
+  const fromNumber = call.parameters.From;
+
+  // Look up patient by phone number (API call)
+  showIncomingCallUI({
+    fromNumber,
+    onAccept: () => call.accept(),
+    onReject: () => call.reject()
+  });
+
+  call.on('accept', () => { /* transition to active call UI */ });
+  call.on('cancel', () => { /* caller hung up, dismiss notification */ });
+});
+```
+
+### Active Call UI Component
+Show a floating call bar when a call is active:
+- Patient name (if identified) and phone number
+- Call status: Ringing → Connected (with live timer) → Call Ended
+- Duration timer (starts when call connects)
+- Mute button (toggle)
+- End Call button (red, prominent)
+- Minimize button (collapse to small indicator so user can navigate portal while on call)
+
+### Post-Call Logging Form
+When call ends, show inline:
+- Date/Time: pre-filled
+- Call Type: Outbound Call / Inbound Call (auto-detected)
+- Purpose: dropdown (Outreach Call, Outreach Returning Call, Care Plan Review, RPM Check, Patient Initiated, Other)
+- Program: dropdown (CCM, RPM, BHI, ACCESS, Other) — pre-filled from patient record
+- Outcome: dropdown (Reached, Callback Requested, Left Voicemail, Unable to Leave Message, Phone Inactive, Unable to Reach, Consented, Declined, Ineligible)
+- Notes: free text
+- Schedule Next Call: date picker + time (visible if outcome is unsuccessful)
+  - Auto-increments attempt number
+  - Warns if max attempts reached
+- Save button
+
+---
+
+## Feature 5: Frontend — SMS Messaging UI
+
+### Conversation List View
+Show a list of active text conversations, grouped by patient:
+- Patient name, clinic, last message preview, timestamp
+- Unread indicator (badge count) for inbound messages not yet viewed
+- Filter by clinic
+- Search by patient name or phone number
+- Click to open the full conversation
+
+### Conversation Thread View
+Chat-style interface (like iMessage/WhatsApp):
+- Messages displayed in bubbles — outbound on the right (blue), inbound on the left (gray)
+- Each message shows: text content, timestamp, delivery status (sent/delivered/failed), sender name (for outbound: which user sent it)
+- MMS attachments displayed inline (images) or as download links (other files)
+- Compose bar at the bottom:
+  - Text input field (multi-line, expands)
+  - Send button
+  - Attachment button (for MMS — image upload)
+  - Character counter (SMS segments: 160 chars per segment, 1600 char max recommended)
+- Auto-scroll to newest message
+- Load older messages on scroll-up (pagination)
+
+### Clinic Context
+- The conversation view shows which clinic number is being used
+- Display: "Texting as: Blackwell Family Medicine (601-555-1234)"
+- If the user switches clinics, the conversation list filters to that clinic's patients
+
+### Real-Time Updates
+When an inbound message arrives:
+- If the conversation is open: new message appears immediately (WebSocket or polling)
+- If the conversation is not open: badge count updates on the conversation list
+- Browser notification: "[Patient Name]: [message preview]"
+- Audio alert (subtle chime) for new inbound messages
+
+### Quick Actions from Conversation
+- "Call this patient" button — initiates a voice call from the conversation view
+- "Create To-Do" button — creates a follow-up task from the conversation
+- "View Patient Record" link — navigates to the patient's full record
+- "Mark as Unread" — for messages that need follow-up later
+
+---
+
+## Feature 6: Clinic Selector (Shared Between Voice and SMS)
+
+Persistent UI element (top bar or sidebar):
+- Dropdown: list of clinics the user is authorized for
+- Shows the selected clinic's name and Twilio number
+- Visual confirmation: "Calling/Texting as: Blackwell Family Medicine (601-555-1234)"
+- Changing the clinic:
+  - Updates outbound caller ID for voice calls
+  - Updates the From number for outbound texts
+  - Filters the conversation list to that clinic's patients
+  - Filters the call worklist to that clinic's patients
+  - Updates inbound call routing (user receives calls for selected clinic)
+- Warn if user tries to call/text a patient from a different clinic than selected
+
+---
+
+## Feature 7: Notification System
+
+### In-App Notifications
+- New inbound text message → badge on messaging icon + conversation list update
+- Incoming phone call → full-screen incoming call notification with Accept/Decline
+- Missed call → notification in activity feed
+- Voicemail received → notification with playback option
+- Delivery failure (text bounced) → alert on the conversation
+
+### Browser Notifications
+- Request notification permission on first use
+- Incoming call: "Incoming call from [Patient Name / phone number]"
+- New text: "[Patient Name]: [message preview]"
+- These fire even if the user is in another browser tab
+
+### Audio Alerts
+- Incoming call: phone ring sound (configurable)
+- New text message: subtle chime
+- Respect system mute/volume settings
+
+---
+
+## Environment Variables
+
+```
+TWILIO_ACCOUNT_SID=ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+TWILIO_AUTH_TOKEN=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+TWILIO_API_KEY_SID=SKxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+TWILIO_API_KEY_SECRET=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+TWILIO_TWIML_APP_SID=APxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+PORTAL_BASE_URL=https://your-portal-domain.com
+```
+
+Store these as Replit Secrets, never in code.
+
+---
+
+## Security Requirements
+
+- **Twilio webhook validation**: Every webhook endpoint MUST validate the X-Twilio-Signature header using Twilio's request validation. Reject unsigned requests.
+- **No PHI to Twilio**: Only phone numbers and message text go to Twilio. Patient names, diagnoses, and clinical data stay in the portal database. Do NOT include PHI in message text beyond what the care manager types.
+- **Access control**: Users can only call/text patients in clinics they're authorized for. Enforce at the API level.
+- **Message content**: Outbound texts should include opt-out language per TCPA: "Reply STOP to unsubscribe" (appended automatically or included in the first message to each patient).
+- **Consent tracking**: Track whether the patient has consented to text messaging. Do not send texts to patients who haven't consented or who have opted out (replied STOP).
+- **STOP handling**: When a patient texts "STOP", Twilio automatically handles opt-out at the carrier level. Your webhook should also update the patient's consent status in the database.
+- **Audit logging**: All calls and messages logged in the database per HIPAA requirements. Include who sent/received, when, and the content.
+- **No call recording**: Do NOT enable Twilio call recording unless explicitly directed. Recording requires HIPAA BAA with Twilio and patient consent under Mississippi law.
+- **Token security**: Voice Access Tokens expire after 1 hour. Frontend auto-refreshes. Tokens scoped per user.
+
+---
+
+## TCPA Compliance for SMS
+
+- Patient must provide prior express consent to receive text messages
+- First outbound text to a patient should include: purpose, frequency expectation, "Reply STOP to opt out"
+- Honor STOP requests immediately (Twilio handles at carrier level; also flag in database)
+- Only send messages between 8:00 AM and 9:00 PM in the patient's local time zone
+- Keep records of consent
+- Do NOT use an autodialer for texts without prior express written consent (manual sends from the portal by a human are fine)
+
+---
+
+## Testing Checklist
+
+### Voice
+- [ ] Outbound call: correct clinic name and number appear on recipient's caller ID
+- [ ] Outbound call: all outcomes (answered, busy, no answer, voicemail, failed)
+- [ ] Inbound call: patient calls clinic number, rings in browser, auto-identifies patient
+- [ ] Inbound call: unknown caller flow (no patient match)
+- [ ] Inbound call: no answer → voicemail fallback
+- [ ] Clinic switching: caller ID changes when user switches clinics
+- [ ] Post-call logging: all fields save correctly
+- [ ] Call scheduling: next attempt scheduled, counter increments
+- [ ] Multiple users: two specialists can call simultaneously on different clinic numbers
+- [ ] Token refresh: leave portal open >1 hour, verify calling still works
+
+### SMS
+- [ ] Outbound text: correct clinic number used as From
+- [ ] Outbound text: delivery status updates (queued → sent → delivered)
+- [ ] Inbound text: patient texts clinic number, appears in conversation thread
+- [ ] Inbound text: unknown sender (no patient match) — logged, user can link
+- [ ] MMS: patient sends image, displayed in conversation
+- [ ] STOP handling: patient texts STOP, consent status updated, no further texts sent
+- [ ] Real-time: inbound text appears immediately in open conversation
+- [ ] Notification: browser notification fires for inbound text when conversation not open
+- [ ] Conversation history: pagination works, older messages load on scroll
+- [ ] Clinic switching: conversation list filters to selected clinic
+
+### Security
+- [ ] Webhook endpoints reject requests without valid Twilio signature
+- [ ] User cannot call/text patients outside their authorized clinics
+- [ ] Voice tokens expire and refresh correctly
+- [ ] STOP opt-out is honored in database and no further texts sent
+- [ ] No PHI in Twilio metadata (only phone numbers and message body)
+
+---
+
+## Dependencies
+
+```json
+{
+  "@twilio/voice-sdk": "^2.x",
+  "twilio": "^5.x"
+}
+```
+
+Frontend: @twilio/voice-sdk (browser calling via WebRTC)
+Backend: twilio (Node SDK for REST API, TwiML generation, token creation, SMS)
