@@ -85,7 +85,8 @@ export function VoiceProvider({ children }: { children: React.ReactNode }) {
           // Auto-select first clinic if none selected
           if (!selectedClinicId && data.clinicPhones.length > 0) {
             const user = getAdminUser();
-            const defaultClinic = user?.activePracticeId || data.clinicPhones[0].clinicId;
+            // Use activePracticeId → clinicId on phone → phone's own id (sentinel for global phone)
+            const defaultClinic = user?.activePracticeId || data.clinicPhones[0].clinicId || data.clinicPhones[0].id;
             setSelectedClinicId(defaultClinic);
           }
         }
