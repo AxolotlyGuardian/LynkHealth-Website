@@ -1,0 +1,37 @@
+ThoroughCare Duplicate Enrollment Bug — Email Thread Synopsis for Claude Code
+Subject: RE: Re: Duplicate Enrollment
+Date: March 22–23, 2026
+Participants:
+
+Tracy Rhinewalt (CNO, Lynk Health) — initiated the ticket
+Loran Sekely (Senior Director, Customer Growth, ThoroughCare)
+Scott Olinger (ThoroughCare Support)
+Dennis Watts (CAO, Lynk Health) — final acknowledgment
+Alexander Barrett (CGO, Lynk Health) — CC'd, numbers were affected
+April Hall (Lynk Health) — CC'd
+
+The Problem:
+Tracy reported that multiple patients were showing dual enrollment in both CCM and PCM on ThoroughCare's analytics enrollment report and dashboard Program Status. She flagged two specific patients: TC Patient ID 5402566 and TC Patient ID 1652552. Patient 1652552 was appearing three times — twice for CCM and once for PCM. These patients were only enrolled in CCM, not PCM. This was inflating Alexander Barrett's reporting numbers.
+Root Cause (confirmed by ThoroughCare):
+ThoroughCare's enrollment procedure simultaneously captures both CCM and PCM enrollment at the time of enrollment. Their Analytics report does not differentiate between the two — so patients enrolled only in CCM appear as enrolled in both CCM and PCM. Loran Sekely confirmed neither patient was ever eligible for PCM. This is a known limitation of their enrollment/analytics architecture, not a data entry error.
+Patient 1652552 Enrollment History:
+
+Original CCM enrollment: 9/12/2023
+Unenrolled: 2/4/2025
+Re-enrolled (CCM + RPM): 7/30/2025
+The September 2023 enrollment predated the combined CCM/PCM enrollment procedure, which is why it shows as an additional separate CCM enrollment
+
+Workaround:
+Filter the Analytics report to CCM only to remove the duplicate PCM entries. ThoroughCare acknowledged this is a valid workaround but did not commit to a fix timeline to separate CCM and PCM as distinct enrollment types.
+Resolution: Dennis acknowledged receipt. No further action from ThoroughCare.
+
+Portal Build Implications for Claude Code:
+This bug directly informs how the Lynk Portal must handle program enrollment. The data model needs to treat CCM, PCM, and RPM as completely separate, independent enrollment records — never auto-enroll a patient in multiple programs from a single enrollment action. Specifically:
+
+Separate enrollment records per patient per program type (CCM, PCM, RPM, BHI each get their own enrollment row with independent status)
+Each enrollment record must track: enrollment date, unenrollment date (nullable), enrolling user, program type (enum), and status (active/inactive/pending)
+Analytics and reporting must count unique patients per program without cross-contamination — a patient enrolled in CCM only should never appear in PCM counts
+Re-enrollment history must be preserved — patient 1652552's pattern (enroll → unenroll → re-enroll) must be fully auditable with date stamps
+Program eligibility should be validated before enrollment — the system should check chronic condition count (PCM = 1 condition, CCM = 2+ conditions) and prevent enrollment in programs where the patient doesn't meet clinical criteria
+
+This is a direct lesson from ThoroughCare's architectural shortcoming that Lynk's portal must not replicate.

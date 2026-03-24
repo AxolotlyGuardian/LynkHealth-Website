@@ -37,7 +37,7 @@ import {
   HeartPulse,
 } from "lucide-react";
 import type { ProgramSnapshot, Practice, ContactInquiry, RevenueSnapshot, RevenueByCode, CptBillingCode } from "@shared/schema";
-import { DollarSign, TrendingUp, Receipt, Pencil, Check, Trash2, Plus, ChevronDown, ChevronUp, Download, BarChart3, FileCheck, Eye, Clock, CircleCheck, CircleX, Users, Upload, FileSpreadsheet, ArrowUpDown, AlertTriangle, UserCog, Info, Settings, Flag, CalendarDays } from "lucide-react";
+import { DollarSign, TrendingUp, Receipt, Pencil, Check, Trash2, Plus, ChevronDown, ChevronUp, Download, BarChart3, FileCheck, Eye, Clock, CircleCheck, CircleX, Users, Upload, FileSpreadsheet, ArrowUpDown, AlertTriangle, UserCog, Info, Settings, Flag, CalendarDays, Phone, PlusCircle, Star, Headphones } from "lucide-react";
 import UserManagement from "@/pages/clinical/users";
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import CallsPage from "./calls";
@@ -4571,6 +4571,216 @@ function FinancePage({ practices, currentMonth, currentYear, lynkPracticeId, dep
   );
 }
 
+// ── Phone Setup (Admin) ────────────────────────────────────────────────────
+function PhoneSetupAdmin() {
+  const { toast } = useToast();
+  const qc = useQueryClient();
+  const [showAdd, setShowAdd] = useState(false);
+  const [form, setForm] = useState({
+    twilioPhoneNumber: "",
+    phoneLabel: "Main Outreach Line",
+    cnamDisplayName: "",
+    isDefaultOutbound: true,
+    inboundRouting: "ring_assigned_user",
+    clinicId: null as number | null,
+  });
+
+  const { data, isLoading, refetch } = useQuery<any>({
+    queryKey: ["/api/voice/clinic-phones"],
+    refetchOnWindowFocus: false,
+  });
+  const phones: any[] = (data as any)?.clinicPhones || [];
+
+  const addPhone = useMutation({
+    mutationFn: () => apiRequest("POST", "/api/voice/clinic-phones", {
+      clinicId: form.clinicId,
+      twilioPhoneNumber: form.twilioPhoneNumber,
+      phoneLabel: form.phoneLabel || "Main Outreach Line",
+      cnamDisplayName: form.cnamDisplayName || null,
+      isDefaultOutbound: form.isDefaultOutbound,
+      inboundRouting: form.inboundRouting,
+    }).then((r: Response) => r.json()),
+    onSuccess: (res: any) => {
+      if (!res.success) {
+        toast({ title: "Error", description: res.message, variant: "destructive" });
+        return;
+      }
+      toast({ title: "Phone number added", description: `${form.twilioPhoneNumber} is now configured.` });
+      qc.invalidateQueries({ queryKey: ["/api/voice/clinic-phones"] });
+      refetch();
+      setShowAdd(false);
+      setForm(f => ({ ...f, twilioPhoneNumber: "", phoneLabel: "Main Outreach Line", cnamDisplayName: "", isDefaultOutbound: true, inboundRouting: "ring_assigned_user" }));
+    },
+    onError: (err: any) => toast({ title: "Failed to add phone", description: err.message, variant: "destructive" }),
+  });
+
+  return (
+    <div className="max-w-2xl space-y-6">
+      {/* Clinic phone numbers */}
+      <Card>
+        <CardHeader className="pb-3 pt-4 px-5 flex flex-row items-center justify-between">
+          <div>
+            <CardTitle className="text-base">Clinic Phone Numbers</CardTitle>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Twilio numbers used for outbound calls and SMS.
+            </p>
+          </div>
+          <Button size="sm" onClick={() => setShowAdd(true)}>
+            <PlusCircle className="w-3.5 h-3.5 mr-2" />Add Number
+          </Button>
+        </CardHeader>
+        <CardContent className="px-5 pb-5">
+          {isLoading ? (
+            <div className="py-4 text-center text-sm text-muted-foreground">Loading…</div>
+          ) : phones.length === 0 ? (
+            <div className="py-10 text-center space-y-3">
+              <Phone className="w-10 h-10 text-muted-foreground/30 mx-auto" />
+              <div>
+                <p className="text-sm font-medium text-muted-foreground">No phone numbers configured</p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Add your Twilio phone numbers to enable calling and SMS.
+                </p>
+              </div>
+              <Button size="sm" onClick={() => setShowAdd(true)}>
+                <PlusCircle className="w-3.5 h-3.5 mr-2" />Add Your Twilio Number
+              </Button>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {phones.map((p: any) => (
+                <div key={p.id} className="flex items-start justify-between p-3.5 border rounded-lg bg-muted/20">
+                  <div className="flex items-start gap-3">
+                    <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
+                      <Phone className="w-4 h-4 text-primary" />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-sm font-mono">{p.twilioPhoneNumber}</span>
+                        {p.isDefaultOutbound && (
+                          <Badge variant="secondary" className="text-[10px] px-1.5 py-0 gap-1">
+                            <Star className="w-2.5 h-2.5" />Default
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="text-xs text-muted-foreground mt-0.5">{p.phoneLabel || "Main Outreach Line"}</div>
+                      {p.cnamDisplayName && (
+                        <div className="text-xs text-muted-foreground">Caller ID: {p.cnamDisplayName}</div>
+                      )}
+                      <div className="text-xs text-muted-foreground">Routing: {p.inboundRouting?.replace(/_/g, " ")}</div>
+                      {p.clinicId && (
+                        <div className="text-xs text-muted-foreground">Clinic ID: {p.clinicId}</div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Webhook reference */}
+      <Card>
+        <CardHeader className="pb-3 pt-4 px-5">
+          <CardTitle className="text-base">Twilio Webhook URLs</CardTitle>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            Configure these in your Twilio Console for each phone number.
+          </p>
+        </CardHeader>
+        <CardContent className="px-5 pb-5 space-y-3">
+          <div>
+            <p className="text-xs text-muted-foreground block mb-1">Voice (TwiML App — Voice Request URL)</p>
+            <div className="flex items-center gap-2">
+              <code className="flex-1 text-xs bg-muted px-3 py-2 rounded-md font-mono break-all">
+                {window.location.origin}/api/voice/webhook
+              </code>
+              <Button variant="outline" size="sm" className="flex-shrink-0"
+                onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/api/voice/webhook`); toast({ title: "Copied!" }); }}>
+                Copy
+              </Button>
+            </div>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground block mb-1">SMS (Phone Number — Messaging Webhook URL)</p>
+            <div className="flex items-center gap-2">
+              <code className="flex-1 text-xs bg-muted px-3 py-2 rounded-md font-mono break-all">
+                {window.location.origin}/api/messaging/inbound
+              </code>
+              <Button variant="outline" size="sm" className="flex-shrink-0"
+                onClick={() => { navigator.clipboard.writeText(`${window.location.origin}/api/messaging/inbound`); toast({ title: "Copied!" }); }}>
+                Copy
+              </Button>
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground pt-1">Both should use <strong>HTTP POST</strong>.</p>
+        </CardContent>
+      </Card>
+
+      {/* Add phone dialog */}
+      <Dialog open={showAdd} onOpenChange={setShowAdd}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Add Twilio Phone Number</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div>
+              <p className="text-xs text-muted-foreground mb-1">Twilio Phone Number <span className="text-red-500">*</span></p>
+              <Input
+                placeholder="+15551234567"
+                value={form.twilioPhoneNumber}
+                onChange={e => setForm(f => ({ ...f, twilioPhoneNumber: e.target.value }))}
+              />
+              <p className="text-xs text-muted-foreground mt-1">E.164 format (e.g. +15551234567) or 10-digit number.</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground mb-1">Label</p>
+              <Input
+                placeholder="Main Outreach Line"
+                value={form.phoneLabel}
+                onChange={e => setForm(f => ({ ...f, phoneLabel: e.target.value }))}
+              />
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground mb-1">Caller ID Name (CNAM)</p>
+              <Input
+                placeholder="LynkHealth Care"
+                value={form.cnamDisplayName}
+                onChange={e => setForm(f => ({ ...f, cnamDisplayName: e.target.value }))}
+              />
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground mb-1">Inbound Routing</p>
+              <Select value={form.inboundRouting} onValueChange={v => setForm(f => ({ ...f, inboundRouting: v }))}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ring_assigned_user">Ring Assigned User</SelectItem>
+                  <SelectItem value="ring_all">Ring All</SelectItem>
+                  <SelectItem value="voicemail">Voicemail Only</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex items-center gap-2">
+              <input type="checkbox" id="isDefaultAdmin" checked={form.isDefaultOutbound}
+                onChange={e => setForm(f => ({ ...f, isDefaultOutbound: e.target.checked }))}
+                className="rounded" />
+              <label htmlFor="isDefaultAdmin" className="text-sm cursor-pointer">Set as default outbound number</label>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowAdd(false)}>Cancel</Button>
+            <Button
+              onClick={() => addPhone.mutate()}
+              disabled={!form.twilioPhoneNumber.trim() || addPhone.isPending}
+            >
+              {addPhone.isPending ? "Adding…" : "Add Number"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
 export default function AdminDashboard() {
   const [, setLocation] = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -4985,6 +5195,7 @@ export default function AdminDashboard() {
     { id: "flags",         label: "Patient Flags",     icon: Flag,            roles: ["super_admin", "admin"] },
     { id: "users",         label: "User Mgmt",         icon: UserCog,         roles: ["super_admin"] },
     { id: "audit",         label: "Audit Trail",       icon: Shield,          roles: ["super_admin"] },
+    { id: "communications", label: "Phone Setup",      icon: Headphones,      roles: ["super_admin", "admin"] },
   ];
 
   const sidebarItems = allSidebarItems.filter(item =>
@@ -5104,6 +5315,7 @@ export default function AdminDashboard() {
               {activeTab === "flags" && "Patient Flags"}
               {activeTab === "users" && "User Management"}
               {activeTab === "audit" && "Audit Trail"}
+              {activeTab === "communications" && "Phone Setup"}
             </h1>
           </div>
           {activeTab === "dashboard" && (
@@ -5648,6 +5860,8 @@ export default function AdminDashboard() {
               {activeTab === "flags" && <PatientFlagsManager practices={practices} />}
 
               {activeTab === "audit" && <AuditTrailViewer />}
+
+              {activeTab === "communications" && <PhoneSetupAdmin />}
 
               {activeTab === "calendar" && <AdminCalendar practices={practices} />}
 
