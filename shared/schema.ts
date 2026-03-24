@@ -2109,6 +2109,7 @@ export const voiceCallLogs = pgTable("voice_call_logs", {
   outcome: text("outcome"),
   durationSeconds: integer("duration_seconds"),
   notes: text("notes"),
+  callSessionId: integer("call_session_id"),
   startedAt: timestamp("started_at"),
   endedAt: timestamp("ended_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),

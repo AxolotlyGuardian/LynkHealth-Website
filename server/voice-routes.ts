@@ -17,6 +17,8 @@ import { eq, and, sql, isNull } from "drizzle-orm";
 import { adminAuth } from "./admin-routes";
 import { requirePermission, Permission } from "./rbac";
 import { writeAuditLog, auditFromRequest, AuditAction, getClientIp } from "./audit";
+import { storage } from "./storage";
+import { transcribeAudio, isTranscriptionConfigured } from "./transcription-service";
 
 // ── Twilio client (lazy-init so server starts even without creds) ──────────
 let _twilioClient: twilio.Twilio | null = null;
@@ -282,11 +284,14 @@ export function registerVoiceRoutes(app: Express) {
     // Only dial actual phone numbers (not TwiML App SIDs starting with AP)
     const isPhoneNumber = toNumber && !String(toNumber).startsWith("AP");
     if (isPhoneNumber) {
+      const baseUrl = `${req.protocol}://${req.headers.host}`;
       const dial = twiml.dial({
         callerId,
         timeout: 30,
         record: "record-from-answer",
-        statusCallback: `${req.protocol}://${req.headers.host}/api/voice/status`,
+        recordingStatusCallback: `${baseUrl}/api/voice/recording-complete`,
+        recordingStatusCallbackMethod: "POST",
+        statusCallback: `${baseUrl}/api/voice/status`,
         statusCallbackEvent: ["ringing", "answered", "completed"],
       } as any);
       dial.number(toNumber);
@@ -323,15 +328,14 @@ export function registerVoiceRoutes(app: Express) {
       };
 
       const mappedStatus = statusMap[CallStatus] || CallStatus;
+      const durationSecs = CallDuration ? parseInt(CallDuration, 10) : null;
 
       const updates: any = {
         status: mappedStatus,
         updatedAt: new Date(),
       };
 
-      if (CallDuration) {
-        updates.durationSeconds = parseInt(CallDuration, 10);
-      }
+      if (durationSecs) updates.durationSeconds = durationSecs;
 
       if (["completed", "busy", "no_answer", "failed", "canceled"].includes(mappedStatus)) {
         updates.endedAt = new Date();
@@ -341,10 +345,140 @@ export function registerVoiceRoutes(app: Express) {
         .set(updates)
         .where(eq(voiceCallLogs.twilioCallSid, CallSid));
 
+      // Auto-create a call session record when a patient call completes with duration
+      if (mappedStatus === "completed" && durationSecs && durationSecs > 0) {
+        try {
+          const [callLog] = await db.select().from(voiceCallLogs)
+            .where(eq(voiceCallLogs.twilioCallSid, CallSid)).limit(1);
+
+          if (callLog?.patientId && callLog.callerUserId) {
+            const [pat] = await db.select({
+              firstName: patients.firstName,
+              lastName: patients.lastName,
+              practiceId: patients.practiceId,
+            }).from(patients).where(eq(patients.id, callLog.patientId)).limit(1);
+
+            const callStartedAt = callLog.startedAt || new Date(Date.now() - durationSecs * 1000);
+            const callEndedAt = new Date();
+
+            const callSession = await storage.createCallSession({
+              clinicianId: callLog.callerUserId!,
+              practiceId: pat?.practiceId ?? callLog.clinicId,
+              patientId: callLog.patientId,
+              patientReference: pat ? `${pat.firstName} ${pat.lastName}` : null,
+              programType: callLog.program || "CCM",
+              callStartedAt,
+              callEndedAt,
+              durationSeconds: durationSecs,
+              billableMinutes: Math.ceil(durationSecs / 60),
+              status: "recording",
+            });
+
+            // Store callSessionId on the voice call log for the recording callback to use
+            await db.update(voiceCallLogs)
+              .set({ callSessionId: callSession.id })
+              .where(eq(voiceCallLogs.twilioCallSid, CallSid));
+
+            console.log(`[Voice] Created call session #${callSession.id} for patient ${callLog.patientId} (${durationSecs}s)`);
+          }
+        } catch (e: any) {
+          console.error("[Voice] Failed to auto-create call session:", e.message);
+        }
+      }
+
       res.status(200).send("OK");
     } catch (error: any) {
       console.error("[Voice] Status callback error:", error.message);
       res.status(500).send("Error processing status");
+    }
+  });
+
+  // ────────────────────────────────────────────────────────────────────────
+  // POST /api/voice/recording-complete — Twilio recording ready callback
+  // Downloads the recording and auto-transcribes via Deepgram
+  // ────────────────────────────────────────────────────────────────────────
+  app.post("/api/voice/recording-complete", validateTwilioSignature, async (req: Request, res: Response) => {
+    try {
+      const { CallSid, RecordingUrl, RecordingSid, RecordingDuration } = req.body;
+
+      console.log(`[Voice] Recording complete — CallSid:${CallSid} RecordingSid:${RecordingSid} duration:${RecordingDuration}s`);
+
+      if (!CallSid || !RecordingUrl) {
+        return res.status(400).send("Missing CallSid or RecordingUrl");
+      }
+
+      // Find the voice call log (and embedded callSessionId)
+      const [callLog] = await db.select().from(voiceCallLogs)
+        .where(eq(voiceCallLogs.twilioCallSid, CallSid)).limit(1);
+
+      if (!callLog) {
+        console.warn(`[Voice] Recording callback: no call log found for CallSid ${CallSid}`);
+        return res.status(200).send("OK");
+      }
+
+      const callSessionId = callLog.callSessionId ?? null;
+
+      if (!callSessionId) {
+        console.warn(`[Voice] Recording callback: no call session linked for CallSid ${CallSid}`);
+        return res.status(200).send("OK");
+      }
+
+      // Store the recording URL on the call session
+      await storage.updateCallSession(callSessionId, {
+        billingIndicators: RecordingUrl,
+      });
+
+      // Auto-transcribe if Deepgram is configured
+      if (!isTranscriptionConfigured()) {
+        console.log(`[Voice] Transcription not configured — skipping auto-transcribe for session #${callSessionId}`);
+        return res.status(200).send("OK");
+      }
+
+      try {
+        // Fetch the audio from Twilio (MP3 format)
+        const audioUrl = `${RecordingUrl}.mp3`;
+        const client = getTwilioClient();
+        const accountSid = process.env.TWILIO_ACCOUNT_SID!;
+        const authToken = process.env.TWILIO_AUTH_TOKEN!;
+
+        const audioRes = await fetch(audioUrl, {
+          headers: {
+            Authorization: "Basic " + Buffer.from(`${accountSid}:${authToken}`).toString("base64"),
+          },
+        });
+
+        if (!audioRes.ok) {
+          throw new Error(`Failed to download recording: ${audioRes.status}`);
+        }
+
+        const arrayBuffer = await audioRes.arrayBuffer();
+        const audioBuffer = Buffer.from(arrayBuffer);
+
+        console.log(`[Voice] Downloaded recording ${RecordingSid} (${audioBuffer.length} bytes) — transcribing...`);
+
+        const result = await transcribeAudio(audioBuffer, "audio/mpeg");
+
+        await storage.createTranscript({
+          callSessionId,
+          content: result.content,
+          segments: JSON.stringify(result.segments),
+          provider: result.provider,
+          languageCode: result.languageCode,
+          confidenceScore: String(result.confidenceScore),
+        });
+
+        await storage.updateCallSession(callSessionId, { status: "generating" });
+
+        console.log(`[Voice] Auto-transcription complete for session #${callSessionId} via ${result.provider}`);
+      } catch (e: any) {
+        console.error("[Voice] Auto-transcription failed:", e.message);
+        await storage.updateCallSession(callSessionId, { status: "completed" });
+      }
+
+      res.status(200).send("OK");
+    } catch (error: any) {
+      console.error("[Voice] Recording callback error:", error.message);
+      res.status(500).send("Error processing recording");
     }
   });
 

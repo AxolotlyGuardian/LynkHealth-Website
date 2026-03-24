@@ -1,0 +1,350 @@
+# Lynk Health Portal — Replit Build Action Items
+## Derived from Leadership Team Meetings, March 24, 2026
+
+> **Context:** These requirements come from two back-to-back leadership meetings (2hrs + 55min) where the clinical, administrative, and operations teams described exactly what they need in the Lynk Portal replacing ThoroughCare. Everything below reflects real workflows, real pain points, and real feature requests from the people who will use this system daily.
+
+---
+
+## 1. Clinic Profile Module (HIGH PRIORITY)
+
+The team needs a centralized practice management hub per clinic. This was the single most discussed feature across both meetings.
+
+### 1.1 Core Clinic Information
+- Practice name, address, phone, primary contact
+- All physicians/NPs listed with: name, specialty, NPI, active/inactive toggle
+- Billing contact (e.g., Katianne McMillen manages billing for specific clinics)
+- Account manager / relationship owner at Lynk
+- EHR system used by the clinic
+- Notes field for special protocols (e.g., "Dekham has a specific diet protocol to follow")
+
+### 1.2 Program On/Off Toggles
+- Per-clinic toggles for: **CCM, RPM, BHI, PCM**
+- Each toggle must be **admin-controlled** (not care manager level)
+- When toggled OFF:
+  - System logs WHO turned it off, WHEN, and optional reason text
+  - System presents a choice: "Stop new enrollments only" vs. "Discontinue program entirely"
+  - If "stop new enrollments": existing patients continue being billed and managed; no new patients can be enrolled in that program for that clinic
+  - If "discontinue entirely": triggers unenrollment workflow for all active patients in that program at that clinic
+  - **Notification sent to affected care managers and billing**
+- When toggled back ON: logs the re-enable with timestamp and user
+- **Monthly reminder**: if a program has been OFF for 30+ days, system prompts admin "Is this still intentional?"
+
+### 1.3 Insurance/Payer Management
+- List of accepted insurance payers per clinic, each with on/off toggle
+- When a payer is turned OFF:
+  - Logs timestamp, user, and reason
+  - Generates a list of currently enrolled patients with that payer at that clinic
+  - Prevents new enrollments for patients with that payer
+  - Does NOT auto-unenroll — flags for manual review
+- When a payer is turned ON: logs it, opens eligibility for new patients with that payer
+- Example from meeting: "Turner Care says don't enroll anyone with Cigna" → turn off Cigna for Turner Care → system blocks Cigna patients from eligibility lists
+
+### 1.4 Care Gap Configuration
+- Per-clinic care gap priorities (primary vs. secondary)
+- Example: Kelly at MEA wants primary care gaps closed first (highest MIPS score impact), then secondary gaps in Q3
+- Ability to assign which care gaps are "primary" and which are "secondary" per clinic
+- Care gaps should flow down to patient profiles based on clinic assignment
+
+### 1.5 Provider-Level Controls
+- Per-provider toggle for CCM enrollment (some NPs are PRN and don't see enough patients)
+- Per-provider toggle for RPM
+- Track provider assignment changes with dates (for audit purposes: "Who was the assigned provider on this date?")
+
+---
+
+## 2. Care Manager Dashboard & Workflow (HIGH PRIORITY)
+
+### 2.1 Calendar-First Workflow
+- **The team unanimously chose calendar over worklist as the primary workflow**
+- When a CM logs in, their first view should be their calendar for the day
+- Every patient should have a scheduled follow-up on the calendar
+- Calendar shows: patient name, clinic, phone number, call type (CCM/RPM/BHI/outreach)
+- **System should NOT allow a CM to complete a call without scheduling a follow-up** (see 2.3)
+
+### 2.2 User Dashboard
+- Task ownership per user role (CM, outreach specialist, intake, admin)
+- Notification center: undone tasks, overdue follow-ups, system alerts
+- Similar to an Asana-style task board — items assigned to the user with status tracking
+- When a new practice is onboarded, specific tabs/tasks auto-assign to appropriate roles (billing setup → Katianne, physician setup → April, clinical protocols → Tracy)
+
+### 2.3 Post-Call Workflow (Critical — reduces clicks significantly)
+After a call ends (whether through Twilio or manual logging):
+
+**If call was SUCCESSFUL (spoke to patient or caregiver):**
+1. Pop-up: "Was this call successful?" → Yes
+2. System auto-logs: call duration (from Twilio data), date, time, caller
+3. System auto-categorizes call type based on user role (outreach specialist = outreach call, CM = CCM call, etc.)
+4. **Mandatory**: "Schedule follow-up" with quick-select buttons:
+   - **7 days** (didn't reach, try again next week)
+   - **10 business days** (outreach workflow standard)
+   - **21 business days** (next monthly CCM call)
+   - **Custom date** (available but not primary option)
+5. Follow-up auto-populates on the CM's calendar
+6. CM cannot proceed to next patient until follow-up is scheduled
+
+**If call was NOT SUCCESSFUL (no answer, voicemail, wrong number):**
+1. Pop-up: "Was this call successful?" → No
+2. System logs the attempt with timestamp and which phone number was dialed
+3. Prompt: "Schedule follow-up?" with same quick-select options
+4. If this is the 3rd failed attempt to the SAME number:
+   - System highlights alternative numbers from the patient record
+   - Prompt: "Try next number?" with the alternative number pre-filled and a click-to-call button
+   - If no alternative numbers exist, prompt to try emergency contact (see 2.5)
+
+### 2.4 Multi-Number Call Logic
+- Patient records often have multiple phone numbers (cell, home, work, spouse)
+- Display ALL numbers on the patient card, not just the primary
+- Track call attempts per number separately
+- After 3 failed attempts to one number:
+  - Flag that number in red
+  - Auto-suggest the next untried number
+  - **Do not let the CM keep calling the same failed number month after month without trying alternatives**
+- Detect landline vs. mobile (Twilio carrier lookup) — affects whether we can text that number
+
+### 2.5 Emergency Contact Outreach
+- If all patient numbers have been attempted without success:
+  - System prompts: "Try emergency contact?"
+  - Pre-fills a HIPAA-safe text template: "Hi, this is [CM Name] from [Clinic Name]. We're trying to reach [Patient Name]. Could you please have them call us at [Number]?"
+  - CM clicks send — no need to compose the message
+  - Template does NOT include any health information — just a callback request
+- Emergency contacts should NEVER receive clinical information via text or voicemail
+
+### 2.6 Admin Monitoring / Backstop Reports
+- Report: "Which patients have NO follow-up scheduled?" → April can bulk-add follow-ups to calendars
+- Report: "Which CMs have fewer than X calls on their calendar today?" → flags underutilization
+- Report: "Which patients haven't had a successful contact in 60+ days?" → communication risk flag
+- Alert: "CM has no calls logged between 2:00-4:00 PM daily for 5+ consecutive days" → pattern detection for management
+- Call activity log per CM: total calls, successful vs. unsuccessful, average call duration, calls per day
+
+---
+
+## 3. PRN Automation (MEDIUM-HIGH PRIORITY)
+
+### 3.1 Auto-Qualification
+The PRN (Patient Reached — Needs attention / unenrollment review) button should be:
+- **Grayed out / unclickable** until the patient meets all communication attempt requirements
+- Requirements are system-verified, not self-reported by the CM:
+  - X number of call attempts across multiple numbers
+  - X days since last successful contact
+  - All available phone numbers have been attempted
+  - Emergency contact has been attempted (if available)
+- Once all requirements met, the PRN button activates (turns clickable)
+- Clicking PRN moves the patient to April's review queue automatically
+
+### 3.2 Communication Risk Alerts
+- When a CM opens a patient chart, if that patient hasn't been successfully reached in 60+ days:
+  - **Pop-up alert**: "This patient has not been successfully reached since [date]. Communication risk."
+  - Alert is dismissible but logged
+- Communication risk flag visible on the patient card in the calendar view
+- Weekly auto-report of all patients in communication risk status, sent to April
+
+---
+
+## 4. Enrollment Data Model (HIGH PRIORITY — ThoroughCare Bug Fix)
+
+### 4.1 Separate Program Enrollment Records
+This directly addresses the ThoroughCare duplicate enrollment bug:
+- **Each program (CCM, PCM, RPM, BHI) gets its own independent enrollment record per patient**
+- Never auto-enroll a patient in multiple programs from a single action
+- Each enrollment record tracks:
+  - `patient_id`
+  - `program_type` (enum: CCM, PCM, RPM, BHI)
+  - `enrollment_date`
+  - `unenrollment_date` (nullable)
+  - `unenrollment_reason` (enum: patient_declined, insurance_change, copay_complaint, provider_request, admin_decision, etc.)
+  - `enrolling_user`
+  - `unenrolling_user`
+  - `status` (enum: active, inactive, pending, declined)
+  - `clinic_id`
+  - `assigned_provider_id`
+  - `assigned_cm_id`
+
+### 4.2 Eligibility Automation
+- Auto-flag patients as eligible based on:
+  - Age ≥ 65
+  - Chronic condition count (PCM = 1 condition, CCM = 2+ conditions)
+  - Diagnosis codes (ICD-10 list — Tracy has provided this)
+  - Insurance payer is active/approved for that clinic
+  - Patient is NOT flagged as inactive
+  - Patient has NOT previously declined that specific program
+- **Critical**: Do NOT flag inactive patients as eligible (this was the ThoroughCare bug)
+- **Critical**: A patient who has declined RPM should NOT be re-flagged as RPM-eligible
+
+### 4.3 Analytics Accuracy
+- Enrollment counts must show unique patients per program — no cross-contamination
+- A patient enrolled in CCM only must NEVER appear in PCM counts
+- Re-enrollment history fully preserved and auditable
+- Support filtering by: clinic, program type, date range, payer, provider
+
+---
+
+## 5. Twilio Voice & SMS Integration (HIGH PRIORITY — In Progress)
+
+### 5.1 Click-to-Call
+- Phone numbers on patient cards are clickable
+- Clicking initiates a call through Twilio WebRTC (browser-based)
+- Outbound caller ID displays clinic name via CNAM registration
+- Call is auto-logged: duration, timestamp, patient, CM, clinic, which number was dialed
+
+### 5.2 SMS / MMS Messaging
+- Care managers can text patients from within the portal
+- Support for JPEG/image attachments (e.g., brochures, RPM setup instructions)
+- PDFs cannot be sent via SMS — convert to JPEG first or send as image
+- Inbound texts route to the assigned CM based on patient phone number lookup
+- Unrecognized inbound numbers go to a general queue
+
+### 5.3 Message Templates
+- **Global templates**: admin-created, shared across all CMs (controlled messaging)
+- **Personal templates**: CM can create their own for common scenarios
+- Examples:
+  - RPM device setup instructions (Leslie's workflow)
+  - Enrollment confirmation
+  - Appointment reminder
+  - Callback request
+  - Missed call follow-up
+- Templates support merge fields: `[Patient Name]`, `[Clinic Name]`, `[CM Name]`, `[Callback Number]`
+
+### 5.4 Inbound Call Routing
+- System identifies patient by caller phone number
+- Routes to assigned CM's browser session (WebRTC ring) if logged in
+- Fallback: forward to CM's direct number, or queue with hold message
+- **Unrecognized numbers**: route to general queue (human answers, not IVR — "old people hate it" per Tracy)
+
+---
+
+## 6. Data Sync from ThoroughCare (TRANSITION PERIOD)
+
+### 6.1 Current State
+- All patient data currently pulls from ThoroughCare via their API (read-only)
+- Sync button on individual patient profiles pulls latest data (~10-15 seconds)
+- Known issues: some patients showing active status when they should be inactive (conflict between flag and enrollment status)
+
+### 6.2 Validation Needs
+- Team will validate data accuracy during April pilot with Geriatric Connections
+- Hope and Haley assigned to cross-reference ThoroughCare data vs. portal data
+- Key validation points:
+  - Enrollment status (active vs. inactive) matches
+  - Phone numbers are correct and complete
+  - Assigned provider and CM are correct
+  - Diagnosis codes and chronic conditions are populated
+  - Insurance information is current
+
+### 6.3 Migration Timeline
+- **Mid-April**: Pilot with Geriatric Connections (Jody as primary CM)
+- **May**: Expand to additional clinics
+- **June 1**: All clinics migrated to Lynk Portal
+- **June 30**: ThoroughCare contract termination notice (must be sent before this date)
+- **July 1**: ThoroughCare access ends — Lynk Portal is sole platform
+
+---
+
+## 7. RPM-Specific Workflows
+
+### 7.1 Device Management
+- Track device issuance per patient: device type, serial number, date shipped, delivery confirmation
+- Leslie receives notification when device is delivered
+- CMs have troubleshooting guide accessible from patient profile (Tanovi one-page setup doc)
+- Track device returns when patients are unenrolled
+
+### 7.2 RPM Unenrollment Workflow
+- For insurance-based unenrollment (e.g., Metamed Advantage plan patients):
+  - Generate list of patients with non-qualifying insurance
+  - CM contacts patient with approved language:
+    - Well-controlled patients: "Your readings have been going well, and we don't want to incur charges when things are stable"
+    - Patients needing follow-up: "We recommend coordinating with your primary care provider about your readings"
+  - If patient insists on keeping RPM despite copay: document their consent to continue, flag in system
+  - Request device return at next appointment (no pressure — "don't go out of your way")
+
+---
+
+## 8. Reporting & Analytics
+
+### 8.1 Enrollment Dashboard
+- Total enrolled by program (CCM, RPM, BHI, PCM) — accurate, deduplicated
+- Enrollment by clinic
+- Enrollment by CM
+- New enrollments this month vs. target (target: 150/month)
+- Enrollment trend (monthly chart)
+- Churn rate (target: <2%)
+
+### 8.2 RPM Metrics
+- Total devices deployed
+- Reading compliance rate (target: >90%)
+- Devices pending return
+
+### 8.3 Financial Summary
+- Monthly recurring revenue by program
+- Revenue by clinic
+- Claims submitted vs. paid (when billing data is available)
+
+### 8.4 CM Performance
+- Calls per day per CM
+- Successful contact rate
+- Average call duration
+- Patients with no scheduled follow-up
+- Communication risk patients per CM
+
+---
+
+## 9. User Roles & Permissions
+
+| Role | Access Level |
+|------|-------------|
+| **Admin** (Alexander, Will) | Full system access, clinic profile management, program toggles, all reports |
+| **Clinical Director** (Tracy) | Clinic profiles (clinical sections), care gap configuration, CM oversight, workflow management |
+| **Operations Manager** (April) | CM assignment, PRN review queue, communication risk reports, onboarding tasks |
+| **Administrative Officer** (Dennis) | Enrollment oversight, hiring/training coordination, clinic relationship management |
+| **Billing** (Katianne) | Insurance toggles, billing status, claims tracking, payer management |
+| **Care Manager** | Own patient list, calendar, call/text, care plans, patient profiles (read + document) |
+| **Outreach Specialist** | Outreach patient list, call/text, enrollment forms (cannot modify care plans) |
+| **RPM Coordinator** (Leslie) | RPM patient list, device management, setup education, reading review |
+
+---
+
+## 10. Pilot Plan
+
+### Phase 1: Geriatric Connections Pilot (Mid-April 2026)
+- **CM**: Jody (veteran, has been through 3 platform transitions)
+- **Validators**: Hope and Haley (cross-reference ThoroughCare vs. portal data)
+- **Scope**: All enrolled Geriatric Connections patients
+- **New outreach**: McKenzie makes calls from ThoroughCare; once enrolled, patients move to Lynk Portal for ongoing CM
+- **Phone**: New Twilio number — will display as clinic name via CNAM
+- **Duration**: ~2 weeks of testing before expanding
+
+### Phase 2: Additional Clinics (May 2026)
+- Migrate remaining clinics one at a time
+- Each migration: validate data, confirm phone routing, train CM on new workflow
+- Target: all clinics on Lynk Portal by June 1
+
+### Phase 3: ThoroughCare Cutoff (June 30, 2026)
+- Send termination notice before June 30
+- Final data export/archive from ThoroughCare
+- Lynk Portal is sole operational platform effective July 1
+
+---
+
+## Technical Notes for Replit
+
+### Database: Already have patient data syncing from ThoroughCare API
+### Phone: Twilio account created, A2P campaign pending approval, one number to start
+### Key Tables Needed:
+- `clinics` (clinic profiles with all metadata)
+- `clinic_programs` (CCM/RPM/BHI/PCM toggles per clinic with audit log)
+- `clinic_payers` (insurance on/off per clinic with audit log)
+- `providers` (physicians/NPs per clinic with active/inactive toggle)
+- `patient_enrollments` (separate record per patient per program — NOT combined)
+- `call_log` (every call attempt with duration, number dialed, outcome)
+- `message_log` (every SMS with template used, direction, content)
+- `scheduled_followups` (calendar entries tied to patient + CM)
+- `communication_attempts` (tracks per-number attempt count for PRN logic)
+- `prn_queue` (patients flagged for review)
+- `audit_log` (all toggle changes, status changes, user actions with timestamps)
+
+### Priority Build Order:
+1. Clinic profile module with program/payer toggles
+2. Calendar-based CM dashboard with post-call workflow
+3. Twilio click-to-call and SMS with templates
+4. Enrollment data model (deduplicated, program-separated)
+5. PRN automation logic
+6. Reporting dashboards
+7. Admin monitoring tools
