@@ -77,14 +77,16 @@ async function getClinicPhoneForOutbound(clinicId: number) {
   if (clinicFallback) return clinicFallback;
 
   // 3. Global default outbound (clinic_id IS NULL) — shared/unassigned phone
-  const [globalDefault] = await db.select().from(clinicPhoneConfig)
-    .where(and(isNull(clinicPhoneConfig.clinicId), eq(clinicPhoneConfig.isDefaultOutbound, true))).limit(1);
-  if (globalDefault) return globalDefault;
+  const globalResults = await db.execute(
+    sql`SELECT id, clinic_id AS "clinicId", twilio_phone_number AS "twilioPhoneNumber", twilio_phone_sid AS "twilioPhoneSid", cnam_display_name AS "cnamDisplayName", phone_label AS "phoneLabel", is_default_outbound AS "isDefaultOutbound", inbound_routing AS "inboundRouting" FROM clinic_phone_config WHERE clinic_id IS NULL AND is_default_outbound = true LIMIT 1`
+  );
+  if (globalResults.rows.length > 0) return globalResults.rows[0] as any;
 
   // 4. Any global phone
-  const [anyGlobal] = await db.select().from(clinicPhoneConfig)
-    .where(isNull(clinicPhoneConfig.clinicId)).limit(1);
-  return anyGlobal || null;
+  const anyResults = await db.execute(
+    sql`SELECT id, clinic_id AS "clinicId", twilio_phone_number AS "twilioPhoneNumber", twilio_phone_sid AS "twilioPhoneSid", cnam_display_name AS "cnamDisplayName", phone_label AS "phoneLabel", is_default_outbound AS "isDefaultOutbound", inbound_routing AS "inboundRouting" FROM clinic_phone_config WHERE clinic_id IS NULL LIMIT 1`
+  );
+  return anyResults.rows.length > 0 ? (anyResults.rows[0] as any) : null;
 }
 
 async function lookupPatientByPhone(phone: string) {
