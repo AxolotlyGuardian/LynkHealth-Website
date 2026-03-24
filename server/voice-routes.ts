@@ -12,7 +12,7 @@
 import type { Express, Request, Response } from "express";
 import twilio from "twilio";
 import { db } from "./db";
-import { clinicPhoneConfig, voiceCallLogs, voiceCallSchedules, patients, userPracticeAssignments, timeLogs } from "@shared/schema";
+import { clinicPhoneConfig, voiceCallLogs, voiceCallSchedules, patients, userPracticeAssignments, timeLogs, callSessions } from "@shared/schema";
 import { eq, and, sql, isNull } from "drizzle-orm";
 import { adminAuth } from "./admin-routes";
 import { requirePermission, Permission } from "./rbac";
@@ -578,11 +578,12 @@ export function registerVoiceRoutes(app: Express) {
         })
         .where(eq(voiceCallLogs.id, callLogId));
 
+      const programType = program || existing.program || "CCM";
+
       // Create a time log entry if requested and patient is linked
       let timeLogId: number | null = null;
       if (shouldCreateTimeLog && existing.patientId && finalDuration && finalDuration > 0) {
         const today = new Date().toISOString().split("T")[0];
-        const programType = program || existing.program || "CCM";
         const activityDescription = [
           purpose ? purpose.replace(/_/g, " ") : "phone call",
           outcome ? `(${outcome.replace(/_/g, " ")})` : "",
@@ -601,15 +602,48 @@ export function registerVoiceRoutes(app: Express) {
         timeLogId = tl.id;
       }
 
+      // Always create a call session record so this call appears in Call Recordings
+      let callSessionId: number | null = null;
+      if (existing.patientId && finalDuration && finalDuration > 0) {
+        try {
+          // Look up patient name for reference
+          const [pat] = await db.select({
+            firstName: patients.firstName,
+            lastName: patients.lastName,
+            practiceId: patients.practiceId,
+          }).from(patients).where(eq(patients.id, existing.patientId)).limit(1);
+
+          const patientReference = pat ? `${pat.firstName} ${pat.lastName}` : null;
+          const callStartedAt = existing.startedAt || new Date(Date.now() - (finalDuration * 1000));
+          const callEndedAt = existing.endedAt || new Date();
+
+          const [cs] = await db.insert(callSessions).values({
+            clinicianId: existing.callerUserId || user.id,
+            practiceId: pat?.practiceId || existing.clinicId,
+            patientId: existing.patientId,
+            patientReference,
+            programType,
+            callStartedAt,
+            callEndedAt,
+            durationSeconds: finalDuration,
+            billableMinutes: Math.ceil(finalDuration / 60),
+            status: "completed",
+          }).returning();
+          callSessionId = cs.id;
+        } catch (e) {
+          console.error("[Voice] Failed to create call session record:", e);
+        }
+      }
+
       await writeAuditLog(auditFromRequest(req, {
         action: AuditAction.VOICE_CALL_LOGGED,
         resourceType: "voice_call_log",
         resourceId: String(callLogId),
-        details: { outcome, callType, purpose, timeLogId },
+        details: { outcome, callType, purpose, timeLogId, callSessionId },
         phiAccessed: true,
       }));
 
-      res.json({ success: true, timeLogId });
+      res.json({ success: true, timeLogId, callSessionId });
     } catch (error: any) {
       console.error("[Voice] Call log update error:", error.message);
       res.status(500).json({ success: false, message: "Failed to update call log" });
