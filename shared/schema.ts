@@ -2314,3 +2314,190 @@ export const insertScheduledFollowupSchema = createInsertSchema(scheduledFollowu
 export type InsertScheduledFollowup = z.infer<typeof insertScheduledFollowupSchema>;
 export type ScheduledFollowup = typeof scheduledFollowups.$inferSelect;
 
+// Clinic Profile Module
+// ============================================================
+
+export const CLINIC_PROGRAM_TYPES = ["CCM", "RPM", "BHI", "PCM"] as const;
+export type ClinicProgramType = typeof CLINIC_PROGRAM_TYPES[number];
+
+export const CLINIC_PROGRAM_STATUSES = ["active", "stopped_enrollments", "discontinued"] as const;
+export type ClinicProgramStatus = typeof CLINIC_PROGRAM_STATUSES[number];
+
+export const PROVIDER_TYPES = ["physician", "np", "pa", "other"] as const;
+export type ProviderType = typeof PROVIDER_TYPES[number];
+
+export const CARE_GAP_PRIORITIES = ["primary", "secondary", "not_applicable"] as const;
+export type CareGapPriority = typeof CARE_GAP_PRIORITIES[number];
+
+export const clinicProfiles = pgTable("clinic_profiles", {
+  id: serial("id").primaryKey(),
+  practiceId: integer("practice_id").notNull().unique(),
+  phone: text("phone"),
+  address: text("address"),
+  city: text("city"),
+  state: text("state"),
+  zipCode: text("zip_code"),
+  ehrSystem: text("ehr_system"),
+  accountManager: text("account_manager"),
+  billingContact: text("billing_contact"),
+  primaryContact: text("primary_contact"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertClinicProfileSchema = createInsertSchema(clinicProfiles).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertClinicProfile = z.infer<typeof insertClinicProfileSchema>;
+export type ClinicProfile = typeof clinicProfiles.$inferSelect;
+
+export const clinicProviders = pgTable("clinic_providers", {
+  id: serial("id").primaryKey(),
+  practiceId: integer("practice_id").notNull(),
+  name: text("name").notNull(),
+  providerType: text("provider_type").notNull().default("physician"),
+  specialty: text("specialty"),
+  npi: text("npi"),
+  isActive: boolean("is_active").notNull().default(true),
+  ccmEnabled: boolean("ccm_enabled").notNull().default(false),
+  rpmEnabled: boolean("rpm_enabled").notNull().default(false),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertClinicProviderSchema = createInsertSchema(clinicProviders).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertClinicProvider = z.infer<typeof insertClinicProviderSchema>;
+export type ClinicProvider = typeof clinicProviders.$inferSelect;
+
+export const clinicProviderChangeLogs = pgTable("clinic_provider_change_logs", {
+  id: serial("id").primaryKey(),
+  providerId: integer("provider_id").notNull(),
+  practiceId: integer("practice_id").notNull(),
+  changedBy: integer("changed_by").notNull(),
+  changedByName: text("changed_by_name"),
+  changeType: text("change_type").notNull(),
+  oldValue: text("old_value"),
+  newValue: text("new_value"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export type ClinicProviderChangeLog = typeof clinicProviderChangeLogs.$inferSelect;
+
+export const clinicPrograms = pgTable("clinic_programs", {
+  id: serial("id").primaryKey(),
+  practiceId: integer("practice_id").notNull(),
+  programType: text("program_type").notNull(),
+  status: text("status").notNull().default("active"),
+  toggledBy: integer("toggled_by"),
+  toggledByName: text("toggled_by_name"),
+  toggledAt: timestamp("toggled_at").defaultNow().notNull(),
+  reason: text("reason"),
+  discontinueMode: text("discontinue_mode"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertClinicProgramSchema = createInsertSchema(clinicPrograms).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertClinicProgram = z.infer<typeof insertClinicProgramSchema>;
+export type ClinicProgram = typeof clinicPrograms.$inferSelect;
+
+export const clinicProgramLogs = pgTable("clinic_program_logs", {
+  id: serial("id").primaryKey(),
+  practiceId: integer("practice_id").notNull(),
+  programType: text("program_type").notNull(),
+  action: text("action").notNull(),
+  status: text("status").notNull(),
+  discontinueMode: text("discontinue_mode"),
+  reason: text("reason"),
+  performedBy: integer("performed_by").notNull(),
+  performedByName: text("performed_by_name"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export type ClinicProgramLog = typeof clinicProgramLogs.$inferSelect;
+
+export const clinicPayers = pgTable("clinic_payers", {
+  id: serial("id").primaryKey(),
+  practiceId: integer("practice_id").notNull(),
+  payerName: text("payer_name").notNull(),
+  isEnabled: boolean("is_enabled").notNull().default(true),
+  toggledBy: integer("toggled_by"),
+  toggledByName: text("toggled_by_name"),
+  toggledAt: timestamp("toggled_at").defaultNow().notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertClinicPayerSchema = createInsertSchema(clinicPayers).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertClinicPayer = z.infer<typeof insertClinicPayerSchema>;
+export type ClinicPayer = typeof clinicPayers.$inferSelect;
+
+export const clinicPayerLogs = pgTable("clinic_payer_logs", {
+  id: serial("id").primaryKey(),
+  payerId: integer("payer_id").notNull(),
+  practiceId: integer("practice_id").notNull(),
+  payerName: text("payer_name").notNull(),
+  action: text("action").notNull(),
+  performedBy: integer("performed_by").notNull(),
+  performedByName: text("performed_by_name"),
+  affectedPatientCount: integer("affected_patient_count").default(0),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export type ClinicPayerLog = typeof clinicPayerLogs.$inferSelect;
+
+export const clinicCareGaps = pgTable("clinic_care_gaps", {
+  id: serial("id").primaryKey(),
+  practiceId: integer("practice_id").notNull(),
+  gapName: text("gap_name").notNull(),
+  gapCategory: text("gap_category"),
+  priority: text("priority").notNull().default("secondary"),
+  updatedBy: integer("updated_by"),
+  updatedByName: text("updated_by_name"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertClinicCareGapSchema = createInsertSchema(clinicCareGaps).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertClinicCareGap = z.infer<typeof insertClinicCareGapSchema>;
+export type ClinicCareGap = typeof clinicCareGaps.$inferSelect;
+
+export const clinicNotifications = pgTable("clinic_notifications", {
+  id: serial("id").primaryKey(),
+  recipientId: integer("recipient_id").notNull(),
+  practiceId: integer("practice_id").notNull(),
+  type: text("type").notNull(),
+  title: text("title").notNull(),
+  message: text("message").notNull(),
+  link: text("link"),
+  isRead: boolean("is_read").notNull().default(false),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export type ClinicNotification = typeof clinicNotifications.$inferSelect;
+

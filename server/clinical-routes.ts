@@ -56,6 +56,8 @@ import {
   callAttempts,
   scheduledFollowups,
   calendarEvents,
+  clinicPayers,
+  patientInsurance,
 } from "@shared/schema";
 import { z } from "zod";
 import { db } from "./db";
@@ -796,6 +798,38 @@ export function registerClinicalRoutes(app: Express) {
           return res.status(422).json({
             error: `PCM enrollment requires exactly 1 chronic condition. This patient has ${chronicCount}.`,
           });
+        }
+      }
+
+      if (data.practiceId) {
+        const disabledPayers = await db
+          .select({ payerName: clinicPayers.payerName })
+          .from(clinicPayers)
+          .where(
+            and(
+              eq(clinicPayers.practiceId, data.practiceId),
+              eq(clinicPayers.isEnabled, false)
+            )
+          );
+
+        if (disabledPayers.length > 0) {
+          const disabledPayerNames = new Set(disabledPayers.map((p) => p.payerName));
+          const patientInsurances = await db
+            .select({ payerName: patientInsurance.payerName })
+            .from(patientInsurance)
+            .where(
+              and(
+                eq(patientInsurance.patientId, data.patientId),
+                eq(patientInsurance.status, "active")
+              )
+            );
+
+          const blockedPayer = patientInsurances.find((pi) => disabledPayerNames.has(pi.payerName));
+          if (blockedPayer) {
+            return res.status(422).json({
+              error: `Cannot enroll patient: the payer "${blockedPayer.payerName}" is currently disabled for this clinic.`,
+            });
+          }
         }
       }
 

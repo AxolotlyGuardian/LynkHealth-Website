@@ -17,6 +17,7 @@ import { registerTenoviWebhook } from "./tenovi-webhook";
 import { registerVoiceRoutes } from "./voice-routes";
 import { registerMessagingRoutes } from "./messaging-routes";
 import { writeAuditLog, AuditAction, getClientIp } from "./audit";
+import { registerClinicProfileRoutes } from "./clinic-profile-routes";
 
 // Initialize Mailchimp
 mailchimp.setConfig({
@@ -308,6 +309,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   await registerAdminRoutes(app);
   registerClinicalRoutes(app);
+  registerClinicProfileRoutes(app);
   registerPortalRoutes(app);
   registerReportsRoutes(app);
   registerMfaRoutes(app);
