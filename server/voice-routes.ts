@@ -37,9 +37,9 @@ function isTwilioConfigured(): boolean {
   return !!(
     process.env.TWILIO_ACCOUNT_SID &&
     process.env.TWILIO_AUTH_TOKEN &&
-    process.env.TWILIO_API_KEY_SID &&
-    process.env.TWILIO_API_KEY_SECRET &&
-    process.env.TWILIO_TWIML_APP_SID
+    process.env.TWILIO_API_KEY_SID_DEV &&
+    process.env.TWILIO_API_KEY_SECRET_DEV &&
+    process.env.TWILIO_TWIML_APP_SID_DEV
   );
 }
 
@@ -137,13 +137,13 @@ export function registerVoiceRoutes(app: Express) {
 
       const token = new AccessToken(
         process.env.TWILIO_ACCOUNT_SID!,
-        process.env.TWILIO_API_KEY_SID!,
-        process.env.TWILIO_API_KEY_SECRET!,
+        process.env.TWILIO_API_KEY_SID_DEV!,
+        process.env.TWILIO_API_KEY_SECRET_DEV!,
         { identity, ttl: 3600 }
       );
 
       const voiceGrant = new VoiceGrant({
-        outgoingApplicationSid: process.env.TWILIO_TWIML_APP_SID!,
+        outgoingApplicationSid: process.env.TWILIO_TWIML_APP_SID_DEV!,
         incomingAllow: true,
       });
 
