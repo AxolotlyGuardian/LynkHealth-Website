@@ -19,6 +19,7 @@ import ChronicWoundManagement from "@/pages/chronic-wound-management";
 import HowItWorks from "@/pages/how-it-works";
 import Resources from "@/pages/resources";
 import Privacy from "@/pages/privacy";
+import Terms from "@/pages/terms";
 import Calculator from "@/pages/calculator";
 import BlogPost from "@/pages/blog-post";
 import Contact from "@/pages/contact";
@@ -157,6 +158,7 @@ function Router() {
           <Route path="/how-it-works" component={HowItWorks} />
           <Route path="/resources" component={Resources} />
           <Route path="/privacy" component={Privacy} />
+          <Route path="/terms" component={Terms} />
           <Route path="/calculator" component={Calculator} />
           <Route path="/blog/:slug" component={BlogPost} />
           <Route path="/contact" component={Contact} />

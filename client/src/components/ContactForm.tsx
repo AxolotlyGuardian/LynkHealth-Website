@@ -217,7 +217,7 @@ export default function ContactForm() {
           </Button>
           
           <p className="text-sm text-muted-foreground text-center">
-            By submitting this form, you agree to our privacy policy and terms of service.
+            By submitting this form, you agree to our <a href="/privacy" className="underline hover:text-foreground">Privacy Policy</a> and <a href="/terms" className="underline hover:text-foreground">Terms &amp; Conditions</a>.
           </p>
         </form>
       </Form>
