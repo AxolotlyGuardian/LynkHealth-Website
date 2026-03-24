@@ -308,11 +308,20 @@ export function registerVoiceRoutes(app: Express) {
   // ────────────────────────────────────────────────────────────────────────
   app.post("/api/voice/status", validateTwilioSignature, async (req: Request, res: Response) => {
     try {
-      const { CallSid, CallStatus, CallDuration } = req.body;
+      // Twilio Dial statusCallback sends:
+      //   CallSid = the DIAL LEG (outbound to patient) — not stored in our DB
+      //   ParentCallSid = the PARENT CALL (browser SDK) — stored in our DB as twilioCallSid
+      // TwiML App-level statusCallback sends CallSid = parent call SID (does match our DB)
+      // So we must prefer ParentCallSid when present, fall back to CallSid.
+      const { CallSid, ParentCallSid, CallStatus, CallDuration, DialCallDuration } = req.body;
 
       if (!CallSid) {
         return res.status(400).send("Missing CallSid");
       }
+
+      const lookupSid = ParentCallSid || CallSid;
+
+      console.log(`[Voice] Status callback: CallSid=${CallSid} ParentCallSid=${ParentCallSid || "(none)"} Status=${CallStatus} Duration=${CallDuration || DialCallDuration || 0}s`);
 
       // Map Twilio status to our schema
       const statusMap: Record<string, string> = {
@@ -328,7 +337,9 @@ export function registerVoiceRoutes(app: Express) {
       };
 
       const mappedStatus = statusMap[CallStatus] || CallStatus;
-      const durationSecs = CallDuration ? parseInt(CallDuration, 10) : null;
+      // Dial statusCallback uses DialCallDuration; TwiML App callback uses CallDuration
+      const rawDuration = CallDuration || DialCallDuration;
+      const durationSecs = rawDuration ? parseInt(rawDuration, 10) : null;
 
       const updates: any = {
         status: mappedStatus,
@@ -341,15 +352,22 @@ export function registerVoiceRoutes(app: Express) {
         updates.endedAt = new Date();
       }
 
-      await db.update(voiceCallLogs)
+      const result = await db.update(voiceCallLogs)
         .set(updates)
-        .where(eq(voiceCallLogs.twilioCallSid, CallSid));
+        .where(eq(voiceCallLogs.twilioCallSid, lookupSid))
+        .returning({ id: voiceCallLogs.id });
+
+      if (result.length === 0) {
+        console.warn(`[Voice] Status callback: no call log found for SID ${lookupSid} (CallSid=${CallSid})`);
+      } else {
+        console.log(`[Voice] Status callback: updated call log #${result[0].id} → ${mappedStatus}`);
+      }
 
       // Auto-create a call session record when a patient call completes with duration
       if (mappedStatus === "completed" && durationSecs && durationSecs > 0) {
         try {
           const [callLog] = await db.select().from(voiceCallLogs)
-            .where(eq(voiceCallLogs.twilioCallSid, CallSid)).limit(1);
+            .where(eq(voiceCallLogs.twilioCallSid, lookupSid)).limit(1);
 
           if (callLog?.patientId && callLog.callerUserId) {
             const [pat] = await db.select({
@@ -362,7 +380,7 @@ export function registerVoiceRoutes(app: Express) {
             const callEndedAt = new Date();
 
             const callSession = await storage.createCallSession({
-              clinicianId: callLog.callerUserId!,
+              clinicianId: callLog.callerUserId,
               practiceId: pat?.practiceId ?? callLog.clinicId,
               patientId: callLog.patientId,
               patientReference: pat ? `${pat.firstName} ${pat.lastName}` : null,
@@ -377,7 +395,7 @@ export function registerVoiceRoutes(app: Express) {
             // Store callSessionId on the voice call log for the recording callback to use
             await db.update(voiceCallLogs)
               .set({ callSessionId: callSession.id })
-              .where(eq(voiceCallLogs.twilioCallSid, CallSid));
+              .where(eq(voiceCallLogs.twilioCallSid, lookupSid));
 
             console.log(`[Voice] Created call session #${callSession.id} for patient ${callLog.patientId} (${durationSecs}s)`);
           }
@@ -736,11 +754,10 @@ export function registerVoiceRoutes(app: Express) {
         timeLogId = tl.id;
       }
 
-      // Always create a call session record so this call appears in Call Recordings
-      let callSessionId: number | null = null;
-      if (existing.patientId && finalDuration && finalDuration > 0) {
+      // Create a call session record if not already auto-created by the status callback
+      let callSessionId: number | null = existing.callSessionId ?? null;
+      if (!callSessionId && existing.patientId && finalDuration && finalDuration > 0) {
         try {
-          // Look up patient name for reference
           const [pat] = await db.select({
             firstName: patients.firstName,
             lastName: patients.lastName,
@@ -767,6 +784,11 @@ export function registerVoiceRoutes(app: Express) {
         } catch (e) {
           console.error("[Voice] Failed to create call session record:", e);
         }
+      } else if (callSessionId) {
+        // Session already exists from status callback — update status to completed
+        try {
+          await storage.updateCallSession(callSessionId, { status: "completed" });
+        } catch (e) {}
       }
 
       await writeAuditLog(auditFromRequest(req, {
