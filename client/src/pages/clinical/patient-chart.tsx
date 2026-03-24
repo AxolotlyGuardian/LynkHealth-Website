@@ -61,11 +61,21 @@ function PatientAvatar({ firstName, lastName, status }: { firstName: string | nu
   );
 }
 
-function InfoRow({ label, value }: { label: string; value: string | null | undefined }) {
+function InfoRow({ label, value, onClick }: { label: string; value: string | null | undefined; onClick?: () => void }) {
   return (
     <div>
       <p className="text-xs text-slate-500 mb-0.5">{label}</p>
-      <p className="text-sm font-medium text-slate-900">{value || "—"}</p>
+      {onClick && value ? (
+        <button
+          onClick={onClick}
+          className="flex items-center gap-1 text-sm font-medium text-blue-600 hover:text-blue-800 hover:underline cursor-pointer group transition-colors"
+        >
+          <Phone className="w-3 h-3 opacity-60 group-hover:opacity-100" />
+          {value}
+        </button>
+      ) : (
+        <p className="text-sm font-medium text-slate-900">{value || "—"}</p>
+      )}
     </div>
   );
 }
@@ -338,7 +348,7 @@ function PatientContactPanel({ open, onClose, patient, patientId }: {
   );
 }
 
-function OverviewTab({ patient, id }: { patient: Patient; id: string }) {
+function OverviewTab({ patient, id, onCallPhone }: { patient: Patient; id: string; onCallPhone?: () => void }) {
   const { data: conditions } = useQuery<PatientCondition[]>({
     queryKey: ['/api/clinical/patients', id, 'conditions'],
     queryFn: async () => { const res = await adminFetch(`/api/clinical/patients/${id}/conditions`); return res.json(); },
@@ -432,7 +442,7 @@ function OverviewTab({ patient, id }: { patient: Patient; id: string }) {
           <div>
             <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Contact Information</p>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-4">
-              <InfoRow label="Phone" value={patient.phone} />
+              <InfoRow label="Phone" value={patient.phone} onClick={onCallPhone} />
               <InfoRow label="Email" value={patient.email} />
               <InfoRow label="Emergency Contact" value={patient.emergencyContactName} />
               <InfoRow label="Emergency Phone" value={patient.emergencyContactPhone} />
@@ -1463,7 +1473,16 @@ export default function PatientChart() {
               {patient.gender && <span className="capitalize">{patient.gender}</span>}
               {patient.mrn && <span>MRN: {patient.mrn}</span>}
               {patient.primaryProviderName && <span>Provider: {patient.primaryProviderName}</span>}
-              {patient.phone && <span>{patient.phone}</span>}
+              {patient.phone && (
+                <button
+                  onClick={() => setShowContactPanel(true)}
+                  className="flex items-center gap-1 text-blue-600 hover:text-blue-800 hover:underline transition-colors group"
+                  title="Click to call"
+                >
+                  <Phone className="w-3 h-3 opacity-60 group-hover:opacity-100" />
+                  {patient.phone}
+                </button>
+              )}
             </div>
             <div className="flex items-center gap-2 mt-3 flex-wrap">
               <Badge
@@ -1688,7 +1707,7 @@ export default function PatientChart() {
             </div>
           </div>
         </div>
-        <TabsContent value="overview"><OverviewTab patient={patient} id={id} /></TabsContent>
+        <TabsContent value="overview"><OverviewTab patient={patient} id={id} onCallPhone={() => setShowContactPanel(true)} /></TabsContent>
         <TabsContent value="conditions"><ConditionsTab id={id} /></TabsContent>
         <TabsContent value="medications"><MedicationsTab id={id} /></TabsContent>
         <TabsContent value="allergies"><AllergiesTab id={id} /></TabsContent>
