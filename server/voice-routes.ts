@@ -12,7 +12,7 @@
 import type { Express, Request, Response } from "express";
 import twilio from "twilio";
 import { db } from "./db";
-import { clinicPhoneConfig, voiceCallLogs, voiceCallSchedules, patients, userPracticeAssignments } from "@shared/schema";
+import { clinicPhoneConfig, voiceCallLogs, voiceCallSchedules, patients, userPracticeAssignments, timeLogs } from "@shared/schema";
 import { eq, and, sql, isNull } from "drizzle-orm";
 import { adminAuth } from "./admin-routes";
 import { requirePermission, Permission } from "./rbac";
@@ -549,7 +549,7 @@ export function registerVoiceRoutes(app: Express) {
     try {
       const callLogId = parseInt(req.params.id, 10);
       const user = req.adminUser!;
-      const { callType, purpose, program, outcome, notes } = req.body;
+      const { callType, purpose, program, outcome, notes, durationSeconds, createTimeLog: shouldCreateTimeLog } = req.body;
 
       const [existing] = await db.select().from(voiceCallLogs).where(eq(voiceCallLogs.id, callLogId)).limit(1);
       if (!existing) {
@@ -563,6 +563,8 @@ export function registerVoiceRoutes(app: Express) {
         return res.status(403).json({ success: false, message: "Not authorized to update this call log" });
       }
 
+      const finalDuration = durationSeconds || existing.durationSeconds;
+
       await db.update(voiceCallLogs)
         .set({
           callType: callType || existing.callType,
@@ -571,19 +573,43 @@ export function registerVoiceRoutes(app: Express) {
           outcome: outcome || existing.outcome,
           notes: notes || existing.notes,
           callerUserId: existing.callerUserId || user.id,
+          durationSeconds: finalDuration || existing.durationSeconds,
           updatedAt: new Date(),
         })
         .where(eq(voiceCallLogs.id, callLogId));
+
+      // Create a time log entry if requested and patient is linked
+      let timeLogId: number | null = null;
+      if (shouldCreateTimeLog && existing.patientId && finalDuration && finalDuration > 0) {
+        const today = new Date().toISOString().split("T")[0];
+        const programType = program || existing.program || "CCM";
+        const activityDescription = [
+          purpose ? purpose.replace(/_/g, " ") : "phone call",
+          outcome ? `(${outcome.replace(/_/g, " ")})` : "",
+          notes ? `— ${notes}` : "",
+        ].filter(Boolean).join(" ");
+
+        const [tl] = await db.insert(timeLogs).values({
+          patientId: existing.patientId,
+          userId: existing.callerUserId || user.id,
+          programType,
+          durationSeconds: finalDuration,
+          activityType: "phone_call",
+          description: activityDescription || "Phone call",
+          logDate: today,
+        }).returning();
+        timeLogId = tl.id;
+      }
 
       await writeAuditLog(auditFromRequest(req, {
         action: AuditAction.VOICE_CALL_LOGGED,
         resourceType: "voice_call_log",
         resourceId: String(callLogId),
-        details: { outcome, callType, purpose },
+        details: { outcome, callType, purpose, timeLogId },
         phiAccessed: true,
       }));
 
-      res.json({ success: true });
+      res.json({ success: true, timeLogId });
     } catch (error: any) {
       console.error("[Voice] Call log update error:", error.message);
       res.status(500).json({ success: false, message: "Failed to update call log" });

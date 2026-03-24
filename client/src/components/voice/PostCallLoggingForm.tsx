@@ -2,10 +2,10 @@
  * PostCallLoggingForm — Inline form shown after a call ends.
  *
  * Pre-fills call metadata and lets the specialist log outcome, notes,
- * and schedule follow-up attempts.
+ * schedule follow-up attempts, and automatically create a time log entry.
  */
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useVoice } from "./VoiceProvider";
 import { adminFetch } from "../../lib/admin-auth";
 
@@ -43,6 +43,12 @@ const UNSUCCESSFUL_OUTCOMES = [
   "phone_inactive", "unable_to_reach",
 ];
 
+function formatDuration(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return m > 0 ? `${m}m ${s}s` : `${s}s`;
+}
+
 export function PostCallLoggingForm() {
   const { activeCall, showPostCallForm, setShowPostCallForm, clearCall } = useVoice();
 
@@ -52,6 +58,7 @@ export function PostCallLoggingForm() {
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [createTimeLog, setCreateTimeLog] = useState(!!activeCall?.patientId);
 
   // Schedule next call state
   const [scheduleNext, setScheduleNext] = useState(false);
@@ -61,6 +68,12 @@ export function PostCallLoggingForm() {
   if (!showPostCallForm || !activeCall) return null;
 
   const isUnsuccessful = UNSUCCESSFUL_OUTCOMES.includes(outcome);
+
+  // Capture duration once at form open — don't recompute while the user types
+  const durationSeconds = useMemo(() => {
+    if (!activeCall?.startTime) return 0;
+    return Math.max(1, Math.round((Date.now() - activeCall.startTime.getTime()) / 1000));
+  }, []);
 
   const handleSave = async () => {
     if (!outcome) {
@@ -72,7 +85,7 @@ export function PostCallLoggingForm() {
     setError("");
 
     try {
-      // Update call log
+      // Update call log + optionally create time log
       if (activeCall.callLogId) {
         const res = await adminFetch(`/api/voice/call-log/${activeCall.callLogId}`, {
           method: "POST",
@@ -82,6 +95,8 @@ export function PostCallLoggingForm() {
             program,
             outcome,
             notes,
+            durationSeconds,
+            createTimeLog: createTimeLog && !!activeCall.patientId,
           }),
         });
         if (!res.ok) {
@@ -121,11 +136,21 @@ export function PostCallLoggingForm() {
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
       <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg mx-4 max-h-[90vh] overflow-y-auto">
         <div className="p-6">
-          <h2 className="text-lg font-bold text-gray-900 mb-1">Log Call</h2>
-          <p className="text-sm text-gray-500 mb-4">
-            {activeCall.patientName || "Unknown"} &mdash;{" "}
-            {activeCall.direction === "inbound" ? "Inbound Call" : "Outbound Call"}
-          </p>
+          <div className="flex items-start justify-between mb-4">
+            <div>
+              <h2 className="text-lg font-bold text-gray-900 mb-1">Log Call</h2>
+              <p className="text-sm text-gray-500">
+                {activeCall.patientName || "Unknown"} &mdash;{" "}
+                {activeCall.direction === "inbound" ? "Inbound Call" : "Outbound Call"}
+              </p>
+            </div>
+            {durationSeconds > 0 && (
+              <div className="text-right">
+                <div className="text-xs text-gray-400 uppercase tracking-wide">Duration</div>
+                <div className="text-lg font-semibold text-gray-800">{formatDuration(durationSeconds)}</div>
+              </div>
+            )}
+          </div>
 
           {error && (
             <div className="mb-4 p-2 bg-red-50 border border-red-200 text-red-700 text-sm rounded">
@@ -191,6 +216,22 @@ export function PostCallLoggingForm() {
                 placeholder="Call details..."
               />
             </div>
+
+            {/* Time log checkbox */}
+            {activeCall.patientId && durationSeconds > 0 && (
+              <div className="flex items-center gap-2 bg-blue-50 border border-blue-100 rounded-lg px-3 py-2">
+                <input
+                  type="checkbox"
+                  id="create-time-log"
+                  checked={createTimeLog}
+                  onChange={(e) => setCreateTimeLog(e.target.checked)}
+                  className="rounded border-gray-300 text-blue-600"
+                />
+                <label htmlFor="create-time-log" className="text-sm text-blue-800">
+                  Add <span className="font-semibold">{formatDuration(durationSeconds)}</span> to patient time log ({program})
+                </label>
+              </div>
+            )}
 
             {/* Schedule Next Call (visible if unsuccessful) */}
             {isUnsuccessful && (
