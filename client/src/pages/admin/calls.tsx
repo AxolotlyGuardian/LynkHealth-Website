@@ -26,6 +26,7 @@ interface CallSession {
   hasTranscript?: boolean;
   soapStatus?: string | null;
   processingStatus?: string;
+  twilioRecordingSid?: string | null;
 }
 
 interface Transcript {
@@ -1267,6 +1268,28 @@ export default function CallsPage({ practices }: CallsPageProps) {
               </Card>
             )}
 
+            {/* Call Recording Audio Player */}
+            {selectedSession?.twilioRecordingSid && (
+              <Card className="border-slate-200">
+                <CardHeader className="py-3 px-4">
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <Mic className="w-4 h-4 text-slate-500" />
+                    Call Recording
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="px-4 pb-4">
+                  <audio
+                    controls
+                    className="w-full"
+                    preload="metadata"
+                    src={`/api/voice/recording/${selectedSession.id}/audio`}
+                  >
+                    Your browser does not support audio playback.
+                  </audio>
+                </CardContent>
+              </Card>
+            )}
+
             {/* Step 3: Review transcript & SOAP note */}
             {!processing && transcript && (
               <Card>
@@ -1759,6 +1782,28 @@ export default function CallsPage({ practices }: CallsPageProps) {
                 </div>
               </CardContent>
             </Card>
+
+            {/* Call Recording Audio Player */}
+            {selectedSession?.twilioRecordingSid && (
+              <Card className="border-slate-200">
+                <CardHeader className="py-3 px-4">
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <Mic className="w-4 h-4 text-slate-500" />
+                    Call Recording
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="px-4 pb-4">
+                  <audio
+                    controls
+                    className="w-full"
+                    preload="metadata"
+                    src={`/api/voice/recording/${selectedSession.id}/audio`}
+                  >
+                    Your browser does not support audio playback.
+                  </audio>
+                </CardContent>
+              </Card>
+            )}
 
             {/* Transcript */}
             {transcript && (

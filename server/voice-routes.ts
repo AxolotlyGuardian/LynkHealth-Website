@@ -893,6 +893,64 @@ export function registerVoiceRoutes(app: Express) {
   });
 
   // ────────────────────────────────────────────────────────────────────────
+  // GET /api/voice/recording/:sessionId/audio — Stream Twilio recording audio
+  // Proxies the MP3 from Twilio so the browser never needs Twilio credentials.
+  // ────────────────────────────────────────────────────────────────────────
+  app.get("/api/voice/recording/:sessionId/audio", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const sessionId = parseInt(req.params.sessionId, 10);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
+
+      const [session] = await db.select({
+        id: callSessions.id,
+        twilioRecordingSid: callSessions.twilioRecordingSid,
+      }).from(callSessions).where(eq(callSessions.id, sessionId)).limit(1);
+
+      if (!session) return res.status(404).json({ message: "Session not found" });
+      if (!session.twilioRecordingSid) return res.status(404).json({ message: "No recording for this session" });
+
+      const accountSid = process.env.TWILIO_ACCOUNT_SID!;
+      const authToken = process.env.TWILIO_AUTH_TOKEN!;
+      const audioUrl = `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Recordings/${session.twilioRecordingSid}.mp3`;
+
+      const twilioRes = await fetch(audioUrl, {
+        headers: {
+          Authorization: "Basic " + Buffer.from(`${accountSid}:${authToken}`).toString("base64"),
+        },
+      });
+
+      if (!twilioRes.ok) {
+        return res.status(twilioRes.status).json({ message: `Twilio returned ${twilioRes.status}` });
+      }
+
+      res.setHeader("Content-Type", "audio/mpeg");
+      res.setHeader("Content-Disposition", `inline; filename="call-${sessionId}.mp3"`);
+      res.setHeader("Cache-Control", "private, max-age=3600");
+
+      const contentLength = twilioRes.headers.get("content-length");
+      if (contentLength) res.setHeader("Content-Length", contentLength);
+
+      // Stream the audio body directly to the client
+      const { Readable } = await import("stream");
+      const nodeReadable = Readable.fromWeb(twilioRes.body as any);
+      nodeReadable.pipe(res);
+
+      await writeAuditLog(auditFromRequest(req, {
+        action: AuditAction.PHI_READ,
+        resourceType: "call_recording_audio",
+        resourceId: String(sessionId),
+        outcome: "success",
+        phiAccessed: true,
+      }));
+    } catch (error: any) {
+      console.error("[Voice] Recording stream error:", error.message);
+      if (!res.headersSent) {
+        res.status(500).json({ message: "Failed to stream recording" });
+      }
+    }
+  });
+
+  // ────────────────────────────────────────────────────────────────────────
   // GET /api/voice/clinic-phones — List phone configs for user's clinics
   // ────────────────────────────────────────────────────────────────────────
   app.get("/api/voice/clinic-phones", adminAuth, requirePermission(Permission.MAKE_VOICE_CALLS), async (req: Request, res: Response) => {

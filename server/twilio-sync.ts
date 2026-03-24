@@ -104,6 +104,7 @@ export async function syncTwilioRecordings(): Promise<SyncResult> {
         durationSeconds: durSecs,
         billableMinutes: Math.ceil(durSecs / 60),
         status: "recording",
+        twilioRecordingSid: rec.sid,
       });
 
       sessionId = session.id;
@@ -115,6 +116,11 @@ export async function syncTwilioRecordings(): Promise<SyncResult> {
         .where(eq(voiceCallLogs.id, callLog.id));
 
       console.log(`[TwilioSync] Created call session ${sessionId} for recording ${rec.sid}`);
+    }
+
+    // Ensure existing sessions also have the recording SID stored
+    if (callLog.callSessionId) {
+      await storage.updateCallSession(sessionId, { twilioRecordingSid: rec.sid } as any);
     }
 
     // ── 3. Transcribe if not already done ────────────────────────────────

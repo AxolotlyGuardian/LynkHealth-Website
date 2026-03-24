@@ -463,6 +463,7 @@ export const callSessions = pgTable("call_sessions", {
   rnEdits: text("rn_edits"),
   writebackStatus: text("writeback_status").default("pending"),
   encryptionKeyId: text("encryption_key_id"),
+  twilioRecordingSid: text("twilio_recording_sid"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
