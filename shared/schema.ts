@@ -2192,3 +2192,32 @@ export const insertMessageLogSchema = createInsertSchema(messageLogs).omit({
 export type InsertMessageLog = z.infer<typeof insertMessageLogSchema>;
 export type MessageLog = typeof messageLogs.$inferSelect;
 
+// ── SMART Goals ───────────────────────────────────────────────────────────
+export const SMART_GOAL_STATUSES = ['active', 'in_progress', 'met', 'on_hold'] as const;
+export type SmartGoalStatus = typeof SMART_GOAL_STATUSES[number];
+
+export const smartGoals = pgTable("smart_goals", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  practiceId: integer("practice_id"),
+  title: text("title").notNull(),
+  specific: text("specific"),
+  measurable: text("measurable"),
+  measurableTarget: text("measurable_target"),
+  achievable: text("achievable"),
+  relevant: text("relevant"),
+  dueDate: text("due_date"),
+  status: text("status").notNull().default("active"),
+  linkedCondition: text("linked_condition"),
+  linkedProgram: text("linked_program"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertSmartGoalSchema = createInsertSchema(smartGoals).omit({
+  id: true, createdAt: true, updatedAt: true,
+});
+export type InsertSmartGoal = z.infer<typeof insertSmartGoalSchema>;
+export type SmartGoal = typeof smartGoals.$inferSelect;
+

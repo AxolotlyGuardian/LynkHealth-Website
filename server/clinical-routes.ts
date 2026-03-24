@@ -30,8 +30,10 @@ import {
   insertClinicalReferralSchema,
   insertRpmThresholdConfigSchema,
   insertPatientCareTeamMemberSchema,
+  insertSmartGoalSchema,
   CARE_TEAM_ROLES,
   callLogs,
+  smartGoals,
   thresholdAlerts,
   acpRecords,
   outreachRules,
@@ -4167,6 +4169,56 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
     } catch (error) {
       if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
       res.status(500).json({ error: "Failed to create message" });
+    }
+  });
+
+  // ── SMART Goals ──────────────────────────────────────────────────────────
+  app.get("/api/clinical/patients/:id/smart-goals", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      const rows = await db.select().from(smartGoals)
+        .where(eq(smartGoals.patientId, patientId))
+        .orderBy(desc(smartGoals.createdAt));
+      res.json(rows);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch SMART goals" });
+    }
+  });
+
+  app.post("/api/clinical/patients/:id/smart-goals", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      const data = insertSmartGoalSchema.parse({ ...req.body, patientId });
+      const [goal] = await db.insert(smartGoals).values(data).returning();
+      res.status(201).json(goal);
+    } catch (error) {
+      if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
+      res.status(500).json({ error: "Failed to create SMART goal" });
+    }
+  });
+
+  app.put("/api/clinical/smart-goals/:goalId", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const goalId = parseInt(req.params.goalId);
+      const { id: _id, createdAt: _c, ...body } = req.body;
+      const [updated] = await db.update(smartGoals)
+        .set({ ...body, updatedAt: new Date() })
+        .where(eq(smartGoals.id, goalId))
+        .returning();
+      if (!updated) return res.status(404).json({ error: "Goal not found" });
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update SMART goal" });
+    }
+  });
+
+  app.delete("/api/clinical/smart-goals/:goalId", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const goalId = parseInt(req.params.goalId);
+      await db.delete(smartGoals).where(eq(smartGoals.id, goalId));
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete SMART goal" });
     }
   });
 

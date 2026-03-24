@@ -7,7 +7,7 @@ import { z } from "zod";
 import { queryClient } from "@/lib/queryClient";
 import { adminFetch } from "@/lib/admin-auth";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, Heart, Pill, AlertTriangle, Activity, Shield, ClipboardList, Clock, FileText, Plus, Trash2, Edit, Home, Truck, Zap, ShieldAlert, Apple, CheckCircle2, XCircle, HelpCircle, MinusCircle, Save, RefreshCw, ClipboardCheck, ScrollText, UserCheck, MessageSquare, Pin, Send, X, Syringe, FlaskConical, Stethoscope, Scissors, Download, Pencil, ChevronDown, ChevronUp, FolderOpen, Upload, Stamp, NotebookPen, Search, Phone, PhoneOff, Mic, MicOff, PhoneCall } from "lucide-react";
+import { ArrowLeft, Heart, Pill, AlertTriangle, Activity, Shield, ClipboardList, Clock, FileText, Plus, Trash2, Edit, Home, Truck, Zap, ShieldAlert, Apple, CheckCircle2, XCircle, HelpCircle, MinusCircle, Save, RefreshCw, ClipboardCheck, ScrollText, UserCheck, MessageSquare, Pin, Send, X, Syringe, FlaskConical, Stethoscope, Scissors, Download, Pencil, ChevronDown, ChevronUp, FolderOpen, Upload, Stamp, NotebookPen, Search, Phone, PhoneOff, Mic, MicOff, PhoneCall, Target, ChevronRight, Calendar } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 import { useVoice } from "@/components/voice/VoiceProvider";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,7 +20,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import type { Patient, PatientCondition, PatientMedication, PatientAllergy, PatientVital, PatientInsurance, ProgramEnrollment, CarePlan, TimeLog, SdohAssessment, AcpRecord } from "@shared/schema";
+import type { Patient, PatientCondition, PatientMedication, PatientAllergy, PatientVital, PatientInsurance, ProgramEnrollment, CarePlan, TimeLog, SdohAssessment, AcpRecord, SmartGoal } from "@shared/schema";
 import { insertPatientConditionSchema, insertPatientMedicationSchema, insertPatientAllergySchema, insertPatientVitalSchema, insertPatientInsuranceSchema, insertProgramEnrollmentSchema, insertTimeLogSchema } from "@shared/schema";
 import { ProceduresTab, ImmunizationsTab, LabResultsTab, ScreeningsTab, ReferralsTab, RpmTab } from "./chart-tabs";
 
@@ -1634,7 +1634,7 @@ export default function PatientChart() {
           <div className="flex items-center gap-2">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 w-16 shrink-0 text-right pr-1 leading-none">Programs</span>
             <div className="w-px h-4 bg-slate-300 shrink-0" />
-            <div className="grid grid-cols-7 flex-1 items-center">
+            <div className="grid grid-cols-8 flex-1 items-center">
               {[
                 { value: "enrollments", label: "Enrollments", icon: ClipboardList },
                 { value: "care-plans", label: "Care Plans", icon: FileText },
@@ -1643,6 +1643,7 @@ export default function PatientChart() {
                 { value: "acp", label: "ACP", icon: ScrollText },
                 { value: "screenings", label: "Screenings", icon: Stethoscope },
                 { value: "team-notes", label: "Team Notes", icon: MessageSquare },
+                { value: "smart-goals", label: "SMART Goals", icon: Target },
               ].map(({ value, label, icon: Icon }) => (
                 <button
                   key={value}
@@ -1706,6 +1707,7 @@ export default function PatientChart() {
         <TabsContent value="rpm"><RpmTab id={id} /></TabsContent>
         <TabsContent value="documents"><DocumentsTab id={id} /></TabsContent>
         <TabsContent value="team-notes"><TeamNotesTab id={id} /></TabsContent>
+        <TabsContent value="smart-goals"><SmartGoalsTab id={id} /></TabsContent>
       </Tabs>
     </div>
   );
@@ -2886,6 +2888,423 @@ function TeamNotesTab({ id }: { id: string }) {
           patientId={id!}
         />
       )}
+    </div>
+  );
+}
+
+// ─── SMART Goals Tab ─────────────────────────────────────────────────────────
+
+const SMART_STATUS_CONFIG: Record<string, { label: string; color: string }> = {
+  active:      { label: "Active",      color: "bg-green-100 text-green-800 border-green-200" },
+  in_progress: { label: "In Progress", color: "bg-blue-100 text-blue-800 border-blue-200" },
+  met:         { label: "Met",         color: "bg-emerald-100 text-emerald-800 border-emerald-200" },
+  on_hold:     { label: "On Hold",     color: "bg-slate-100 text-slate-600 border-slate-200" },
+};
+
+const SMART_PROGRAMS = ["CCM", "BHI", "RPM", "TCM", "APCM", "Other"];
+
+const emptyGoalForm = {
+  title: "", specific: "", measurable: "", measurableTarget: "",
+  achievable: "", relevant: "", dueDate: "", status: "active",
+  linkedCondition: "", linkedProgram: "", notes: "",
+};
+
+type GoalFormState = typeof emptyGoalForm;
+
+function criteriaFilled(g: SmartGoal) {
+  return [g.specific, g.measurable, g.achievable, g.relevant, g.dueDate].filter(Boolean).length;
+}
+
+function SmartGoalsTab({ id }: { id: string }) {
+  const { toast } = useToast();
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editing, setEditing] = useState<SmartGoal | null>(null);
+  const [form, setForm] = useState<GoalFormState>(emptyGoalForm);
+  const [expanded, setExpanded] = useState<Set<number>>(new Set());
+
+  const { data: goals = [], isLoading } = useQuery<SmartGoal[]>({
+    queryKey: ["/api/clinical/patients", id, "smart-goals"],
+    queryFn: () => adminFetch(`/api/clinical/patients/${id}/smart-goals`).then(r => r.json()),
+  });
+
+  const createMutation = useMutation({
+    mutationFn: (body: GoalFormState) =>
+      apiRequest("POST", `/api/clinical/patients/${id}/smart-goals`, body).then(r => r.json()),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/clinical/patients", id, "smart-goals"] });
+      toast({ title: "SMART goal created" });
+      setDialogOpen(false);
+      setForm(emptyGoalForm);
+    },
+    onError: () => toast({ title: "Failed to create goal", variant: "destructive" }),
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: ({ goalId, body }: { goalId: number; body: Partial<GoalFormState> }) =>
+      apiRequest("PUT", `/api/clinical/smart-goals/${goalId}`, body).then(r => r.json()),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/clinical/patients", id, "smart-goals"] });
+      toast({ title: "Goal updated" });
+      setDialogOpen(false);
+      setEditing(null);
+      setForm(emptyGoalForm);
+    },
+    onError: () => toast({ title: "Failed to update goal", variant: "destructive" }),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (goalId: number) =>
+      apiRequest("DELETE", `/api/clinical/smart-goals/${goalId}`).then(r => r.json()),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/clinical/patients", id, "smart-goals"] });
+      toast({ title: "Goal deleted" });
+    },
+    onError: () => toast({ title: "Failed to delete goal", variant: "destructive" }),
+  });
+
+  function openAdd() {
+    setEditing(null);
+    setForm(emptyGoalForm);
+    setDialogOpen(true);
+  }
+
+  function openEdit(g: SmartGoal) {
+    setEditing(g);
+    setForm({
+      title: g.title, specific: g.specific ?? "", measurable: g.measurable ?? "",
+      measurableTarget: g.measurableTarget ?? "", achievable: g.achievable ?? "",
+      relevant: g.relevant ?? "", dueDate: g.dueDate ?? "", status: g.status,
+      linkedCondition: g.linkedCondition ?? "", linkedProgram: g.linkedProgram ?? "",
+      notes: g.notes ?? "",
+    });
+    setDialogOpen(true);
+  }
+
+  function handleSubmit() {
+    if (!form.title.trim()) {
+      toast({ title: "Goal title is required", variant: "destructive" });
+      return;
+    }
+    if (editing) {
+      updateMutation.mutate({ goalId: editing.id, body: form });
+    } else {
+      createMutation.mutate(form);
+    }
+  }
+
+  function toggleExpand(goalId: number) {
+    setExpanded(prev => {
+      const next = new Set(prev);
+      next.has(goalId) ? next.delete(goalId) : next.add(goalId);
+      return next;
+    });
+  }
+
+  const statusCounts = Object.fromEntries(
+    Object.keys(SMART_STATUS_CONFIG).map(s => [s, goals.filter(g => g.status === s).length])
+  );
+
+  return (
+    <div className="space-y-6 pt-4">
+      {/* Header */}
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-900 flex items-center gap-2">
+            <Target className="w-5 h-5 text-amber-500" />
+            SMART Goals
+          </h2>
+          <p className="text-sm text-slate-500 mt-0.5">
+            Specific, Measurable, Achievable, Relevant, Time-bound care goals
+          </p>
+        </div>
+        <Button onClick={openAdd} className="gap-2 bg-amber-500 hover:bg-amber-600 text-white">
+          <Plus className="w-4 h-4" />Add Goal
+        </Button>
+      </div>
+
+      {/* Stats bar */}
+      <div className="grid grid-cols-4 gap-3">
+        {Object.entries(SMART_STATUS_CONFIG).map(([key, cfg]) => (
+          <div key={key} className="bg-white rounded-lg border border-slate-200 p-3 text-center">
+            <p className="text-2xl font-bold text-slate-900">{statusCounts[key] ?? 0}</p>
+            <p className="text-xs text-slate-500 mt-0.5">{cfg.label}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Goals list */}
+      {isLoading && <div className="text-center py-10 text-slate-400 text-sm">Loading goals…</div>}
+
+      {!isLoading && goals.length === 0 && (
+        <div className="text-center py-16 bg-slate-50 rounded-xl border border-dashed border-slate-300">
+          <Target className="w-10 h-10 text-slate-300 mx-auto mb-3" />
+          <p className="text-sm font-medium text-slate-600">No SMART goals yet</p>
+          <p className="text-xs text-slate-400 mt-1">Create the first goal for this patient</p>
+          <Button variant="outline" size="sm" className="mt-4 gap-2" onClick={openAdd}>
+            <Plus className="w-3.5 h-3.5" />Add First Goal
+          </Button>
+        </div>
+      )}
+
+      <div className="space-y-3">
+        {goals.map(goal => {
+          const cfg = SMART_STATUS_CONFIG[goal.status] ?? SMART_STATUS_CONFIG.active;
+          const filled = criteriaFilled(goal);
+          const pct = Math.round((filled / 5) * 100);
+          const isOpen = expanded.has(goal.id);
+
+          return (
+            <div key={goal.id} className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+              {/* Goal header */}
+              <div
+                className="flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-slate-50 transition-colors"
+                onClick={() => toggleExpand(goal.id)}
+              >
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-medium text-sm text-slate-900">{goal.title}</span>
+                    <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${cfg.color}`}>
+                      {cfg.label}
+                    </span>
+                    {goal.linkedProgram && (
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-violet-100 text-violet-700 border border-violet-200 font-medium">
+                        {goal.linkedProgram}
+                      </span>
+                    )}
+                    {goal.linkedCondition && (
+                      <span className="text-xs text-slate-400">{goal.linkedCondition}</span>
+                    )}
+                  </div>
+                  {/* Progress bar */}
+                  <div className="flex items-center gap-2 mt-1.5">
+                    <div className="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden max-w-[120px]">
+                      <div
+                        className={`h-full rounded-full transition-all ${pct === 100 ? "bg-emerald-500" : pct >= 60 ? "bg-amber-400" : "bg-slate-300"}`}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                    <span className="text-[10px] text-slate-400">{filled}/5 criteria</span>
+                    {goal.dueDate && (
+                      <span className="flex items-center gap-0.5 text-[10px] text-slate-400">
+                        <Calendar className="w-3 h-3" />{goal.dueDate}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <Button
+                    size="sm" variant="ghost"
+                    className="h-7 w-7 p-0 text-slate-400 hover:text-amber-600"
+                    onClick={e => { e.stopPropagation(); openEdit(goal); }}
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                  </Button>
+                  <Button
+                    size="sm" variant="ghost"
+                    className="h-7 w-7 p-0 text-slate-400 hover:text-red-500"
+                    onClick={e => { e.stopPropagation(); if (confirm("Delete this goal?")) deleteMutation.mutate(goal.id); }}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </Button>
+                  {isOpen ? <ChevronDown className="w-4 h-4 text-slate-400" /> : <ChevronRight className="w-4 h-4 text-slate-400" />}
+                </div>
+              </div>
+
+              {/* Expanded SMART criteria */}
+              {isOpen && (
+                <div className="border-t border-slate-100 px-4 py-4 grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-50/60">
+                  {[
+                    { key: "specific",   label: "S — Specific",    value: goal.specific,   desc: "What exactly will the patient do?" },
+                    { key: "measurable", label: "M — Measurable",  value: goal.measurable, desc: goal.measurableTarget ? `Target: ${goal.measurableTarget}` : "How will progress be tracked?" },
+                    { key: "achievable", label: "A — Achievable",  value: goal.achievable, desc: "Why is this realistic?" },
+                    { key: "relevant",   label: "R — Relevant",    value: goal.relevant,   desc: "How does this relate to their care?" },
+                    { key: "dueDate",    label: "T — Time-bound",  value: goal.dueDate,    desc: "Target completion date" },
+                  ].map(({ key, label, value, desc }) => (
+                    <div key={key} className="space-y-0.5">
+                      <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">{label}</p>
+                      {value ? (
+                        <p className="text-sm text-slate-800">{value}</p>
+                      ) : (
+                        <p className="text-xs text-slate-400 italic">{desc}</p>
+                      )}
+                    </div>
+                  ))}
+                  {goal.notes && (
+                    <div className="md:col-span-2 space-y-0.5 border-t border-slate-200 pt-3 mt-1">
+                      <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Notes</p>
+                      <p className="text-sm text-slate-700 whitespace-pre-wrap">{goal.notes}</p>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Add / Edit dialog */}
+      <Dialog open={dialogOpen} onOpenChange={open => { setDialogOpen(open); if (!open) { setEditing(null); setForm(emptyGoalForm); } }}>
+        <DialogContent className="sm:max-w-[620px] max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Target className="w-4 h-4 text-amber-500" />
+              {editing ? "Edit SMART Goal" : "New SMART Goal"}
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-5 py-2">
+            {/* Title + Status */}
+            <div className="grid grid-cols-3 gap-3">
+              <div className="col-span-2 space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Goal Title *</label>
+                <Input
+                  placeholder="e.g. Walk 30 minutes 3x/week"
+                  value={form.title}
+                  onChange={e => setForm(f => ({ ...f, title: e.target.value }))}
+                />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Status</label>
+                <Select value={form.status} onValueChange={v => setForm(f => ({ ...f, status: v }))}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {Object.entries(SMART_STATUS_CONFIG).map(([k, v]) => (
+                      <SelectItem key={k} value={k}>{v.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            {/* Linked program + condition */}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Linked Program</label>
+                <Select value={form.linkedProgram || "__none__"} onValueChange={v => setForm(f => ({ ...f, linkedProgram: v === "__none__" ? "" : v }))}>
+                  <SelectTrigger><SelectValue placeholder="Select program" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">None</SelectItem>
+                    {SMART_PROGRAMS.map(p => <SelectItem key={p} value={p}>{p}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Linked Condition</label>
+                <Input
+                  placeholder="e.g. Type 2 Diabetes"
+                  value={form.linkedCondition}
+                  onChange={e => setForm(f => ({ ...f, linkedCondition: e.target.value }))}
+                />
+              </div>
+            </div>
+
+            <div className="border-t border-slate-200 pt-4 space-y-4">
+              <p className="text-xs font-bold uppercase tracking-wider text-amber-600">SMART Criteria</p>
+
+              {/* S — Specific */}
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700">
+                  <span className="text-amber-500 font-bold">S</span> — Specific
+                  <span className="text-slate-400 font-normal ml-1">What exactly will the patient do?</span>
+                </label>
+                <Textarea
+                  rows={2}
+                  placeholder="Describe the goal in specific, concrete terms…"
+                  value={form.specific}
+                  onChange={e => setForm(f => ({ ...f, specific: e.target.value }))}
+                />
+              </div>
+
+              {/* M — Measurable */}
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700">
+                  <span className="text-amber-500 font-bold">M</span> — Measurable
+                  <span className="text-slate-400 font-normal ml-1">How will progress be tracked?</span>
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <Textarea
+                    rows={2}
+                    placeholder="e.g. Blood glucose readings, weight logs…"
+                    value={form.measurable}
+                    onChange={e => setForm(f => ({ ...f, measurable: e.target.value }))}
+                  />
+                  <Input
+                    placeholder="Target value (e.g. A1C < 7.0)"
+                    value={form.measurableTarget}
+                    onChange={e => setForm(f => ({ ...f, measurableTarget: e.target.value }))}
+                    className="h-auto"
+                  />
+                </div>
+              </div>
+
+              {/* A — Achievable */}
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700">
+                  <span className="text-amber-500 font-bold">A</span> — Achievable
+                  <span className="text-slate-400 font-normal ml-1">Why is this realistic for this patient?</span>
+                </label>
+                <Textarea
+                  rows={2}
+                  placeholder="Consider patient's current abilities, resources, support…"
+                  value={form.achievable}
+                  onChange={e => setForm(f => ({ ...f, achievable: e.target.value }))}
+                />
+              </div>
+
+              {/* R — Relevant */}
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700">
+                  <span className="text-amber-500 font-bold">R</span> — Relevant
+                  <span className="text-slate-400 font-normal ml-1">How does this connect to their diagnosis or program?</span>
+                </label>
+                <Textarea
+                  rows={2}
+                  placeholder="Link to clinical goals, program requirements, patient priorities…"
+                  value={form.relevant}
+                  onChange={e => setForm(f => ({ ...f, relevant: e.target.value }))}
+                />
+              </div>
+
+              {/* T — Time-bound */}
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-700">
+                  <span className="text-amber-500 font-bold">T</span> — Time-bound
+                  <span className="text-slate-400 font-normal ml-1">Target date</span>
+                </label>
+                <Input
+                  type="date"
+                  value={form.dueDate}
+                  onChange={e => setForm(f => ({ ...f, dueDate: e.target.value }))}
+                  className="max-w-[200px]"
+                />
+              </div>
+            </div>
+
+            {/* Notes */}
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-600">Additional Notes</label>
+              <Textarea
+                rows={2}
+                placeholder="Barriers, interventions, care team context…"
+                value={form.notes}
+                onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-3 pt-2 border-t border-slate-200">
+            <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
+            <Button
+              className="bg-amber-500 hover:bg-amber-600 text-white gap-2"
+              onClick={handleSubmit}
+              disabled={createMutation.isPending || updateMutation.isPending}
+            >
+              <Save className="w-4 h-4" />
+              {editing ? "Save Changes" : "Create Goal"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
