@@ -766,11 +766,35 @@ export function registerClinicalRoutes(app: Express) {
 
   app.post("/api/clinical/enrollments", ...clinicalAuth, async (req, res) => {
     try {
-      const data = insertProgramEnrollmentSchema.parse(req.body);
+      const enrollingUserId = (req as any).adminUser?.id ?? null;
+      const data = insertProgramEnrollmentSchema.parse({ ...req.body, enrollingUserId });
+
+      if (data.programType === "CCM" || data.programType === "PCM") {
+        const conditions = await storage.getPatientConditions(data.patientId);
+        const chronicCodeSet = new Set(
+          icd10Codes.filter(([, , chronic]) => chronic === 1).map(([code]) => code)
+        );
+        const chronicCount = conditions.filter(c =>
+          c.status === "active" && chronicCodeSet.has(c.icdCode)
+        ).length;
+
+        if (data.programType === "CCM" && chronicCount < 2) {
+          return res.status(422).json({
+            error: `CCM enrollment requires at least 2 chronic conditions. This patient has ${chronicCount}.`,
+          });
+        }
+        if (data.programType === "PCM" && chronicCount !== 1) {
+          return res.status(422).json({
+            error: `PCM enrollment requires exactly 1 chronic condition. This patient has ${chronicCount}.`,
+          });
+        }
+      }
+
       const enrollment = await storage.createEnrollment(data);
       res.status(201).json(enrollment);
-    } catch (error) {
+    } catch (error: any) {
       if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
+      if (error?.statusCode === 409) return res.status(409).json({ error: error.message });
       res.status(500).json({ error: "Failed to create enrollment" });
     }
   });

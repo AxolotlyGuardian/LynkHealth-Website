@@ -893,6 +893,8 @@ export const programEnrollments = pgTable("program_enrollments", {
   enrolledAt: timestamp("enrolled_at").defaultNow().notNull(),
   inactiveAt: timestamp("inactive_at"),
   inactiveReason: text("inactive_reason"),
+  unenrolledAt: timestamp("unenrolled_at"),
+  enrollingUserId: integer("enrolling_user_id"),
   consentObtained: integer("consent_obtained").default(0),
   consentDate: text("consent_date"),
   assignedCareManagerId: integer("assigned_care_manager_id"),

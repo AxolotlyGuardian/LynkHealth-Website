@@ -1492,6 +1492,21 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createEnrollment(enrollment: InsertProgramEnrollment): Promise<ProgramEnrollment> {
+    const existing = await db.select({ id: programEnrollments.id })
+      .from(programEnrollments)
+      .where(
+        and(
+          eq(programEnrollments.patientId, enrollment.patientId),
+          eq(programEnrollments.programType, enrollment.programType),
+          eq(programEnrollments.status, "enrolled")
+        )
+      )
+      .limit(1);
+    if (existing.length > 0) {
+      const err: any = new Error(`Patient is already actively enrolled in ${enrollment.programType}`);
+      err.statusCode = 409;
+      throw err;
+    }
     const [result] = await db.insert(programEnrollments).values(enrollment).returning();
     return result;
   }
