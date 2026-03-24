@@ -12,13 +12,13 @@
 import type { Express, Request, Response } from "express";
 import twilio from "twilio";
 import { db } from "./db";
-import { clinicPhoneConfig, voiceCallLogs, voiceCallSchedules, patients, userPracticeAssignments, timeLogs, callSessions } from "@shared/schema";
+import { clinicPhoneConfig, voiceCallLogs, voiceCallSchedules, patients, userPracticeAssignments, timeLogs, callSessions, transcripts } from "@shared/schema";
 import { eq, and, sql, isNull } from "drizzle-orm";
 import { adminAuth } from "./admin-routes";
 import { requirePermission, Permission } from "./rbac";
 import { writeAuditLog, auditFromRequest, AuditAction, getClientIp } from "./audit";
 import { storage } from "./storage";
-import { transcribeAudio, isTranscriptionConfigured } from "./transcription-service";
+import { transcribeAudio, transcribePhoneAudio, isTranscriptionConfigured } from "./transcription-service";
 import { syncTwilioRecordings } from "./twilio-sync";
 
 // ── Twilio client (lazy-init so server starts even without creds) ──────────
@@ -947,6 +947,75 @@ export function registerVoiceRoutes(app: Express) {
       if (!res.headersSent) {
         res.status(500).json({ message: "Failed to stream recording" });
       }
+    }
+  });
+
+  // ────────────────────────────────────────────────────────────────────────
+  // POST /api/voice/recording/:sessionId/retranscribe
+  // Delete the existing transcript and re-run with nova-2-phonecall
+  // ────────────────────────────────────────────────────────────────────────
+  app.post("/api/voice/recording/:sessionId/retranscribe", adminAuth, requirePermission(Permission.MANAGE_CALLS), async (req: Request, res: Response) => {
+    try {
+      const sessionId = parseInt(req.params.sessionId, 10);
+      if (isNaN(sessionId)) return res.status(400).json({ message: "Invalid session ID" });
+
+      const [session] = await db.select().from(callSessions).where(eq(callSessions.id, sessionId)).limit(1);
+      if (!session) return res.status(404).json({ message: "Session not found" });
+      if (!session.twilioRecordingSid) return res.status(400).json({ message: "No Twilio recording attached to this session" });
+
+      const accountSid = process.env.TWILIO_ACCOUNT_SID!;
+      const authToken = process.env.TWILIO_AUTH_TOKEN!;
+
+      // Delete old transcript
+      await db.delete(transcripts).where(eq(transcripts.callSessionId, sessionId));
+
+      // Download the recording from Twilio
+      const audioUrl = `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Recordings/${session.twilioRecordingSid}.mp3`;
+      const audioRes = await fetch(audioUrl, {
+        headers: {
+          Authorization: "Basic " + Buffer.from(`${accountSid}:${authToken}`).toString("base64"),
+        },
+      });
+
+      if (!audioRes.ok) {
+        return res.status(502).json({ message: `Failed to download recording from Twilio: ${audioRes.status}` });
+      }
+
+      const audioBuffer = Buffer.from(await audioRes.arrayBuffer());
+      console.log(`[Voice] Re-transcribing session ${sessionId} (${audioBuffer.length} bytes) with nova-2-phonecall`);
+
+      await storage.updateCallSession(sessionId, { status: "transcribing" });
+      const result = await transcribePhoneAudio(audioBuffer, "audio/mpeg");
+
+      await storage.createTranscript({
+        callSessionId: sessionId,
+        content: result.content,
+        segments: JSON.stringify(result.segments),
+        provider: result.provider,
+        languageCode: result.languageCode,
+        confidenceScore: String(result.confidenceScore),
+      });
+
+      await storage.updateCallSession(sessionId, { status: "generating" });
+
+      await writeAuditLog(auditFromRequest(req, {
+        action: AuditAction.PHI_READ,
+        resourceType: "call_session_retranscribe",
+        resourceId: String(sessionId),
+        outcome: "success",
+        phiAccessed: true,
+        details: { provider: result.provider, confidence: result.confidenceScore },
+      }));
+
+      res.json({
+        success: true,
+        provider: result.provider,
+        confidence: result.confidenceScore,
+        transcriptPreview: result.content.substring(0, 120),
+      });
+    } catch (error: any) {
+      console.error("[Voice] Re-transcribe error:", error.message);
+      res.status(500).json({ message: error.message });
     }
   });
 

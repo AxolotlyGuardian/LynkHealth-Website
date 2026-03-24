@@ -1294,13 +1294,41 @@ export default function CallsPage({ practices }: CallsPageProps) {
             {!processing && transcript && (
               <Card>
                 <CardHeader className="py-3 px-4">
-                  <CardTitle className="text-base flex items-center gap-2">
-                    <FileText className="w-4 h-4" />
-                    Transcript
-                    {transcript.provider && (
-                      <span className="text-xs font-normal text-slate-400">via {transcript.provider}</span>
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-base flex items-center gap-2">
+                      <FileText className="w-4 h-4" />
+                      Transcript
+                      {transcript.provider && (
+                        <span className="text-xs font-normal text-slate-400">via {transcript.provider}</span>
+                      )}
+                    </CardTitle>
+                    {selectedSession?.twilioRecordingSid && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-xs gap-1.5 text-slate-500 hover:text-slate-700"
+                        disabled={processing}
+                        onClick={async () => {
+                          setProcessing(true);
+                          try {
+                            const r = await adminFetch(`/api/voice/recording/${selectedSession!.id}/retranscribe`, { method: "POST" });
+                            const d = await r.json();
+                            if (r.ok) {
+                              toast({ title: "Re-transcribed", description: `Confidence: ${(d.confidence * 100).toFixed(0)}% via ${d.provider}` });
+                              loadSessionDetail(selectedSession!.id);
+                            } else {
+                              toast({ title: "Failed", description: d.message, variant: "destructive" });
+                            }
+                          } finally {
+                            setProcessing(false);
+                          }
+                        }}
+                      >
+                        <RefreshCw className="w-3 h-3" />
+                        Re-transcribe
+                      </Button>
                     )}
-                  </CardTitle>
+                  </div>
                 </CardHeader>
                 <CardContent className="px-4 pb-4">
                   <TranscriptDisplay transcript={transcript} />

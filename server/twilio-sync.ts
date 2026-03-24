@@ -14,7 +14,7 @@ import { db } from "./db";
 import { voiceCallLogs, patients } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import { storage } from "./storage";
-import { transcribeAudio, isTranscriptionConfigured } from "./transcription-service";
+import { transcribePhoneAudio, isTranscriptionConfigured } from "./transcription-service";
 
 let _twilioClient: twilio.Twilio | null = null;
 
@@ -147,9 +147,9 @@ export async function syncTwilioRecordings(): Promise<SyncResult> {
       if (!audioRes.ok) throw new Error(`Download failed: HTTP ${audioRes.status}`);
 
       const audioBuffer = Buffer.from(await audioRes.arrayBuffer());
-      console.log(`[TwilioSync] Transcribing ${rec.sid} (${audioBuffer.length} bytes)…`);
+      console.log(`[TwilioSync] Transcribing ${rec.sid} (${audioBuffer.length} bytes) with nova-2-phonecall…`);
 
-      const result = await transcribeAudio(audioBuffer, "audio/mpeg");
+      const result = await transcribePhoneAudio(audioBuffer, "audio/mpeg");
 
       await storage.createTranscript({
         callSessionId: sessionId,

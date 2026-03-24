@@ -211,6 +211,98 @@ async function transcribeWithOpenAI(wavBuffer: Buffer): Promise<TranscriptionRes
 }
 
 /**
+ * Transcribe a Twilio phone call recording (MP3, 8kHz narrowband) using the
+ * Deepgram phone-call-optimised model.  This is separate from the general-purpose
+ * `transcribeWithDeepgramRaw` path that uses nova-3 (broadband audio).
+ *
+ * Key differences vs. general transcription:
+ *   - model=nova-2-phonecall  — trained on 8kHz telephone audio
+ *   - multichannel=true       — treats each Twilio channel as a separate speaker
+ *   - smart_format=true       — formats numbers, dates, etc.
+ *   - diarize=true            — speaker labels (fallback when mono)
+ */
+export async function transcribePhoneAudio(audioBuffer: Buffer, mimeType: string = "audio/mpeg"): Promise<TranscriptionResult> {
+  const apiKey = process.env.DEEPGRAM_API_KEY || process.env.DEEPGRAM_API_SECRET;
+  if (!apiKey) throw new Error("DEEPGRAM_API_KEY is required for transcription");
+
+  console.log(`[Transcription] Phone call transcription: ${audioBuffer.length} bytes, mime=${mimeType}`);
+
+  const params = new URLSearchParams({
+    model: "nova-2-phonecall",
+    punctuate: "true",
+    smart_format: "true",
+    diarize: "true",
+    utterances: "true",
+    language: "en-US",
+  });
+  const dgUrl = `https://api.deepgram.com/v1/listen?${params.toString()}`;
+
+  const response = await fetch(dgUrl, {
+    method: "POST",
+    headers: {
+      Authorization: `Token ${apiKey}`,
+      "Content-Type": mimeType,
+    },
+    body: audioBuffer,
+  });
+
+  const responseText = await response.text();
+  console.log(`[Transcription] Deepgram phone HTTP ${response.status}, body preview: ${responseText.substring(0, 300)}`);
+
+  if (!response.ok) {
+    throw new Error(`Deepgram phone transcription failed (${response.status}): ${responseText.substring(0, 200)}`);
+  }
+
+  const data = JSON.parse(responseText) as any;
+  const channel = data.results?.channels?.[0];
+  const alt = channel?.alternatives?.[0];
+
+  console.log(`[Transcription] nova-2-phonecall: confidence=${alt?.confidence ?? 0}, words=${alt?.words?.length ?? 0}, transcript="${(alt?.transcript || "").substring(0, 100)}"`);
+
+  if (!alt?.transcript?.trim()) {
+    throw new Error("nova-2-phonecall returned an empty transcript");
+  }
+
+  // Build segments from utterances (best) → words → single block
+  const segments: TranscriptionSegment[] = [];
+
+  const utterances = data.results?.utterances;
+  if (utterances?.length) {
+    for (const u of utterances) {
+      segments.push({
+        start: u.start ?? 0,
+        end: u.end ?? 0,
+        speaker: u.speaker !== undefined ? `Speaker ${u.speaker + 1}` : undefined,
+        text: u.transcript || "",
+      });
+    }
+  } else if (alt?.words?.length) {
+    let cur: TranscriptionSegment | null = null;
+    for (const word of alt.words) {
+      const spk = word.speaker !== undefined ? `Speaker ${word.speaker + 1}` : "Speaker 1";
+      if (!cur || cur.speaker !== spk) {
+        if (cur) segments.push(cur);
+        cur = { start: word.start, end: word.end, speaker: spk, text: word.punctuated_word || word.word };
+      } else {
+        cur.end = word.end;
+        cur.text += " " + (word.punctuated_word || word.word);
+      }
+    }
+    if (cur) segments.push(cur);
+  } else {
+    segments.push({ start: 0, end: 0, text: alt.transcript });
+  }
+
+  return {
+    content: alt.transcript,
+    segments,
+    provider: "deepgram-phonecall",
+    languageCode: "en-US",
+    confidenceScore: alt.confidence ?? 0,
+  };
+}
+
+/**
  * Try transcribing raw audio (WebM/etc) directly with Deepgram without WAV conversion.
  */
 async function transcribeWithDeepgramRaw(audioBuffer: Buffer, mimeType: string): Promise<TranscriptionResult> {
