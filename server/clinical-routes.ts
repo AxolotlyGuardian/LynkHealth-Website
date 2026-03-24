@@ -31,6 +31,9 @@ import {
   insertRpmThresholdConfigSchema,
   insertPatientCareTeamMemberSchema,
   insertSmartGoalSchema,
+  insertPatientPhoneSchema,
+  insertCallAttemptSchema,
+  insertScheduledFollowupSchema,
   CARE_TEAM_ROLES,
   callLogs,
   smartGoals,
@@ -49,6 +52,10 @@ import {
   clinicalTasks,
   sdohAssessments,
   patientConditions,
+  patientPhones,
+  callAttempts,
+  scheduledFollowups,
+  calendarEvents,
 } from "@shared/schema";
 import { z } from "zod";
 import { db } from "./db";
@@ -1599,22 +1606,43 @@ export function registerClinicalRoutes(app: Express) {
         ...e,
         id: String(e.id),
         patientName: null as string | null,
+        patientPhone: null as string | null,
+        patientClinic: null as string | null,
         participantName: null as string | null,
         source: "local" as const,
       }));
 
       const localPatientIds = Array.from(new Set(localEvents.filter(e => e.patientId).map(e => e.patientId!)));
+      const patientDetails: Record<number, { name: string; phone: string | null; practiceId: number | null }> = {};
       for (const pid of localPatientIds) {
         if (!patientNames[pid]) {
           const patient = await storage.getPatient(pid);
           if (patient) {
             patientNames[pid] = `${patient.firstName || ""} ${patient.lastName || ""}`.trim();
+            patientDetails[pid] = { name: patientNames[pid], phone: patient.phone || null, practiceId: patient.practiceId };
           }
         }
       }
+
+      const practiceNames: Record<number, string> = {};
+      const practiceIdsNeeded = Array.from(new Set(Object.values(patientDetails).map(d => d.practiceId).filter(Boolean) as number[]));
+      if (practiceIdsNeeded.length > 0) {
+        try {
+          const allPractices = await storage.getPractices();
+          for (const p of allPractices) {
+            if (practiceIdsNeeded.includes(p.id)) practiceNames[p.id] = p.name;
+          }
+        } catch {}
+      }
+
       for (const e of localEvents) {
         if (e.patientId && patientNames[e.patientId]) {
           e.patientName = patientNames[e.patientId];
+        }
+        if (e.patientId && patientDetails[e.patientId]) {
+          e.patientPhone = patientDetails[e.patientId].phone;
+          const prid = patientDetails[e.patientId].practiceId;
+          if (prid && practiceNames[prid]) e.patientClinic = practiceNames[prid];
         }
       }
 
@@ -4219,6 +4247,430 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
       res.json({ success: true });
     } catch (error) {
       res.status(500).json({ error: "Failed to delete SMART goal" });
+    }
+  });
+
+  // ============================================================
+  // Patient Phones — multi-number support
+  // ============================================================
+
+  app.get("/api/clinical/patients/:id/phones", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      const phones = await db.select().from(patientPhones)
+        .where(eq(patientPhones.patientId, patientId))
+        .orderBy(desc(patientPhones.isPrimary), patientPhones.phoneType);
+      res.json(phones);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch patient phones" });
+    }
+  });
+
+  app.post("/api/clinical/patients/:id/phones", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      const data = insertPatientPhoneSchema.parse({ ...req.body, patientId });
+      if (data.isPrimary) {
+        await db.update(patientPhones)
+          .set({ isPrimary: false, updatedAt: new Date() })
+          .where(eq(patientPhones.patientId, patientId));
+      }
+      const [phone] = await db.insert(patientPhones).values(data).returning();
+      res.status(201).json(phone);
+    } catch (error) {
+      if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
+      res.status(500).json({ error: "Failed to add patient phone" });
+    }
+  });
+
+  app.put("/api/clinical/patient-phones/:phoneId", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const phoneId = parseInt(req.params.phoneId);
+      const { id: _id, createdAt: _c, patientId, ...body } = req.body;
+      if (body.isPrimary && patientId) {
+        await db.update(patientPhones)
+          .set({ isPrimary: false, updatedAt: new Date() })
+          .where(eq(patientPhones.patientId, patientId));
+      }
+      const [updated] = await db.update(patientPhones)
+        .set({ ...body, updatedAt: new Date() })
+        .where(eq(patientPhones.id, phoneId))
+        .returning();
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update patient phone" });
+    }
+  });
+
+  app.delete("/api/clinical/patient-phones/:phoneId", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const phoneId = parseInt(req.params.phoneId);
+      await db.delete(patientPhones).where(eq(patientPhones.id, phoneId));
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete patient phone" });
+    }
+  });
+
+  // ============================================================
+  // Carrier Lookup — detect landline vs mobile via Twilio Lookup
+  // ============================================================
+
+  app.post("/api/clinical/patient-phones/:phoneId/carrier-lookup", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const phoneId = parseInt(req.params.phoneId);
+      const [phoneRecord] = await db.select().from(patientPhones)
+        .where(eq(patientPhones.id, phoneId));
+      if (!phoneRecord) return res.status(404).json({ error: "Phone not found" });
+
+      const TWILIO_ACCOUNT_SID = process.env.TWILIO_ACCOUNT_SID;
+      const TWILIO_AUTH_TOKEN = process.env.TWILIO_AUTH_TOKEN;
+      if (!TWILIO_ACCOUNT_SID || !TWILIO_AUTH_TOKEN) {
+        return res.status(503).json({ error: "Twilio not configured" });
+      }
+
+      const twilio = (await import("twilio")).default;
+      const client = twilio(TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN);
+      const lookup = await client.lookups.v1.phoneNumbers(phoneRecord.phoneNumber)
+        .fetch({ type: ["carrier"] });
+
+      const carrierType = lookup.carrier?.type || null;
+      const isMobile = carrierType === "mobile" || carrierType === "voip";
+
+      const [updated] = await db.update(patientPhones)
+        .set({ isMobile, carrierLookedUp: true, updatedAt: new Date() })
+        .where(eq(patientPhones.id, phoneId))
+        .returning();
+
+      res.json({ success: true, isMobile, carrierType, phone: updated });
+    } catch (error) {
+      console.error("Carrier lookup error:", error);
+      res.status(500).json({ error: "Carrier lookup failed" });
+    }
+  });
+
+  // Bulk carrier lookup for all unchecked phones for a patient
+  app.post("/api/clinical/patients/:id/carrier-lookup", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      const unchecked = await db.select().from(patientPhones)
+        .where(and(
+          eq(patientPhones.patientId, patientId),
+          eq(patientPhones.carrierLookedUp, false)
+        ));
+
+      if (unchecked.length === 0) return res.json({ success: true, updated: 0, results: [] });
+
+      const TWILIO_ACCOUNT_SID = process.env.TWILIO_ACCOUNT_SID;
+      const TWILIO_AUTH_TOKEN = process.env.TWILIO_AUTH_TOKEN;
+      if (!TWILIO_ACCOUNT_SID || !TWILIO_AUTH_TOKEN) {
+        return res.status(503).json({ error: "Twilio not configured" });
+      }
+
+      const twilio = (await import("twilio")).default;
+      const client = twilio(TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN);
+      const results: Array<{ phoneId: number; phoneNumber: string; isMobile: boolean | null; carrierType: string | null }> = [];
+
+      for (const phone of unchecked) {
+        try {
+          const lookup = await client.lookups.v1.phoneNumbers(phone.phoneNumber)
+            .fetch({ type: ["carrier"] });
+          const carrierType = lookup.carrier?.type || null;
+          const isMobile = carrierType === "mobile" || carrierType === "voip";
+          await db.update(patientPhones)
+            .set({ isMobile, carrierLookedUp: true, updatedAt: new Date() })
+            .where(eq(patientPhones.id, phone.id));
+          results.push({ phoneId: phone.id, phoneNumber: phone.phoneNumber, isMobile, carrierType });
+        } catch (e) {
+          results.push({ phoneId: phone.id, phoneNumber: phone.phoneNumber, isMobile: null, carrierType: null });
+        }
+      }
+
+      res.json({ success: true, updated: results.filter(r => r.isMobile !== null).length, results });
+    } catch (error) {
+      console.error("Bulk carrier lookup error:", error);
+      res.status(500).json({ error: "Bulk carrier lookup failed" });
+    }
+  });
+
+  // ============================================================
+  // Call Attempts — log per-phone attempts
+  // ============================================================
+
+  app.get("/api/clinical/patients/:id/call-attempts", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      const attempts = await db.select().from(callAttempts)
+        .where(eq(callAttempts.patientId, patientId))
+        .orderBy(desc(callAttempts.attemptedAt));
+      res.json(attempts);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch call attempts" });
+    }
+  });
+
+  app.post("/api/clinical/call-attempts", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const user = req.adminUser;
+      const data = insertCallAttemptSchema.parse({
+        ...req.body,
+        careManagerId: user?.id,
+      });
+
+      const [attempt] = await db.insert(callAttempts).values(data).returning();
+
+      if (data.patientPhoneId) {
+        const currentPhone = await db.select().from(patientPhones)
+          .where(eq(patientPhones.id, data.patientPhoneId)).limit(1);
+        if (currentPhone.length > 0) {
+          const newCount = currentPhone[0].attemptCount + 1;
+          const exhausted = newCount >= 3 && data.outcome !== 'reached';
+          await db.update(patientPhones)
+            .set({ attemptCount: newCount, isExhausted: exhausted, updatedAt: new Date() })
+            .where(eq(patientPhones.id, data.patientPhoneId));
+        }
+      }
+
+      res.status(201).json(attempt);
+    } catch (error) {
+      if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
+      res.status(500).json({ error: "Failed to log call attempt" });
+    }
+  });
+
+  // ============================================================
+  // Scheduled Follow-ups — post-call follow-up workflow
+  // ============================================================
+
+  app.get("/api/clinical/followups", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const user = req.adminUser;
+      const userId = req.query.userId ? parseInt(req.query.userId as string) : user?.id;
+      const startDate = req.query.startDate ? new Date(req.query.startDate as string) : undefined;
+      const endDate = req.query.endDate ? new Date(req.query.endDate as string) : undefined;
+
+      const followups = await db.select().from(scheduledFollowups)
+        .where(and(
+          eq(scheduledFollowups.careManagerId, userId),
+          startDate ? gte(scheduledFollowups.scheduledDate, startDate) : undefined,
+          endDate ? lte(scheduledFollowups.scheduledDate, endDate) : undefined,
+        ))
+        .orderBy(scheduledFollowups.scheduledDate);
+
+      res.json(followups);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch follow-ups" });
+    }
+  });
+
+  app.post("/api/clinical/followups", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const user = req.adminUser;
+      const data = insertScheduledFollowupSchema.parse({
+        ...req.body,
+        careManagerId: req.body.careManagerId || user?.id,
+      });
+
+      const [followup] = await db.insert(scheduledFollowups).values(data).returning();
+
+      const callTypeToEventType: Record<string, string> = {
+        ccm: "ccm_call",
+        rpm: "rpm_call",
+        bhi: "bhi_call",
+        outreach: "outreach_call",
+        general: "follow_up",
+      };
+      const eventType = callTypeToEventType[data.callType] || "follow_up";
+
+      let patientName = "";
+      if (data.patientId) {
+        const patient = await storage.getPatient(data.patientId);
+        if (patient) patientName = `${patient.firstName} ${patient.lastName}`.trim();
+      }
+
+      const startTime = new Date(data.scheduledDate);
+      const endTime = new Date(startTime.getTime() + 20 * 60000);
+
+      const [event] = await db.insert(calendarEvents).values({
+        userId: data.careManagerId,
+        patientId: data.patientId,
+        title: patientName ? `Follow-up: ${patientName}` : "Follow-up Call",
+        eventType,
+        startTime,
+        endTime,
+        status: "scheduled",
+        notes: data.notes || "Scheduled from post-call workflow",
+      }).returning();
+
+      await db.update(scheduledFollowups)
+        .set({ calendarEventId: event.id, updatedAt: new Date() })
+        .where(eq(scheduledFollowups.id, followup.id));
+
+      res.status(201).json({ followup: { ...followup, calendarEventId: event.id }, calendarEvent: event });
+    } catch (error) {
+      if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
+      console.error("Failed to create follow-up:", error);
+      res.status(500).json({ error: "Failed to create follow-up" });
+    }
+  });
+
+  app.put("/api/clinical/followups/:id", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const followupId = parseInt(req.params.id);
+      const { id: _id, createdAt: _c, ...body } = req.body;
+      const [updated] = await db.update(scheduledFollowups)
+        .set({ ...body, updatedAt: new Date() })
+        .where(eq(scheduledFollowups.id, followupId))
+        .returning();
+      if (!updated) return res.status(404).json({ error: "Follow-up not found" });
+      res.json(updated);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update follow-up" });
+    }
+  });
+
+  // ============================================================
+  // Post-Call Outcome — log call result and return attempt count
+  // ============================================================
+
+  app.post("/api/clinical/post-call-outcome", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const user = req.adminUser;
+      const {
+        patientId,
+        phoneNumber,
+        patientPhoneId,
+        outcome,
+        durationSeconds,
+        notes,
+        voiceCallLogId,
+      } = req.body;
+
+      if (!patientId || !outcome) {
+        return res.status(400).json({ error: "patientId and outcome are required" });
+      }
+
+      const [attempt] = await db.insert(callAttempts).values({
+        patientId,
+        patientPhoneId: patientPhoneId || null,
+        phoneNumber: phoneNumber || "",
+        careManagerId: user.id,
+        outcome,
+        durationSeconds: durationSeconds || null,
+        notes: notes || null,
+        voiceCallLogId: voiceCallLogId || null,
+        attemptedAt: new Date(),
+      }).returning();
+
+      let attemptCount = 0;
+      let isExhausted = false;
+      let resolvedPhoneId: number | null = patientPhoneId || null;
+
+      if (!resolvedPhoneId && phoneNumber) {
+        const matchingPhone = await db.select().from(patientPhones)
+          .where(and(eq(patientPhones.patientId, patientId), eq(patientPhones.phoneNumber, phoneNumber)))
+          .limit(1);
+        if (matchingPhone.length > 0) resolvedPhoneId = matchingPhone[0].id;
+      }
+
+      if (resolvedPhoneId) {
+        const [phoneRecord] = await db.select().from(patientPhones)
+          .where(eq(patientPhones.id, resolvedPhoneId));
+        if (phoneRecord) {
+          const isFailedOutcome = outcome !== 'reached';
+          const newFailedCount = isFailedOutcome ? phoneRecord.attemptCount + 1 : phoneRecord.attemptCount;
+          const exhausted = newFailedCount >= 3;
+          await db.update(patientPhones)
+            .set({ attemptCount: newFailedCount, isExhausted: exhausted, updatedAt: new Date() })
+            .where(eq(patientPhones.id, resolvedPhoneId));
+          attemptCount = newFailedCount;
+          isExhausted = exhausted;
+        }
+      } else {
+        const failedAttempts = await db.select().from(callAttempts)
+          .where(and(
+            eq(callAttempts.patientId, patientId),
+            eq(callAttempts.phoneNumber, phoneNumber || ""),
+            ne(callAttempts.outcome, 'reached')
+          ));
+        attemptCount = failedAttempts.length;
+        isExhausted = attemptCount >= 3;
+      }
+
+      type PhoneRecord = typeof patientPhones.$inferSelect;
+      let nextPhoneSuggestion: PhoneRecord | null = null;
+      if (isExhausted && resolvedPhoneId) {
+        const allPatientPhones = await db.select().from(patientPhones)
+          .where(and(eq(patientPhones.patientId, patientId), ne(patientPhones.id, resolvedPhoneId)));
+        nextPhoneSuggestion = allPatientPhones.find(p => !p.isExhausted) ?? null;
+      }
+
+      const patient = await storage.getPatient(patientId);
+      const emergencyContactPrompt = isExhausted && !nextPhoneSuggestion && patient?.emergencyContactPhone
+        ? {
+            name: patient.emergencyContactName,
+            phone: patient.emergencyContactPhone,
+            message: `Hi, this is [Your Name] from [Practice Name] care management. We've been trying to reach your family member for a scheduled care call. Could you please have them call us back at [Clinic Number]? Thank you.`
+          }
+        : null;
+
+      res.json({
+        success: true,
+        attempt,
+        attemptCount,
+        isExhausted,
+        nextPhoneSuggestion,
+        emergencyContactPrompt,
+      });
+    } catch (error) {
+      console.error("Post-call outcome error:", error);
+      res.status(500).json({ error: "Failed to log call outcome" });
+    }
+  });
+
+  // ============================================================
+  // Emergency Contact SMS — HIPAA-safe callback request
+  // ============================================================
+
+  app.post("/api/clinical/emergency-contact-sms", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const { patientId, toPhone, message, clinicId } = req.body;
+      if (!patientId || !toPhone || !message) {
+        return res.status(400).json({ error: "patientId, toPhone, and message are required" });
+      }
+
+      const TWILIO_ACCOUNT_SID = process.env.TWILIO_ACCOUNT_SID;
+      const TWILIO_AUTH_TOKEN = process.env.TWILIO_AUTH_TOKEN;
+
+      if (!TWILIO_ACCOUNT_SID || !TWILIO_AUTH_TOKEN) {
+        return res.status(503).json({ error: "SMS not configured" });
+      }
+
+      const { default: twilio } = await import("twilio");
+      const client = twilio(TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN);
+
+      let fromNumber: string | null = null;
+      if (clinicId) {
+        const { clinicPhoneConfig } = await import("@shared/schema");
+        const cfg = await db.select().from(clinicPhoneConfig)
+          .where(eq(clinicPhoneConfig.clinicId, clinicId)).limit(1);
+        fromNumber = cfg[0]?.twilioPhoneNumber || null;
+      }
+
+      if (!fromNumber) {
+        const messagingServiceSid = process.env.TWILIO_MESSAGING_SERVICE_SID;
+        if (!messagingServiceSid) {
+          return res.status(503).json({ error: "No outbound SMS number available" });
+        }
+        await client.messages.create({ body: message, messagingServiceSid, to: toPhone });
+      } else {
+        await client.messages.create({ body: message, from: fromNumber, to: toPhone });
+      }
+
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Emergency contact SMS error:", error);
+      res.status(500).json({ error: "Failed to send SMS" });
     }
   });
 

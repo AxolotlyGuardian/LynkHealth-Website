@@ -3,6 +3,8 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
 import { adminFetch } from "@/lib/admin-auth";
 import { useToast } from "@/hooks/use-toast";
+import { PostCallModal } from "@/components/clinical/post-call-modal";
+import { useVoice } from "@/components/voice/VoiceProvider";
 import {
   Calendar,
   ChevronLeft,
@@ -16,6 +18,8 @@ import {
   ExternalLink,
   Filter,
   Lock,
+  Phone,
+  Building2,
 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -48,6 +52,8 @@ interface ScheduleEvent {
   notes: string | null;
   patientId: number | null;
   patientName: string | null;
+  patientPhone: string | null;
+  patientClinic: string | null;
   participantName: string | null;
   userId: number | null;
   createdAt: string;
@@ -203,7 +209,9 @@ export default function Schedule() {
   const [detailEvent, setDetailEvent] = useState<ScheduleEvent | null>(null);
   const [editingEvent, setEditingEvent] = useState<ScheduleEvent | null>(null);
   const [formData, setFormData] = useState<EventFormData>(defaultFormData);
+  const [postCallEvent, setPostCallEvent] = useState<ScheduleEvent | null>(null);
   const { toast } = useToast();
+  const { makeCall, selectedClinicId, clinicPhones } = useVoice();
 
   const weekDays = useMemo(() => {
     return Array.from({ length: 7 }, (_, i) => {
@@ -630,6 +638,18 @@ export default function Schedule() {
                     <p className="text-sm flex items-center gap-1"><User className="w-3.5 h-3.5 text-slate-400" /> {detailEvent.patientName}</p>
                   </div>
                 )}
+                {detailEvent.patientPhone && (
+                  <div>
+                    <Label className="text-xs text-slate-500">Phone</Label>
+                    <p className="text-sm flex items-center gap-1"><Phone className="w-3.5 h-3.5 text-slate-400" /> {detailEvent.patientPhone}</p>
+                  </div>
+                )}
+                {detailEvent.patientClinic && (
+                  <div>
+                    <Label className="text-xs text-slate-500">Clinic</Label>
+                    <p className="text-sm flex items-center gap-1"><Building2 className="w-3.5 h-3.5 text-slate-400" /> {detailEvent.patientClinic}</p>
+                  </div>
+                )}
                 {detailEvent.participantName && (
                   <div>
                     <Label className="text-xs text-slate-500">Participant</Label>
@@ -647,7 +667,21 @@ export default function Schedule() {
                     <ExternalLink className="w-3 h-3 mr-1" /> Synced from ThoroughCare
                   </Badge>
                 </div>
-                <div className="flex justify-end pt-2">
+                <div className="flex items-center justify-between pt-2">
+                  {detailEvent.patientId && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5 border-blue-300 text-blue-700 hover:bg-blue-50"
+                      onClick={() => {
+                        setPostCallEvent(detailEvent);
+                        closeDialog();
+                      }}
+                    >
+                      <Phone className="w-3.5 h-3.5" />
+                      Log Call
+                    </Button>
+                  )}
                   <Button variant="outline" onClick={closeDialog}>Close</Button>
                 </div>
               </div>
@@ -827,6 +861,36 @@ export default function Schedule() {
           )}
         </DialogContent>
       </Dialog>
+
+      {postCallEvent && (
+        <PostCallModal
+          open={!!postCallEvent}
+          onClose={() => setPostCallEvent(null)}
+          patientId={postCallEvent.patientId!}
+          patientName={postCallEvent.patientName || "Patient"}
+          phoneNumber={postCallEvent.patientPhone || undefined}
+          callType={
+            postCallEvent.eventType.includes("ccm") ? "ccm" :
+            postCallEvent.eventType.includes("rpm") ? "rpm" :
+            postCallEvent.eventType.includes("bhi") ? "bhi" :
+            postCallEvent.eventType.includes("outreach") ? "outreach" : "general"
+          }
+          onFollowupScheduled={() => setPostCallEvent(null)}
+          onCallNextNumber={(phone) => {
+            const clinicId = selectedClinicId ?? clinicPhones[0]?.clinicId;
+            if (clinicId && postCallEvent.patientId) {
+              makeCall({
+                toNumber: phone.phoneNumber,
+                patientId: postCallEvent.patientId,
+                patientName: postCallEvent.patientName || "Patient",
+                patientPhoneId: phone.id,
+                clinicId,
+              });
+            }
+            setPostCallEvent(null);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -840,14 +904,21 @@ function EventCard({ event, onClick, onDelete, compact = false }: { event: Sched
     : (EVENT_TYPE_COLORS[event.eventType] || EVENT_TYPE_COLORS.other);
   const lockedBorder = isLocked ? "border-l-4 border-l-slate-900" : isTc ? "border-l-4 border-l-teal-500" : "";
 
+  const callTypeAbbr: Record<string, string> = {
+    ccm_call: "CCM", rpm_call: "RPM", bhi_call: "BHI",
+    outreach_call: "OUT", follow_up: "F/U",
+  };
+  const typeTag = callTypeAbbr[event.eventType];
+
   if (compact) {
     return (
       <div
         className={`cursor-pointer rounded px-1.5 py-0.5 text-[10px] font-medium truncate border ${colorClass} ${lockedBorder}`}
         onClick={onClick}
-        title={`${event.title}${event.patientName ? ` - ${event.patientName}` : ""}${isLocked ? " 🔒 Locked" : ""}`}
+        title={`[${EVENT_TYPE_LABELS[event.eventType] || event.eventType}] ${event.title}${event.patientName ? ` - ${event.patientName}` : ""}${isLocked ? " 🔒 Locked" : ""}`}
       >
         {isLocked && <Lock className="w-2.5 h-2.5 inline mr-0.5" />}
+        {typeTag && <span className="opacity-70 mr-0.5">[{typeTag}]</span>}
         {formatTime(event.startTime)} {event.title}
       </div>
     );
@@ -882,6 +953,18 @@ function EventCard({ event, onClick, onDelete, compact = false }: { event: Sched
           <div className="flex items-center gap-1 mt-0.5">
             <User className="w-3 h-3 opacity-60" />
             <span className="text-[10px] truncate opacity-80">{event.patientName}</span>
+          </div>
+        )}
+        {event.patientPhone && (
+          <div className="flex items-center gap-1 mt-0.5">
+            <Phone className="w-3 h-3 opacity-60" />
+            <span className="text-[10px] truncate opacity-75">{event.patientPhone}</span>
+          </div>
+        )}
+        {event.patientClinic && (
+          <div className="flex items-center gap-1 mt-0.5">
+            <Building2 className="w-3 h-3 opacity-60" />
+            <span className="text-[10px] truncate opacity-75">{event.patientClinic}</span>
           </div>
         )}
         <div className="flex items-center gap-1 mt-1">

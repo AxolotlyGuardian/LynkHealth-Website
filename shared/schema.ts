@@ -2223,3 +2223,94 @@ export const insertSmartGoalSchema = createInsertSchema(smartGoals).omit({
 export type InsertSmartGoal = z.infer<typeof insertSmartGoalSchema>;
 export type SmartGoal = typeof smartGoals.$inferSelect;
 
+// ============================================================
+// Patient Phone Numbers — multi-number support with type labels
+// ============================================================
+export const PHONE_TYPES = ['cell', 'home', 'work', 'spouse', 'other'] as const;
+export type PhoneType = typeof PHONE_TYPES[number];
+
+export const patientPhones = pgTable("patient_phones", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  phoneNumber: text("phone_number").notNull(),
+  phoneType: text("phone_type").notNull().default("cell"),
+  label: text("label"),
+  isPrimary: boolean("is_primary").notNull().default(false),
+  isMobile: boolean("is_mobile"),
+  carrierLookedUp: boolean("carrier_looked_up").notNull().default(false),
+  attemptCount: integer("attempt_count").notNull().default(0),
+  isExhausted: boolean("is_exhausted").notNull().default(false),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertPatientPhoneSchema = createInsertSchema(patientPhones).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export type InsertPatientPhone = z.infer<typeof insertPatientPhoneSchema>;
+export type PatientPhone = typeof patientPhones.$inferSelect;
+
+// ============================================================
+// Call Attempts — tracks each attempt per phone number
+// ============================================================
+export const CALL_ATTEMPT_OUTCOMES = ['reached', 'no_answer', 'voicemail', 'busy', 'wrong_number', 'disconnected', 'other'] as const;
+export type CallAttemptOutcome = typeof CALL_ATTEMPT_OUTCOMES[number];
+
+export const callAttempts = pgTable("call_attempts", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  patientPhoneId: integer("patient_phone_id"),
+  phoneNumber: text("phone_number").notNull(),
+  careManagerId: integer("care_manager_id").notNull(),
+  outcome: text("outcome").notNull(),
+  durationSeconds: integer("duration_seconds"),
+  notes: text("notes"),
+  voiceCallLogId: integer("voice_call_log_id"),
+  attemptedAt: timestamp("attempted_at").defaultNow().notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertCallAttemptSchema = createInsertSchema(callAttempts).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertCallAttempt = z.infer<typeof insertCallAttemptSchema>;
+export type CallAttempt = typeof callAttempts.$inferSelect;
+
+// ============================================================
+// Scheduled Follow-ups — follow-up calls created from post-call workflow
+// ============================================================
+export const FOLLOWUP_CALL_TYPES = ['ccm', 'rpm', 'bhi', 'outreach', 'general'] as const;
+export type FollowupCallType = typeof FOLLOWUP_CALL_TYPES[number];
+
+export const scheduledFollowups = pgTable("scheduled_followups", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  careManagerId: integer("care_manager_id").notNull(),
+  scheduledDate: timestamp("scheduled_date").notNull(),
+  callType: text("call_type").notNull().default("general"),
+  status: text("status").notNull().default("scheduled"),
+  createdFromPostCall: boolean("created_from_post_call").notNull().default(true),
+  relatedCallAttemptId: integer("related_call_attempt_id"),
+  calendarEventId: integer("calendar_event_id"),
+  notes: text("notes"),
+  completedAt: timestamp("completed_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertScheduledFollowupSchema = createInsertSchema(scheduledFollowups).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  scheduledDate: z.coerce.date(),
+});
+
+export type InsertScheduledFollowup = z.infer<typeof insertScheduledFollowupSchema>;
+export type ScheduledFollowup = typeof scheduledFollowups.$inferSelect;
+

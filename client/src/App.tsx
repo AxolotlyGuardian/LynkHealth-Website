@@ -107,7 +107,7 @@ function Router() {
           <Route path="/clinical/analytics" component={ClinicalAnalytics} />
 
           <Route path="/clinical/users" component={UserManagement} />
-          <Route path="/clinical">{() => { window.location.href = "/clinical/dashboard"; return null; }}</Route>
+          <Route path="/clinical">{() => { window.location.href = "/clinical/schedule"; return null; }}</Route>
         </Switch>
       </ClinicalLayout>
     );

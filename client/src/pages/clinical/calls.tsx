@@ -13,6 +13,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
+import { PostCallModal } from "@/components/clinical/post-call-modal";
+import { useVoice } from "@/components/voice/VoiceProvider";
 
 interface CallLog {
   id: number;
@@ -72,12 +74,14 @@ function formatDuration(seconds: number) {
 export default function CallsCenter() {
   const { toast } = useToast();
   const qc = useQueryClient();
+  const { makeCall, selectedClinicId, clinicPhones } = useVoice();
 
   const [outcomeFilter, setOutcomeFilter] = useState("all");
   const [contactFilter, setContactFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [showLog, setShowLog] = useState(false);
   const [patientSearch, setPatientSearch] = useState("");
+  const [postCallPatient, setPostCallPatient] = useState<{ id: number; name: string; phone: string } | null>(null);
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
   const [form, setForm] = useState({
     contactType: "patient",
@@ -101,13 +105,19 @@ export default function CallsCenter() {
 
   const logCall = useMutation({
     mutationFn: (data: any) => apiRequest("POST", "/api/clinical/calls", data),
-    onSuccess: () => {
+    onSuccess: (_, variables: any) => {
       qc.invalidateQueries({ queryKey: ["/api/clinical/calls"] });
       setShowLog(false);
+      const patientForPostCall = selectedPatient;
+      const phoneForPostCall = variables.phoneNumber || "";
       setSelectedPatient(null);
       setPatientSearch("");
       setForm({ contactType: "patient", outcome: "reached", phoneNumber: "", callDurationSeconds: 0, notes: "", programType: "" });
-      toast({ title: "Call logged successfully" });
+      if (patientForPostCall) {
+        setPostCallPatient({ id: patientForPostCall.id, name: patientForPostCall.fullName, phone: phoneForPostCall });
+      } else {
+        toast({ title: "Call logged successfully" });
+      }
     },
     onError: () => toast({ title: "Failed to log call", variant: "destructive" }),
   });
@@ -412,6 +422,31 @@ export default function CallsCenter() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {postCallPatient && (
+        <PostCallModal
+          open={!!postCallPatient}
+          onClose={() => setPostCallPatient(null)}
+          patientId={postCallPatient.id}
+          patientName={postCallPatient.name}
+          phoneNumber={postCallPatient.phone || undefined}
+          callType="general"
+          onFollowupScheduled={() => setPostCallPatient(null)}
+          onCallNextNumber={(phone) => {
+            const clinicId = selectedClinicId ?? clinicPhones[0]?.clinicId;
+            if (clinicId) {
+              makeCall({
+                toNumber: phone.phoneNumber,
+                patientId: postCallPatient.id,
+                patientName: postCallPatient.name,
+                patientPhoneId: phone.id,
+                clinicId,
+              });
+            }
+            setPostCallPatient(null);
+          }}
+        />
+      )}
     </div>
   );
 }

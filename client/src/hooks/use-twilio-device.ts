@@ -31,6 +31,7 @@ export interface ActiveCallInfo {
   fromNumber?: string;
   patientId?: number;
   patientName?: string;
+  patientPhoneId?: number;
   clinicId?: number;
   cnamDisplayName?: string;
   status: CallStatus;
@@ -197,6 +198,7 @@ export function useTwilioDevice() {
     toNumber: string;
     patientId?: number;
     patientName?: string;
+    patientPhoneId?: number;
     clinicId: number;
   }) => {
     if (!deviceRef.current || deviceStatus !== "ready") {
@@ -244,6 +246,7 @@ export function useTwilioDevice() {
         fromNumber: data.fromNumber,
         patientId: params.patientId,
         patientName: params.patientName,
+        patientPhoneId: params.patientPhoneId,
         clinicId: params.clinicId,
         cnamDisplayName: data.cnamDisplayName,
       });

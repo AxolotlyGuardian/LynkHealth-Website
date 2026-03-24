@@ -60,7 +60,7 @@ export default function MfaVerifyPage() {
 
       const role = data.user?.role;
       if (role === "practice_admin" || role === "care_coordinator" || role === "enrollment_specialist") {
-        setLocation("/clinical/dashboard");
+        setLocation("/clinical/schedule");
       } else {
         setLocation("/admin");
       }

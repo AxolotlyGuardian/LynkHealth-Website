@@ -27,7 +27,7 @@ interface VoiceContextType {
 
   // Active call
   activeCall: ActiveCallInfo | null;
-  makeCall: (params: { toNumber: string; patientId?: number; patientName?: string; clinicId: number }) => Promise<any>;
+  makeCall: (params: { toNumber: string; patientId?: number; patientName?: string; patientPhoneId?: number; clinicId: number }) => Promise<unknown>;
   endCall: () => Promise<void>;
   toggleMute: () => void;
   sendDtmf: (digit: string) => void;
