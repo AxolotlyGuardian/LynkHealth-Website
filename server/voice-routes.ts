@@ -868,6 +868,156 @@ export function registerVoiceRoutes(app: Express) {
   });
 
   // ────────────────────────────────────────────────────────────────────────
+  // POST /api/voice/sync-twilio-recordings — Pull recordings from Twilio,
+  // create call sessions, and auto-transcribe via Deepgram
+  // ────────────────────────────────────────────────────────────────────────
+  app.post("/api/voice/sync-twilio-recordings", adminAuth, requirePermission(Permission.MANAGE_CALLS), async (req: Request, res: Response) => {
+    try {
+      const client = getTwilioClient();
+      const accountSid = process.env.TWILIO_ACCOUNT_SID!;
+      const authToken = process.env.TWILIO_AUTH_TOKEN!;
+      const user = req.adminUser!;
+
+      // Fetch recent completed recordings from Twilio (last 50)
+      const recordings = await client.recordings.list({ limit: 50 });
+      const completed = recordings.filter(r => r.status === "completed");
+
+      let created = 0, transcribed = 0, skipped = 0;
+      const results: any[] = [];
+
+      for (const rec of completed) {
+        // Find matching voice call log (recording.callSid is the dial-leg SID)
+        let callLog = null;
+
+        // Try direct match (CallSid stored on our log from webhook)
+        const [direct] = await db.select().from(voiceCallLogs)
+          .where(eq(voiceCallLogs.twilioCallSid, rec.callSid)).limit(1);
+        if (direct) {
+          callLog = direct;
+        } else {
+          // The recording CallSid might be the dial-leg — try to find parent via Twilio API
+          try {
+            const callResource = await client.calls(rec.callSid).fetch();
+            if (callResource.parentCallSid) {
+              const [byParent] = await db.select().from(voiceCallLogs)
+                .where(eq(voiceCallLogs.twilioCallSid, callResource.parentCallSid)).limit(1);
+              if (byParent) callLog = byParent;
+            }
+          } catch (e) {}
+        }
+
+        if (!callLog?.patientId || !callLog.callerUserId) {
+          skipped++;
+          results.push({ recordingSid: rec.sid, status: "skipped", reason: "no linked patient call log" });
+          continue;
+        }
+
+        // Check if a call session already exists for this call log
+        let sessionId = callLog.callSessionId;
+
+        if (!sessionId) {
+          // Create a call session
+          const [pat] = await db.select({
+            firstName: patients.firstName,
+            lastName: patients.lastName,
+            practiceId: patients.practiceId,
+          }).from(patients).where(eq(patients.id, callLog.patientId!)).limit(1);
+
+          const durSecs = parseInt(String(rec.duration), 10) || 0;
+          const callStartedAt = callLog.startedAt || new Date(rec.dateCreated);
+          const callEndedAt = callLog.endedAt || new Date(callStartedAt.getTime() + durSecs * 1000);
+
+          const session = await storage.createCallSession({
+            clinicianId: callLog.callerUserId!,
+            practiceId: pat?.practiceId ?? callLog.clinicId,
+            patientId: callLog.patientId!,
+            patientReference: pat ? `${pat.firstName} ${pat.lastName}` : null,
+            programType: callLog.program || "CCM",
+            callStartedAt,
+            callEndedAt,
+            durationSeconds: durSecs,
+            billableMinutes: Math.ceil(durSecs / 60),
+            status: "recording",
+          });
+          sessionId = session.id;
+          created++;
+
+          // Link back to the voice call log
+          await db.update(voiceCallLogs)
+            .set({ callSessionId: sessionId })
+            .where(eq(voiceCallLogs.id, callLog.id));
+        }
+
+        // Check if transcript already exists
+        const existingTranscript = await storage.getTranscriptByCallSession(sessionId);
+        if (existingTranscript) {
+          results.push({ recordingSid: rec.sid, sessionId, status: "already_transcribed" });
+          continue;
+        }
+
+        // Download and transcribe the recording
+        if (!isTranscriptionConfigured()) {
+          await storage.updateCallSession(sessionId, { status: "completed" });
+          results.push({ recordingSid: rec.sid, sessionId, status: "session_created_no_transcription" });
+          continue;
+        }
+
+        try {
+          const audioUrl = `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Recordings/${rec.sid}.mp3`;
+          const audioRes = await fetch(audioUrl, {
+            headers: {
+              Authorization: "Basic " + Buffer.from(`${accountSid}:${authToken}`).toString("base64"),
+            },
+          });
+
+          if (!audioRes.ok) throw new Error(`Failed to download: ${audioRes.status}`);
+
+          const audioBuffer = Buffer.from(await audioRes.arrayBuffer());
+          console.log(`[Voice] Transcribing recording ${rec.sid} (${audioBuffer.length} bytes)...`);
+
+          const result = await transcribeAudio(audioBuffer, "audio/mpeg");
+
+          await storage.createTranscript({
+            callSessionId: sessionId,
+            content: result.content,
+            segments: JSON.stringify(result.segments),
+            provider: result.provider,
+            languageCode: result.languageCode,
+            confidenceScore: String(result.confidenceScore),
+          });
+
+          await storage.updateCallSession(sessionId, { status: "generating" });
+          transcribed++;
+
+          results.push({ recordingSid: rec.sid, sessionId, status: "transcribed", provider: result.provider });
+        } catch (e: any) {
+          console.error(`[Voice] Failed to transcribe recording ${rec.sid}:`, e.message);
+          await storage.updateCallSession(sessionId, { status: "completed" });
+          results.push({ recordingSid: rec.sid, sessionId, status: "transcription_failed", error: e.message });
+        }
+      }
+
+      await writeAuditLog(auditFromRequest(req, {
+        action: AuditAction.PHI_READ,
+        resourceType: "twilio_recordings_sync",
+        resourceId: "batch",
+        outcome: "success",
+        phiAccessed: true,
+        details: { total: completed.length, created, transcribed, skipped },
+      }));
+
+      res.json({
+        success: true,
+        summary: { total: completed.length, sessionsCreated: created, transcribed, skipped },
+        results,
+      });
+    } catch (error: any) {
+      console.error("[Voice] Sync Twilio recordings error:", error.message);
+      res.status(500).json({ success: false, message: error.message });
+    }
+  });
+
+  // ────────────────────────────────────────────────────────────────────────
   // GET /api/voice/clinic-phones — List phone configs for user's clinics
   // ────────────────────────────────────────────────────────────────────────
   app.get("/api/voice/clinic-phones", adminAuth, requirePermission(Permission.MAKE_VOICE_CALLS), async (req: Request, res: Response) => {

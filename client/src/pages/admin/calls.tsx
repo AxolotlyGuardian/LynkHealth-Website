@@ -5,8 +5,9 @@ import { adminFetch } from "@/lib/admin-auth";
 import CallRecorder from "@/components/admin/CallRecorder";
 import {
   Mic, FileText, Clock, CheckCircle2, AlertCircle, Loader2,
-  ChevronLeft, ChevronRight, Plus, Pen, Save, ArrowRight, Upload, Download, Search, X, Calendar, Trash2,
+  ChevronLeft, ChevronRight, Plus, Pen, Save, ArrowRight, Upload, Download, Search, X, Calendar, Trash2, RefreshCw,
 } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
 
 interface CallSession {
   id: number;
@@ -168,6 +169,7 @@ function StatusBadge({ status }: { status: string }) {
 }
 
 export default function CallsPage({ practices }: CallsPageProps) {
+  const { toast } = useToast();
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [sessions, setSessions] = useState<CallSession[]>([]);
   const [selectedSession, setSelectedSession] = useState<CallSession | null>(null);
@@ -177,6 +179,7 @@ export default function CallsPage({ practices }: CallsPageProps) {
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [config, setConfig] = useState<{ transcriptionAvailable: boolean; soapGenerationAvailable: boolean } | null>(null);
+  const [syncing, setSyncing] = useState(false);
 
   // New call form state
   const [newCallPatient, setNewCallPatient] = useState("");
@@ -253,6 +256,28 @@ export default function CallsPage({ practices }: CallsPageProps) {
       console.error("Failed to load call sessions:", err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const syncFromTwilio = async () => {
+    setSyncing(true);
+    try {
+      const res = await adminFetch("/api/voice/sync-twilio-recordings", { method: "POST" });
+      const data = await res.json();
+      if (data.success) {
+        const { sessionsCreated, transcribed, skipped, total } = data.summary;
+        toast({
+          title: "Twilio sync complete",
+          description: `${total} recording(s) found — ${sessionsCreated} session(s) created, ${transcribed} transcribed, ${skipped} skipped.`,
+        });
+        loadSessions();
+      } else {
+        toast({ title: "Sync failed", description: data.message, variant: "destructive" });
+      }
+    } catch (e: any) {
+      toast({ title: "Sync failed", description: e.message, variant: "destructive" });
+    } finally {
+      setSyncing(false);
     }
   };
 
@@ -812,6 +837,10 @@ export default function CallsPage({ practices }: CallsPageProps) {
           <div className="flex-1" />
 
           <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={syncFromTwilio} disabled={syncing} className="gap-1.5 text-xs rounded-full border-blue-200 text-blue-700 hover:bg-blue-50">
+              {syncing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+              {syncing ? "Syncing..." : "Sync Twilio"}
+            </Button>
             <Button variant="outline" size="sm" onClick={() => { resetImport(); setViewMode("import"); }} className="gap-1.5 text-xs rounded-full">
               <Upload className="w-3.5 h-3.5" />
               Import
