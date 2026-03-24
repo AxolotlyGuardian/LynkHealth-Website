@@ -647,8 +647,8 @@ export function registerVoiceRoutes(app: Express) {
     try {
       const { clinicId, twilioPhoneNumber, twilioPhoneSid, cnamDisplayName, phoneLabel, isDefaultOutbound, inboundRouting, inboundRingGroup, voicemailGreetingUrl } = req.body;
 
-      if (!clinicId || !twilioPhoneNumber) {
-        return res.status(400).json({ success: false, message: "clinicId and twilioPhoneNumber are required" });
+      if (!twilioPhoneNumber) {
+        return res.status(400).json({ success: false, message: "twilioPhoneNumber is required" });
       }
 
       const normalized = e164(twilioPhoneNumber);

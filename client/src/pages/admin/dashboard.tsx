@@ -4572,7 +4572,7 @@ function FinancePage({ practices, currentMonth, currentYear, lynkPracticeId, dep
 }
 
 // ── Phone Setup (Admin) ────────────────────────────────────────────────────
-function PhoneSetupAdmin({ practices }: { practices: any[] }) {
+function PhoneSetupAdmin() {
   const { toast } = useToast();
   const qc = useQueryClient();
   const [showAdd, setShowAdd] = useState(false);
@@ -4582,7 +4582,6 @@ function PhoneSetupAdmin({ practices }: { practices: any[] }) {
     cnamDisplayName: "",
     isDefaultOutbound: true,
     inboundRouting: "ring_assigned_user",
-    clinicId: null as number | null,
   });
 
   const { data, isLoading, refetch } = useQuery<any>({
@@ -4593,7 +4592,6 @@ function PhoneSetupAdmin({ practices }: { practices: any[] }) {
 
   const addPhone = useMutation({
     mutationFn: () => apiRequest("POST", "/api/voice/clinic-phones", {
-      clinicId: form.clinicId,
       twilioPhoneNumber: form.twilioPhoneNumber,
       phoneLabel: form.phoneLabel || "Main Outreach Line",
       cnamDisplayName: form.cnamDisplayName || null,
@@ -4609,7 +4607,7 @@ function PhoneSetupAdmin({ practices }: { practices: any[] }) {
       qc.invalidateQueries({ queryKey: ["/api/voice/clinic-phones"] });
       refetch();
       setShowAdd(false);
-      setForm(f => ({ ...f, twilioPhoneNumber: "", phoneLabel: "Main Outreach Line", cnamDisplayName: "", isDefaultOutbound: true, inboundRouting: "ring_assigned_user" }));
+      setForm({ twilioPhoneNumber: "", phoneLabel: "Main Outreach Line", cnamDisplayName: "", isDefaultOutbound: true, inboundRouting: "ring_assigned_user" });
     },
     onError: (err: any) => toast({ title: "Failed to add phone", description: err.message, variant: "destructive" }),
   });
@@ -4724,17 +4722,6 @@ function PhoneSetupAdmin({ practices }: { practices: any[] }) {
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div>
-              <p className="text-xs text-muted-foreground mb-1">Clinic / Practice <span className="text-red-500">*</span></p>
-              <Select value={form.clinicId ? String(form.clinicId) : ""} onValueChange={v => setForm(f => ({ ...f, clinicId: Number(v) }))}>
-                <SelectTrigger><SelectValue placeholder="Select a clinic…" /></SelectTrigger>
-                <SelectContent>
-                  {practices.map((p: any) => (
-                    <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div>
               <p className="text-xs text-muted-foreground mb-1">Twilio Phone Number <span className="text-red-500">*</span></p>
               <Input
                 placeholder="+15551234567"
@@ -4781,7 +4768,7 @@ function PhoneSetupAdmin({ practices }: { practices: any[] }) {
             <Button variant="outline" onClick={() => setShowAdd(false)}>Cancel</Button>
             <Button
               onClick={() => addPhone.mutate()}
-              disabled={!form.clinicId || !form.twilioPhoneNumber.trim() || addPhone.isPending}
+              disabled={!form.twilioPhoneNumber.trim() || addPhone.isPending}
             >
               {addPhone.isPending ? "Adding…" : "Add Number"}
             </Button>
@@ -5872,7 +5859,7 @@ export default function AdminDashboard() {
 
               {activeTab === "audit" && <AuditTrailViewer />}
 
-              {activeTab === "communications" && <PhoneSetupAdmin practices={practices} />}
+              {activeTab === "communications" && <PhoneSetupAdmin />}
 
               {activeTab === "calendar" && <AdminCalendar practices={practices} />}
 

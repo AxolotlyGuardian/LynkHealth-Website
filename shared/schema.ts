@@ -2047,7 +2047,7 @@ export type InboundRoutingType = typeof INBOUND_ROUTING_TYPES[number];
 
 export const clinicPhoneConfig = pgTable("clinic_phone_config", {
   id: serial("id").primaryKey(),
-  clinicId: integer("clinic_id").notNull(),
+  clinicId: integer("clinic_id"),
   twilioPhoneNumber: text("twilio_phone_number").notNull(),
   twilioPhoneSid: text("twilio_phone_sid"),
   cnamDisplayName: text("cnam_display_name"),
