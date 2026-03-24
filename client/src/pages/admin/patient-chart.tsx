@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, type ReactNode } from "react";
+import { useState, useMemo, useEffect, useCallback, type ReactNode } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { adminFetch } from "@/lib/admin-auth";
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,9 @@ import {
   Eye, Monitor, CreditCard, FolderOpen, MessageSquare, CircleDot, Shield,
   TrendingUp, TrendingDown, Minus, Droplets, Gauge, Package, Truck, Plus, Replace, X,
   Bell, BellOff, Settings, Save, AlertCircle, BarChart3, Trash2, Syringe, FlaskConical, ClipboardList,
+  PhoneCall,
 } from "lucide-react";
+import { PatientContactPanel } from "@/components/voice/PatientContactPanel";
 import { Textarea } from "@/components/ui/textarea";
 import { getApplicableCareGaps as getApplicableCareGapsUtil, categorizeCareGaps, CATEGORY_LABELS, type MIPSCareGap } from "@shared/mips-care-gaps";
 
@@ -34,6 +36,7 @@ interface PatientChartProps {
 export default function PatientChart({ practiceId, patientId, onBack }: PatientChartProps) {
   const [activeTab, setActiveTab] = useState("patient-info");
   const [selectedCarePlan, setSelectedCarePlan] = useState<any>(null);
+  const [showContactPanel, setShowContactPanel] = useState(false);
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -252,11 +255,22 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
             <InfoField icon={Calendar} label="Date of Birth" value={patient.dateOfBirth || "—"} />
             <InfoField icon={User} label="Gender" value={patient.gender ? patient.gender.charAt(0).toUpperCase() + patient.gender.slice(1) : "—"} />
             <div className="flex items-start gap-2">
-              <Phone className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
+              <PhoneCall className="w-3.5 h-3.5 text-slate-400 mt-0.5 shrink-0" />
               <div className="min-w-0">
                 <p className="text-[10px] text-slate-400 uppercase tracking-wide">Phone</p>
                 <div className="flex items-center gap-1">
-                  <p className="text-sm text-slate-700 truncate">{patient.phone || "—"}</p>
+                  {patient.phone ? (
+                    <button
+                      onClick={() => setShowContactPanel(true)}
+                      className="flex items-center gap-1 text-sm font-medium text-blue-600 hover:text-blue-800 hover:underline cursor-pointer group transition-colors"
+                      title="Click to call or text"
+                    >
+                      <Phone className="w-3 h-3 opacity-60 group-hover:opacity-100" />
+                      {patient.phone}
+                    </button>
+                  ) : (
+                    <p className="text-sm text-slate-700">—</p>
+                  )}
                   {patient.phoneNotes && (
                     <span className="relative group">
                       <MessageSquare className="w-3 h-3 text-blue-500 cursor-help" />
@@ -316,6 +330,15 @@ export default function PatientChart({ practiceId, patientId, onBack }: PatientC
         onClose={() => setSelectedCarePlan(null)}
         statusBadge={statusBadge}
       />
+
+      {patient && (
+        <PatientContactPanel
+          open={showContactPanel}
+          onClose={() => setShowContactPanel(false)}
+          patient={patient}
+          patientId={patientId}
+        />
+      )}
     </div>
   );
 }
@@ -4030,6 +4053,7 @@ function CarePlanDialog({ selectedCarePlan, onClose, statusBadge }: any) {
         )}
       </DialogContent>
     </Dialog>
+
   );
 }
 

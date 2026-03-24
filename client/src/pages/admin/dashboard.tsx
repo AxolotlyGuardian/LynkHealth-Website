@@ -11,6 +11,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { adminFetch, getAdminUser, clearAdminAuth } from "@/lib/admin-auth";
 import PatientChart from "./patient-chart";
+import { VoiceProvider, VoicePanel } from "@/components/voice";
 import {
   LayoutDashboard,
   Heart,
@@ -334,7 +335,10 @@ function DrilldownPatientOverlay({ practiceId, patientId, onBack }: { practiceId
     <div className="fixed inset-0 z-50 bg-white flex flex-col">
       <div className="flex-1 overflow-y-auto">
         <div className="p-6">
-          <PatientChart practiceId={practiceId} patientId={patientId} onBack={onBack} />
+          <VoiceProvider>
+            <PatientChart practiceId={practiceId} patientId={patientId} onBack={onBack} />
+            <VoicePanel />
+          </VoiceProvider>
         </div>
       </div>
     </div>
@@ -1339,7 +1343,10 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
 
         <TabsContent value="patients" className="mt-4 space-y-4">
           {patientChartId !== null ? (
-            <PatientChart practiceId={practice.id} patientId={patientChartId} onBack={() => setPatientChartId(null)} />
+            <VoiceProvider>
+              <PatientChart practiceId={practice.id} patientId={patientChartId} onBack={() => setPatientChartId(null)} />
+              <VoicePanel />
+            </VoiceProvider>
           ) : (
             <>
               {enrollmentData && (enrollmentData.totalNewEnrollments > 0 || enrollmentData.deltas?.length > 0) && (
