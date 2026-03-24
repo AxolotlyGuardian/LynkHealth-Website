@@ -45,6 +45,12 @@ function isTwilioConfigured(): boolean {
 
 // ── Twilio request signature validation middleware ─────────────────────────
 function validateTwilioSignature(req: Request, res: Response, next: Function) {
+  // Skip validation in development — Replit dev URLs change frequently,
+  // causing signature mismatches. Validation is enforced in production.
+  if (process.env.NODE_ENV !== "production") {
+    return next();
+  }
+
   const authToken = process.env.TWILIO_AUTH_TOKEN;
   if (!authToken) {
     console.error("[Voice] TWILIO_AUTH_TOKEN not set — cannot validate webhook");
@@ -205,7 +211,9 @@ export function registerVoiceRoutes(app: Express) {
         return res.status(404).json({ success: false, message: "No phone number configured for this clinic" });
       }
 
-      // Create call log entry
+      // Pre-create a call log entry — Twilio CallSid will be filled in by the webhook
+      // once device.connect() is called client-side. We do NOT use client.calls.create()
+      // here to avoid double-calling the patient (REST API + Device SDK simultaneously).
       const [callLog] = await db.insert(voiceCallLogs).values({
         patientId: patientId || null,
         clinicId,
@@ -217,35 +225,16 @@ export function registerVoiceRoutes(app: Express) {
         startedAt: new Date(),
       }).returning();
 
-      // Initiate the call via Twilio — the browser client will connect through device.connect()
-      // The TwiML App webhook (/api/voice/webhook) handles call routing
-      const client = getTwilioClient();
-      const call = await client.calls.create({
-        to: normalizedTo,
-        from: phoneConfig.twilioPhoneNumber,
-        url: `${req.protocol}://${req.headers.host}/api/voice/webhook`,
-        statusCallback: `${req.protocol}://${req.headers.host}/api/voice/status`,
-        statusCallbackEvent: ["initiated", "ringing", "answered", "completed"],
-        statusCallbackMethod: "POST",
-        machineDetection: "Enable",
-      });
-
-      // Update with Twilio Call SID
-      await db.update(voiceCallLogs)
-        .set({ twilioCallSid: call.sid })
-        .where(eq(voiceCallLogs.id, callLog.id));
-
       await writeAuditLog(auditFromRequest(req, {
         action: AuditAction.VOICE_CALL_INITIATED,
         resourceType: "voice_call",
         resourceId: String(callLog.id),
-        details: { callSid: call.sid, clinicId, direction: "outbound" },
+        details: { clinicId, direction: "outbound" },
         phiAccessed: true,
       }));
 
       res.json({
         success: true,
-        callSid: call.sid,
         callLogId: callLog.id,
         fromNumber: phoneConfig.twilioPhoneNumber,
         cnamDisplayName: phoneConfig.cnamDisplayName,
@@ -257,19 +246,49 @@ export function registerVoiceRoutes(app: Express) {
   });
 
   // ────────────────────────────────────────────────────────────────────────
-  // POST /api/voice/webhook — TwiML instructions for outbound calls
+  // POST /api/voice/webhook — TwiML instructions for Device SDK outbound calls
   // ────────────────────────────────────────────────────────────────────────
-  app.post("/api/voice/webhook", validateTwilioSignature, (req: Request, res: Response) => {
+  app.post("/api/voice/webhook", validateTwilioSignature, async (req: Request, res: Response) => {
     const VoiceResponse = twilio.twiml.VoiceResponse;
     const twiml = new VoiceResponse();
 
-    const toNumber = req.body.To;
-    const fromNumber = req.body.From;
+    // Custom params from device.connect() arrive in req.body.
+    // req.body.To from Twilio is the TwiML App SID — actual number is in PhoneTo.
+    const toNumber = req.body.PhoneTo || req.body.To;
+    const clinicId = req.body.ClinicId ? parseInt(req.body.ClinicId, 10) : null;
+    const callLogId = req.body.CallLogId ? parseInt(req.body.CallLogId, 10) : null;
     const callSid = req.body.CallSid;
 
-    if (toNumber) {
-      // Outbound: connect browser client to PSTN number
-      const dial = twiml.dial({ callerId: fromNumber, timeout: 30 });
+    // Link the Twilio CallSid to our pre-created call log entry
+    if (callLogId && callSid) {
+      try {
+        await db.update(voiceCallLogs)
+          .set({ twilioCallSid: callSid, status: "ringing", updatedAt: new Date() })
+          .where(eq(voiceCallLogs.id, callLogId));
+      } catch (e) {
+        console.error("[Voice] Failed to update call log in webhook:", e);
+      }
+    }
+
+    // Look up the outbound caller ID
+    let callerId = req.body.From as string;
+    if (clinicId) {
+      try {
+        const phoneConfig = await getClinicPhoneForOutbound(clinicId);
+        if (phoneConfig?.twilioPhoneNumber) callerId = phoneConfig.twilioPhoneNumber;
+      } catch (e) {}
+    }
+
+    // Only dial actual phone numbers (not TwiML App SIDs starting with AP)
+    const isPhoneNumber = toNumber && !String(toNumber).startsWith("AP");
+    if (isPhoneNumber) {
+      const dial = twiml.dial({
+        callerId,
+        timeout: 30,
+        record: "record-from-answer",
+        statusCallback: `${req.protocol}://${req.headers.host}/api/voice/status`,
+        statusCallbackEvent: ["ringing", "answered", "completed"],
+      } as any);
       dial.number(toNumber);
     } else {
       twiml.say("Sorry, we could not connect your call. Please try again.");

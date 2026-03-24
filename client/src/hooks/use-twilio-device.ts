@@ -227,17 +227,18 @@ export function useTwilioDevice() {
 
       const data = await res.json();
 
-      // Connect via the Twilio Device
+      // Connect via the Twilio Device SDK (this is the actual call)
+      // Use PhoneTo to avoid conflict with Twilio's standard To param (TwiML App SID)
       const call = await deviceRef.current.connect({
         params: {
-          To: params.toNumber,
+          PhoneTo: params.toNumber,
           PatientId: String(params.patientId || ""),
           ClinicId: String(params.clinicId),
+          CallLogId: String(data.callLogId || ""),
         },
       });
 
       attachCallListeners(call, "outbound", {
-        callSid: data.callSid,
         callLogId: data.callLogId,
         toNumber: params.toNumber,
         fromNumber: data.fromNumber,
