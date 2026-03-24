@@ -4572,7 +4572,7 @@ function FinancePage({ practices, currentMonth, currentYear, lynkPracticeId, dep
 }
 
 // ── Phone Setup (Admin) ────────────────────────────────────────────────────
-function PhoneSetupAdmin() {
+function PhoneSetupAdmin({ practices }: { practices: any[] }) {
   const { toast } = useToast();
   const qc = useQueryClient();
   const [showAdd, setShowAdd] = useState(false);
@@ -4724,6 +4724,17 @@ function PhoneSetupAdmin() {
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div>
+              <p className="text-xs text-muted-foreground mb-1">Clinic / Practice <span className="text-red-500">*</span></p>
+              <Select value={form.clinicId ? String(form.clinicId) : ""} onValueChange={v => setForm(f => ({ ...f, clinicId: Number(v) }))}>
+                <SelectTrigger><SelectValue placeholder="Select a clinic…" /></SelectTrigger>
+                <SelectContent>
+                  {practices.map((p: any) => (
+                    <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
               <p className="text-xs text-muted-foreground mb-1">Twilio Phone Number <span className="text-red-500">*</span></p>
               <Input
                 placeholder="+15551234567"
@@ -4770,7 +4781,7 @@ function PhoneSetupAdmin() {
             <Button variant="outline" onClick={() => setShowAdd(false)}>Cancel</Button>
             <Button
               onClick={() => addPhone.mutate()}
-              disabled={!form.twilioPhoneNumber.trim() || addPhone.isPending}
+              disabled={!form.clinicId || !form.twilioPhoneNumber.trim() || addPhone.isPending}
             >
               {addPhone.isPending ? "Adding…" : "Add Number"}
             </Button>
@@ -5861,7 +5872,7 @@ export default function AdminDashboard() {
 
               {activeTab === "audit" && <AuditTrailViewer />}
 
-              {activeTab === "communications" && <PhoneSetupAdmin />}
+              {activeTab === "communications" && <PhoneSetupAdmin practices={practices} />}
 
               {activeTab === "calendar" && <AdminCalendar practices={practices} />}
 
