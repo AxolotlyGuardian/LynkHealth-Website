@@ -274,12 +274,21 @@ export function registerVoiceRoutes(app: Express) {
 
     // Look up the outbound caller ID
     let callerId = req.body.From as string;
-    if (clinicId) {
-      try {
-        const phoneConfig = await getClinicPhoneForOutbound(clinicId);
-        if (phoneConfig?.twilioPhoneNumber) callerId = phoneConfig.twilioPhoneNumber;
-      } catch (e) {}
+    const callerIdSource = { original: callerId, resolved: "", reason: "" };
+    try {
+      const phoneConfig = await getClinicPhoneForOutbound(clinicId || -1);
+      if (phoneConfig?.twilioPhoneNumber) {
+        callerId = phoneConfig.twilioPhoneNumber;
+        callerIdSource.resolved = callerId;
+        callerIdSource.reason = `clinicPhoneConfig id=${phoneConfig.id}`;
+      } else {
+        callerIdSource.reason = "no phone config found — using From identity (may fail)";
+      }
+    } catch (e: any) {
+      callerIdSource.reason = `lookup error: ${e.message}`;
     }
+
+    console.log(`[Voice] Webhook callerId: original="${callerIdSource.original}" → resolved="${callerId}" (${callerIdSource.reason}) | to="${toNumber}" | clinicId=${clinicId}`);
 
     // Only dial actual phone numbers (not TwiML App SIDs starting with AP)
     const isPhoneNumber = toNumber && !String(toNumber).startsWith("AP");
