@@ -65,15 +65,15 @@ export function PostCallLoggingForm() {
   const [nextDate, setNextDate] = useState("");
   const [nextTime, setNextTime] = useState("");
 
-  if (!showPostCallForm || !activeCall) return null;
-
-  const isUnsuccessful = UNSUCCESSFUL_OUTCOMES.includes(outcome);
-
-  // Capture duration once at form open — don't recompute while the user types
+  // Capture duration once at form open — must be before any early return (Rules of Hooks)
   const durationSeconds = useMemo(() => {
     if (!activeCall?.startTime) return 0;
     return Math.max(1, Math.round((Date.now() - activeCall.startTime.getTime()) / 1000));
   }, []);
+
+  if (!showPostCallForm || !activeCall) return null;
+
+  const isUnsuccessful = UNSUCCESSFUL_OUTCOMES.includes(outcome);
 
   const handleSave = async () => {
     if (!outcome) {
