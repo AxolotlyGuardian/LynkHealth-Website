@@ -19,6 +19,7 @@ import { tcSyncLog, schedulerLog } from "@shared/schema";
 import { runFullSync, runRevenueSync, getSyncStatus } from "./thoroughcare-sync";
 import { storage } from "./storage";
 import { eq, and, lt } from "drizzle-orm";
+import { syncTwilioRecordings } from "./twilio-sync";
 
 // ── Logging helper ────────────────────────────────────────────────────────────
 
@@ -117,7 +118,22 @@ const nightlyRevenueSync = withLock("nightly_revenue_sync", async () => {
 });
 
 /**
- * Job 3: Session cleanup
+ * Job 3: Twilio recording sync
+ * Runs every 5 minutes.
+ * Pulls completed recordings from Twilio, creates call sessions, and transcribes.
+ * This is the reliable alternative to Twilio webhooks (which require a stable public URL).
+ */
+const twilioRecordingSync = withLock("twilio_recording_sync", async () => {
+  const result = await syncTwilioRecordings();
+  if (result.sessionsCreated > 0 || result.transcribed > 0) {
+    console.log(
+      `[TwilioSync] Sync complete — ${result.sessionsCreated} session(s) created, ${result.transcribed} transcribed, ${result.skipped} skipped`
+    );
+  }
+});
+
+/**
+ * Job 4: Session cleanup
  * Runs every 5 minutes.
  * Removes expired and inactive sessions (HIPAA automatic logoff requirement).
  */
@@ -167,8 +183,13 @@ export function initializeScheduler() {
     name: "nightly_revenue_sync",
   });
 
-  // Session cleanup — every 5 minutes
-  cron.schedule("*/5 * * * *", sessionCleanup, {
+  // Twilio recording sync — every 5 minutes
+  cron.schedule("*/5 * * * *", twilioRecordingSync, {
+    name: "twilio_recording_sync",
+  });
+
+  // Session cleanup — every 5 minutes (offset by 2 min to avoid collision)
+  cron.schedule("2-59/5 * * * *", sessionCleanup, {
     name: "session_cleanup",
   });
 
@@ -181,6 +202,7 @@ export function initializeScheduler() {
   console.log("[Scheduler] Jobs registered:");
   console.log("  ✓ Nightly TC sync         — 2:00 AM ET daily");
   console.log("  ✓ Nightly revenue sync    — 2:30 AM ET daily");
+  console.log("  ✓ Twilio recording sync   — every 5 minutes");
   console.log("  ✓ Session cleanup         — every 5 minutes");
   console.log("  ✓ Audit log retention     — Sunday 4:00 AM ET");
 }
@@ -197,6 +219,9 @@ export async function triggerJob(jobName: string): Promise<{ success: boolean; m
     case "nightly_revenue_sync":
       await nightlyRevenueSync();
       return { success: true, message: "Revenue sync triggered successfully" };
+    case "twilio_recording_sync":
+      await twilioRecordingSync();
+      return { success: true, message: "Twilio recording sync triggered successfully" };
     case "session_cleanup":
       await sessionCleanup();
       return { success: true, message: "Session cleanup triggered successfully" };
@@ -214,6 +239,7 @@ export function getSchedulerStatus() {
     registeredJobs: [
       { name: "nightly_tc_sync", schedule: "0 2 * * *", description: "Nightly ThoroughCare full sync at 2:00 AM ET" },
       { name: "nightly_revenue_sync", schedule: "30 2 * * *", description: "Nightly revenue sync at 2:30 AM ET" },
+      { name: "twilio_recording_sync", schedule: "*/5 * * * *", description: "Twilio recording auto-sync every 5 minutes" },
       { name: "session_cleanup", schedule: "*/5 * * * *", description: "Session cleanup every 5 minutes" },
       { name: "audit_log_retention", schedule: "0 4 * * 0", description: "Audit log retention check Sunday 4:00 AM ET" },
     ],
