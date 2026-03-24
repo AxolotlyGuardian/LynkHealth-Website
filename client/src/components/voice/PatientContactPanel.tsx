@@ -65,8 +65,9 @@ export function PatientContactPanel({ open, onClose, patient, patientId, initial
   const sendSms = useMutation({
     mutationFn: () => apiRequest("POST", "/api/messaging/send", {
       patientId: Number(pid),
+      clinicId: selectedClinicId ?? clinicPhones[0]?.clinicId ?? clinicPhones[0]?.id,
       toNumber: patient.phone,
-      body: smsBody.trim(),
+      messageText: smsBody.trim(),
     }).then(r => r.json()),
     onSuccess: (res: any) => {
       if (!res.success) { toast({ title: "Failed to send", description: res.message, variant: "destructive" }); return; }

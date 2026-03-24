@@ -12,7 +12,7 @@ import type { Express, Request, Response } from "express";
 import twilio from "twilio";
 import { db } from "./db";
 import { messageLogs, clinicPhoneConfig, patients, userPracticeAssignments } from "@shared/schema";
-import { eq, and, desc, sql } from "drizzle-orm";
+import { eq, and, desc, sql, isNull } from "drizzle-orm";
 import { adminAuth } from "./admin-routes";
 import { requirePermission, Permission } from "./rbac";
 import { writeAuditLog, auditFromRequest, AuditAction } from "./audit";
@@ -66,12 +66,25 @@ async function getClinicByTwilioNumber(number: string) {
 }
 
 async function getClinicPhoneForOutbound(clinicId: number) {
+  // 1. Clinic-specific default outbound
   const [config] = await db.select().from(clinicPhoneConfig)
     .where(and(eq(clinicPhoneConfig.clinicId, clinicId), eq(clinicPhoneConfig.isDefaultOutbound, true))).limit(1);
   if (config) return config;
-  const [fallback] = await db.select().from(clinicPhoneConfig)
+
+  // 2. Any number for this clinic
+  const [clinicFallback] = await db.select().from(clinicPhoneConfig)
     .where(eq(clinicPhoneConfig.clinicId, clinicId)).limit(1);
-  return fallback || null;
+  if (clinicFallback) return clinicFallback;
+
+  // 3. Global default outbound (clinic_id IS NULL) — shared/unassigned phone
+  const [globalDefault] = await db.select().from(clinicPhoneConfig)
+    .where(and(isNull(clinicPhoneConfig.clinicId), eq(clinicPhoneConfig.isDefaultOutbound, true))).limit(1);
+  if (globalDefault) return globalDefault;
+
+  // 4. Any global phone
+  const [anyGlobal] = await db.select().from(clinicPhoneConfig)
+    .where(isNull(clinicPhoneConfig.clinicId)).limit(1);
+  return anyGlobal || null;
 }
 
 async function lookupPatientByPhone(phone: string) {
