@@ -15,6 +15,7 @@ import { voiceCallLogs, patients } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import { storage } from "./storage";
 import { transcribePhoneAudio, isTranscriptionConfigured } from "./transcription-service";
+import { downloadTwilioRecording } from "./twilio-recording-crypto";
 
 let _twilioClient: twilio.Twilio | null = null;
 
@@ -41,9 +42,6 @@ export async function syncTwilioRecordings(): Promise<SyncResult> {
     console.log("[TwilioSync] Twilio not configured — skipping sync");
     return { total: 0, sessionsCreated: 0, transcribed: 0, skipped: 0, details: [] };
   }
-
-  const accountSid = process.env.TWILIO_ACCOUNT_SID!;
-  const authToken = process.env.TWILIO_AUTH_TOKEN!;
 
   // Fetch the 50 most recent recordings from Twilio
   const recordings = await client.recordings.list({ limit: 50 });
@@ -137,16 +135,9 @@ export async function syncTwilioRecordings(): Promise<SyncResult> {
     }
 
     try {
-      const audioUrl = `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Recordings/${rec.sid}.mp3`;
-      const audioRes = await fetch(audioUrl, {
-        headers: {
-          Authorization: "Basic " + Buffer.from(`${accountSid}:${authToken}`).toString("base64"),
-        },
-      });
-
-      if (!audioRes.ok) throw new Error(`Download failed: HTTP ${audioRes.status}`);
-
-      const audioBuffer = Buffer.from(await audioRes.arrayBuffer());
+      // Download + decrypt if the recording is encrypted with our RSA public key
+      const encryptionDetails = (rec as any).encryptionDetails ?? null;
+      const audioBuffer = await downloadTwilioRecording(rec.sid, encryptionDetails);
       console.log(`[TwilioSync] Transcribing ${rec.sid} (${audioBuffer.length} bytes) with nova-2-phonecall…`);
 
       const result = await transcribePhoneAudio(audioBuffer, "audio/mpeg");

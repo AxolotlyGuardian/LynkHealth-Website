@@ -20,6 +20,7 @@ import { writeAuditLog, auditFromRequest, AuditAction, getClientIp } from "./aud
 import { storage } from "./storage";
 import { transcribeAudio, transcribePhoneAudio, isTranscriptionConfigured } from "./transcription-service";
 import { syncTwilioRecordings } from "./twilio-sync";
+import { downloadTwilioRecording, isRecordingDecryptionConfigured } from "./twilio-recording-crypto";
 
 // ── Twilio client (lazy-init so server starts even without creds) ──────────
 let _twilioClient: twilio.Twilio | null = null;
@@ -909,31 +910,24 @@ export function registerVoiceRoutes(app: Express) {
       if (!session) return res.status(404).json({ message: "Session not found" });
       if (!session.twilioRecordingSid) return res.status(404).json({ message: "No recording for this session" });
 
-      const accountSid = process.env.TWILIO_ACCOUNT_SID!;
-      const authToken = process.env.TWILIO_AUTH_TOKEN!;
-      const audioUrl = `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Recordings/${session.twilioRecordingSid}.mp3`;
-
-      const twilioRes = await fetch(audioUrl, {
-        headers: {
-          Authorization: "Basic " + Buffer.from(`${accountSid}:${authToken}`).toString("base64"),
-        },
-      });
-
-      if (!twilioRes.ok) {
-        return res.status(twilioRes.status).json({ message: `Twilio returned ${twilioRes.status}` });
+      // Fetch recording metadata from Twilio to check for encryption
+      const client = getTwilioClient();
+      let encryptionDetails: any = null;
+      try {
+        const recResource = await client.recordings(session.twilioRecordingSid).fetch();
+        encryptionDetails = (recResource as any).encryptionDetails ?? null;
+      } catch (_) {
+        // If metadata fetch fails, proceed without decryption (unencrypted recording)
       }
+
+      // Download + decrypt if encrypted
+      const audioBuffer = await downloadTwilioRecording(session.twilioRecordingSid, encryptionDetails);
 
       res.setHeader("Content-Type", "audio/mpeg");
       res.setHeader("Content-Disposition", `inline; filename="call-${sessionId}.mp3"`);
       res.setHeader("Cache-Control", "private, max-age=3600");
-
-      const contentLength = twilioRes.headers.get("content-length");
-      if (contentLength) res.setHeader("Content-Length", contentLength);
-
-      // Stream the audio body directly to the client
-      const { Readable } = await import("stream");
-      const nodeReadable = Readable.fromWeb(twilioRes.body as any);
-      nodeReadable.pipe(res);
+      res.setHeader("Content-Length", String(audioBuffer.length));
+      res.send(audioBuffer);
 
       await writeAuditLog(auditFromRequest(req, {
         action: AuditAction.PHI_READ,
@@ -963,25 +957,17 @@ export function registerVoiceRoutes(app: Express) {
       if (!session) return res.status(404).json({ message: "Session not found" });
       if (!session.twilioRecordingSid) return res.status(400).json({ message: "No Twilio recording attached to this session" });
 
-      const accountSid = process.env.TWILIO_ACCOUNT_SID!;
-      const authToken = process.env.TWILIO_AUTH_TOKEN!;
-
       // Delete old transcript
       await db.delete(transcripts).where(eq(transcripts.callSessionId, sessionId));
 
-      // Download the recording from Twilio
-      const audioUrl = `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Recordings/${session.twilioRecordingSid}.mp3`;
-      const audioRes = await fetch(audioUrl, {
-        headers: {
-          Authorization: "Basic " + Buffer.from(`${accountSid}:${authToken}`).toString("base64"),
-        },
-      });
+      // Fetch metadata to check for encryption, then download + decrypt
+      let encryptionDetails: any = null;
+      try {
+        const recResource = await getTwilioClient().recordings(session.twilioRecordingSid!).fetch();
+        encryptionDetails = (recResource as any).encryptionDetails ?? null;
+      } catch (_) {}
 
-      if (!audioRes.ok) {
-        return res.status(502).json({ message: `Failed to download recording from Twilio: ${audioRes.status}` });
-      }
-
-      const audioBuffer = Buffer.from(await audioRes.arrayBuffer());
+      const audioBuffer = await downloadTwilioRecording(session.twilioRecordingSid!, encryptionDetails);
       console.log(`[Voice] Re-transcribing session ${sessionId} (${audioBuffer.length} bytes) with nova-2-phonecall`);
 
       await storage.updateCallSession(sessionId, { status: "transcribing" });
