@@ -558,10 +558,12 @@ function ProvidersTab({ practiceId }: { practiceId: number }) {
 
   // ── NPI Provider Import state ────────────────────────
   const [showImport, setShowImport] = useState(false);
-  const [importQuery, setImportQuery] = useState("");
+  const [importLastName, setImportLastName] = useState("");
+  const [importFirstName, setImportFirstName] = useState("");
   const [importState, setImportState] = useState("");
   const [importSearching, setImportSearching] = useState(false);
   const [importResults, setImportResults] = useState<any[]>([]);
+  const [importTotalCount, setImportTotalCount] = useState(0);
   const [importSearched, setImportSearched] = useState(false);
   const [selectedNpis, setSelectedNpis] = useState<Set<string>>(new Set());
   const [importSaving, setImportSaving] = useState(false);
@@ -585,34 +587,31 @@ function ProvidersTab({ practiceId }: { practiceId: number }) {
     },
   });
 
-  const openImport = async () => {
-    const practiceName = profileData?.practice?.name ?? "";
+  const openImport = () => {
     const practiceState = profileData?.profile?.state ?? "";
-    setImportQuery(practiceName);
+    setImportLastName(""); setImportFirstName("");
     setImportState(practiceState);
-    setImportResults([]); setImportSearched(false); setSelectedNpis(new Set());
+    setImportResults([]); setImportSearched(false); setImportTotalCount(0); setSelectedNpis(new Set());
     setShowImport(true);
-    if (practiceName) {
-      setImportSearching(true);
-      try {
-        const params = new URLSearchParams({ org: practiceName, ...(practiceState ? { state: practiceState } : {}) });
-        const r = await adminFetch(`/api/admin/npi-providers-lookup?${params}`);
-        const d = await r.json();
-        setImportResults(d.results || []);
-      } catch { /* ignore */ }
-      setImportSearching(false); setImportSearched(true);
-    }
   };
 
   const handleImportSearch = async () => {
-    if (!importQuery.trim()) return;
+    if (!importLastName.trim()) return;
     setImportSearching(true); setImportSearched(false); setSelectedNpis(new Set());
     try {
-      const params = new URLSearchParams({ org: importQuery.trim(), ...(importState ? { state: importState } : {}) });
+      const params = new URLSearchParams({
+        last_name: importLastName.trim(),
+        ...(importFirstName.trim() ? { first_name: importFirstName.trim() } : {}),
+        ...(importState.trim() ? { state: importState.trim().toUpperCase() } : {}),
+      });
       const r = await adminFetch(`/api/admin/npi-providers-lookup?${params}`);
+      if (!r.ok) { const d = await r.json(); throw new Error(d.message || "Search failed"); }
       const d = await r.json();
       setImportResults(d.results || []);
-    } catch { toast({ title: "Search failed", variant: "destructive" }); }
+      setImportTotalCount(d.totalCount || 0);
+    } catch (e: any) {
+      toast({ title: "Search failed", description: e.message, variant: "destructive" });
+    }
     setImportSearching(false); setImportSearched(true);
   };
 
@@ -721,22 +720,32 @@ function ProvidersTab({ practiceId }: { practiceId: number }) {
             </DialogTitle>
           </DialogHeader>
 
+          <p className="text-xs text-slate-500">Search by provider last name. Narrow results by adding a first name or filtering by state (2-letter code).</p>
+
           <div className="flex gap-2">
             <Input
-              placeholder="Organization / practice name"
-              value={importQuery}
-              onChange={e => setImportQuery(e.target.value)}
+              placeholder="Last name *"
+              value={importLastName}
+              onChange={e => setImportLastName(e.target.value)}
               onKeyDown={e => e.key === "Enter" && handleImportSearch()}
               className="flex-1"
             />
             <Input
-              placeholder="State (optional)"
+              placeholder="First name"
+              value={importFirstName}
+              onChange={e => setImportFirstName(e.target.value)}
+              onKeyDown={e => e.key === "Enter" && handleImportSearch()}
+              className="flex-1"
+            />
+            <Input
+              placeholder="State"
               value={importState}
               onChange={e => setImportState(e.target.value)}
-              className="w-24"
+              onKeyDown={e => e.key === "Enter" && handleImportSearch()}
+              className="w-20"
               maxLength={2}
             />
-            <Button variant="outline" size="sm" onClick={handleImportSearch} disabled={importSearching || !importQuery.trim()}>
+            <Button variant="outline" size="sm" onClick={handleImportSearch} disabled={importSearching || !importLastName.trim()}>
               {importSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
             </Button>
           </div>
@@ -746,13 +755,17 @@ function ProvidersTab({ practiceId }: { practiceId: number }) {
           )}
 
           {!importSearching && importSearched && importResults.length === 0 && (
-            <p className="text-sm text-slate-500 text-center py-6">No individual providers found for this organization name.</p>
+            <p className="text-sm text-slate-500 text-center py-6">No providers found. Try a different last name or remove the state filter.</p>
           )}
 
           {!importSearching && importResults.length > 0 && (
             <div className="flex-1 overflow-hidden flex flex-col gap-2">
               <div className="flex items-center justify-between text-xs text-slate-500">
-                <span>{importResults.length} result{importResults.length !== 1 ? "s" : ""} · {newOnes.length} new · {selectedNpis.size} selected</span>
+                <span>
+                  {importResults.length} result{importResults.length !== 1 ? "s" : ""}
+                  {importTotalCount > importResults.length ? ` (${importTotalCount} total — refine search to see more)` : ""}
+                  {" · "}{newOnes.length} new · {selectedNpis.size} selected
+                </span>
                 <button onClick={toggleSelectAll} className="text-blue-600 hover:underline">
                   {allNewSelected ? "Deselect all" : "Select all new"}
                 </button>

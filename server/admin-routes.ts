@@ -1012,18 +1012,21 @@ export async function registerAdminRoutes(app: Express) {
     }
   });
 
-  // Search for individual providers (NPI-1) by organization/practice name
+  // Search for individual providers (NPI-1) by name
+  // Uses last_name (required) + optional first_name + optional state
   app.get("/api/admin/npi-providers-lookup", adminAuth, requirePermission(Permission.MANAGE_PRACTICES), async (req, res) => {
     try {
-      const orgName = (req.query.org as string || "").trim();
-      const state  = (req.query.state as string || "").trim();
-      if (!orgName) return res.status(400).json({ success: false, message: "org is required" });
+      const lastName  = (req.query.last_name as string || "").trim();
+      const firstName = (req.query.first_name as string || "").trim();
+      const state     = (req.query.state as string || "").trim();
+      if (!lastName) return res.status(400).json({ success: false, message: "last_name is required" });
 
       const params = new URLSearchParams({
         enumeration_type: "NPI-1",
-        organization_name: orgName,
-        limit: "200",
+        last_name: lastName,
+        limit: "50",
         version: "2.1",
+        ...(firstName ? { first_name: firstName } : {}),
         ...(state ? { state } : {}),
       });
 
@@ -1031,6 +1034,10 @@ export async function registerAdminRoutes(app: Express) {
       const npiRes = await fetch(url);
       if (!npiRes.ok) throw new Error(`NPPES returned ${npiRes.status}`);
       const npiData = await npiRes.json() as any;
+
+      if (npiData.Errors) {
+        return res.status(400).json({ success: false, message: npiData.Errors[0]?.description || "NPPES error" });
+      }
 
       function mapProviderType(credential: string, taxonomyCode: string): string {
         const cred = (credential || "").toUpperCase().replace(/[^A-Z]/g, "");
@@ -1040,7 +1047,6 @@ export async function registerAdminRoutes(app: Express) {
         const tax = (taxonomyCode || "").slice(0, 3);
         if (tax === "207" || tax === "208") return "physician";
         if (tax === "363" || tax === "364") return "np";
-        if (tax === "363A") return "pa";
         return "other";
       }
 
@@ -1060,7 +1066,7 @@ export async function registerAdminRoutes(app: Express) {
         };
       }).filter((r: any) => r.name && r.status === "active");
 
-      res.json({ success: true, results });
+      res.json({ success: true, results, totalCount: npiData.result_count || results.length });
     } catch (error: any) {
       console.error("[NPI Providers Lookup] Error:", error.message);
       res.status(500).json({ success: false, message: "NPI providers lookup failed" });
