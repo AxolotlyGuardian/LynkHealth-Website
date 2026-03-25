@@ -11,7 +11,7 @@
 
 import twilio from "twilio";
 import { db } from "./db";
-import { voiceCallLogs, patients } from "@shared/schema";
+import { voiceCallLogs, patients, adminUsers } from "@shared/schema";
 import { eq } from "drizzle-orm";
 import { storage } from "./storage";
 import { transcribePhoneAudio, isTranscriptionConfigured } from "./transcription-service";
@@ -140,7 +140,26 @@ export async function syncTwilioRecordings(): Promise<SyncResult> {
       const audioBuffer = await downloadTwilioRecording(rec.sid, encryptionDetails);
       console.log(`[TwilioSync] Transcribing ${rec.sid} (${audioBuffer.length} bytes) with nova-2-phonecall…`);
 
-      const result = await transcribePhoneAudio(audioBuffer, "audio/mpeg");
+      // Resolve real names for speaker labels
+      let callerName: string | undefined;
+      let patientName: string | undefined;
+
+      if (callLog.callerUserId) {
+        const [caller] = await db.select({ name: adminUsers.name })
+          .from(adminUsers).where(eq(adminUsers.id, callLog.callerUserId)).limit(1);
+        callerName = caller?.name ?? undefined;
+      }
+
+      if (callLog.patientId) {
+        const [pat2] = await db.select({ firstName: patients.firstName, lastName: patients.lastName })
+          .from(patients).where(eq(patients.id, callLog.patientId)).limit(1);
+        patientName = pat2 ? `${pat2.firstName} ${pat2.lastName}` : undefined;
+      }
+
+      const result = await transcribePhoneAudio(audioBuffer, "audio/mpeg", {
+        channel0: callerName,
+        channel1: patientName,
+      });
 
       await storage.createTranscript({
         callSessionId: sessionId,

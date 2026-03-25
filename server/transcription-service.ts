@@ -222,7 +222,11 @@ async function transcribeWithOpenAI(wavBuffer: Buffer): Promise<TranscriptionRes
  * giving perfect speaker separation without acoustic diarization guesswork.
  * Falls back to mono diarization for older mono recordings.
  */
-export async function transcribePhoneAudio(audioBuffer: Buffer, mimeType: string = "audio/mpeg"): Promise<TranscriptionResult> {
+export async function transcribePhoneAudio(
+  audioBuffer: Buffer,
+  mimeType: string = "audio/mpeg",
+  speakerNames?: { channel0?: string; channel1?: string },
+): Promise<TranscriptionResult> {
   const apiKey = process.env.DEEPGRAM_API_KEY || process.env.DEEPGRAM_API_SECRET;
   if (!apiKey) throw new Error("DEEPGRAM_API_KEY is required for transcription");
 
@@ -261,9 +265,12 @@ export async function transcribePhoneAudio(audioBuffer: Buffer, mimeType: string
   console.log(`[Transcription] nova-2-phonecall: channels=${channels.length}, dual=${isDualChannel}`);
 
   if (isDualChannel) {
-    // ── Dual-channel path: channel 0 = Nurse, channel 1 = Patient ──────
-    // Merge words from both channels sorted by timestamp
-    const SPEAKER_LABELS = ["Nurse", "Patient"];
+    // ── Dual-channel path: channel 0 = Nurse/caller, channel 1 = Patient ──
+    // Use provided names if available, otherwise fall back to role labels
+    const SPEAKER_LABELS = [
+      speakerNames?.channel0 || "Nurse",
+      speakerNames?.channel1 || "Patient",
+    ];
     type WordWithChannel = { word: string; punctuated_word?: string; start: number; end: number; channel: number };
     const allWords: WordWithChannel[] = [];
 

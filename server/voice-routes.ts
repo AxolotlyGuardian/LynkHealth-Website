@@ -12,7 +12,7 @@
 import type { Express, Request, Response } from "express";
 import twilio from "twilio";
 import { db } from "./db";
-import { clinicPhoneConfig, voiceCallLogs, voiceCallSchedules, patients, userPracticeAssignments, timeLogs, callSessions, transcripts } from "@shared/schema";
+import { clinicPhoneConfig, voiceCallLogs, voiceCallSchedules, patients, adminUsers, userPracticeAssignments, timeLogs, callSessions, transcripts } from "@shared/schema";
 import { eq, and, sql, isNull } from "drizzle-orm";
 import { adminAuth } from "./admin-routes";
 import { requirePermission, Permission } from "./rbac";
@@ -971,8 +971,31 @@ export function registerVoiceRoutes(app: Express) {
       const audioBuffer = await downloadTwilioRecording(session.twilioRecordingSid!, encryptionDetails);
       console.log(`[Voice] Re-transcribing session ${sessionId} (${audioBuffer.length} bytes) with nova-2-phonecall`);
 
+      // Resolve real speaker names from the linked call log
+      let callerName: string | undefined;
+      let patientName: string | undefined;
+
+      const [linkedLog] = await db.select({ callerUserId: voiceCallLogs.callerUserId, patientId: voiceCallLogs.patientId })
+        .from(voiceCallLogs).where(eq(voiceCallLogs.callSessionId, sessionId)).limit(1);
+
+      if (linkedLog?.callerUserId) {
+        const [caller] = await db.select({ name: adminUsers.name })
+          .from(adminUsers).where(eq(adminUsers.id, linkedLog.callerUserId)).limit(1);
+        callerName = caller?.name ?? undefined;
+      }
+
+      const patId = linkedLog?.patientId ?? session.patientId;
+      if (patId) {
+        const [pat] = await db.select({ firstName: patients.firstName, lastName: patients.lastName })
+          .from(patients).where(eq(patients.id, patId)).limit(1);
+        patientName = pat ? `${pat.firstName} ${pat.lastName}` : undefined;
+      }
+
       await storage.updateCallSession(sessionId, { status: "transcribing" });
-      const result = await transcribePhoneAudio(audioBuffer, "audio/mpeg");
+      const result = await transcribePhoneAudio(audioBuffer, "audio/mpeg", {
+        channel0: callerName,
+        channel1: patientName,
+      });
 
       await storage.createTranscript({
         callSessionId: sessionId,
