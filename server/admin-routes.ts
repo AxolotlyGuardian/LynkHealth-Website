@@ -1012,6 +1012,61 @@ export async function registerAdminRoutes(app: Express) {
     }
   });
 
+  // Search for individual providers (NPI-1) by organization/practice name
+  app.get("/api/admin/npi-providers-lookup", adminAuth, requirePermission(Permission.MANAGE_PRACTICES), async (req, res) => {
+    try {
+      const orgName = (req.query.org as string || "").trim();
+      const state  = (req.query.state as string || "").trim();
+      if (!orgName) return res.status(400).json({ success: false, message: "org is required" });
+
+      const params = new URLSearchParams({
+        enumeration_type: "NPI-1",
+        organization_name: orgName,
+        limit: "200",
+        version: "2.1",
+        ...(state ? { state } : {}),
+      });
+
+      const url = `https://npiregistry.cms.hhs.gov/api/?${params.toString()}`;
+      const npiRes = await fetch(url);
+      if (!npiRes.ok) throw new Error(`NPPES returned ${npiRes.status}`);
+      const npiData = await npiRes.json() as any;
+
+      function mapProviderType(credential: string, taxonomyCode: string): string {
+        const cred = (credential || "").toUpperCase().replace(/[^A-Z]/g, "");
+        if (cred.includes("MD") || cred.includes("DO")) return "physician";
+        if (cred.includes("NP") || cred.includes("APRN") || cred.includes("ARNP") || cred.includes("CNP")) return "np";
+        if (cred.includes("PA")) return "pa";
+        const tax = (taxonomyCode || "").slice(0, 3);
+        if (tax === "207" || tax === "208") return "physician";
+        if (tax === "363" || tax === "364") return "np";
+        if (tax === "363A") return "pa";
+        return "other";
+      }
+
+      const results = (npiData.results || []).map((r: any) => {
+        const b = r.basic || {};
+        const primaryTax = r.taxonomies?.find((t: any) => t.primary) || r.taxonomies?.[0] || {};
+        const name = [b.first_name, b.middle_name, b.last_name, b.credential]
+          .filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+        return {
+          npi: r.number,
+          name,
+          credential: b.credential || "",
+          specialty: primaryTax.desc || "",
+          taxonomyCode: primaryTax.code || "",
+          providerType: mapProviderType(b.credential || "", primaryTax.code || ""),
+          status: b.status === "A" ? "active" : "inactive",
+        };
+      }).filter((r: any) => r.name && r.status === "active");
+
+      res.json({ success: true, results });
+    } catch (error: any) {
+      console.error("[NPI Providers Lookup] Error:", error.message);
+      res.status(500).json({ success: false, message: "NPI providers lookup failed" });
+    }
+  });
+
   app.post("/api/admin/practices", adminAuth, requirePermission(Permission.MANAGE_PRACTICES), async (req, res) => {
     try {
       const practiceSchema = z.object({

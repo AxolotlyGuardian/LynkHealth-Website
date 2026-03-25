@@ -556,6 +556,16 @@ function ProvidersTab({ practiceId }: { practiceId: number }) {
   const [editProvider, setEditProvider] = useState<ClinicProvider | null>(null);
   const [newProvider, setNewProvider] = useState({ name: "", providerType: "physician", specialty: "", npi: "" });
 
+  // ── NPI Provider Import state ────────────────────────
+  const [showImport, setShowImport] = useState(false);
+  const [importQuery, setImportQuery] = useState("");
+  const [importState, setImportState] = useState("");
+  const [importSearching, setImportSearching] = useState(false);
+  const [importResults, setImportResults] = useState<any[]>([]);
+  const [importSearched, setImportSearched] = useState(false);
+  const [selectedNpis, setSelectedNpis] = useState<Set<string>>(new Set());
+  const [importSaving, setImportSaving] = useState(false);
+
   const { data: providers = [], isLoading } = useQuery<ClinicProvider[]>({
     queryKey: ["/api/clinical/clinic-profile", practiceId, "providers"],
     queryFn: async () => {
@@ -564,6 +574,90 @@ function ProvidersTab({ practiceId }: { practiceId: number }) {
       return r.json();
     },
   });
+
+  // Fetch practice info for default import search
+  const { data: profileData } = useQuery<{ practice: Practice; profile: ClinicProfile | null }>({
+    queryKey: ["/api/clinical/clinic-profile", practiceId],
+    queryFn: async () => {
+      const r = await adminFetch(`/api/clinical/clinic-profile/${practiceId}`);
+      if (!r.ok) throw new Error();
+      return r.json();
+    },
+  });
+
+  const openImport = async () => {
+    const practiceName = profileData?.practice?.name ?? "";
+    const practiceState = profileData?.profile?.state ?? "";
+    setImportQuery(practiceName);
+    setImportState(practiceState);
+    setImportResults([]); setImportSearched(false); setSelectedNpis(new Set());
+    setShowImport(true);
+    if (practiceName) {
+      setImportSearching(true);
+      try {
+        const params = new URLSearchParams({ org: practiceName, ...(practiceState ? { state: practiceState } : {}) });
+        const r = await adminFetch(`/api/admin/npi-providers-lookup?${params}`);
+        const d = await r.json();
+        setImportResults(d.results || []);
+      } catch { /* ignore */ }
+      setImportSearching(false); setImportSearched(true);
+    }
+  };
+
+  const handleImportSearch = async () => {
+    if (!importQuery.trim()) return;
+    setImportSearching(true); setImportSearched(false); setSelectedNpis(new Set());
+    try {
+      const params = new URLSearchParams({ org: importQuery.trim(), ...(importState ? { state: importState } : {}) });
+      const r = await adminFetch(`/api/admin/npi-providers-lookup?${params}`);
+      const d = await r.json();
+      setImportResults(d.results || []);
+    } catch { toast({ title: "Search failed", variant: "destructive" }); }
+    setImportSearching(false); setImportSearched(true);
+  };
+
+  const existingNpis = new Set(providers.map(p => p.npi).filter(Boolean));
+
+  const toggleSelect = (npi: string) => {
+    setSelectedNpis(prev => {
+      const next = new Set(prev);
+      next.has(npi) ? next.delete(npi) : next.add(npi);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    const newOnes = importResults.filter(r => !existingNpis.has(r.npi));
+    if (selectedNpis.size === newOnes.length && newOnes.length > 0) {
+      setSelectedNpis(new Set());
+    } else {
+      setSelectedNpis(new Set(newOnes.map((r: any) => r.npi)));
+    }
+  };
+
+  const handleImport = async () => {
+    const toImport = importResults.filter((r: any) => selectedNpis.has(r.npi));
+    if (!toImport.length) return;
+    setImportSaving(true);
+    let added = 0; let failed = 0;
+    await Promise.all(toImport.map(async (p: any) => {
+      try {
+        const r = await adminFetch(`/api/clinical/clinic-profile/${practiceId}/providers`, {
+          method: "POST",
+          body: JSON.stringify({ name: p.name, providerType: p.providerType, specialty: p.specialty, npi: p.npi }),
+        });
+        if (!r.ok) throw new Error();
+        added++;
+      } catch { failed++; }
+    }));
+    queryClient.invalidateQueries({ queryKey: ["/api/clinical/clinic-profile", practiceId, "providers"] });
+    setImportSaving(false);
+    setShowImport(false);
+    toast({
+      title: `${added} provider${added !== 1 ? "s" : ""} imported`,
+      description: failed ? `${failed} failed to import.` : undefined,
+    });
+  };
 
   const addMutation = useMutation({
     mutationFn: async (body: typeof newProvider) => {
@@ -613,10 +707,106 @@ function ProvidersTab({ practiceId }: { practiceId: number }) {
     onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
 
+  const newOnes = importResults.filter(r => !existingNpis.has(r.npi));
+  const allNewSelected = newOnes.length > 0 && selectedNpis.size === newOnes.length;
+
   return (
     <div className="space-y-4">
+      {/* NPI Provider Import Dialog */}
+      <Dialog open={showImport} onOpenChange={v => { if (!v) setShowImport(false); }}>
+        <DialogContent className="max-w-2xl max-h-[80vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Wand2 className="w-4 h-4 text-blue-600" /> Import Providers from NPI Registry
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="flex gap-2">
+            <Input
+              placeholder="Organization / practice name"
+              value={importQuery}
+              onChange={e => setImportQuery(e.target.value)}
+              onKeyDown={e => e.key === "Enter" && handleImportSearch()}
+              className="flex-1"
+            />
+            <Input
+              placeholder="State (optional)"
+              value={importState}
+              onChange={e => setImportState(e.target.value)}
+              className="w-24"
+              maxLength={2}
+            />
+            <Button variant="outline" size="sm" onClick={handleImportSearch} disabled={importSearching || !importQuery.trim()}>
+              {importSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+            </Button>
+          </div>
+
+          {importSearching && (
+            <p className="text-sm text-slate-400 text-center py-6">Searching NPI Registry…</p>
+          )}
+
+          {!importSearching && importSearched && importResults.length === 0 && (
+            <p className="text-sm text-slate-500 text-center py-6">No individual providers found for this organization name.</p>
+          )}
+
+          {!importSearching && importResults.length > 0 && (
+            <div className="flex-1 overflow-hidden flex flex-col gap-2">
+              <div className="flex items-center justify-between text-xs text-slate-500">
+                <span>{importResults.length} result{importResults.length !== 1 ? "s" : ""} · {newOnes.length} new · {selectedNpis.size} selected</span>
+                <button onClick={toggleSelectAll} className="text-blue-600 hover:underline">
+                  {allNewSelected ? "Deselect all" : "Select all new"}
+                </button>
+              </div>
+              <div className="overflow-y-auto border rounded-lg divide-y text-sm flex-1 max-h-80">
+                {importResults.map((r: any) => {
+                  const alreadyExists = existingNpis.has(r.npi);
+                  const checked = selectedNpis.has(r.npi);
+                  return (
+                    <label
+                      key={r.npi}
+                      className={`flex items-start gap-3 px-3 py-2.5 cursor-pointer transition-colors ${
+                        alreadyExists ? "bg-slate-50 opacity-60 cursor-not-allowed" :
+                        checked ? "bg-blue-50" : "hover:bg-slate-50"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={alreadyExists}
+                        onChange={() => !alreadyExists && toggleSelect(r.npi)}
+                        className="mt-0.5"
+                      />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="font-medium text-sm">{r.name}</span>
+                          {alreadyExists && <Badge variant="outline" className="text-xs py-0">Already added</Badge>}
+                        </div>
+                        <div className="text-xs text-slate-500 mt-0.5">
+                          {r.specialty || "—"} · <span className="capitalize">{r.providerType}</span> · NPI <span className="font-mono">{r.npi}</span>
+                        </div>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowImport(false)}>Cancel</Button>
+            <Button onClick={handleImport} disabled={selectedNpis.size === 0 || importSaving}>
+              {importSaving ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" /> : <Plus className="w-3.5 h-3.5 mr-1.5" />}
+              Import {selectedNpis.size > 0 ? `${selectedNpis.size} Provider${selectedNpis.size !== 1 ? "s" : ""}` : "Selected"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {isAdmin && (
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" size="sm" onClick={openImport}>
+            <Wand2 className="h-4 w-4 mr-2 text-blue-500" /> Import from NPI
+          </Button>
           <Button size="sm" onClick={() => setShowAdd(true)}>
             <Plus className="h-4 w-4 mr-2" /> Add Provider
           </Button>
