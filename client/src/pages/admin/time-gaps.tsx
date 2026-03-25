@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, Fragment } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { adminFetch } from "@/lib/admin-auth";
 import { Button } from "@/components/ui/button";
@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Clock, Timer, AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight,
-  Search, ArrowUpDown, TrendingUp, Users, Zap, ExternalLink,
+  Search, ArrowUpDown, TrendingUp, Users, Zap, ExternalLink, ChevronDown, ChevronRight as ChevronRightIcon,
 } from "lucide-react";
 
 interface TimeGapRow {
@@ -104,6 +104,75 @@ const URGENCY_CONFIG: Record<UrgencyLevel, { label: string; barClass: string; ba
 type SortKey = "gap" | "minutes" | "patient" | "program" | "practice";
 type SortDir = "asc" | "desc";
 
+function ExpandedEntriesRow({
+  patientId,
+  month,
+  programType,
+  colSpan,
+}: {
+  patientId: number;
+  month: string;
+  programType: string;
+  colSpan: number;
+}) {
+  const { data, isLoading } = useQuery<{ success: boolean; entries: any[] }>({
+    queryKey: ["/api/admin/time-gaps/entries", patientId, month, programType],
+    queryFn: async () => {
+      const res = await adminFetch(
+        `/api/admin/time-gaps/entries?patientId=${patientId}&month=${month}&programType=${programType}`
+      );
+      if (!res.ok) throw new Error("Failed");
+      return res.json();
+    },
+  });
+
+  return (
+    <tr>
+      <td colSpan={colSpan} className="px-0 pb-1 pt-0">
+        <div className="mx-4 mb-2 rounded-lg border border-slate-200 bg-slate-50 overflow-hidden">
+          {isLoading ? (
+            <div className="py-4 text-center text-xs text-slate-400">Loading entries…</div>
+          ) : !data?.entries?.length ? (
+            <div className="py-4 text-center text-xs text-slate-400">No entries found</div>
+          ) : (
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="bg-slate-100 border-b border-slate-200">
+                  <th className="text-left px-3 py-2 font-medium text-slate-500">Date</th>
+                  <th className="text-left px-3 py-2 font-medium text-slate-500">Staff</th>
+                  <th className="text-left px-3 py-2 font-medium text-slate-500">Role</th>
+                  <th className="text-right px-3 py-2 font-medium text-slate-500">Minutes</th>
+                  <th className="text-left px-3 py-2 font-medium text-slate-500">Note</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {data.entries.map((e: any, i: number) => (
+                  <tr key={i} className="hover:bg-white transition-colors">
+                    <td className="px-3 py-2 text-slate-600 whitespace-nowrap">
+                      {e.logDate ? new Date(e.logDate).toLocaleDateString() : "—"}
+                    </td>
+                    <td className="px-3 py-2 text-slate-700 font-medium">{e.staffName || "—"}</td>
+                    <td className="px-3 py-2 text-slate-500">{e.staffRole || "—"}</td>
+                    <td className="px-3 py-2 text-right font-semibold text-slate-800 tabular-nums">{e.minutes}</td>
+                    <td className="px-3 py-2 text-slate-400 italic max-w-xs truncate">{e.description || ""}</td>
+                  </tr>
+                ))}
+                <tr className="bg-slate-100 border-t border-slate-200">
+                  <td colSpan={3} className="px-3 py-1.5 text-xs font-medium text-slate-500">Total</td>
+                  <td className="px-3 py-1.5 text-right text-xs font-bold text-slate-800 tabular-nums">
+                    {data.entries.reduce((s: number, e: any) => s + Number(e.minutes), 0)}
+                  </td>
+                  <td />
+                </tr>
+              </tbody>
+            </table>
+          )}
+        </div>
+      </td>
+    </tr>
+  );
+}
+
 export default function TimeGapsPage({ practices, onNavigateToPatient }: TimeGapsPageProps) {
   const [selectedMonth, setSelectedMonth] = useState(getCurrentMonth());
   const [practiceFilter, setPracticeFilter] = useState<string>("all");
@@ -113,6 +182,16 @@ export default function TimeGapsPage({ practices, onNavigateToPatient }: TimeGap
   const [showComplete, setShowComplete] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>("gap");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
+  const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
+
+  function toggleExpand(key: string) {
+    setExpandedRows((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
 
   const daysLeft = daysLeftInMonth(selectedMonth);
 
@@ -410,15 +489,30 @@ export default function TimeGapsPage({ practices, onNavigateToPatient }: TimeGap
                     const pct = row.nextTierMinutes
                       ? Math.min(100, Math.round((row.minutesLogged / row.nextTierMinutes) * 100))
                       : row.isComplete ? 100 : 0;
+                    const rowKey = `${row.patientId}-${row.programType}-${idx}`;
+                    const isExpanded = expandedRows.has(rowKey);
 
                     return (
-                      <tr key={`${row.patientId}-${row.programType}-${idx}`} className={`hover:bg-slate-50 transition-colors ${cfg.rowClass}`}>
+                      <Fragment key={rowKey}>
+                      <tr className={`hover:bg-slate-50 transition-colors ${cfg.rowClass}`}>
                         {/* Patient */}
                         <td className="px-4 py-3">
-                          <div className="font-medium text-slate-900 text-sm">{row.patientName}</div>
-                          <div className="text-xs text-slate-400 mt-0.5">
-                            Last: {row.lastLogDate || "—"} · {row.entryCount} {row.entryCount === 1 ? "entry" : "entries"}
-                          </div>
+                          <button
+                            className="flex items-start gap-1.5 text-left w-full group"
+                            onClick={() => toggleExpand(rowKey)}
+                          >
+                            <span className="mt-0.5 shrink-0 text-slate-400 group-hover:text-slate-600 transition-colors">
+                              {isExpanded
+                                ? <ChevronDown className="h-3.5 w-3.5" />
+                                : <ChevronRightIcon className="h-3.5 w-3.5" />}
+                            </span>
+                            <span>
+                              <div className="font-medium text-slate-900 text-sm group-hover:text-blue-700 transition-colors">{row.patientName}</div>
+                              <div className="text-xs text-slate-400 mt-0.5">
+                                Last: {row.lastLogDate || "—"} · {row.entryCount} {row.entryCount === 1 ? "entry" : "entries"}
+                              </div>
+                            </span>
+                          </button>
                         </td>
 
                         {/* Practice */}
@@ -504,6 +598,15 @@ export default function TimeGapsPage({ practices, onNavigateToPatient }: TimeGap
                           )}
                         </td>
                       </tr>
+                      {isExpanded && (
+                        <ExpandedEntriesRow
+                          patientId={row.patientId}
+                          month={selectedMonth}
+                          programType={row.programType}
+                          colSpan={8}
+                        />
+                      )}
+                      </Fragment>
                     );
                   })}
                 </tbody>

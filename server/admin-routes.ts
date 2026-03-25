@@ -3429,6 +3429,42 @@ export async function registerAdminRoutes(app: Express) {
     }
   });
 
+  // Individual time log entries for a patient+program+month (used by Time Gap Worklist expand)
+  app.get("/api/admin/time-gaps/entries", adminAuth, requirePermission(Permission.VIEW_TIME_ENTRIES), async (req, res) => {
+    try {
+      const { patientId, month, programType } = req.query;
+      if (!patientId || !month) return res.status(400).json({ success: false, message: "patientId and month required" });
+
+      const [year, mon] = (month as string).split("-").map(Number);
+      const MONTH_ABBRS = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+      const monthAbbr = MONTH_ABBRS[mon - 1];
+
+      const programFilter = programType ? sql`AND UPPER(tl.program_type) = ${(programType as string).toUpperCase()}` : sql``;
+
+      const rows = await db.execute(sql`
+        SELECT
+          tl.staff_name   AS "staffName",
+          tl.staff_role   AS "staffRole",
+          tl.program_type AS "programType",
+          tl.minutes      AS "minutes",
+          tl.log_date     AS "logDate",
+          tl.description  AS "description"
+        FROM tc_staff_time_logs tl
+        JOIN patients p ON p.thoroughcare_id = tl.patient_tc_id
+        WHERE p.id = ${parseInt(patientId as string)}
+          AND tl.month = ${monthAbbr}
+          AND tl.year = ${year}
+          ${programFilter}
+        ORDER BY tl.log_date ASC, tl.minutes DESC
+      `);
+
+      res.json({ success: true, entries: rows.rows });
+    } catch (error: any) {
+      console.error("Time gap entries error:", error);
+      res.status(500).json({ success: false, message: "Failed to fetch entries" });
+    }
+  });
+
   // ============================================================
   // Patient Flag Definitions - CRUD
   // ============================================================
