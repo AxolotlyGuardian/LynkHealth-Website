@@ -1062,7 +1062,7 @@ function TcClaimsSection({ id }: { id: string }) {
                 <th className="text-left py-2.5 px-3 text-xs font-semibold text-blue-900">Date of Service</th>
                 <th className="text-left py-2.5 px-3 text-xs font-semibold text-blue-900 min-w-[220px]">CPT Code</th>
                 <th className="text-left py-2.5 px-3 text-xs font-semibold text-blue-900 min-w-[140px]">Note</th>
-                <th className="text-left py-2.5 px-3 text-xs font-semibold text-blue-900">Provider</th>
+                <th className="text-left py-2.5 px-3 text-xs font-semibold text-blue-900">Care Manager</th>
                 <th className="text-left py-2.5 px-3 text-xs font-semibold text-blue-900">TC Claim</th>
               </tr>
             </thead>
@@ -1094,7 +1094,7 @@ function TcClaimsSection({ id }: { id: string }) {
                         <div className={`font-bold mt-0.5 ${minutes >= 20 ? "text-green-600" : "text-blue-600"}`}>{minutes} min</div>
                       )}
                     </td>
-                    <td className="py-3 px-3 text-xs text-blue-600">{claim.providerName || claim.providerRef?.replace("Practitioner/", "Pract. #") || "—"}</td>
+                    <td className="py-3 px-3 text-xs text-blue-600">{claim.careManagerName || claim.careManagerRef?.replace("CareTeam/", "") || "—"}</td>
                     <td className="py-3 px-3 text-xs text-slate-500">
                       <div>TC ID: {claim.tcClaimId || "—"}</div>
                       <div className="text-[10px] text-slate-400 mt-0.5">Billable: {billableDate}</div>
