@@ -1310,13 +1310,22 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     existingEnrollmentSet.set(e.programType, { id: e.id, status: e.status || "" });
   }
 
+  // Mirror the bulk sync: if TC marks this patient as INACTIVE at the patient level
+  // (via a flag extension on the Patient resource), force all enrollments to inactive
+  // even if their individual status still reads "enrolled" in TC.
+  const patientLevelFlags: string[] = ((tcDemographics as any)?.flags || []).map((f: string) => f.toUpperCase());
+  const isPatientInactive = patientLevelFlags.includes("INACTIVE");
+  if (isPatientInactive) {
+    console.log(`[TC Patient Sync] Patient ${tcId} has INACTIVE flag — forcing all enrollments to inactive`);
+  }
+
   for (const enrollment of tcEnrollments) {
     const enrolledDate = enrollment.periodStart ? new Date(enrollment.periodStart) : new Date();
     const tcStatus = enrollment.status || "";
-    const isActive = tcStatus === "enrolled";
+    const isActive = tcStatus === "enrolled" && !isPatientInactive;
     const mappedStatus = isActive ? "enrolled" : "inactive";
     const rawTcStatus = enrollment.rawTcStatus || tcStatus;
-    const inactiveReason = isActive ? null : rawTcStatus;
+    const inactiveReason = isActive ? null : (isPatientInactive ? "INACTIVE" : rawTcStatus);
     const inactiveAt = !isActive && enrollment.periodEnd ? new Date(enrollment.periodEnd) : null;
     const existing = existingEnrollmentSet.get(enrollment.programCode);
 
