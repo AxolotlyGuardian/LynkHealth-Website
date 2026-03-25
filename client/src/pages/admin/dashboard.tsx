@@ -36,6 +36,19 @@ import {
   Zap,
   Mic,
   HeartPulse,
+  CheckSquare,
+  Globe,
+  Target,
+  Bell,
+  Hospital,
+  ShieldAlert,
+  FormInput,
+  ClipboardList,
+  MessageSquare,
+  GitBranch,
+  Calendar,
+  Home,
+  Workflow,
 } from "lucide-react";
 import type { ProgramSnapshot, Practice, ContactInquiry, RevenueSnapshot, RevenueByCode, CptBillingCode } from "@shared/schema";
 import { DollarSign, TrendingUp, Receipt, Pencil, Check, Trash2, Plus, ChevronDown, ChevronUp, Download, BarChart3, FileCheck, Eye, Clock, CircleCheck, CircleX, Users, Upload, FileSpreadsheet, ArrowUpDown, AlertTriangle, UserCog, Info, Settings, Flag, CalendarDays, Phone, PlusCircle, Star, Headphones } from "lucide-react";
@@ -44,6 +57,27 @@ import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, R
 import CallsPage from "./calls";
 import TimeTrackingPage from "./time-tracking";
 import AdminCalendar from "./admin-calendar";
+import PatientList from "@/pages/clinical/patients";
+import ClinicalPatientChart from "@/pages/clinical/patient-chart";
+import Worklists from "@/pages/clinical/worklists";
+import TaskManagement from "@/pages/clinical/tasks";
+import CallsCenter from "@/pages/clinical/calls";
+import MessagesInbox from "@/pages/clinical/messages";
+import CommunicationsHub from "@/pages/clinical/communications";
+import Schedule from "@/pages/clinical/schedule";
+import CarePlanTemplates from "@/pages/clinical/templates";
+import ClinicalForms from "@/pages/clinical/forms";
+import ClinicalEncounters from "@/pages/clinical/encounters";
+import PopulationHealth from "@/pages/clinical/population-health";
+import CareGapTracking from "@/pages/clinical/care-gap-tracking";
+import AlertsCenter from "@/pages/clinical/alerts-center";
+import ClinicalAnalytics from "@/pages/clinical/analytics";
+import ClinicProfilePage from "@/pages/clinical/clinic-profile";
+import ClinicalAdminReports from "@/pages/clinical/admin-reports";
+import OutreachRules from "@/pages/clinical/outreach-rules";
+import AutomationRules from "@/pages/clinical/automation-rules";
+import ClinicalEraEob from "@/pages/clinical/era-eob";
+import TimeTracker from "@/components/clinical/time-tracker";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Search } from "lucide-react";
@@ -5188,24 +5222,44 @@ export default function AdminDashboard() {
   };
 
   const allSidebarItems = [
-    { id: "dashboard",     label: "Dashboard",        icon: LayoutDashboard, roles: ["super_admin", "admin", "care_coordinator", "enrollment_specialist", "billing_specialist"] },
-    { id: "calendar",      label: "Calendar",          icon: CalendarDays,    roles: ["super_admin", "admin", "care_coordinator", "enrollment_specialist"] },
-    { id: "calls",         label: "Call Recordings",   icon: Mic,             roles: ["super_admin", "admin"] },
-    { id: "time-tracking", label: "Time Tracking",     icon: Clock,           roles: ["super_admin", "admin", "care_coordinator"] },
-    { id: "finance",       label: "Finance",           icon: DollarSign,      roles: ["super_admin", "billing_specialist"] },
-    { id: "analytics",     label: "Analytics",         icon: BarChart3,       roles: ["super_admin", "admin", "billing_specialist"] },
-    { id: "inquiries",     label: "Inquiries",         icon: Mail,            roles: ["super_admin", "admin", "enrollment_specialist"] },
-    { id: "practices",     label: "Practices",         icon: Building2,       roles: ["super_admin", "admin", "care_coordinator", "enrollment_specialist", "billing_specialist"] },
-    { id: "staffing",      label: "Staffing",          icon: Users,           roles: ["super_admin", "admin", "billing_specialist"] },
-    { id: "flags",         label: "Patient Flags",     icon: Flag,            roles: ["super_admin", "admin"] },
-    { id: "users",         label: "User Mgmt",         icon: UserCog,         roles: ["super_admin"] },
-    { id: "audit",         label: "Audit Trail",       icon: Shield,          roles: ["super_admin"] },
-    { id: "communications", label: "Phone Setup",      icon: Headphones,      roles: ["super_admin", "admin"] },
+    { id: "dashboard",        label: "Dashboard",          icon: LayoutDashboard, section: "ops", roles: ["super_admin", "admin", "care_coordinator", "enrollment_specialist", "billing_specialist"] },
+    { id: "calendar",         label: "Calendar",            icon: CalendarDays,    section: "ops", roles: ["super_admin", "admin", "care_coordinator", "enrollment_specialist"] },
+    { id: "calls",            label: "Call Recordings",     icon: Mic,             section: "ops", roles: ["super_admin", "admin"] },
+    { id: "time-tracking",    label: "Time Tracking",       icon: Clock,           section: "ops", roles: ["super_admin", "admin", "care_coordinator"] },
+    { id: "finance",          label: "Finance",             icon: DollarSign,      section: "ops", roles: ["super_admin", "billing_specialist"] },
+    { id: "analytics",        label: "Analytics",           icon: BarChart3,       section: "ops", roles: ["super_admin", "admin", "billing_specialist"] },
+    { id: "inquiries",        label: "Inquiries",           icon: Mail,            section: "ops", roles: ["super_admin", "admin", "enrollment_specialist"] },
+    { id: "practices",        label: "Practices",           icon: Building2,       section: "ops", roles: ["super_admin", "admin", "care_coordinator", "enrollment_specialist", "billing_specialist"] },
+    { id: "staffing",         label: "Staffing",            icon: Users,           section: "ops", roles: ["super_admin", "admin", "billing_specialist"] },
+    { id: "flags",            label: "Patient Flags",       icon: Flag,            section: "ops", roles: ["super_admin", "admin"] },
+    { id: "users",            label: "User Mgmt",           icon: UserCog,         section: "ops", roles: ["super_admin"] },
+    { id: "audit",            label: "Audit Trail",         icon: Shield,          section: "ops", roles: ["super_admin"] },
+    { id: "communications",   label: "Phone Setup",         icon: Headphones,      section: "ops", roles: ["super_admin", "admin"] },
+    { id: "ct-patients",      label: "Patients",            icon: Users,           section: "care", roles: ["super_admin", "admin", "care_coordinator", "enrollment_specialist"] },
+    { id: "ct-worklists",     label: "Worklists",           icon: ClipboardList,   section: "care", roles: ["super_admin", "admin", "care_coordinator"] },
+    { id: "ct-tasks",         label: "Tasks",               icon: CheckSquare,     section: "care", roles: ["super_admin", "admin", "care_coordinator", "enrollment_specialist"] },
+    { id: "ct-communications",label: "Communications",      icon: Phone,           section: "care", roles: ["super_admin", "admin", "care_coordinator"] },
+    { id: "ct-messages",      label: "Messages",            icon: MessageSquare,   section: "care", roles: ["super_admin", "admin", "care_coordinator"] },
+    { id: "ct-schedule",      label: "Schedule",            icon: Calendar,        section: "care", roles: ["super_admin", "admin", "care_coordinator", "enrollment_specialist"] },
+    { id: "ct-encounters",    label: "Encounters",          icon: Stethoscope,     section: "care", roles: ["super_admin", "admin", "care_coordinator"] },
+    { id: "ct-templates",     label: "Care Templates",      icon: FileText,        section: "care", roles: ["super_admin", "admin", "care_coordinator"] },
+    { id: "ct-forms",         label: "Forms",               icon: FormInput,       section: "care", roles: ["super_admin", "admin", "care_coordinator", "enrollment_specialist"] },
+    { id: "ct-population",    label: "Population Health",   icon: Globe,           section: "care", roles: ["super_admin", "admin"] },
+    { id: "ct-care-gaps",     label: "Care Gap Tracking",   icon: Target,          section: "care", roles: ["super_admin", "admin"] },
+    { id: "ct-alerts",        label: "Alerts Center",       icon: Bell,            section: "care", roles: ["super_admin", "admin", "care_coordinator"] },
+    { id: "ct-clinic-profile",label: "Clinic Profiles",     icon: Hospital,        section: "care", roles: ["super_admin", "admin"] },
+    { id: "ct-admin-reports", label: "Admin Reports",       icon: ShieldAlert,     section: "care", roles: ["super_admin", "admin"] },
+    { id: "ct-outreach",      label: "Outreach Rules",      icon: GitBranch,       section: "care", roles: ["super_admin", "admin"] },
+    { id: "ct-automation",    label: "Automation Rules",    icon: Workflow,        section: "care", roles: ["super_admin", "admin"] },
+    { id: "ct-analytics",     label: "Clinical Analytics",  icon: Activity,        section: "care", roles: ["super_admin", "admin", "billing_specialist"] },
+    { id: "ct-era-eob",       label: "ERA / EOB",           icon: FileSpreadsheet, section: "care", roles: ["super_admin", "billing_specialist"] },
   ];
 
   const sidebarItems = allSidebarItems.filter(item =>
     item.roles.includes(effectiveRole)
   );
+  const opsItems = sidebarItems.filter(item => item.section === "ops");
+  const careItems = sidebarItems.filter(item => item.section === "care");
 
   const totalInquiries =
     inquiries.contactInquiries.length +
@@ -5258,30 +5312,48 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        <nav className="flex-1 p-2 space-y-1">
-          {sidebarItems.map((item) => (
-            <button
-              key={item.id}
-              onClick={() => { setActiveTab(item.id); setMobileSidebarOpen(false); }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors ${
-                activeTab === item.id ? "bg-primary text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-              }`}
-            >
-              <item.icon className="w-5 h-5 flex-shrink-0" />
-              {sidebarOpen && <span>{item.label}</span>}
-            </button>
-          ))}
-          <div className="border-t border-slate-200 mt-3 pt-3 space-y-1">
+        <nav className="flex-1 p-2 overflow-y-auto">
+          {sidebarOpen && (
+            <p className="px-3 pt-1 pb-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Operations</p>
+          )}
+          <div className="space-y-0.5">
+            {opsItems.map((item) => (
+              <button
+                key={item.id}
+                onClick={() => { setActiveTab(item.id); setMobileSidebarOpen(false); }}
+                className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${
+                  activeTab === item.id ? "bg-primary text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                }`}
+              >
+                <item.icon className="w-4 h-4 flex-shrink-0" />
+                {sidebarOpen && <span>{item.label}</span>}
+              </button>
+            ))}
+          </div>
+          <div className="border-t border-slate-200 mt-2 pt-2">
+            {sidebarOpen && (
+              <p className="px-3 pt-0.5 pb-1.5 text-[10px] font-semibold text-slate-400 uppercase tracking-wider">Care Team Tools</p>
+            )}
+            <div className="space-y-0.5">
+              {careItems.map((item) => (
+                <button
+                  key={item.id}
+                  onClick={() => { setActiveTab(item.id); setMobileSidebarOpen(false); }}
+                  className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors ${
+                    activeTab === item.id ? "bg-teal-600 text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                  }`}
+                >
+                  <item.icon className="w-4 h-4 flex-shrink-0" />
+                  {sidebarOpen && <span>{item.label}</span>}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="border-t border-slate-200 mt-2 pt-2 space-y-0.5">
             <Link href="/admin/reports">
-              <div className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors text-amber-600 hover:bg-amber-50 hover:text-amber-700 cursor-pointer">
-                <BarChart3 className="w-5 h-5 flex-shrink-0" />
+              <div className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-colors text-amber-600 hover:bg-amber-50 hover:text-amber-700 cursor-pointer">
+                <BarChart3 className="w-4 h-4 flex-shrink-0" />
                 {sidebarOpen && <span>Client Reports</span>}
-              </div>
-            </Link>
-            <Link href="/clinical/dashboard">
-              <div className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors text-cyan-600 hover:bg-cyan-50 hover:text-cyan-700 cursor-pointer">
-                <HeartPulse className="w-5 h-5 flex-shrink-0" />
-                {sidebarOpen && <span>Clinical Platform</span>}
               </div>
             </Link>
           </div>
@@ -5321,6 +5393,24 @@ export default function AdminDashboard() {
               {activeTab === "users" && "User Management"}
               {activeTab === "audit" && "Audit Trail"}
               {activeTab === "communications" && "Phone Setup"}
+              {activeTab === "ct-patients" && "Patients"}
+              {activeTab === "ct-worklists" && "Worklists"}
+              {activeTab === "ct-tasks" && "Tasks"}
+              {activeTab === "ct-communications" && "Communications Hub"}
+              {activeTab === "ct-messages" && "Messages"}
+              {activeTab === "ct-schedule" && "Schedule"}
+              {activeTab === "ct-encounters" && "Encounters"}
+              {activeTab === "ct-templates" && "Care Plan Templates"}
+              {activeTab === "ct-forms" && "Clinical Forms"}
+              {activeTab === "ct-population" && "Population Health"}
+              {activeTab === "ct-care-gaps" && "Care Gap Tracking"}
+              {activeTab === "ct-alerts" && "Alerts Center"}
+              {activeTab === "ct-clinic-profile" && "Clinic Profiles"}
+              {activeTab === "ct-admin-reports" && "Admin Reports"}
+              {activeTab === "ct-outreach" && "Outreach Rules"}
+              {activeTab === "ct-automation" && "Automation Rules"}
+              {activeTab === "ct-analytics" && "Clinical Analytics"}
+              {activeTab === "ct-era-eob" && "ERA / EOB Reconciliation"}
             </h1>
           </div>
           {activeTab === "dashboard" && (
@@ -5870,6 +5960,25 @@ export default function AdminDashboard() {
 
               {activeTab === "calendar" && <AdminCalendar practices={practices} />}
 
+              {activeTab === "ct-patients" && <PatientList />}
+              {activeTab === "ct-worklists" && <Worklists />}
+              {activeTab === "ct-tasks" && <TaskManagement />}
+              {activeTab === "ct-communications" && <CommunicationsHub />}
+              {activeTab === "ct-messages" && <MessagesInbox />}
+              {activeTab === "ct-schedule" && <Schedule />}
+              {activeTab === "ct-encounters" && <ClinicalEncounters />}
+              {activeTab === "ct-templates" && <CarePlanTemplates />}
+              {activeTab === "ct-forms" && <ClinicalForms />}
+              {activeTab === "ct-population" && <PopulationHealth />}
+              {activeTab === "ct-care-gaps" && <CareGapTracking />}
+              {activeTab === "ct-alerts" && <AlertsCenter />}
+              {activeTab === "ct-clinic-profile" && <ClinicProfilePage />}
+              {activeTab === "ct-admin-reports" && <ClinicalAdminReports />}
+              {activeTab === "ct-outreach" && <OutreachRules />}
+              {activeTab === "ct-automation" && <AutomationRules />}
+              {activeTab === "ct-analytics" && <ClinicalAnalytics />}
+              {activeTab === "ct-era-eob" && <ClinicalEraEob />}
+
               {activeTab === "practices" && (() => {
                 const otherPractices = practices.filter(p => p.id !== lynkPracticeId);
                 const lynkDepts = lynkPracticeId && departmentsByPractice[lynkPracticeId] ? departmentsByPractice[lynkPracticeId] : [];
@@ -6005,6 +6114,7 @@ export default function AdminDashboard() {
           onBack={() => setDrilldownChartPatient(null)}
         />
       )}
+      {effectiveRole === "care_coordinator" && <TimeTracker />}
     </div>
   );
 }
