@@ -1783,6 +1783,16 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
         <TabsContent value="team-notes"><TeamNotesTab id={id} /></TabsContent>
         <TabsContent value="smart-goals"><SmartGoalsTab id={id} /></TabsContent>
       </Tabs>
+
+      {/* ── Contact Panel (Call + SMS) ── */}
+      {patient && (
+        <PatientContactPanel
+          open={showContactPanel}
+          onClose={() => setShowContactPanel(false)}
+          patient={patient}
+          patientId={id!}
+        />
+      )}
     </div>
   );
 }
@@ -2952,16 +2962,6 @@ function TeamNotesTab({ id }: { id: string }) {
           )}
         </DialogContent>
       </Dialog>
-
-      {/* ── Contact Panel (Call + SMS) ── */}
-      {patient && (
-        <PatientContactPanel
-          open={showContactPanel}
-          onClose={() => setShowContactPanel(false)}
-          patient={patient}
-          patientId={id!}
-        />
-      )}
     </div>
   );
 }
