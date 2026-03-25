@@ -3291,6 +3291,15 @@ export async function registerAdminRoutes(app: Express) {
       const { CMS_BILLING_RULES } = await import("@shared/cms-billing-rules");
       const { decryptField } = await import("./encryption");
 
+      // Load CPT rates for billing value calculations
+      const cptRateRows = await db.execute(sql`
+        SELECT code, rate_cents FROM cpt_billing_codes WHERE effective_year = 2026 AND is_active = 1
+      `);
+      const cptRates: Record<string, number> = {};
+      for (const r of cptRateRows.rows as any[]) {
+        cptRates[r.code] = Number(r.rate_cents);
+      }
+
       // Determine month range
       let monthStr: string;
       if (month && typeof month === "string" && /^\d{4}-\d{2}$/.test(month)) {
@@ -3399,6 +3408,17 @@ export async function registerAdminRoutes(app: Express) {
           if (hit) currentTierCode = hit.code;
         }
 
+        // Billing value: sum rates for all thresholds reached
+        let currentBilledValueCents = 0;
+        for (const t of thresholds) {
+          if (t.minutes <= minutes && cptRates[t.code] !== undefined) {
+            currentBilledValueCents += cptRates[t.code];
+          }
+        }
+        const nextTierValueCents = nextTierCode && cptRates[nextTierCode] !== undefined
+          ? cptRates[nextTierCode]
+          : null;
+
         let firstName = "";
         let lastName = "";
         try { firstName = row.firstName ? decryptField(row.firstName) : ""; } catch {}
@@ -3419,6 +3439,8 @@ export async function registerAdminRoutes(app: Express) {
           nextTierCode,
           currentTierCode,
           isComplete,
+          currentBilledValueCents,
+          nextTierValueCents,
         };
       });
 

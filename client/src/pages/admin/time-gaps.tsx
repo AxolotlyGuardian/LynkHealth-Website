@@ -1,6 +1,6 @@
 import { useState, useMemo, Fragment } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { adminFetch } from "@/lib/admin-auth";
+import { adminFetch, isAdmin } from "@/lib/admin-auth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import {
   Clock, Timer, AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight,
   Search, ArrowUpDown, TrendingUp, Users, Zap, ExternalLink, ChevronDown, ChevronRight as ChevronRightIcon,
+  DollarSign, TrendingDown,
 } from "lucide-react";
 
 interface TimeGapRow {
@@ -25,6 +26,12 @@ interface TimeGapRow {
   nextTierCode: string | null;
   currentTierCode: string | null;
   isComplete: boolean;
+  currentBilledValueCents: number;
+  nextTierValueCents: number | null;
+}
+
+function formatDollars(cents: number) {
+  return `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 interface TimeGapsResponse {
@@ -183,6 +190,7 @@ export default function TimeGapsPage({ practices, onNavigateToPatient }: TimeGap
   const [sortKey, setSortKey] = useState<SortKey>("gap");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
+  const showBilling = isAdmin();
 
   function toggleExpand(key: string) {
     setExpandedRows((prev) => {
@@ -252,12 +260,18 @@ export default function TimeGapsPage({ practices, onNavigateToPatient }: TimeGap
 
   const stats = useMemo(() => {
     const active = rows.filter((r) => !r.isComplete && r.minutesToNextTier !== null);
+    const totalBilledCents = rows.reduce((s, r) => s + (r.currentBilledValueCents || 0), 0);
+    const atRiskCents = active
+      .filter((r) => (r.minutesToNextTier ?? 999) <= 15 && r.nextTierValueCents)
+      .reduce((s, r) => s + (r.nextTierValueCents || 0), 0);
     return {
       total: rows.length,
       critical: active.filter((r) => (r.minutesToNextTier ?? 999) <= 5).length,
       warning: active.filter((r) => { const g = r.minutesToNextTier ?? 999; return g > 5 && g <= 15; }).length,
       complete: rows.filter((r) => r.isComplete).length,
       uniquePatients: new Set(rows.map((r) => r.patientId)).size,
+      totalBilledCents,
+      atRiskCents,
     };
   }, [rows]);
 
@@ -312,7 +326,7 @@ export default function TimeGapsPage({ practices, onNavigateToPatient }: TimeGap
       </div>
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+      <div className={`grid grid-cols-2 gap-3 ${showBilling ? "md:grid-cols-7" : "md:grid-cols-5"}`}>
         <Card className="bg-white border-slate-200 shadow-sm">
           <CardContent className="p-3">
             <div className="flex items-center gap-2">
@@ -369,6 +383,34 @@ export default function TimeGapsPage({ practices, onNavigateToPatient }: TimeGap
             </p>
           </CardContent>
         </Card>
+        {showBilling && (
+          <>
+            <Card className="bg-violet-50 border-violet-200 shadow-sm">
+              <CardContent className="p-3">
+                <div className="flex items-center gap-2">
+                  <DollarSign className="h-4 w-4 text-violet-500" />
+                  <span className="text-xs text-violet-600">Billed Value</span>
+                </div>
+                <p className="text-xl font-bold text-violet-700 mt-1 tabular-nums">
+                  {formatDollars(stats.totalBilledCents)}
+                </p>
+                <p className="text-xs text-violet-400">at current tiers</p>
+              </CardContent>
+            </Card>
+            <Card className="bg-rose-50 border-rose-200 shadow-sm">
+              <CardContent className="p-3">
+                <div className="flex items-center gap-2">
+                  <TrendingDown className="h-4 w-4 text-rose-500" />
+                  <span className="text-xs text-rose-600">At-Risk Revenue</span>
+                </div>
+                <p className="text-xl font-bold text-rose-700 mt-1 tabular-nums">
+                  {formatDollars(stats.atRiskCents)}
+                </p>
+                <p className="text-xs text-rose-400">within 15 min of next tier</p>
+              </CardContent>
+            </Card>
+          </>
+        )}
       </div>
 
       {/* Filters */}
@@ -479,6 +521,11 @@ export default function TimeGapsPage({ practices, onNavigateToPatient }: TimeGap
                       <SortBtn label="Gap to Next" k="gap" />
                     </th>
                     <th className="text-left px-3 py-2.5 hidden lg:table-cell">Care Manager</th>
+                    {showBilling && (
+                      <th className="text-right px-3 py-2.5 hidden xl:table-cell text-xs font-medium text-violet-600">
+                        Billed · Next Tier
+                      </th>
+                    )}
                     <th className="px-3 py-2.5" />
                   </tr>
                 </thead>
@@ -583,6 +630,22 @@ export default function TimeGapsPage({ practices, onNavigateToPatient }: TimeGap
                           </span>
                         </td>
 
+                        {/* Billing Value (admin only) */}
+                        {showBilling && (
+                          <td className="px-3 py-3 hidden xl:table-cell text-right">
+                            <div className="text-xs font-semibold text-violet-700 tabular-nums">
+                              {row.currentBilledValueCents > 0 ? formatDollars(row.currentBilledValueCents) : "—"}
+                            </div>
+                            {!row.isComplete && row.nextTierValueCents ? (
+                              <div className="text-xs text-rose-500 tabular-nums mt-0.5">
+                                +{formatDollars(row.nextTierValueCents)}
+                              </div>
+                            ) : row.isComplete ? (
+                              <div className="text-xs text-emerald-500 mt-0.5">Complete</div>
+                            ) : null}
+                          </td>
+                        )}
+
                         {/* Actions */}
                         <td className="px-3 py-3 text-right">
                           {onNavigateToPatient && (
@@ -603,7 +666,7 @@ export default function TimeGapsPage({ practices, onNavigateToPatient }: TimeGap
                           patientId={row.patientId}
                           month={selectedMonth}
                           programType={row.programType}
-                          colSpan={8}
+                          colSpan={showBilling ? 9 : 8}
                         />
                       )}
                       </Fragment>
