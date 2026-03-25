@@ -1035,10 +1035,15 @@ export function registerVoiceRoutes(app: Express) {
   app.get("/api/voice/clinic-phones", adminAuth, requirePermission(Permission.MAKE_VOICE_CALLS), async (req: Request, res: Response) => {
     try {
       const user = req.adminUser!;
+      const practiceId = req.query.practiceId ? parseInt(req.query.practiceId as string) : null;
       let configs;
 
       if (user.role === "super_admin" || user.role === "admin") {
-        configs = await db.select().from(clinicPhoneConfig);
+        if (practiceId) {
+          configs = await db.select().from(clinicPhoneConfig).where(eq(clinicPhoneConfig.clinicId, practiceId));
+        } else {
+          configs = await db.select().from(clinicPhoneConfig);
+        }
       } else {
         // Only fetch configs for user's assigned practices
         const assignments = await db.select().from(userPracticeAssignments)

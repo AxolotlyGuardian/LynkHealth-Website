@@ -37,7 +37,7 @@ import {
   HeartPulse,
 } from "lucide-react";
 import type { ProgramSnapshot, Practice, ContactInquiry, RevenueSnapshot, RevenueByCode, CptBillingCode } from "@shared/schema";
-import { DollarSign, TrendingUp, Receipt, Pencil, Check, Trash2, Plus, ChevronDown, ChevronUp, Download, BarChart3, FileCheck, Eye, Clock, CircleCheck, CircleX, Users, Upload, FileSpreadsheet, ArrowUpDown, AlertTriangle, UserCog, Info, Settings, Flag, CalendarDays, Phone, PlusCircle, Star, Headphones, Hospital, ShieldAlert } from "lucide-react";
+import { DollarSign, TrendingUp, Receipt, Pencil, Check, Trash2, Plus, ChevronDown, ChevronUp, Download, BarChart3, FileCheck, Eye, Clock, CircleCheck, CircleX, Users, Upload, FileSpreadsheet, ArrowUpDown, AlertTriangle, UserCog, Info, Settings, Flag, CalendarDays, Phone, PlusCircle, Star, Hospital, ShieldAlert } from "lucide-react";
 import UserManagement from "@/pages/clinical/users";
 import { ClinicProfileDetail } from "@/pages/clinical/clinic-profile";
 import ClinicalAdminReports from "@/pages/clinical/admin-reports";
@@ -1760,6 +1760,8 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
               </div>
             </CardContent>
           </Card>
+
+          <PhoneSetupAdmin practiceId={practice.id} />
         </TabsContent>
 
         <TabsContent value="clinic-profile" className="mt-4">
@@ -4588,7 +4590,7 @@ function FinancePage({ practices, currentMonth, currentYear, lynkPracticeId, dep
 }
 
 // ── Phone Setup (Admin) ────────────────────────────────────────────────────
-function PhoneSetupAdmin() {
+function PhoneSetupAdmin({ practiceId }: { practiceId?: number } = {}) {
   const { toast } = useToast();
   const qc = useQueryClient();
   const [showAdd, setShowAdd] = useState(false);
@@ -4600,8 +4602,19 @@ function PhoneSetupAdmin() {
     inboundRouting: "ring_assigned_user",
   });
 
+  const phoneQueryKey = practiceId
+    ? ["/api/voice/clinic-phones", practiceId]
+    : ["/api/voice/clinic-phones"];
+
   const { data, isLoading, refetch } = useQuery<any>({
-    queryKey: ["/api/voice/clinic-phones"],
+    queryKey: phoneQueryKey,
+    queryFn: async () => {
+      const url = practiceId
+        ? `/api/voice/clinic-phones?practiceId=${practiceId}`
+        : "/api/voice/clinic-phones";
+      const r = await adminFetch(url);
+      return r.json();
+    },
     refetchOnWindowFocus: false,
   });
   const phones: any[] = (data as any)?.clinicPhones || [];
@@ -4613,6 +4626,7 @@ function PhoneSetupAdmin() {
       cnamDisplayName: form.cnamDisplayName || null,
       isDefaultOutbound: form.isDefaultOutbound,
       inboundRouting: form.inboundRouting,
+      ...(practiceId ? { clinicId: practiceId } : {}),
     }).then((r: Response) => r.json()),
     onSuccess: (res: any) => {
       if (!res.success) {
@@ -4620,7 +4634,7 @@ function PhoneSetupAdmin() {
         return;
       }
       toast({ title: "Phone number added", description: `${form.twilioPhoneNumber} is now configured.` });
-      qc.invalidateQueries({ queryKey: ["/api/voice/clinic-phones"] });
+      qc.invalidateQueries({ queryKey: phoneQueryKey });
       refetch();
       setShowAdd(false);
       setForm({ twilioPhoneNumber: "", phoneLabel: "Main Outreach Line", cnamDisplayName: "", isDefaultOutbound: true, inboundRouting: "ring_assigned_user" });
@@ -5209,7 +5223,6 @@ export default function AdminDashboard() {
     { id: "flags",         label: "Patient Flags",     icon: Flag,            roles: ["super_admin", "admin"] },
     { id: "users",           label: "User Mgmt",       icon: UserCog,         roles: ["super_admin"] },
     { id: "audit",           label: "Audit Trail",     icon: Shield,          roles: ["super_admin"] },
-    { id: "communications",  label: "Phone Setup",     icon: Headphones,      roles: ["super_admin", "admin"] },
     { id: "admin-reports",   label: "Admin Reports",   icon: ShieldAlert,     roles: ["super_admin", "admin"] },
   ];
 
@@ -5330,7 +5343,6 @@ export default function AdminDashboard() {
               {activeTab === "flags" && "Patient Flags"}
               {activeTab === "users" && "User Management"}
               {activeTab === "audit" && "Audit Trail"}
-              {activeTab === "communications" && "Phone Setup"}
               {activeTab === "admin-reports" && "Admin Reports"}
             </h1>
           </div>
@@ -5876,8 +5888,6 @@ export default function AdminDashboard() {
               {activeTab === "flags" && <PatientFlagsManager practices={practices} />}
 
               {activeTab === "audit" && <AuditTrailViewer />}
-
-              {activeTab === "communications" && <PhoneSetupAdmin />}
 
               {activeTab === "admin-reports" && <ClinicalAdminReports />}
 
