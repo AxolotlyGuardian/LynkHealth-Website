@@ -3463,13 +3463,20 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
         tcStaffMinutes = tcLogs.reduce((sum, r) => sum + (r.minutes || 0), 0);
       }
 
-      // TC claims for this month — extract minutes from submittedInfo text
+      // TC claims for this month — extract minutes from submittedInfo text.
+      // billable_period_start is NULL on many recent claims; fall back to created_date.
       let tcClaimMinutes = 0;
+      const monthStart = `${currentYear}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+      const monthEnd   = `${currentYear}-${String(now.getMonth() + 2).padStart(2, "0")}-01`;
       const thisMonthClaims = await db.select({ submittedInfo: tcClaims.submittedInfo, procedures: tcClaims.procedures })
         .from(tcClaims)
         .where(and(
           eq(tcClaims.patientId, patientId),
-          sql`${tcClaims.billablePeriodStart} LIKE ${currentYearMonthPrefix + "%"}`,
+          sql`(
+            (${tcClaims.billablePeriodStart} IS NOT NULL AND ${tcClaims.billablePeriodStart} >= ${monthStart} AND ${tcClaims.billablePeriodStart} < ${monthEnd})
+            OR
+            (${tcClaims.billablePeriodStart} IS NULL AND ${tcClaims.createdDate} >= ${monthStart} AND ${tcClaims.createdDate} < ${monthEnd})
+          )`,
         ));
       for (const claim of thisMonthClaims) {
         // Only count CCM-type claims
@@ -3480,11 +3487,15 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
         } catch { /* ignore */ }
         if (hasCcm && claim.submittedInfo) {
           const m = claim.submittedInfo.match(/(\d+)\s*minutes?/i);
-          if (m) tcClaimMinutes += parseInt(m[1]);
+          if (m) tcClaimMinutes = Math.max(tcClaimMinutes, parseInt(m[1]));
         }
       }
 
-      const minutesThisMonth = Math.max(lynkMinutes + tcStaffMinutes, tcClaimMinutes);
+      // When TC has already filed a claim this month, treat it as authoritative
+      // (TC rounds down 1 min vs raw staff logs — use the billed figure for consistency).
+      const minutesThisMonth = tcClaimMinutes > 0
+        ? Math.max(tcClaimMinutes, lynkMinutes)
+        : Math.max(lynkMinutes + tcStaffMinutes, 0);
 
       // Time-deficit alert
       if (minutesThisMonth < 10) {
