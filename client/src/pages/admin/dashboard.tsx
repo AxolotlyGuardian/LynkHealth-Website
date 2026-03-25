@@ -5052,6 +5052,7 @@ export default function AdminDashboard() {
   const [departmentsByPractice, setDepartmentsByPractice] = useState<Record<number, string[]>>({});
   const [practiceDetailId, setPracticeDetailId] = useState<number | null>(null);
   const [practiceStatusTab, setPracticeStatusTab] = useState<"active" | "inactive">("active");
+  const [timeGapChartPatientId, setTimeGapChartPatientId] = useState<number | null>(null);
   const [showAddPractice, setShowAddPractice] = useState(false);
   const [lynkPracticeId, setLynkPracticeId] = useState<number | null>(null);
   const [currentMonth, setCurrentMonth] = useState(() => {
@@ -6095,13 +6096,21 @@ export default function AdminDashboard() {
               )}
 
               {activeTab === "time-gaps" && (
-                <TimeGapsPage
-                  practices={practices.map((p) => ({ id: p.id, name: p.name }))}
-                  onNavigateToPatient={(patientId) => {
-                    setPatientChartId(patientId);
-                    setActiveTab("practices");
-                  }}
-                />
+                timeGapChartPatientId !== null ? (
+                  <VoiceProvider>
+                    <ClinicalPatientChart
+                      patientId={timeGapChartPatientId}
+                      onBack={() => setTimeGapChartPatientId(null)}
+                      canEditOverride={true}
+                    />
+                    <VoicePanel />
+                  </VoiceProvider>
+                ) : (
+                  <TimeGapsPage
+                    practices={practices.map((p) => ({ id: p.id, name: p.name }))}
+                    onNavigateToPatient={(patientId) => setTimeGapChartPatientId(patientId)}
+                  />
+                )
               )}
 
               {activeTab === "finance" && (
