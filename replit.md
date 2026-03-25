@@ -41,6 +41,7 @@ Key features include:
 - **ThoroughCare Sync**: Integrates comprehensive patient data.
 - **Tenovi RPM Device Integration**: Real-time device data display, device ordering, and RPM Vital Threshold Monitoring with configurable alerts.
 - **Analytics Tab (Admin Dashboard)**: Six sub-tabs for comprehensive reporting on Revenue, Staff Productivity, Patient Engagement, Program Performance, Practice Deep Dive, and Time Distribution.
+- **Time Gap Worklist** (`/admin` → "Time Gap Worklist" sidebar): Dedicated page for care managers showing all patients with logged time for the month, current billing tier reached, and exactly how many minutes remain to hit the next billing tier. Color-coded urgency levels (red ≤5 min, orange ≤15 min, amber ≤30 min). Supports month navigation, practice/program/urgency filters, and search. Data sourced from `tc_staff_time_logs` joined to `patients` via `thoroughcare_id`. Billing tier thresholds computed from `CMS_BILLING_RULES` in `shared/cms-billing-rules.ts`.
 - **Performance**: Prioritizes validation, error handling, SEO, and cache management.
 
 ## External Dependencies

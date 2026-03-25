@@ -37,13 +37,14 @@ import {
   HeartPulse,
 } from "lucide-react";
 import type { ProgramSnapshot, Practice, ContactInquiry, RevenueSnapshot, RevenueByCode, CptBillingCode } from "@shared/schema";
-import { DollarSign, TrendingUp, Receipt, Pencil, Check, Trash2, Plus, ChevronDown, ChevronUp, Download, BarChart3, FileCheck, Eye, Clock, CircleCheck, CircleX, Users, Upload, FileSpreadsheet, ArrowUpDown, AlertTriangle, UserCog, Info, Settings, Flag, CalendarDays, Phone, PlusCircle, Star, Hospital, ShieldAlert } from "lucide-react";
+import { DollarSign, TrendingUp, Receipt, Pencil, Check, Trash2, Plus, ChevronDown, ChevronUp, Download, BarChart3, FileCheck, Eye, Clock, CircleCheck, CircleX, Users, Upload, FileSpreadsheet, ArrowUpDown, AlertTriangle, UserCog, Info, Settings, Flag, CalendarDays, Phone, PlusCircle, Star, Hospital, ShieldAlert, Timer } from "lucide-react";
 import UserManagement from "@/pages/clinical/users";
 import { ClinicProfileDetail } from "@/pages/clinical/clinic-profile";
 import ClinicalAdminReports from "@/pages/clinical/admin-reports";
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import CallsPage from "./calls";
 import TimeTrackingPage from "./time-tracking";
+import TimeGapsPage from "./time-gaps";
 import AdminCalendar from "./admin-calendar";
 import ClinicalPatientChart from "@/pages/clinical/patient-chart";
 import { Input } from "@/components/ui/input";
@@ -5432,6 +5433,7 @@ export default function AdminDashboard() {
     { id: "calendar",      label: "Calendar",          icon: CalendarDays,    roles: ["super_admin", "admin", "care_coordinator", "enrollment_specialist"] },
     { id: "calls",         label: "Call Recordings",   icon: Mic,             roles: ["super_admin", "admin"] },
     { id: "time-tracking", label: "Time Tracking",     icon: Clock,           roles: ["super_admin", "admin", "care_coordinator"] },
+    { id: "time-gaps",     label: "Time Gap Worklist", icon: Timer,           roles: ["super_admin", "admin", "care_coordinator"] },
     { id: "finance",       label: "Finance",           icon: DollarSign,      roles: ["super_admin", "billing_specialist"] },
     { id: "analytics",     label: "Analytics",         icon: BarChart3,       roles: ["super_admin", "admin", "billing_specialist"] },
     { id: "inquiries",     label: "Inquiries",         icon: Mail,            roles: ["super_admin", "admin", "enrollment_specialist"] },
@@ -5552,6 +5554,7 @@ export default function AdminDashboard() {
               {activeTab === "calendar" && "Calendar"}
               {activeTab === "calls" && "Ambient AI"}
               {activeTab === "time-tracking" && "Time Tracking"}
+              {activeTab === "time-gaps" && "Time Gap Worklist"}
               {activeTab === "finance" && "Finance"}
               {activeTab === "analytics" && "Analytics & Trends"}
               {activeTab === "inquiries" && "Contact Inquiries"}
@@ -6089,6 +6092,16 @@ export default function AdminDashboard() {
 
               {activeTab === "time-tracking" && (
                 <TimeTrackingPage practices={practices.map((p) => ({ id: p.id, name: p.name }))} />
+              )}
+
+              {activeTab === "time-gaps" && (
+                <TimeGapsPage
+                  practices={practices.map((p) => ({ id: p.id, name: p.name }))}
+                  onNavigateToPatient={(patientId) => {
+                    setPatientChartId(patientId);
+                    setActiveTab("practices");
+                  }}
+                />
               )}
 
               {activeTab === "finance" && (

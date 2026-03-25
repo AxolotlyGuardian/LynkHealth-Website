@@ -3282,6 +3282,133 @@ export async function registerAdminRoutes(app: Express) {
   });
 
   // ============================================================
+  // Time Gap Worklist
+  // ============================================================
+
+  app.get("/api/admin/time-gaps", adminAuth, requirePermission(Permission.VIEW_TIME_ENTRIES), async (req, res) => {
+    try {
+      const { month, practiceId, programType } = req.query;
+      const { CMS_BILLING_RULES } = await import("@shared/cms-billing-rules");
+      const { decryptField } = await import("./encryption");
+
+      // Determine month range
+      let monthStr: string;
+      if (month && typeof month === "string" && /^\d{4}-\d{2}$/.test(month)) {
+        monthStr = month;
+      } else {
+        const now = new Date();
+        monthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+      }
+      // Parse month string "2026-03" into abbreviated name + year for tc_staff_time_logs
+      const [year, mon] = monthStr.split("-").map(Number);
+      const MONTH_ABBRS = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+      const monthAbbr = MONTH_ABBRS[mon - 1];
+
+      // Helper: compute all billing tier thresholds for a program
+      function computeThresholds(program: string): Array<{ minutes: number; code: string }> {
+        const rules = CMS_BILLING_RULES[program?.toUpperCase()];
+        if (!rules || rules.billingType !== "time_based") return [];
+        const thresholds: Array<{ minutes: number; code: string }> = [];
+        for (const tier of rules.tiers) {
+          if (!tier.isAddOn) {
+            thresholds.push({ minutes: tier.minuteThreshold, code: tier.code });
+          } else {
+            const maxInstances = tier.maxPerMonth !== null ? tier.maxPerMonth : 5;
+            for (let i = 0; i < maxInstances; i++) {
+              thresholds.push({
+                minutes: tier.minuteThreshold + i * tier.incrementMinutes,
+                code: tier.code,
+              });
+            }
+          }
+        }
+        return thresholds.sort((a, b) => a.minutes - b.minutes);
+      }
+
+      const practiceFilter = practiceId ? sql`AND p.practice_id = ${parseInt(practiceId as string)}` : sql``;
+      const programFilter = programType ? sql`AND UPPER(tl.program_type) = ${(programType as string).toUpperCase()}` : sql``;
+
+      const rows = await db.execute(sql`
+        SELECT
+          p.id                                                   AS "patientId",
+          tl.program_type                                        AS "programType",
+          COALESCE(SUM(tl.minutes), 0)                          AS "minutesLogged",
+          COUNT(*)                                               AS "entryCount",
+          MAX(tl.log_date)                                       AS "lastLogDate",
+          p.first_name                                           AS "firstName",
+          p.last_name                                            AS "lastName",
+          p.practice_id                                          AS "practiceId",
+          p.care_manager_name                                    AS "careManagerName",
+          pr.name                                                AS "practiceName"
+        FROM tc_staff_time_logs tl
+        JOIN patients p ON p.thoroughcare_id = tl.patient_tc_id
+        LEFT JOIN practices pr ON pr.id = p.practice_id
+        WHERE tl.month = ${monthAbbr}
+          AND tl.year = ${year}
+          AND tl.patient_tc_id IS NOT NULL
+          ${practiceFilter}
+          ${programFilter}
+        GROUP BY p.id, tl.program_type, p.first_name, p.last_name,
+                 p.practice_id, p.care_manager_name, pr.name
+        HAVING COALESCE(SUM(tl.minutes), 0) > 0
+        ORDER BY "minutesLogged" DESC
+      `);
+
+      const data = (rows.rows as any[]).map((row) => {
+        const minutes = Number(row.minutesLogged);
+        const program = (row.programType || "").toUpperCase();
+        const thresholds = computeThresholds(program);
+
+        let nextTierMinutes: number | null = null;
+        let minutesToNextTier: number | null = null;
+        let nextTierCode: string | null = null;
+        let currentTierCode: string | null = null;
+        let isComplete = false;
+
+        if (thresholds.length > 0) {
+          const next = thresholds.find((t) => t.minutes > minutes);
+          if (!next) {
+            isComplete = true;
+          } else {
+            nextTierMinutes = next.minutes;
+            minutesToNextTier = next.minutes - minutes;
+            nextTierCode = next.code;
+          }
+          const hit = [...thresholds].reverse().find((t) => t.minutes <= minutes);
+          if (hit) currentTierCode = hit.code;
+        }
+
+        let firstName = "";
+        let lastName = "";
+        try { firstName = row.firstName ? decryptField(row.firstName) : ""; } catch {}
+        try { lastName = row.lastName ? decryptField(row.lastName) : ""; } catch {}
+
+        return {
+          patientId: Number(row.patientId),
+          patientName: lastName && firstName ? `${lastName}, ${firstName}` : lastName || firstName || `Patient #${row.patientId}`,
+          programType: row.programType,
+          practiceId: Number(row.practiceId),
+          practiceName: row.practiceName || "Unknown Practice",
+          careManagerName: row.careManagerName || null,
+          minutesLogged: minutes,
+          entryCount: Number(row.entryCount),
+          lastLogDate: row.lastLogDate,
+          nextTierMinutes,
+          minutesToNextTier,
+          nextTierCode,
+          currentTierCode,
+          isComplete,
+        };
+      });
+
+      res.json({ success: true, data, month: monthStr });
+    } catch (error: any) {
+      console.error("Time gaps error:", error);
+      res.status(500).json({ success: false, message: "Failed to fetch time gaps" });
+    }
+  });
+
+  // ============================================================
   // Patient Flag Definitions - CRUD
   // ============================================================
 
