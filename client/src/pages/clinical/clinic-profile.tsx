@@ -1203,6 +1203,62 @@ function CareGapsTab({ practiceId }: { practiceId: number }) {
 // ─────────────────────────────────────────────────────
 // Main Clinic Profile Page
 // ─────────────────────────────────────────────────────
+export function ClinicProfileDetail({ practiceId }: { practiceId: number }) {
+  const [tab, setTab] = useState("info");
+  return (
+    <Tabs value={tab} onValueChange={setTab}>
+      <TabsList className="grid grid-cols-5 w-full max-w-2xl">
+        <TabsTrigger value="info" className="flex items-center gap-1.5">
+          <Building2 className="h-3.5 w-3.5" /> Info
+        </TabsTrigger>
+        <TabsTrigger value="providers" className="flex items-center gap-1.5">
+          <Users className="h-3.5 w-3.5" /> Providers
+        </TabsTrigger>
+        <TabsTrigger value="programs" className="flex items-center gap-1.5">
+          <Activity className="h-3.5 w-3.5" /> Programs
+        </TabsTrigger>
+        <TabsTrigger value="payers" className="flex items-center gap-1.5">
+          <Shield className="h-3.5 w-3.5" /> Payers
+        </TabsTrigger>
+        <TabsTrigger value="care-gaps" className="flex items-center gap-1.5">
+          <Target className="h-3.5 w-3.5" /> Care Gaps
+        </TabsTrigger>
+      </TabsList>
+      <Separator className="mt-2" />
+      <TabsContent value="info" className="mt-4">
+        <Card>
+          <CardHeader><CardTitle className="text-base flex items-center gap-2"><Building2 className="h-4 w-4 text-blue-600" /> Clinic Information</CardTitle></CardHeader>
+          <CardContent><CoreInfoTab practiceId={practiceId} /></CardContent>
+        </Card>
+      </TabsContent>
+      <TabsContent value="providers" className="mt-4">
+        <Card>
+          <CardHeader><CardTitle className="text-base flex items-center gap-2"><Users className="h-4 w-4 text-blue-600" /> Physicians & NPs</CardTitle></CardHeader>
+          <CardContent><ProvidersTab practiceId={practiceId} /></CardContent>
+        </Card>
+      </TabsContent>
+      <TabsContent value="programs" className="mt-4">
+        <Card>
+          <CardHeader><CardTitle className="text-base flex items-center gap-2"><Activity className="h-4 w-4 text-blue-600" /> Program Management</CardTitle></CardHeader>
+          <CardContent><ProgramsTab practiceId={practiceId} /></CardContent>
+        </Card>
+      </TabsContent>
+      <TabsContent value="payers" className="mt-4">
+        <Card>
+          <CardHeader><CardTitle className="text-base flex items-center gap-2"><Shield className="h-4 w-4 text-blue-600" /> Insurance Payers</CardTitle></CardHeader>
+          <CardContent><PayersTab practiceId={practiceId} /></CardContent>
+        </Card>
+      </TabsContent>
+      <TabsContent value="care-gaps" className="mt-4">
+        <Card>
+          <CardHeader><CardTitle className="text-base flex items-center gap-2"><Target className="h-4 w-4 text-blue-600" /> Care Gap Priorities</CardTitle></CardHeader>
+          <CardContent><CareGapsTab practiceId={practiceId} /></CardContent>
+        </Card>
+      </TabsContent>
+    </Tabs>
+  );
+}
+
 export default function ClinicProfilePage() {
   const user = getAdminUser();
   const [, navigate] = useLocation();

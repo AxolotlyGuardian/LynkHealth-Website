@@ -39,7 +39,7 @@ import {
 import type { ProgramSnapshot, Practice, ContactInquiry, RevenueSnapshot, RevenueByCode, CptBillingCode } from "@shared/schema";
 import { DollarSign, TrendingUp, Receipt, Pencil, Check, Trash2, Plus, ChevronDown, ChevronUp, Download, BarChart3, FileCheck, Eye, Clock, CircleCheck, CircleX, Users, Upload, FileSpreadsheet, ArrowUpDown, AlertTriangle, UserCog, Info, Settings, Flag, CalendarDays, Phone, PlusCircle, Star, Headphones, Hospital, ShieldAlert } from "lucide-react";
 import UserManagement from "@/pages/clinical/users";
-import ClinicProfilePage from "@/pages/clinical/clinic-profile";
+import { ClinicProfileDetail } from "@/pages/clinical/clinic-profile";
 import ClinicalAdminReports from "@/pages/clinical/admin-reports";
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import CallsPage from "./calls";
@@ -1063,6 +1063,9 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
           <TabsTrigger value="integrations" className="flex-1 rounded-none border-b-2 border-transparent data-[state=active]:border-blue-600 data-[state=active]:bg-transparent data-[state=active]:text-blue-700 data-[state=active]:shadow-none px-4 py-2.5 text-sm">
             <Settings className="w-4 h-4 mr-1.5" /> Integrations
           </TabsTrigger>
+          <TabsTrigger value="clinic-profile" className="flex-1 rounded-none border-b-2 border-transparent data-[state=active]:border-blue-600 data-[state=active]:bg-transparent data-[state=active]:text-blue-700 data-[state=active]:shadow-none px-4 py-2.5 text-sm">
+            <Hospital className="w-4 h-4 mr-1.5" /> Clinic Profile
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview" className="mt-4 space-y-4">
@@ -1757,6 +1760,10 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
               </div>
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="clinic-profile" className="mt-4">
+          <ClinicProfileDetail practiceId={practice.id} />
         </TabsContent>
       </Tabs>
     </div>
@@ -5203,7 +5210,6 @@ export default function AdminDashboard() {
     { id: "users",           label: "User Mgmt",       icon: UserCog,         roles: ["super_admin"] },
     { id: "audit",           label: "Audit Trail",     icon: Shield,          roles: ["super_admin"] },
     { id: "communications",  label: "Phone Setup",     icon: Headphones,      roles: ["super_admin", "admin"] },
-    { id: "clinic-profiles", label: "Clinic Profiles", icon: Hospital,        roles: ["super_admin", "admin"] },
     { id: "admin-reports",   label: "Admin Reports",   icon: ShieldAlert,     roles: ["super_admin", "admin"] },
   ];
 
@@ -5325,7 +5331,6 @@ export default function AdminDashboard() {
               {activeTab === "users" && "User Management"}
               {activeTab === "audit" && "Audit Trail"}
               {activeTab === "communications" && "Phone Setup"}
-              {activeTab === "clinic-profiles" && "Clinic Profiles"}
               {activeTab === "admin-reports" && "Admin Reports"}
             </h1>
           </div>
@@ -5873,8 +5878,6 @@ export default function AdminDashboard() {
               {activeTab === "audit" && <AuditTrailViewer />}
 
               {activeTab === "communications" && <PhoneSetupAdmin />}
-
-              {activeTab === "clinic-profiles" && <ClinicProfilePage />}
 
               {activeTab === "admin-reports" && <ClinicalAdminReports />}
 
