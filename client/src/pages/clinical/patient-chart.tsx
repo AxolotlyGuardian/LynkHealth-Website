@@ -1194,9 +1194,9 @@ function TimeLogsTab({ id }: { id: string }) {
   );
 }
 
-export default function PatientChart() {
+export default function PatientChart({ patientId: propPatientId, onBack: propOnBack, canEditOverride }: { patientId?: number; onBack?: () => void; canEditOverride?: boolean } = {}) {
   const [, params] = useRoute("/clinical/patients/:id");
-  const id = params?.id || "";
+  const id = propPatientId ? String(propPatientId) : (params?.id || "");
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState("overview");
 
@@ -1367,11 +1367,17 @@ export default function PatientChart() {
       {/* ── Patient Identity Card ── */}
       <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="px-5 pt-3 pb-1">
-          <Link href="/clinical/patients">
-            <Button variant="ghost" size="sm" className="-ml-2 text-slate-400 hover:text-slate-600 text-xs h-7">
+          {propOnBack ? (
+            <Button variant="ghost" size="sm" className="-ml-2 text-slate-400 hover:text-slate-600 text-xs h-7" onClick={propOnBack}>
               <ArrowLeft className="w-3.5 h-3.5 mr-1" />Back to Patients
             </Button>
-          </Link>
+          ) : (
+            <Link href="/clinical/patients">
+              <Button variant="ghost" size="sm" className="-ml-2 text-slate-400 hover:text-slate-600 text-xs h-7">
+                <ArrowLeft className="w-3.5 h-3.5 mr-1" />Back to Patients
+              </Button>
+            </Link>
+          )}
         </div>
         <div className="px-5 pb-5 flex items-start gap-4">
           <PatientAvatar firstName={patient.firstName} lastName={patient.lastName} status={patient.status} />
@@ -1729,7 +1735,7 @@ export default function PatientChart() {
             </div>
           </div>
         </div>
-        <TabsContent value="overview"><OverviewTab patient={patient} id={id} onCallPhone={() => setShowContactPanel(true)} canEdit={(() => { const u = getAdminUser(); return u?.role === "super_admin" || u?.id === patient.assignedCareManagerId; })()} /></TabsContent>
+        <TabsContent value="overview"><OverviewTab patient={patient} id={id} onCallPhone={() => setShowContactPanel(true)} canEdit={canEditOverride !== undefined ? canEditOverride : (() => { const u = getAdminUser(); return u?.role === "super_admin" || u?.id === patient.assignedCareManagerId; })()} /></TabsContent>
         <TabsContent value="conditions"><ConditionsTab id={id} /></TabsContent>
         <TabsContent value="medications"><MedicationsTab id={id} /></TabsContent>
         <TabsContent value="allergies"><AllergiesTab id={id} /></TabsContent>
