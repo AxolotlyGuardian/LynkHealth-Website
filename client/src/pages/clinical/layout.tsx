@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Users, ClipboardList, LayoutDashboard, LogOut, Home, CheckSquare, Calendar, FileText, FormInput, Building2, FileSpreadsheet, Mic, Globe, Target, Bell, BarChart3, Eye, Phone, MessageSquare, Headphones, Hospital, ShieldAlert } from "lucide-react";
+import { Users, ClipboardList, LayoutDashboard, LogOut, Home, CheckSquare, Calendar, FileText, FormInput, Building2, FileSpreadsheet, Mic, Globe, Target, Bell, BarChart3, Eye, Phone, MessageSquare, Headphones } from "lucide-react";
 import lynkHealthLogo from "@assets/LOGO-Lynk_Health_1749182161866.png";
 import { getAdminUser, hasPermission, clearAdminAuth, adminFetch, updateAdminUser } from "@/lib/admin-auth";
 import TimeTracker from "@/components/clinical/time-tracker";
@@ -87,8 +87,6 @@ const navItems = [
   { label: "Alerts Center", path: "/clinical/alerts-center", icon: Bell, permission: "VIEW_CLINICAL", careManagerOnly: true },
   { label: "Analytics", path: "/clinical/analytics", icon: BarChart3, permission: "VIEW_CLINICAL" },
   { label: "ERA/EOB", path: "/clinical/era-eob", icon: FileSpreadsheet, permission: "VIEW_ERA_EOB" },
-  { label: "Clinic Profiles", path: "/clinical/clinic-profile", icon: Hospital, permission: "VIEW_DASHBOARD" },
-  { label: "Admin Reports", path: "/clinical/admin-reports", icon: ShieldAlert, permission: "VIEW_DASHBOARD", adminOnly: true },
 ];
 
 const adminNavItem = { label: "Admin Platform", path: "/admin", icon: LayoutDashboard, permission: "VIEW_DASHBOARD" };

@@ -37,8 +37,10 @@ import {
   HeartPulse,
 } from "lucide-react";
 import type { ProgramSnapshot, Practice, ContactInquiry, RevenueSnapshot, RevenueByCode, CptBillingCode } from "@shared/schema";
-import { DollarSign, TrendingUp, Receipt, Pencil, Check, Trash2, Plus, ChevronDown, ChevronUp, Download, BarChart3, FileCheck, Eye, Clock, CircleCheck, CircleX, Users, Upload, FileSpreadsheet, ArrowUpDown, AlertTriangle, UserCog, Info, Settings, Flag, CalendarDays, Phone, PlusCircle, Star, Headphones } from "lucide-react";
+import { DollarSign, TrendingUp, Receipt, Pencil, Check, Trash2, Plus, ChevronDown, ChevronUp, Download, BarChart3, FileCheck, Eye, Clock, CircleCheck, CircleX, Users, Upload, FileSpreadsheet, ArrowUpDown, AlertTriangle, UserCog, Info, Settings, Flag, CalendarDays, Phone, PlusCircle, Star, Headphones, Hospital, ShieldAlert } from "lucide-react";
 import UserManagement from "@/pages/clinical/users";
+import ClinicProfilePage from "@/pages/clinical/clinic-profile";
+import ClinicalAdminReports from "@/pages/clinical/admin-reports";
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import CallsPage from "./calls";
 import TimeTrackingPage from "./time-tracking";
@@ -5198,9 +5200,11 @@ export default function AdminDashboard() {
     { id: "practices",     label: "Practices",         icon: Building2,       roles: ["super_admin", "admin", "care_coordinator", "enrollment_specialist", "billing_specialist"] },
     { id: "staffing",      label: "Staffing",          icon: Users,           roles: ["super_admin", "admin", "billing_specialist"] },
     { id: "flags",         label: "Patient Flags",     icon: Flag,            roles: ["super_admin", "admin"] },
-    { id: "users",         label: "User Mgmt",         icon: UserCog,         roles: ["super_admin"] },
-    { id: "audit",         label: "Audit Trail",       icon: Shield,          roles: ["super_admin"] },
-    { id: "communications", label: "Phone Setup",      icon: Headphones,      roles: ["super_admin", "admin"] },
+    { id: "users",           label: "User Mgmt",       icon: UserCog,         roles: ["super_admin"] },
+    { id: "audit",           label: "Audit Trail",     icon: Shield,          roles: ["super_admin"] },
+    { id: "communications",  label: "Phone Setup",     icon: Headphones,      roles: ["super_admin", "admin"] },
+    { id: "clinic-profiles", label: "Clinic Profiles", icon: Hospital,        roles: ["super_admin", "admin"] },
+    { id: "admin-reports",   label: "Admin Reports",   icon: ShieldAlert,     roles: ["super_admin", "admin"] },
   ];
 
   const sidebarItems = allSidebarItems.filter(item =>
@@ -5321,6 +5325,8 @@ export default function AdminDashboard() {
               {activeTab === "users" && "User Management"}
               {activeTab === "audit" && "Audit Trail"}
               {activeTab === "communications" && "Phone Setup"}
+              {activeTab === "clinic-profiles" && "Clinic Profiles"}
+              {activeTab === "admin-reports" && "Admin Reports"}
             </h1>
           </div>
           {activeTab === "dashboard" && (
@@ -5867,6 +5873,10 @@ export default function AdminDashboard() {
               {activeTab === "audit" && <AuditTrailViewer />}
 
               {activeTab === "communications" && <PhoneSetupAdmin />}
+
+              {activeTab === "clinic-profiles" && <ClinicProfilePage />}
+
+              {activeTab === "admin-reports" && <ClinicalAdminReports />}
 
               {activeTab === "calendar" && <AdminCalendar practices={practices} />}
 
