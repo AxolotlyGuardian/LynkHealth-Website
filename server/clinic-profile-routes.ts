@@ -136,13 +136,17 @@ export function registerClinicProfileRoutes(app: Express) {
       primaryContact: z.string().optional().nullable(),
       notes: z.string().optional().nullable(),
       name: z.string().optional(),
+      npi: z.string().optional().nullable(),
     });
 
     const body = schema.parse(req.body);
-    const { name, ...profileFields } = body;
+    const { name, npi, ...profileFields } = body;
 
-    if (name) {
-      await db.update(practices).set({ name }).where(eq(practices.id, practiceId));
+    const practiceUpdates: Record<string, any> = {};
+    if (name) practiceUpdates.name = name;
+    if (npi) practiceUpdates.npi = npi;
+    if (Object.keys(practiceUpdates).length > 0) {
+      await db.update(practices).set(practiceUpdates).where(eq(practices.id, practiceId));
     }
 
     const [existing] = await db
