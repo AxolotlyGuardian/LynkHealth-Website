@@ -1247,6 +1247,9 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
       queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'medications'] });
       queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'enrollments'] });
       queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'care-plans'] });
+      // Also refresh the admin patient roster so status changes are immediately reflected
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/practices'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients'] });
       toast({ title: "Sync complete", description: "Patient data refreshed from ThoroughCare." });
     },
     onError: (e: Error) => toast({ title: "Sync failed", description: e.message, variant: "destructive" }),
