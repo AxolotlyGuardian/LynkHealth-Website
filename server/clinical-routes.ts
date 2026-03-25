@@ -3425,6 +3425,11 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
       const patientId = parseInt(req.params.id);
       if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
 
+      const MONTH_ABBREVS = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+      const now = new Date();
+      const currentMonthAbbrev = MONTH_ABBREVS[now.getMonth()];
+      const currentYear = now.getFullYear();
+
       const [patient, timeLogs, tasks, sdohList] = await Promise.all([
         storage.getPatient(patientId),
         storage.getTimeLogs(patientId),
@@ -3435,12 +3440,28 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
       if (!patient) return res.status(404).json({ error: "Patient not found" });
 
       const alerts: Array<{ type: string; severity: string; message: string; tab?: string }> = [];
-      const now = new Date();
       const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
+      // Internal Lynk time logs for this month
       const monthLogs = timeLogs.filter((t: any) => new Date(t.logDate || t.createdAt) >= startOfMonth);
       const totalSecondsThisMonth = monthLogs.reduce((sum: number, t: any) => sum + (t.durationSeconds || 0), 0);
-      const minutesThisMonth = Math.floor(totalSecondsThisMonth / 60);
+      const lynkMinutes = Math.floor(totalSecondsThisMonth / 60);
+
+      // TC staff time logs for this month (linked via thoroughcareId)
+      let tcMinutes = 0;
+      const patientTcId = (patient as any).thoroughcareId;
+      if (patientTcId) {
+        const tcLogs = await db.select({ minutes: tcStaffTimeLogs.minutes })
+          .from(tcStaffTimeLogs)
+          .where(and(
+            eq(tcStaffTimeLogs.patientTcId, patientTcId),
+            eq(tcStaffTimeLogs.month, currentMonthAbbrev),
+            eq(tcStaffTimeLogs.year, currentYear),
+          ));
+        tcMinutes = tcLogs.reduce((sum, r) => sum + (r.minutes || 0), 0);
+      }
+
+      const minutesThisMonth = lynkMinutes + tcMinutes;
 
       if (minutesThisMonth < 10) {
         alerts.push({ type: "time", severity: "critical", message: `Only ${minutesThisMonth} min logged this month — below CCM threshold (20 min required)`, tab: "time-logs" });
