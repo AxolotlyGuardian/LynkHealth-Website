@@ -961,6 +961,57 @@ export async function registerAdminRoutes(app: Express) {
     }
   });
 
+  // ── NPI Registry lookup (NPPES public API — no key required) ───────────────
+  app.get("/api/admin/npi-lookup", adminAuth, requirePermission(Permission.MANAGE_PRACTICES), async (req, res) => {
+    try {
+      const query = (req.query.q as string || "").trim();
+      const state = (req.query.state as string || "").trim();
+      if (!query) return res.status(400).json({ success: false, message: "Query is required" });
+
+      let url: string;
+      // If query looks like a 10-digit NPI number, look it up directly
+      if (/^\d{10}$/.test(query)) {
+        url = `https://npiregistry.cms.hhs.gov/api/?number=${query}&version=2.1`;
+      } else {
+        const params = new URLSearchParams({
+          search_type: "NPI-2",
+          organization_name: query,
+          limit: "10",
+          version: "2.1",
+          ...(state ? { state } : {}),
+        });
+        url = `https://npiregistry.cms.hhs.gov/api/?${params.toString()}`;
+      }
+
+      const npiRes = await fetch(url);
+      if (!npiRes.ok) throw new Error(`NPPES returned ${npiRes.status}`);
+      const npiData = await npiRes.json() as any;
+
+      const results = (npiData.results || []).map((r: any) => {
+        const locationAddr = r.addresses?.find((a: any) => a.address_purpose === "LOCATION") || r.addresses?.[0] || {};
+        const primaryTax = r.taxonomies?.find((t: any) => t.primary) || r.taxonomies?.[0] || {};
+        return {
+          npi: r.number,
+          name: r.basic?.organization_name || r.basic?.name || "",
+          address: locationAddr.address_1 || "",
+          address2: locationAddr.address_2 || "",
+          city: locationAddr.city || "",
+          state: locationAddr.state || "",
+          zipCode: (locationAddr.postal_code || "").slice(0, 5),
+          phone: locationAddr.telephone_number || "",
+          fax: locationAddr.fax_number || "",
+          specialty: primaryTax.desc || "",
+          status: r.basic?.status === "A" ? "active" : "inactive",
+        };
+      });
+
+      res.json({ success: true, results });
+    } catch (error: any) {
+      console.error("[NPI Lookup] Error:", error.message);
+      res.status(500).json({ success: false, message: "NPI lookup failed" });
+    }
+  });
+
   app.post("/api/admin/practices", adminAuth, requirePermission(Permission.MANAGE_PRACTICES), async (req, res) => {
     try {
       const practiceSchema = z.object({
@@ -969,9 +1020,32 @@ export async function registerAdminRoutes(app: Express) {
         npi: z.string().optional(),
         location: z.string().optional(),
         status: z.string().default("active"),
+        // Clinic profile fields (pre-filled from NPI lookup)
+        phone: z.string().optional(),
+        address: z.string().optional(),
+        city: z.string().optional(),
+        state: z.string().optional(),
+        zipCode: z.string().optional(),
+        specialty: z.string().optional(),
       });
       const validated = practiceSchema.parse(req.body);
-      const practice = await storage.createPractice(validated);
+      const { phone, address, city, state, zipCode, specialty, ...practiceFields } = validated;
+      const practice = await storage.createPractice(practiceFields);
+
+      // Seed clinic profile if address/phone data was provided
+      if (phone || address || city) {
+        const { clinicProfiles } = await import("@shared/schema");
+        await db.insert(clinicProfiles).values({
+          practiceId: practice.id,
+          ...(phone ? { phone } : {}),
+          ...(address ? { address } : {}),
+          ...(city ? { city } : {}),
+          ...(state ? { state } : {}),
+          ...(zipCode ? { zipCode } : {}),
+          ...(specialty ? { notes: specialty } : {}),
+        }).onConflictDoNothing();
+      }
+
       res.json({ success: true, practice });
     } catch (error) {
       if (error instanceof z.ZodError) {

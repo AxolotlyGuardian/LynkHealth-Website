@@ -2323,6 +2323,222 @@ const FLAG_COLOR_MAP: Record<string, { bg: string; text: string; border: string 
   indigo: { bg: "bg-indigo-500", text: "text-white", border: "border-indigo-600" },
 };
 
+// ── Add Practice Dialog with NPI Registry auto-lookup ──────────────────────
+const US_STATES = ["AL","AK","AZ","AR","CA","CO","CT","DE","FL","GA","HI","ID","IL","IN","IA","KS","KY","LA","ME","MD","MA","MI","MN","MS","MO","MT","NE","NV","NH","NJ","NM","NY","NC","ND","OH","OK","OR","PA","RI","SC","SD","TN","TX","UT","VT","VA","WA","WV","WI","WY","DC"];
+
+function AddPracticeDialog({ open, onClose, onSuccess }: { open: boolean; onClose: () => void; onSuccess: (practice: any) => void }) {
+  const { toast } = useToast();
+  const qc = useQueryClient();
+  const [step, setStep] = useState<"search" | "review">("search");
+  const [query, setQuery] = useState("");
+  const [stateFilter, setStateFilter] = useState("");
+  const [searching, setSearching] = useState(false);
+  const [results, setResults] = useState<any[]>([]);
+  const [searched, setSearched] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState({
+    name: "", npi: "", address: "", city: "", state: "", zipCode: "", phone: "", specialty: "", status: "active",
+  });
+
+  const reset = () => {
+    setStep("search"); setQuery(""); setStateFilter(""); setResults([]); setSearched(false);
+    setForm({ name: "", npi: "", address: "", city: "", state: "", zipCode: "", phone: "", specialty: "", status: "active" });
+  };
+
+  const handleClose = () => { reset(); onClose(); };
+
+  const handleSearch = async () => {
+    if (!query.trim()) return;
+    setSearching(true); setSearched(false);
+    try {
+      const params = new URLSearchParams({ q: query.trim() });
+      if (stateFilter) params.set("state", stateFilter);
+      const r = await adminFetch(`/api/admin/npi-lookup?${params.toString()}`);
+      const data = await r.json();
+      setResults(data.results || []);
+    } catch {
+      toast({ title: "NPI search failed", variant: "destructive" });
+    }
+    setSearching(false); setSearched(true);
+  };
+
+  const selectResult = (r: any) => {
+    setForm({ name: r.name, npi: r.npi, address: r.address, city: r.city, state: r.state, zipCode: r.zipCode, phone: r.phone, specialty: r.specialty, status: "active" });
+    setStep("review");
+  };
+
+  const startManual = () => {
+    setForm({ name: query.trim(), npi: "", address: "", city: "", state: stateFilter, zipCode: "", phone: "", specialty: "", status: "active" });
+    setStep("review");
+  };
+
+  const handleSave = async () => {
+    if (!form.name.trim()) return;
+    setSaving(true);
+    try {
+      const r = await apiRequest("POST", "/api/admin/practices", form);
+      const data = await r.json();
+      if (!data.success) throw new Error(data.message || "Failed to create practice");
+      toast({ title: "Practice added", description: `${form.name} has been added.` });
+      qc.invalidateQueries({ queryKey: ["/api/admin/practices"] });
+      onSuccess(data.practice);
+      handleClose();
+    } catch (e: any) {
+      toast({ title: "Failed to add practice", description: e.message, variant: "destructive" });
+    }
+    setSaving(false);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={handleClose}>
+      <DialogContent className="max-w-xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <Hospital className="w-4 h-4 text-blue-600" />
+            {step === "search" ? "Add New Practice" : "Review & Confirm"}
+          </DialogTitle>
+        </DialogHeader>
+
+        {step === "search" ? (
+          <div className="space-y-4">
+            <p className="text-sm text-slate-500">
+              Search by practice name or 10-digit NPI number. Results are pulled from the <strong>CMS NPI Registry</strong> to pre-fill clinic information.
+            </p>
+            <div className="flex gap-2">
+              <Input
+                placeholder="e.g. Cardiology Associates or 1234567890"
+                value={query}
+                onChange={e => setQuery(e.target.value)}
+                onKeyDown={e => e.key === "Enter" && handleSearch()}
+                className="flex-1"
+              />
+              <Select value={stateFilter} onValueChange={setStateFilter}>
+                <SelectTrigger className="w-24">
+                  <SelectValue placeholder="State" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">All</SelectItem>
+                  {US_STATES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <Button onClick={handleSearch} disabled={!query.trim() || searching}>
+                {searching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+              </Button>
+            </div>
+
+            {searching && (
+              <div className="py-6 text-center text-sm text-slate-400">
+                <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2" /> Searching NPI Registry…
+              </div>
+            )}
+
+            {!searching && searched && results.length === 0 && (
+              <div className="py-4 text-center space-y-3">
+                <p className="text-sm text-slate-500">No matches found in the NPI Registry.</p>
+                <Button variant="outline" size="sm" onClick={startManual}>
+                  <Plus className="w-3.5 h-3.5 mr-1.5" /> Add manually
+                </Button>
+              </div>
+            )}
+
+            {results.length > 0 && (
+              <div className="space-y-2 max-h-72 overflow-y-auto pr-1">
+                {results.map((r: any) => (
+                  <button
+                    key={r.npi}
+                    onClick={() => selectResult(r)}
+                    className="w-full text-left p-3 border rounded-lg hover:bg-blue-50 hover:border-blue-300 transition-colors group"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-medium text-sm text-slate-800 group-hover:text-blue-700">{r.name}</p>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          {[r.address, r.city, r.state, r.zipCode].filter(Boolean).join(", ")}
+                        </p>
+                        {r.specialty && <p className="text-xs text-slate-400 mt-0.5">{r.specialty}</p>}
+                      </div>
+                      <div className="text-right flex-shrink-0">
+                        <span className="text-xs font-mono text-slate-400">NPI {r.npi}</span>
+                        {r.phone && <p className="text-xs text-slate-400">{r.phone}</p>}
+                      </div>
+                    </div>
+                  </button>
+                ))}
+                <div className="pt-1 border-t">
+                  <Button variant="ghost" size="sm" className="w-full text-xs text-slate-500" onClick={startManual}>
+                    Not listed? Add manually
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className={`flex items-center gap-2 p-2.5 rounded-lg text-xs ${form.npi ? "bg-green-50 text-green-700 border border-green-200" : "bg-amber-50 text-amber-700 border border-amber-200"}`}>
+              {form.npi
+                ? <><Check className="w-3.5 h-3.5 flex-shrink-0" /> Pre-filled from NPI Registry — NPI {form.npi}. Review and edit before saving.</>
+                : <><Info className="w-3.5 h-3.5 flex-shrink-0" /> Entering manually. Fill in the details below.</>
+              }
+            </div>
+
+            <div className="grid grid-cols-1 gap-3">
+              <div>
+                <label className="text-xs font-medium text-slate-600 mb-1 block">Practice Name <span className="text-red-500">*</span></label>
+                <Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Practice name" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-medium text-slate-600 mb-1 block">NPI Number</label>
+                  <Input value={form.npi} onChange={e => setForm(f => ({ ...f, npi: e.target.value }))} placeholder="10-digit NPI" />
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-slate-600 mb-1 block">Phone</label>
+                  <Input value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} placeholder="(555) 555-5555" />
+                </div>
+              </div>
+              <div>
+                <label className="text-xs font-medium text-slate-600 mb-1 block">Street Address</label>
+                <Input value={form.address} onChange={e => setForm(f => ({ ...f, address: e.target.value }))} placeholder="123 Main St" />
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div className="col-span-1">
+                  <label className="text-xs font-medium text-slate-600 mb-1 block">City</label>
+                  <Input value={form.city} onChange={e => setForm(f => ({ ...f, city: e.target.value }))} placeholder="City" />
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-slate-600 mb-1 block">State</label>
+                  <Select value={form.state} onValueChange={v => setForm(f => ({ ...f, state: v }))}>
+                    <SelectTrigger><SelectValue placeholder="State" /></SelectTrigger>
+                    <SelectContent>
+                      {US_STATES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <label className="text-xs font-medium text-slate-600 mb-1 block">ZIP</label>
+                  <Input value={form.zipCode} onChange={e => setForm(f => ({ ...f, zipCode: e.target.value }))} placeholder="00000" />
+                </div>
+              </div>
+              <div>
+                <label className="text-xs font-medium text-slate-600 mb-1 block">Specialty</label>
+                <Input value={form.specialty} onChange={e => setForm(f => ({ ...f, specialty: e.target.value }))} placeholder="e.g. Internal Medicine" />
+              </div>
+            </div>
+
+            <DialogFooter className="gap-2">
+              <Button variant="outline" onClick={() => setStep("search")}>← Back to Search</Button>
+              <Button onClick={handleSave} disabled={!form.name.trim() || saving}>
+                {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" /> : <Check className="w-3.5 h-3.5 mr-1.5" />}
+                Add Practice
+              </Button>
+            </DialogFooter>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function PatientFlagsManager({ practices }: { practices: any[] }) {
   const { data: flags = [], isLoading } = useQuery<any[]>({ queryKey: ["/api/admin/flags"] });
   const [showAddDialog, setShowAddDialog] = useState(false);
@@ -4835,6 +5051,7 @@ export default function AdminDashboard() {
   const [departmentsByPractice, setDepartmentsByPractice] = useState<Record<number, string[]>>({});
   const [practiceDetailId, setPracticeDetailId] = useState<number | null>(null);
   const [practiceStatusTab, setPracticeStatusTab] = useState<"active" | "inactive">("active");
+  const [showAddPractice, setShowAddPractice] = useState(false);
   const [lynkPracticeId, setLynkPracticeId] = useState<number | null>(null);
   const [currentMonth, setCurrentMonth] = useState(() => {
     const now = new Date();
@@ -5911,10 +6128,25 @@ export default function AdminDashboard() {
                 const inactiveCount = inactivePractices.length;
 
                 return (
+                <>
+                <AddPracticeDialog
+                  open={showAddPractice}
+                  onClose={() => setShowAddPractice(false)}
+                  onSuccess={(p) => setPracticeDetailId(p.id)}
+                />
                 <Card>
                   <CardHeader>
-                    <CardTitle className="text-base">Partner Practices</CardTitle>
-                    <p className="text-xs text-slate-500">Click a practice to view details and manage billing rates.</p>
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <CardTitle className="text-base">Partner Practices</CardTitle>
+                        <p className="text-xs text-slate-500">Click a practice to view details and manage billing rates.</p>
+                      </div>
+                      {isSuperAdmin && (
+                        <Button size="sm" onClick={() => setShowAddPractice(true)} className="gap-1.5">
+                          <Plus className="w-3.5 h-3.5" /> Add Practice
+                        </Button>
+                      )}
+                    </div>
                   </CardHeader>
                   <CardContent>
                     <div className="flex gap-1 mb-4 border-b">
@@ -6005,6 +6237,7 @@ export default function AdminDashboard() {
                     )}
                   </CardContent>
                 </Card>
+                </>
                 );
               })()}
             </>
