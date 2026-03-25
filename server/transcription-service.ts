@@ -212,14 +212,15 @@ async function transcribeWithOpenAI(wavBuffer: Buffer): Promise<TranscriptionRes
 
 /**
  * Transcribe a Twilio phone call recording (MP3, 8kHz narrowband) using the
- * Deepgram phone-call-optimised model.  This is separate from the general-purpose
- * `transcribeWithDeepgramRaw` path that uses nova-3 (broadband audio).
+ * Deepgram phone-call-optimised model with dual-channel awareness.
  *
- * Key differences vs. general transcription:
- *   - model=nova-2-phonecall  — trained on 8kHz telephone audio
- *   - multichannel=true       — treats each Twilio channel as a separate speaker
- *   - smart_format=true       — formats numbers, dates, etc.
- *   - diarize=true            — speaker labels (fallback when mono)
+ * Twilio records outbound calls with recordingChannels="dual":
+ *   Channel 0 = the nurse/agent (outbound caller)
+ *   Channel 1 = the patient (called party)
+ *
+ * With multichannel=true Deepgram transcribes each channel independently,
+ * giving perfect speaker separation without acoustic diarization guesswork.
+ * Falls back to mono diarization for older mono recordings.
  */
 export async function transcribePhoneAudio(audioBuffer: Buffer, mimeType: string = "audio/mpeg"): Promise<TranscriptionResult> {
   const apiKey = process.env.DEEPGRAM_API_KEY || process.env.DEEPGRAM_API_SECRET;
@@ -227,12 +228,12 @@ export async function transcribePhoneAudio(audioBuffer: Buffer, mimeType: string
 
   console.log(`[Transcription] Phone call transcription: ${audioBuffer.length} bytes, mime=${mimeType}`);
 
+  // Try multichannel first (dual-channel Twilio recordings)
   const params = new URLSearchParams({
     model: "nova-2-phonecall",
     punctuate: "true",
     smart_format: "true",
-    diarize: "true",
-    utterances: "true",
+    multichannel: "true",
     language: "en-US",
   });
   const dgUrl = `https://api.deepgram.com/v1/listen?${params.toString()}`;
@@ -254,19 +255,89 @@ export async function transcribePhoneAudio(audioBuffer: Buffer, mimeType: string
   }
 
   const data = JSON.parse(responseText) as any;
-  const channel = data.results?.channels?.[0];
-  const alt = channel?.alternatives?.[0];
+  const channels: any[] = data.results?.channels ?? [];
+  const isDualChannel = channels.length >= 2;
 
-  console.log(`[Transcription] nova-2-phonecall: confidence=${alt?.confidence ?? 0}, words=${alt?.words?.length ?? 0}, transcript="${(alt?.transcript || "").substring(0, 100)}"`);
+  console.log(`[Transcription] nova-2-phonecall: channels=${channels.length}, dual=${isDualChannel}`);
 
-  if (!alt?.transcript?.trim()) {
-    throw new Error("nova-2-phonecall returned an empty transcript");
+  if (isDualChannel) {
+    // ── Dual-channel path: channel 0 = Nurse, channel 1 = Patient ──────
+    // Merge words from both channels sorted by timestamp
+    const SPEAKER_LABELS = ["Nurse", "Patient"];
+    type WordWithChannel = { word: string; punctuated_word?: string; start: number; end: number; channel: number };
+    const allWords: WordWithChannel[] = [];
+
+    for (let ch = 0; ch < 2; ch++) {
+      const words: any[] = channels[ch]?.alternatives?.[0]?.words ?? [];
+      for (const w of words) {
+        allWords.push({ ...w, channel: ch });
+      }
+    }
+    allWords.sort((a, b) => a.start - b.start);
+
+    // Combine full transcripts for the content field
+    const nurseText = channels[0]?.alternatives?.[0]?.transcript ?? "";
+    const patientText = channels[1]?.alternatives?.[0]?.transcript ?? "";
+    const fullTranscript = [nurseText, patientText].filter(Boolean).join(" ");
+
+    if (!fullTranscript.trim()) {
+      throw new Error("nova-2-phonecall returned an empty transcript");
+    }
+
+    // Build segments by grouping consecutive same-channel words
+    const segments: TranscriptionSegment[] = [];
+    let cur: TranscriptionSegment & { channel: number } | null = null;
+    for (const w of allWords) {
+      const speaker = SPEAKER_LABELS[w.channel] ?? `Channel ${w.channel + 1}`;
+      if (!cur || cur.channel !== w.channel) {
+        if (cur) segments.push(cur);
+        cur = { start: w.start, end: w.end, speaker, text: w.punctuated_word || w.word, channel: w.channel };
+      } else {
+        cur.end = w.end;
+        cur.text += " " + (w.punctuated_word || w.word);
+      }
+    }
+    if (cur) segments.push(cur);
+
+    const avgConfidence = channels.reduce((sum: number, ch: any) => sum + (ch?.alternatives?.[0]?.confidence ?? 0), 0) / channels.length;
+
+    console.log(`[Transcription] Dual-channel: ${segments.length} segments, ${allWords.length} total words`);
+
+    return {
+      content: fullTranscript,
+      segments,
+      provider: "deepgram-phonecall-dual",
+      languageCode: "en-US",
+      confidenceScore: avgConfidence,
+    };
   }
 
-  // Build segments from utterances (best) → words → single block
-  const segments: TranscriptionSegment[] = [];
+  // ── Mono fallback: use diarize for older recordings ────────────────────
+  console.log(`[Transcription] Falling back to mono diarization (single channel recording)`);
+  const monoParams = new URLSearchParams({
+    model: "nova-2-phonecall",
+    punctuate: "true",
+    smart_format: "true",
+    diarize: "true",
+    utterances: "true",
+    language: "en-US",
+  });
+  const monoRes = await fetch(`https://api.deepgram.com/v1/listen?${monoParams.toString()}`, {
+    method: "POST",
+    headers: { Authorization: `Token ${apiKey}`, "Content-Type": mimeType },
+    body: audioBuffer,
+  });
 
-  const utterances = data.results?.utterances;
+  const monoText = await monoRes.text();
+  if (!monoRes.ok) throw new Error(`Deepgram mono fallback failed (${monoRes.status}): ${monoText.substring(0, 200)}`);
+
+  const monoData = JSON.parse(monoText) as any;
+  const alt = monoData.results?.channels?.[0]?.alternatives?.[0];
+
+  if (!alt?.transcript?.trim()) throw new Error("nova-2-phonecall returned an empty transcript");
+
+  const segments: TranscriptionSegment[] = [];
+  const utterances = monoData.results?.utterances;
   if (utterances?.length) {
     for (const u of utterances) {
       segments.push({

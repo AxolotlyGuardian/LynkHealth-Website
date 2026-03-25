@@ -300,6 +300,7 @@ export function registerVoiceRoutes(app: Express) {
         callerId,
         timeout: 30,
         record: "record-from-answer",
+        recordingChannels: "dual",
         recordingStatusCallback: `${baseUrl}/api/voice/recording-complete`,
         recordingStatusCallbackMethod: "POST",
         statusCallback: `${baseUrl}/api/voice/status`,
