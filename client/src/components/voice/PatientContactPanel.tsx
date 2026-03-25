@@ -273,7 +273,7 @@ export function PatientContactPanel({ open, onClose, patient, patientId, initial
 
             {!isInCall ? (
               <button
-                onClick={handleCall}
+                onClick={() => handleCall()}
                 disabled={!callPhone || deviceStatus !== "ready" || allExhausted}
                 className="w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 disabled:text-slate-400 text-white rounded-full py-3 font-semibold text-sm transition-colors"
               >
