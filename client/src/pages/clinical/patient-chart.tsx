@@ -2867,7 +2867,7 @@ function EncountersTab({ id }: { id: string }) {
                       <th className="text-left py-2.5 px-3 text-xs font-semibold text-slate-600">Type</th>
                       <th className="text-left py-2.5 px-3 text-xs font-semibold text-slate-600">Description</th>
                       <th className="text-left py-2.5 px-3 text-xs font-semibold text-slate-600">Date</th>
-                      <th className="text-left py-2.5 px-3 text-xs font-semibold text-slate-600">Duration</th>
+                      <th className="text-left py-2.5 px-3 text-xs font-semibold text-slate-600">Comment</th>
                       <th className="text-left py-2.5 px-3 text-xs font-semibold text-slate-600">Participant</th>
                       <th className="text-left py-2.5 px-3 text-xs font-semibold text-slate-600">Status</th>
                     </tr>
@@ -2875,11 +2875,11 @@ function EncountersTab({ id }: { id: string }) {
                   <tbody>
                     {apptSlice.map((appt: any) => (
                       <tr key={appt.id} className="border-b border-slate-100 hover:bg-blue-50/30">
-                        <td className="py-2.5 px-3 text-xs capitalize">{appt.appointmentType?.replace(/-/g, " ") || "—"}</td>
+                        <td className="py-2.5 px-3 text-xs capitalize">{appt.serviceType?.replace(/-/g, " ") || "—"}</td>
                         <td className="py-2.5 px-3 text-xs">{appt.description || "—"}</td>
                         <td className="py-2.5 px-3 text-xs">{appt.startDate ? new Date(appt.startDate).toLocaleDateString() : "—"}</td>
-                        <td className="py-2.5 px-3 text-xs text-slate-500">{appt.minutesDuration ? `${appt.minutesDuration} min` : "—"}</td>
-                        <td className="py-2.5 px-3 text-xs">{appt.participantName || "—"}</td>
+                        <td className="py-2.5 px-3 text-xs text-slate-500">{appt.comment || "—"}</td>
+                        <td className="py-2.5 px-3 text-xs">{[appt.participantName, appt.participantRole].filter(Boolean).join(" · ") || "—"}</td>
                         <td className="py-2.5 px-3">
                           <span className={`px-2 py-0.5 rounded text-[11px] font-medium ${
                             appt.status === "fulfilled" || appt.status === "completed" ? "bg-green-50 text-green-700 border border-green-200" :
