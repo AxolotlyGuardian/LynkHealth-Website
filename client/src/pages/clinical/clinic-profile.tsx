@@ -233,11 +233,16 @@ function CoreInfoTab({ practiceId }: { practiceId: number }) {
     setShowEnrich(true);
     setEnrichResults([]); setEnrichSearched(false); setEnrichSelected(null); setOverwriteAll(false);
     const npi = data?.practice?.npi;
-    if (npi) {
-      setEnrichQuery(npi);
+    const practiceName = data?.practice?.name ?? "";
+    const profileState = data?.profile?.state ?? "";
+    // Auto-search: use stored NPI if available, otherwise search by practice name
+    const autoQuery = npi || practiceName;
+    if (autoQuery) {
+      setEnrichQuery(autoQuery);
       setEnrichSearching(true);
       try {
-        const r = await adminFetch(`/api/admin/npi-lookup?q=${encodeURIComponent(npi)}`);
+        const params = new URLSearchParams({ q: autoQuery, ...(profileState && !npi ? { state: profileState } : {}) });
+        const r = await adminFetch(`/api/admin/npi-lookup?${params}`);
         const d = await r.json();
         const results = d.results || [];
         setEnrichResults(results);
