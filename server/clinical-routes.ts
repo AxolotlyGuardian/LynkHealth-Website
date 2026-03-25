@@ -3441,6 +3441,8 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
 
       const alerts: Array<{ type: string; severity: string; message: string; tab?: string }> = [];
       const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+      const currentYearMonthPrefix = `${currentYear}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+      const CCM_CODES = new Set(["99490","99487","99439","99489","99491"]);
 
       // Internal Lynk time logs for this month
       const monthLogs = timeLogs.filter((t: any) => new Date(t.logDate || t.createdAt) >= startOfMonth);
@@ -3448,7 +3450,7 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
       const lynkMinutes = Math.floor(totalSecondsThisMonth / 60);
 
       // TC staff time logs for this month (linked via thoroughcareId)
-      let tcMinutes = 0;
+      let tcStaffMinutes = 0;
       const patientTcId = (patient as any).thoroughcareId;
       if (patientTcId) {
         const tcLogs = await db.select({ minutes: tcStaffTimeLogs.minutes })
@@ -3458,15 +3460,46 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
             eq(tcStaffTimeLogs.month, currentMonthAbbrev),
             eq(tcStaffTimeLogs.year, currentYear),
           ));
-        tcMinutes = tcLogs.reduce((sum, r) => sum + (r.minutes || 0), 0);
+        tcStaffMinutes = tcLogs.reduce((sum, r) => sum + (r.minutes || 0), 0);
       }
 
-      const minutesThisMonth = lynkMinutes + tcMinutes;
+      // TC claims for this month — extract minutes from submittedInfo text
+      let tcClaimMinutes = 0;
+      const thisMonthClaims = await db.select({ submittedInfo: tcClaims.submittedInfo, procedures: tcClaims.procedures })
+        .from(tcClaims)
+        .where(and(
+          eq(tcClaims.patientId, patientId),
+          sql`${tcClaims.billablePeriodStart} LIKE ${currentYearMonthPrefix + "%"}`,
+        ));
+      for (const claim of thisMonthClaims) {
+        // Only count CCM-type claims
+        let hasCcm = false;
+        try {
+          const procs = typeof claim.procedures === "string" ? JSON.parse(claim.procedures) : (claim.procedures || []);
+          hasCcm = procs.some((p: any) => CCM_CODES.has(p.code));
+        } catch { /* ignore */ }
+        if (hasCcm && claim.submittedInfo) {
+          const m = claim.submittedInfo.match(/(\d+)\s*minutes?/i);
+          if (m) tcClaimMinutes += parseInt(m[1]);
+        }
+      }
 
+      const minutesThisMonth = Math.max(lynkMinutes + tcStaffMinutes, tcClaimMinutes);
+
+      // Time-deficit alert
       if (minutesThisMonth < 10) {
         alerts.push({ type: "time", severity: "critical", message: `Only ${minutesThisMonth} min logged this month — below CCM threshold (20 min required)`, tab: "time-logs" });
       } else if (minutesThisMonth < 20) {
         alerts.push({ type: "time", severity: "warning", message: `${minutesThisMonth}/20 min logged this month — approaching billable threshold`, tab: "time-logs" });
+      }
+
+      // Billing tier opportunity alert — notify when within 15 min of the next 20-min CCM tier
+      if (minutesThisMonth >= 20) {
+        const nextTier = (Math.floor(minutesThisMonth / 20) + 1) * 20;
+        const gap = nextTier - minutesThisMonth;
+        if (gap <= 15) {
+          alerts.push({ type: "billing", severity: "info", message: `${minutesThisMonth} min logged — only ${gap} min away from next CCM billing tier (${nextTier} min)`, tab: "enrollments" });
+        }
       }
 
       const riskScore = (patient as any).riskScore;

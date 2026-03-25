@@ -1450,10 +1450,15 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
               className={`flex items-center gap-3 px-4 py-2.5 rounded-lg border text-sm ${
                 alert.severity === "critical"
                   ? "bg-red-50 border-red-200 text-red-800"
+                  : alert.severity === "info"
+                  ? "bg-blue-50 border-blue-200 text-blue-800"
                   : "bg-amber-50 border-amber-200 text-amber-800"
               }`}
             >
-              <AlertTriangle className={`w-4 h-4 shrink-0 ${alert.severity === "critical" ? "text-red-500" : "text-amber-500"}`} />
+              {alert.severity === "info"
+                ? <CreditCard className="w-4 h-4 shrink-0 text-blue-500" />
+                : <AlertTriangle className={`w-4 h-4 shrink-0 ${alert.severity === "critical" ? "text-red-500" : "text-amber-500"}`} />
+              }
               <span className="flex-1 font-medium">{alert.message}</span>
               {alert.tab && (
                 <button onClick={() => setActiveTab(alert.tab!)} className="text-xs underline opacity-80 hover:opacity-100 shrink-0">
