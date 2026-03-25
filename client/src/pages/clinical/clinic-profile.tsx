@@ -399,16 +399,17 @@ function CoreInfoTab({ practiceId }: { practiceId: number }) {
     );
   }
 
-  // NPI enrichment dialog
-  const npiFields: Array<{ key: keyof ClinicProfile; label: string; npiVal: string }> = enrichSelected ? [
-    { key: "phone",   label: "Phone",   npiVal: enrichSelected.phone },
-    { key: "address", label: "Address", npiVal: enrichSelected.address },
-    { key: "city",    label: "City",    npiVal: enrichSelected.city },
-    { key: "state",   label: "State",   npiVal: enrichSelected.state },
-    { key: "zipCode", label: "ZIP",     npiVal: enrichSelected.zipCode },
+  // NPI enrichment dialog — currentVal overrides the default profile lookup (used for practice-level fields like npi)
+  const npiFields: Array<{ key: string; label: string; npiVal: string; currentVal?: string | null }> = enrichSelected ? [
+    { key: "npi",     label: "NPI",     npiVal: enrichSelected.npi,     currentVal: data?.practice?.npi },
+    { key: "phone",   label: "Phone",   npiVal: enrichSelected.phone,   currentVal: data?.profile?.phone },
+    { key: "address", label: "Address", npiVal: enrichSelected.address, currentVal: data?.profile?.address },
+    { key: "city",    label: "City",    npiVal: enrichSelected.city,    currentVal: data?.profile?.city },
+    { key: "state",   label: "State",   npiVal: enrichSelected.state,   currentVal: data?.profile?.state },
+    { key: "zipCode", label: "ZIP",     npiVal: enrichSelected.zipCode, currentVal: data?.profile?.zipCode },
   ].filter(f => f.npiVal) : [];
 
-  const hasChanges = npiFields.some(f => overwriteAll ? f.npiVal : !data?.profile?.[f.key]);
+  const hasChanges = npiFields.some(f => overwriteAll ? f.npiVal : !(f.currentVal ?? (data?.profile as any)?.[f.key]));
 
   return (
     <div className="space-y-4">
@@ -474,13 +475,13 @@ function CoreInfoTab({ practiceId }: { practiceId: number }) {
                   <span>Field</span><span>Current</span><span>NPI Registry</span>
                 </div>
                 {npiFields.map(f => {
-                  const current = data?.profile?.[f.key] as string | undefined;
+                  const current = f.currentVal ?? (data?.profile as any)?.[f.key] as string | undefined;
                   const willUpdate = overwriteAll ? true : !current;
                   return (
                     <div key={f.key} className={`grid grid-cols-3 px-3 py-2 border-b last:border-0 ${willUpdate ? "bg-green-50" : "bg-white"}`}>
                       <span className="text-xs font-medium text-slate-600">{f.label}</span>
-                      <span className="text-xs text-slate-400 truncate">{current || <em>empty</em>}</span>
-                      <span className={`text-xs truncate ${willUpdate ? "text-green-700 font-medium" : "text-slate-400 line-through"}`}>{f.npiVal}</span>
+                      <span className="text-xs text-slate-400 truncate font-mono">{current || <em className="not-italic text-slate-300">empty</em>}</span>
+                      <span className={`text-xs truncate font-mono ${willUpdate ? "text-green-700 font-medium" : "text-slate-400 line-through"}`}>{f.npiVal}</span>
                     </div>
                   );
                 })}
