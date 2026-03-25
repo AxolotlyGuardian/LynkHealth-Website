@@ -5,7 +5,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { queryClient } from "@/lib/queryClient";
-import { adminFetch } from "@/lib/admin-auth";
+import { adminFetch, getAdminUser } from "@/lib/admin-auth";
 import { useToast } from "@/hooks/use-toast";
 import { ArrowLeft, Heart, Pill, AlertTriangle, Activity, Shield, ClipboardList, Clock, FileText, Plus, Trash2, Edit, Home, Truck, Zap, ShieldAlert, Apple, CheckCircle2, XCircle, HelpCircle, MinusCircle, Save, RefreshCw, ClipboardCheck, ScrollText, UserCheck, MessageSquare, Pin, Send, X, Syringe, FlaskConical, Stethoscope, Scissors, Download, Pencil, ChevronDown, ChevronUp, FolderOpen, Upload, Stamp, NotebookPen, Search, Phone, PhoneOff, Mic, MicOff, PhoneCall, Target, ChevronRight, Calendar } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
@@ -81,7 +81,8 @@ function InfoRow({ label, value, onClick }: { label: string; value: string | nul
   );
 }
 
-function OverviewTab({ patient, id, onCallPhone }: { patient: Patient; id: string; onCallPhone?: () => void }) {
+function OverviewTab({ patient, id, onCallPhone, canEdit }: { patient: Patient; id: string; onCallPhone?: () => void; canEdit: boolean }) {
+  const { toast } = useToast();
   const { data: conditions } = useQuery<PatientCondition[]>({
     queryKey: ['/api/clinical/patients', id, 'conditions'],
     queryFn: async () => { const res = await adminFetch(`/api/clinical/patients/${id}/conditions`); return res.json(); },
@@ -98,6 +99,69 @@ function OverviewTab({ patient, id, onCallPhone }: { patient: Patient; id: strin
   const activeEnrollments = enrollments?.filter(e => e.status === "enrolled") ?? [];
   const activeMeds = medications?.filter(m => m.status === "active") ?? [];
   const primaryConditions = conditions?.filter(c => c.isPrimary) ?? [];
+
+  // ── Inline edit state ──────────────────────────────────────────────────
+  const [isEditing, setIsEditing] = useState(false);
+  const [draft, setDraft] = useState({
+    phone: patient.phone ?? "",
+    email: patient.email ?? "",
+    emergencyContactName: patient.emergencyContactName ?? "",
+    emergencyContactPhone: patient.emergencyContactPhone ?? "",
+    address: patient.address ?? "",
+    city: patient.city ?? "",
+    state: patient.state ?? "",
+    zipCode: patient.zipCode ?? "",
+    dateOfBirth: patient.dateOfBirth ?? "",
+    gender: patient.gender ?? "",
+  });
+
+  const startEdit = () => {
+    setDraft({
+      phone: patient.phone ?? "",
+      email: patient.email ?? "",
+      emergencyContactName: patient.emergencyContactName ?? "",
+      emergencyContactPhone: patient.emergencyContactPhone ?? "",
+      address: patient.address ?? "",
+      city: patient.city ?? "",
+      state: patient.state ?? "",
+      zipCode: patient.zipCode ?? "",
+      dateOfBirth: patient.dateOfBirth ?? "",
+      gender: patient.gender ?? "",
+    });
+    setIsEditing(true);
+  };
+
+  const saveMutation = useMutation({
+    mutationFn: async () => {
+      const res = await adminFetch(`/api/clinical/patients/${id}`, {
+        method: "PUT",
+        body: JSON.stringify(draft),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Failed to save");
+      }
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id] });
+      setIsEditing(false);
+      toast({ title: "Patient profile updated" });
+    },
+    onError: (e: Error) => toast({ title: "Save failed", description: e.message, variant: "destructive" }),
+  });
+
+  const field = (key: keyof typeof draft, label: string, placeholder?: string) => (
+    <div>
+      <p className="text-xs text-slate-500 mb-1">{label}</p>
+      <Input
+        value={draft[key]}
+        onChange={e => setDraft(prev => ({ ...prev, [key]: e.target.value }))}
+        placeholder={placeholder ?? label}
+        className="h-8 text-sm"
+      />
+    </div>
+  );
 
   return (
     <div className="space-y-5">
@@ -168,46 +232,101 @@ function OverviewTab({ patient, id, onCallPhone }: { patient: Patient; id: strin
       {/* Demographics card */}
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-sm font-semibold text-slate-700 uppercase tracking-wide">Demographics</CardTitle>
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-sm font-semibold text-slate-700 uppercase tracking-wide">Demographics</CardTitle>
+            {canEdit && !isEditing && (
+              <Button size="sm" variant="outline" onClick={startEdit} className="h-7 gap-1.5 text-xs">
+                <Pencil className="w-3 h-3" /> Edit
+              </Button>
+            )}
+            {isEditing && (
+              <div className="flex gap-2">
+                <Button size="sm" variant="outline" onClick={() => setIsEditing(false)} className="h-7 gap-1.5 text-xs" disabled={saveMutation.isPending}>
+                  <X className="w-3 h-3" /> Cancel
+                </Button>
+                <Button size="sm" onClick={() => saveMutation.mutate()} className="h-7 gap-1.5 text-xs bg-teal-600 hover:bg-teal-700" disabled={saveMutation.isPending}>
+                  <Save className="w-3 h-3" /> {saveMutation.isPending ? "Saving…" : "Save Changes"}
+                </Button>
+              </div>
+            )}
+          </div>
         </CardHeader>
         <CardContent className="space-y-5">
           {/* Contact Info */}
           <div>
             <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Contact Information</p>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-4">
-              <InfoRow label="Phone" value={patient.phone} onClick={onCallPhone} />
-              <InfoRow label="Email" value={patient.email} />
-              <InfoRow label="Emergency Contact" value={patient.emergencyContactName} />
-              <InfoRow label="Emergency Phone" value={patient.emergencyContactPhone} />
-            </div>
+            {isEditing ? (
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-4">
+                {field("phone", "Phone")}
+                {field("email", "Email")}
+                {field("emergencyContactName", "Emergency Contact")}
+                {field("emergencyContactPhone", "Emergency Phone")}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-x-6 gap-y-4">
+                <InfoRow label="Phone" value={patient.phone} onClick={onCallPhone} />
+                <InfoRow label="Email" value={patient.email} />
+                <InfoRow label="Emergency Contact" value={patient.emergencyContactName} />
+                <InfoRow label="Emergency Phone" value={patient.emergencyContactPhone} />
+              </div>
+            )}
           </div>
           <div className="border-t border-slate-100" />
           {/* Address */}
           <div>
             <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Address</p>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-4">
-              <InfoRow label="Street Address" value={patient.address} />
-              <InfoRow label="City" value={patient.city} />
-              <InfoRow label="State" value={patient.state} />
-              <InfoRow label="Zip Code" value={patient.zipCode} />
-            </div>
+            {isEditing ? (
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-4">
+                {field("address", "Street Address")}
+                {field("city", "City")}
+                {field("state", "State", "e.g. MS")}
+                {field("zipCode", "Zip Code")}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-4">
+                <InfoRow label="Street Address" value={patient.address} />
+                <InfoRow label="City" value={patient.city} />
+                <InfoRow label="State" value={patient.state} />
+                <InfoRow label="Zip Code" value={patient.zipCode} />
+              </div>
+            )}
           </div>
           <div className="border-t border-slate-100" />
           {/* Clinical */}
           <div>
             <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider mb-3">Clinical & Administrative</p>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-4">
-              <InfoRow label="Date of Birth" value={patient.dateOfBirth} />
-              <InfoRow label="Gender" value={patient.gender} />
-              <InfoRow label="MRN" value={patient.mrn} />
-              <InfoRow label="Provider" value={patient.primaryProviderName} />
-              <InfoRow label="Risk Level" value={patient.riskLevel} />
-              <InfoRow label="Risk Score" value={patient.riskScore != null ? `${patient.riskScore}/10` : null} />
-              <InfoRow label="Engagement Score" value={patient.engagementScore != null ? `${patient.engagementScore}/10` : null} />
-              <InfoRow label="Consent Status" value={patient.consentStatus} />
-            </div>
+            {isEditing ? (
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-4">
+                {field("dateOfBirth", "Date of Birth", "YYYY-MM-DD")}
+                <div>
+                  <p className="text-xs text-slate-500 mb-1">Gender</p>
+                  <Select value={draft.gender} onValueChange={v => setDraft(prev => ({ ...prev, gender: v }))}>
+                    <SelectTrigger className="h-8 text-sm"><SelectValue placeholder="Select gender" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="male">Male</SelectItem>
+                      <SelectItem value="female">Female</SelectItem>
+                      <SelectItem value="other">Other</SelectItem>
+                      <SelectItem value="unknown">Unknown</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <InfoRow label="MRN" value={patient.mrn} />
+                <InfoRow label="Provider" value={patient.primaryProviderName} />
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-4">
+                <InfoRow label="Date of Birth" value={patient.dateOfBirth} />
+                <InfoRow label="Gender" value={patient.gender} />
+                <InfoRow label="MRN" value={patient.mrn} />
+                <InfoRow label="Provider" value={patient.primaryProviderName} />
+                <InfoRow label="Risk Level" value={patient.riskLevel} />
+                <InfoRow label="Risk Score" value={patient.riskScore != null ? `${patient.riskScore}/10` : null} />
+                <InfoRow label="Engagement Score" value={patient.engagementScore != null ? `${patient.engagementScore}/10` : null} />
+                <InfoRow label="Consent Status" value={patient.consentStatus} />
+              </div>
+            )}
           </div>
-          {patient.notes && (
+          {patient.notes && !isEditing && (
             <>
               <div className="border-t border-slate-100" />
               <div>
@@ -1610,7 +1729,7 @@ export default function PatientChart() {
             </div>
           </div>
         </div>
-        <TabsContent value="overview"><OverviewTab patient={patient} id={id} onCallPhone={() => setShowContactPanel(true)} /></TabsContent>
+        <TabsContent value="overview"><OverviewTab patient={patient} id={id} onCallPhone={() => setShowContactPanel(true)} canEdit={(() => { const u = getAdminUser(); return u?.role === "super_admin" || u?.id === patient.assignedCareManagerId; })()} /></TabsContent>
         <TabsContent value="conditions"><ConditionsTab id={id} /></TabsContent>
         <TabsContent value="medications"><MedicationsTab id={id} /></TabsContent>
         <TabsContent value="allergies"><AllergiesTab id={id} /></TabsContent>

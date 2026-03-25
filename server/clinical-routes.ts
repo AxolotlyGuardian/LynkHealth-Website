@@ -249,6 +249,17 @@ export function registerClinicalRoutes(app: Express) {
     try {
       const patientId = parseInt(req.params.id);
       if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+
+      // Only super_admin or the patient's assigned care manager may edit demographics
+      const currentUser = (req as any).adminUser;
+      if (currentUser?.role !== "super_admin") {
+        const existing = await storage.getPatient(patientId);
+        if (!existing) return res.status(404).json({ error: "Patient not found" });
+        if (existing.assignedCareManagerId !== currentUser?.id) {
+          return res.status(403).json({ error: "Only the assigned care manager or a super admin may edit this patient." });
+        }
+      }
+
       const patient = await storage.updatePatient(patientId, req.body);
       if (!patient) return res.status(404).json({ error: "Patient not found" });
       res.json(patient);
