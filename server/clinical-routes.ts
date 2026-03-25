@@ -4999,14 +4999,48 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
       const patientId = parseInt(req.params.id);
       if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
 
+      const CCM_CODES_SET = new Set(["99490","99487","99439","99489","99491"]);
+      const candidates: Date[] = [];
+
+      // 1. Internal Lynk call logs — successful outcomes
       const logs = await storage.getCallLogs(patientId);
       const successfulLogs = logs.filter((l: any) => SUCCESSFUL_OUTCOMES.includes(l.outcome || ""));
-      const lastSuccessful = successfulLogs.length > 0
-        ? successfulLogs.sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0]
+      for (const l of successfulLogs) {
+        if (l.createdAt) candidates.push(new Date(l.createdAt));
+      }
+
+      // 2. TC appointments — "fulfilled" status implies successful patient contact
+      const appts = await db.select({ startDate: tcAppointments.startDate, status: tcAppointments.status })
+        .from(tcAppointments)
+        .where(and(
+          eq(tcAppointments.patientId, patientId),
+          eq(tcAppointments.status, "fulfilled"),
+        ));
+      for (const appt of appts) {
+        if (appt.startDate) candidates.push(new Date(appt.startDate));
+      }
+
+      // 3. TC claims — any billed CCM claim proves successful patient contact that month;
+      //    use created_date as proxy for when the interaction occurred.
+      const claims = await db.select({ createdDate: tcClaims.createdDate, procedures: tcClaims.procedures })
+        .from(tcClaims)
+        .where(eq(tcClaims.patientId, patientId));
+      for (const claim of claims) {
+        let hasCcm = false;
+        try {
+          const procs = typeof claim.procedures === "string" ? JSON.parse(claim.procedures) : (claim.procedures || []);
+          hasCcm = procs.some((p: any) => CCM_CODES_SET.has(p.code));
+        } catch { /* ignore */ }
+        if (hasCcm && claim.createdDate) candidates.push(new Date(claim.createdDate));
+      }
+
+      // Pick the most recent successful contact across all sources
+      const lastContactDate = candidates.length > 0
+        ? new Date(Math.max(...candidates.map(d => d.getTime())))
         : null;
 
-      const daysSinceContact = lastSuccessful
-        ? Math.floor((Date.now() - new Date(lastSuccessful.createdAt).getTime()) / 86400000)
+      const daysSinceContact = lastContactDate
+        ? Math.floor((Date.now() - lastContactDate.getTime()) / 86400000)
         : null;
 
       const isCommRisk = daysSinceContact === null || daysSinceContact >= 60;
@@ -5014,7 +5048,7 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
       res.json({
         isCommRisk,
         daysSinceContact,
-        lastSuccessfulContactDate: lastSuccessful?.createdAt || null,
+        lastSuccessfulContactDate: lastContactDate?.toISOString() || null,
         threshold: 60,
       });
     } catch (error) {
