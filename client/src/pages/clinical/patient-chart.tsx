@@ -7,7 +7,7 @@ import { z } from "zod";
 import { queryClient } from "@/lib/queryClient";
 import { adminFetch, getAdminUser } from "@/lib/admin-auth";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, Heart, Pill, AlertTriangle, Activity, Shield, ClipboardList, Clock, FileText, Plus, Trash2, Edit, Home, Truck, Zap, ShieldAlert, Apple, CheckCircle2, XCircle, HelpCircle, MinusCircle, Save, RefreshCw, ClipboardCheck, ScrollText, UserCheck, MessageSquare, Pin, Send, X, Syringe, FlaskConical, Stethoscope, Scissors, Download, Pencil, ChevronDown, ChevronUp, FolderOpen, Upload, Stamp, NotebookPen, Search, Phone, PhoneOff, Mic, MicOff, PhoneCall, Target, ChevronRight, Calendar } from "lucide-react";
+import { ArrowLeft, Heart, Pill, AlertTriangle, Activity, Shield, ClipboardList, Clock, FileText, Plus, Trash2, Edit, Home, Truck, Zap, ShieldAlert, Apple, CheckCircle2, XCircle, HelpCircle, MinusCircle, Save, RefreshCw, ClipboardCheck, ScrollText, UserCheck, MessageSquare, Pin, Send, X, Syringe, FlaskConical, Stethoscope, Scissors, Download, Pencil, ChevronDown, ChevronUp, FolderOpen, Upload, Stamp, NotebookPen, Search, Phone, PhoneOff, Mic, MicOff, PhoneCall, Target, ChevronRight, Calendar, CloudDownload } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 import { useVoice } from "@/components/voice/VoiceProvider";
 import { PatientContactPanel } from "@/components/voice/PatientContactPanel";
@@ -1235,6 +1235,23 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
     onError: (e: Error) => toast({ title: "Error computing engagement", description: e.message, variant: "destructive" }),
   });
 
+  const tcSyncMut = useMutation({
+    mutationFn: async () => {
+      const res = await adminFetch(`/api/admin/tc/sync-patient/${id}`, { method: "POST" });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id] });
+      queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'conditions'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'medications'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'enrollments'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'care-plans'] });
+      toast({ title: "Sync complete", description: "Patient data refreshed from ThoroughCare." });
+    },
+    onError: (e: Error) => toast({ title: "Sync failed", description: e.message, variant: "destructive" }),
+  });
+
   const { data: smartAlerts } = useQuery<{ alerts: Array<{ type: string; severity: string; message: string; tab?: string }> }>({
     queryKey: ["/api/clinical/patients", id, "smart-alerts"],
     queryFn: () => adminFetch(`/api/clinical/patients/${id}/smart-alerts`).then(r => r.json()),
@@ -1458,6 +1475,16 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
             >
               <Zap className="w-3.5 h-3.5" />
               {computeEngagementMut.isPending ? "Computing…" : "Compute Engagement"}
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => tcSyncMut.mutate()}
+              disabled={tcSyncMut.isPending}
+              className="gap-1.5 text-xs h-8 border-blue-300 text-blue-600 hover:bg-blue-50 hover:text-blue-700"
+            >
+              <CloudDownload className={`w-3.5 h-3.5 ${tcSyncMut.isPending ? "animate-bounce" : ""}`} />
+              {tcSyncMut.isPending ? "Syncing…" : "Sync from TC"}
             </Button>
             {patient.status === "active" && (
               <div className="relative group">
