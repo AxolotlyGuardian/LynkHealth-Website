@@ -2194,6 +2194,59 @@ export const insertMessageLogSchema = createInsertSchema(messageLogs).omit({
 export type InsertMessageLog = z.infer<typeof insertMessageLogSchema>;
 export type MessageLog = typeof messageLogs.$inferSelect;
 
+// ============================================================
+// PRN Queue Entries — submitted when a CM activates the PRN button
+// ============================================================
+export const prnQueueEntries = pgTable("prn_queue_entries", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  practiceId: integer("practice_id").notNull(),
+  submittedByUserId: integer("submitted_by_user_id").notNull(),
+  submittedByName: text("submitted_by_name"),
+  status: text("status").notNull().default("pending_review"),
+  totalCallAttempts: integer("total_call_attempts").notNull().default(0),
+  successfulCallAttempts: integer("successful_call_attempts").notNull().default(0),
+  numbersAttempted: text("numbers_attempted"),
+  emergencyContactAttempted: boolean("emergency_contact_attempted").notNull().default(false),
+  daysSinceLastContact: integer("days_since_last_contact"),
+  lastSuccessfulContactDate: timestamp("last_successful_contact_date"),
+  commHistorySummary: text("comm_history_summary"),
+  reviewedByUserId: integer("reviewed_by_user_id"),
+  reviewedByName: text("reviewed_by_name"),
+  reviewedAt: timestamp("reviewed_at"),
+  reviewNotes: text("review_notes"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertPrnQueueEntrySchema = createInsertSchema(prnQueueEntries).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertPrnQueueEntry = z.infer<typeof insertPrnQueueEntrySchema>;
+export type PrnQueueEntry = typeof prnQueueEntries.$inferSelect;
+
+// ============================================================
+// Communication Risk Alert Dismissals — logged when a CM dismisses the 60-day alert
+// ============================================================
+export const commRiskDismissals = pgTable("comm_risk_dismissals", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  dismissedByUserId: integer("dismissed_by_user_id").notNull(),
+  dismissedByName: text("dismissed_by_name"),
+  lastContactDate: timestamp("last_contact_date"),
+  daysSinceContact: integer("days_since_contact"),
+  dismissedAt: timestamp("dismissed_at").defaultNow().notNull(),
+});
+
+export const insertCommRiskDismissalSchema = createInsertSchema(commRiskDismissals).omit({
+  id: true,
+  dismissedAt: true,
+});
+
+export type InsertCommRiskDismissal = z.infer<typeof insertCommRiskDismissalSchema>;
+export type CommRiskDismissal = typeof commRiskDismissals.$inferSelect;
+
 // ── SMART Goals ───────────────────────────────────────────────────────────
 export const SMART_GOAL_STATUSES = ['active', 'in_progress', 'met', 'on_hold'] as const;
 export type SmartGoalStatus = typeof SMART_GOAL_STATUSES[number];

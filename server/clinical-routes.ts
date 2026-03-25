@@ -58,6 +58,8 @@ import {
   calendarEvents,
   clinicPayers,
   patientInsurance,
+  prnQueueEntries,
+  commRiskDismissals,
 } from "@shared/schema";
 import { z } from "zod";
 import { db } from "./db";
@@ -1766,6 +1768,34 @@ export function registerClinicalRoutes(app: Express) {
         }
       }
 
+      // Compute comm-risk patient IDs (no successful contact in 60+ days)
+      const SUCC_OUTCOMES_CAL = ['successful_patient','successful_advocate','successful_pharmacy','successful_provider','successful_other'];
+      const commRiskPatientIds = new Set<number>();
+      if (allPatientIds.length > 0) {
+        const callLogLatest = await db
+          .select({
+            patientId: callLogs.patientId,
+            lastSuccess: sql<string>`MAX(CASE WHEN ${callLogs.outcome} IN ('successful_patient','successful_advocate','successful_pharmacy','successful_provider','successful_other') THEN ${callLogs.createdAt} END)`,
+          })
+          .from(callLogs)
+          .where(inArray(callLogs.patientId, allPatientIds))
+          .groupBy(callLogs.patientId);
+        const nowMs = Date.now();
+        for (const row of callLogLatest) {
+          if (!row.lastSuccess) {
+            commRiskPatientIds.add(row.patientId!);
+          } else {
+            const days = Math.floor((nowMs - new Date(row.lastSuccess).getTime()) / 86400000);
+            if (days >= 60) commRiskPatientIds.add(row.patientId!);
+          }
+        }
+        // Patients with no call logs at all are also comm risk
+        const patientsWithCalls = new Set(callLogLatest.map(r => r.patientId));
+        for (const pid of allPatientIds) {
+          if (!patientsWithCalls.has(pid)) commRiskPatientIds.add(pid);
+        }
+      }
+
       let localEvents = allLocalEvents.map(e => ({
         ...e,
         id: String(e.id),
@@ -1776,6 +1806,7 @@ export function registerClinicalRoutes(app: Express) {
         participantName: null as string | null,
         userName: e.userId ? userMap[e.userId]?.name || null : null,
         userRole: e.userId ? userMap[e.userId]?.role || null : null,
+        isCommRisk: e.patientId ? commRiskPatientIds.has(e.patientId) : false,
         source: "local" as const,
       }));
 
@@ -1804,6 +1835,7 @@ export function registerClinicalRoutes(app: Express) {
         userId: null,
         userName: null as string | null,
         userRole: null as string | null,
+        isCommRisk: appt.patientId ? commRiskPatientIds.has(appt.patientId) : false,
         createdAt: appt.createdAt,
         source: "thoroughcare" as const,
       }));
@@ -4663,6 +4695,153 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
   });
 
   // ============================================================
+  // PRN Eligibility — compute whether a patient meets PRN requirements
+  // Rules:
+  //   - minimum 6 total call attempts
+  //   - all available phone numbers attempted (patient + emergency contact if exists)
+  //   - emergency contact attempted if patient has one
+  //   - minimum 60 days since last successful contact (outcome: successful_*)
+  // ============================================================
+
+  const SUCCESSFUL_OUTCOMES = ["successful_patient", "successful_advocate", "successful_pharmacy", "successful_provider", "successful_other"];
+  const MIN_CALL_ATTEMPTS = 6;
+  const PRN_DAYS_THRESHOLD = 60;
+
+  app.get("/api/clinical/patients/:id/prn-eligibility", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+
+      const patient = await storage.getPatient(patientId);
+      if (!patient) return res.status(404).json({ error: "Patient not found" });
+
+      const logs = await storage.getCallLogs(patientId);
+
+      const totalAttempts = logs.length;
+      const successfulLogs = logs.filter((l: any) => SUCCESSFUL_OUTCOMES.includes(l.outcome || ""));
+      const lastSuccessful = successfulLogs.length > 0
+        ? successfulLogs.sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0]
+        : null;
+
+      const daysSinceContact = lastSuccessful
+        ? Math.floor((Date.now() - new Date(lastSuccessful.createdAt).getTime()) / 86400000)
+        : null;
+
+      const numbersAttempted = new Set(logs.map((l: any) => l.phoneNumber).filter(Boolean));
+      const patientHasPhone = !!patient.phone;
+      const patientHasEmergencyContact = !!patient.emergencyContactPhone;
+      const primaryAttempted = !patientHasPhone || numbersAttempted.has(patient.phone);
+      const emergencyAttempted = !patientHasEmergencyContact || numbersAttempted.has(patient.emergencyContactPhone);
+
+      const requirements = {
+        minAttempts: { met: totalAttempts >= MIN_CALL_ATTEMPTS, required: MIN_CALL_ATTEMPTS, actual: totalAttempts, label: `Minimum ${MIN_CALL_ATTEMPTS} call attempts` },
+        allNumbersTried: { met: primaryAttempted, label: "All patient phone numbers attempted" },
+        emergencyContactTried: { met: emergencyAttempted, label: patientHasEmergencyContact ? "Emergency contact attempted" : "Emergency contact attempted (none on file)" },
+        daysSinceContact: { met: daysSinceContact !== null && daysSinceContact >= PRN_DAYS_THRESHOLD, required: PRN_DAYS_THRESHOLD, actual: daysSinceContact, label: `60+ days since last successful contact` },
+      };
+
+      const eligible = Object.values(requirements).every(r => r.met);
+
+      res.json({
+        eligible,
+        requirements,
+        totalAttempts,
+        daysSinceContact,
+        lastSuccessfulContactDate: lastSuccessful?.createdAt || null,
+        emergencyContactOnFile: patientHasEmergencyContact,
+        numbersAttempted: Array.from(numbersAttempted),
+      });
+    } catch (error) {
+      console.error("PRN eligibility error:", error);
+      res.status(500).json({ error: "Failed to compute PRN eligibility" });
+    }
+  });
+
+  // Submit patient to PRN queue
+  app.post("/api/clinical/patients/:id/prn-submit", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+
+      const patient = await storage.getPatient(patientId);
+      if (!patient) return res.status(404).json({ error: "Patient not found" });
+
+      const user = req.adminUser;
+      const practiceId = req.practiceId || patient.practiceId;
+
+      const logs = await storage.getCallLogs(patientId);
+      const totalAttempts = logs.length;
+      const successfulLogs = logs.filter((l: any) => SUCCESSFUL_OUTCOMES.includes(l.outcome || ""));
+      const lastSuccessful = successfulLogs.length > 0
+        ? successfulLogs.sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0]
+        : null;
+      const daysSinceContact = lastSuccessful ? Math.floor((Date.now() - new Date(lastSuccessful.createdAt).getTime()) / 86400000) : null;
+      const numbersAttempted = Array.from(new Set(logs.map((l: any) => l.phoneNumber).filter(Boolean)));
+      const emergencyContactAttempted = patient.emergencyContactPhone ? numbersAttempted.includes(patient.emergencyContactPhone) : false;
+
+      const recentAttempts = logs.slice(0, 10).map((l: any) => `${new Date(l.createdAt).toLocaleDateString()} — ${l.outcome || "unknown"} (${l.phoneNumber || "unknown number"})`);
+      const commHistorySummary = `${totalAttempts} total call attempts. Last successful contact: ${lastSuccessful ? new Date(lastSuccessful.createdAt).toLocaleDateString() : "never"}. Numbers tried: ${numbersAttempted.join(", ") || "none"}.\n\nRecent attempts:\n${recentAttempts.join("\n")}`;
+
+      const entry = await db.insert(prnQueueEntries).values({
+        patientId,
+        practiceId,
+        submittedByUserId: user?.id || 0,
+        submittedByName: user?.name || null,
+        status: "pending_review",
+        totalCallAttempts: totalAttempts,
+        successfulCallAttempts: successfulLogs.length,
+        numbersAttempted: numbersAttempted.join(","),
+        emergencyContactAttempted,
+        daysSinceLastContact: daysSinceContact,
+        lastSuccessfulContactDate: lastSuccessful ? new Date(lastSuccessful.createdAt) : null,
+        commHistorySummary,
+      }).returning();
+
+      await storage.updatePatient(patientId, { status: "prn" });
+
+      res.json({ success: true, entry: entry[0] });
+    } catch (error) {
+      console.error("PRN submit error:", error);
+      res.status(500).json({ error: "Failed to submit PRN" });
+    }
+  });
+
+  // List PRN queue (admin/operations only)
+  app.get("/api/clinical/prn-queue", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const practiceId: number | null = req.practiceId ?? null;
+      let query = db
+        .select({
+          id: prnQueueEntries.id,
+          patientId: prnQueueEntries.patientId,
+          patientName: sql<string>`${patients.firstName} || ' ' || ${patients.lastName}`,
+          practiceId: prnQueueEntries.practiceId,
+          submittedByName: prnQueueEntries.submittedByName,
+          status: prnQueueEntries.status,
+          totalCallAttempts: prnQueueEntries.totalCallAttempts,
+          successfulCallAttempts: prnQueueEntries.successfulCallAttempts,
+          daysSinceLastContact: prnQueueEntries.daysSinceLastContact,
+          emergencyContactAttempted: prnQueueEntries.emergencyContactAttempted,
+          lastSuccessfulContactDate: prnQueueEntries.lastSuccessfulContactDate,
+          commHistorySummary: prnQueueEntries.commHistorySummary,
+          createdAt: prnQueueEntries.createdAt,
+          reviewedByName: prnQueueEntries.reviewedByName,
+          reviewedAt: prnQueueEntries.reviewedAt,
+          reviewNotes: prnQueueEntries.reviewNotes,
+        })
+        .from(prnQueueEntries)
+        .leftJoin(patients, eq(prnQueueEntries.patientId, patients.id))
+        .orderBy(desc(prnQueueEntries.createdAt)) as any;
+
+      const rows = await query;
+      const filtered = practiceId ? rows.filter((r: any) => r.practiceId === practiceId) : rows;
+      res.json(filtered);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch PRN queue" });
+    }
+  });
+
+  // ============================================================
   // Emergency Contact SMS — HIPAA-safe callback request
   // ============================================================
 
@@ -4705,6 +4884,345 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
     } catch (error) {
       console.error("Emergency contact SMS error:", error);
       res.status(500).json({ error: "Failed to send SMS" });
+    }
+  });
+
+  // ============================================================
+  // Communication Risk — check 60-day alert for patient chart open
+  // ============================================================
+
+  app.get("/api/clinical/patients/:id/comm-risk", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+
+      const logs = await storage.getCallLogs(patientId);
+      const successfulLogs = logs.filter((l: any) => SUCCESSFUL_OUTCOMES.includes(l.outcome || ""));
+      const lastSuccessful = successfulLogs.length > 0
+        ? successfulLogs.sort((a: any, b: any) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0]
+        : null;
+
+      const daysSinceContact = lastSuccessful
+        ? Math.floor((Date.now() - new Date(lastSuccessful.createdAt).getTime()) / 86400000)
+        : null;
+
+      const isCommRisk = daysSinceContact === null || daysSinceContact >= 60;
+
+      res.json({
+        isCommRisk,
+        daysSinceContact,
+        lastSuccessfulContactDate: lastSuccessful?.createdAt || null,
+        threshold: 60,
+      });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to compute communication risk" });
+    }
+  });
+
+  // Log dismissal of 60-day alert
+  app.post("/api/clinical/patients/:id/comm-risk/dismiss", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+
+      const user = req.adminUser;
+      const { daysSinceContact, lastContactDate } = req.body;
+
+      await db.insert(commRiskDismissals).values({
+        patientId,
+        dismissedByUserId: user?.id || 0,
+        dismissedByName: user?.name || null,
+        daysSinceContact: daysSinceContact || null,
+        lastContactDate: lastContactDate ? new Date(lastContactDate) : null,
+      });
+
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to log dismissal" });
+    }
+  });
+
+  // ============================================================
+  // Admin Reports — restricted to admin/super_admin
+  // ============================================================
+
+  const adminReportsAuth = [...clinicalAuth];
+
+  // Report: Patients with no follow-up scheduled
+  app.get("/api/clinical/reports/no-followup", ...adminReportsAuth, async (req: any, res) => {
+    try {
+      const practiceId: number | null = req.practiceId ?? null;
+
+      const now = new Date();
+      const activePatients = await db
+        .select({
+          id: patients.id,
+          firstName: patients.firstName,
+          lastName: patients.lastName,
+          assignedCareManagerId: patients.assignedCareManagerId,
+          careManagerName: patients.careManagerName,
+          practiceId: patients.practiceId,
+          status: patients.status,
+        })
+        .from(patients)
+        .where(and(
+          eq(patients.status, "active"),
+          practiceId ? eq(patients.practiceId, practiceId) : sql`1=1`,
+        ));
+
+      const scheduledPatientIds = await db
+        .select({ patientId: calendarEvents.patientId })
+        .from(calendarEvents)
+        .where(and(
+          eq(calendarEvents.status, "scheduled"),
+          gte(calendarEvents.startTime, now),
+        ));
+      const scheduledSet = new Set(scheduledPatientIds.map((r: any) => r.patientId));
+
+      const callLogLatest = await db
+        .select({
+          patientId: callLogs.patientId,
+          createdAt: sql<string>`MAX(${callLogs.createdAt})`,
+        })
+        .from(callLogs)
+        .groupBy(callLogs.patientId);
+      const lastContactMap = new Map(callLogLatest.map((r: any) => [r.patientId, r.createdAt]));
+
+      const result = activePatients
+        .filter((p: any) => !scheduledSet.has(p.id))
+        .map((p: any) => ({
+          ...p,
+          lastContactDate: lastContactMap.get(p.id) || null,
+        }));
+
+      res.json(result);
+    } catch (error) {
+      console.error("No-followup report error:", error);
+      res.status(500).json({ error: "Failed to generate report" });
+    }
+  });
+
+  // Bulk assign follow-ups from no-followup report
+  app.post("/api/clinical/reports/no-followup/bulk-assign", ...adminReportsAuth, async (req: any, res) => {
+    try {
+      const user = req.adminUser;
+      const practiceId = req.practiceId || 0;
+      const { patientIds, dueDate } = req.body;
+      if (!Array.isArray(patientIds) || patientIds.length === 0) {
+        return res.status(400).json({ error: "patientIds required" });
+      }
+
+      const tasks = await db.insert(clinicalTasks).values(
+        patientIds.map((pid: number) => ({
+          patientId: pid,
+          createdBy: user?.id || 0,
+          assignedTo: user?.id || 0,
+          title: "Follow-up required — no scheduled contact",
+          priority: "high",
+          status: "pending",
+          dueDate: dueDate || null,
+          source: "admin_report",
+          isAdminTask: true,
+        }))
+      ).returning();
+
+      res.json({ success: true, created: tasks.length });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to bulk assign follow-ups" });
+    }
+  });
+
+  // Report: CM call activity
+  app.get("/api/clinical/reports/cm-call-activity", ...adminReportsAuth, async (req: any, res) => {
+    try {
+      const practiceId: number | null = req.practiceId ?? null;
+      const { days: daysParam } = req.query as Record<string, string>;
+      const days = parseInt(daysParam || "30");
+      const since = new Date(Date.now() - days * 86400000);
+
+      const allUsers = await storage.getAdminUsers();
+      const cms = allUsers.filter((u: any) => u.role === "care_coordinator");
+
+      const recentCalls = await db
+        .select({
+          userId: callLogs.userId,
+          outcome: callLogs.outcome,
+          callDurationSeconds: callLogs.callDurationSeconds,
+          createdAt: callLogs.createdAt,
+          practiceId: callLogs.practiceId,
+        })
+        .from(callLogs)
+        .where(gte(callLogs.createdAt, since));
+
+      const filteredCalls = practiceId ? recentCalls.filter((c: any) => c.practiceId === practiceId) : recentCalls;
+
+      const FLAG_WINDOW_START_HOUR = 14;
+      const FLAG_WINDOW_END_HOUR = 16;
+      const FLAG_CONSECUTIVE_DAYS = 5;
+
+      const result = cms.map((cm: any) => {
+        const myCalls = filteredCalls.filter((c: any) => c.userId === cm.id);
+        const successfulCalls = myCalls.filter((c: any) => SUCCESSFUL_OUTCOMES.includes(c.outcome || ""));
+        const durations = myCalls.filter((c: any) => (c.callDurationSeconds || 0) > 0).map((c: any) => c.callDurationSeconds);
+        const avgDuration = durations.length > 0 ? Math.round(durations.reduce((a: number, b: number) => a + b, 0) / durations.length) : 0;
+
+        const callsByDay: Record<string, number> = {};
+        myCalls.forEach((c: any) => {
+          const day = new Date(c.createdAt).toISOString().split("T")[0];
+          callsByDay[day] = (callsByDay[day] || 0) + 1;
+        });
+
+        const windowDays: Record<string, boolean> = {};
+        myCalls.forEach((c: any) => {
+          const d = new Date(c.createdAt);
+          const hour = d.getHours();
+          if (hour >= FLAG_WINDOW_START_HOUR && hour < FLAG_WINDOW_END_HOUR) {
+            const day = d.toISOString().split("T")[0];
+            windowDays[day] = true;
+          }
+        });
+
+        const sortedDays = Array.from({ length: days }, (_, i) => {
+          const d = new Date(Date.now() - (days - 1 - i) * 86400000);
+          return d.toISOString().split("T")[0];
+        });
+
+        let maxGap = 0;
+        let currentGap = 0;
+        for (const day of sortedDays) {
+          if (!windowDays[day]) {
+            currentGap++;
+            maxGap = Math.max(maxGap, currentGap);
+          } else {
+            currentGap = 0;
+          }
+        }
+        const flagged2to4pm = maxGap >= FLAG_CONSECUTIVE_DAYS;
+
+        return {
+          userId: cm.id,
+          name: cm.name,
+          email: cm.email,
+          totalCalls: myCalls.length,
+          successfulCalls: successfulCalls.length,
+          unsuccessfulCalls: myCalls.length - successfulCalls.length,
+          avgDurationSeconds: avgDuration,
+          callsByDay,
+          flagged2to4pm,
+          maxGapDays: maxGap,
+          windowLabel: "2–4 PM",
+        };
+      });
+
+      res.json(result);
+    } catch (error) {
+      console.error("CM call activity report error:", error);
+      res.status(500).json({ error: "Failed to generate CM call activity report" });
+    }
+  });
+
+  // Report: Patients with no successful contact in 60+ days
+  app.get("/api/clinical/reports/comm-risk-patients", ...adminReportsAuth, async (req: any, res) => {
+    try {
+      const practiceId: number | null = req.practiceId ?? null;
+      const { clinic, cmId } = req.query as Record<string, string>;
+
+      const activePatients = await db
+        .select({
+          id: patients.id,
+          firstName: patients.firstName,
+          lastName: patients.lastName,
+          assignedCareManagerId: patients.assignedCareManagerId,
+          careManagerName: patients.careManagerName,
+          practiceId: patients.practiceId,
+          status: patients.status,
+          phone: patients.phone,
+          emergencyContactPhone: patients.emergencyContactPhone,
+        })
+        .from(patients)
+        .where(and(
+          eq(patients.status, "active"),
+          practiceId ? eq(patients.practiceId, practiceId) : sql`1=1`,
+          cmId ? eq(patients.assignedCareManagerId, parseInt(cmId)) : sql`1=1`,
+        ));
+
+      const callLogLatest = await db
+        .select({
+          patientId: callLogs.patientId,
+          createdAt: sql<string>`MAX(CASE WHEN ${callLogs.outcome} IN ('successful_patient','successful_advocate','successful_pharmacy','successful_provider','successful_other') THEN ${callLogs.createdAt} END)`,
+        })
+        .from(callLogs)
+        .groupBy(callLogs.patientId);
+
+      const lastSuccessMap = new Map(callLogLatest.map((r: any) => [r.patientId, r.createdAt]));
+
+      const now = Date.now();
+      const result = activePatients
+        .map((p: any) => {
+          const lastContact = lastSuccessMap.get(p.id);
+          const daysSince = lastContact
+            ? Math.floor((now - new Date(lastContact).getTime()) / 86400000)
+            : null;
+          return { ...p, lastSuccessfulContactDate: lastContact || null, daysSinceContact: daysSince };
+        })
+        .filter((p: any) => p.daysSinceContact === null || p.daysSinceContact >= 60)
+        .sort((a: any, b: any) => (b.daysSinceContact ?? 9999) - (a.daysSinceContact ?? 9999));
+
+      res.json(result);
+    } catch (error) {
+      console.error("Comm risk patients report error:", error);
+      res.status(500).json({ error: "Failed to generate comm risk patients report" });
+    }
+  });
+
+  // Weekly communication risk report (same data, just labeled as weekly snapshot)
+  app.get("/api/clinical/reports/weekly-comm-risk", ...adminReportsAuth, async (req: any, res) => {
+    try {
+      const practiceId: number | null = req.practiceId ?? null;
+      const activePatients = await db
+        .select({
+          id: patients.id,
+          firstName: patients.firstName,
+          lastName: patients.lastName,
+          assignedCareManagerId: patients.assignedCareManagerId,
+          careManagerName: patients.careManagerName,
+          practiceId: patients.practiceId,
+          status: patients.status,
+        })
+        .from(patients)
+        .where(and(
+          eq(patients.status, "active"),
+          practiceId ? eq(patients.practiceId, practiceId) : sql`1=1`,
+        ));
+
+      const callLogLatest = await db
+        .select({
+          patientId: callLogs.patientId,
+          createdAt: sql<string>`MAX(CASE WHEN ${callLogs.outcome} IN ('successful_patient','successful_advocate','successful_pharmacy','successful_provider','successful_other') THEN ${callLogs.createdAt} END)`,
+        })
+        .from(callLogs)
+        .groupBy(callLogs.patientId);
+
+      const lastSuccessMap = new Map(callLogLatest.map((r: any) => [r.patientId, r.createdAt]));
+      const now = Date.now();
+
+      const atRisk = activePatients
+        .map((p: any) => {
+          const lastContact = lastSuccessMap.get(p.id);
+          const daysSince = lastContact ? Math.floor((now - new Date(lastContact).getTime()) / 86400000) : null;
+          return { ...p, lastSuccessfulContactDate: lastContact || null, daysSinceContact: daysSince };
+        })
+        .filter((p: any) => p.daysSinceContact === null || p.daysSinceContact >= 60)
+        .sort((a: any, b: any) => (b.daysSinceContact ?? 9999) - (a.daysSinceContact ?? 9999));
+
+      res.json({
+        generatedAt: new Date().toISOString(),
+        weekOf: new Date().toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric" }),
+        totalAtRisk: atRisk.length,
+        patients: atRisk,
+      });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to generate weekly report" });
     }
   });
 

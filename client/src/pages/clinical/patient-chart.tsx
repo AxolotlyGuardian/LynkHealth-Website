@@ -1129,6 +1129,70 @@ export default function PatientChart() {
   const [bannerDraft, setBannerDraft] = useState("");
   const [bannerCollapsed, setBannerCollapsed] = useState(false);
   const [showContactPanel, setShowContactPanel] = useState(false);
+  const [prnConfirmOpen, setPrnConfirmOpen] = useState(false);
+  const [commRiskDismissed, setCommRiskDismissed] = useState(false);
+
+  const { data: prnEligibility } = useQuery<{
+    eligible: boolean;
+    requirements: Record<string, { met: boolean; label: string; required?: number; actual?: number | null }>;
+    totalAttempts: number;
+    daysSinceContact: number | null;
+    lastSuccessfulContactDate: string | null;
+  }>({
+    queryKey: ["/api/clinical/patients", id, "prn-eligibility"],
+    queryFn: async () => {
+      const res = await adminFetch(`/api/clinical/patients/${id}/prn-eligibility`);
+      if (!res.ok) return null;
+      return res.json();
+    },
+    enabled: !!id && patient?.status === "active",
+    staleTime: 30000,
+  });
+
+  const { data: commRisk } = useQuery<{
+    isCommRisk: boolean;
+    daysSinceContact: number | null;
+    lastSuccessfulContactDate: string | null;
+  }>({
+    queryKey: ["/api/clinical/patients", id, "comm-risk"],
+    queryFn: async () => {
+      const res = await adminFetch(`/api/clinical/patients/${id}/comm-risk`);
+      if (!res.ok) return null;
+      return res.json();
+    },
+    enabled: !!id && patient?.status === "active",
+    staleTime: 30000,
+  });
+
+  const prnSubmitMut = useMutation({
+    mutationFn: async () => {
+      const res = await adminFetch(`/api/clinical/patients/${id}/prn-submit`, { method: "POST" });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/clinical/patients", id] });
+      queryClient.invalidateQueries({ queryKey: ["/api/clinical/patients", id, "prn-eligibility"] });
+      setPrnConfirmOpen(false);
+      toast({ title: "Patient submitted to PRN queue", description: "April will review the communication history." });
+    },
+    onError: (e: Error) => toast({ title: "Error submitting PRN", description: e.message, variant: "destructive" }),
+  });
+
+  const commRiskDismissMut = useMutation({
+    mutationFn: async () => {
+      const res = await adminFetch(`/api/clinical/patients/${id}/comm-risk/dismiss`, {
+        method: "POST",
+        body: JSON.stringify({
+          daysSinceContact: commRisk?.daysSinceContact,
+          lastContactDate: commRisk?.lastSuccessfulContactDate,
+        }),
+      });
+      if (!res.ok) throw new Error("Failed to log dismissal");
+      return res.json();
+    },
+    onSuccess: () => setCommRiskDismissed(true),
+  });
 
   const bannerMutation = useMutation({
     mutationFn: async (notes: string) => {
@@ -1270,6 +1334,36 @@ export default function PatientChart() {
               <Zap className="w-3.5 h-3.5" />
               {computeEngagementMut.isPending ? "Computing…" : "Compute Engagement"}
             </Button>
+            {patient.status === "active" && (
+              <div className="relative group">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => prnEligibility?.eligible && setPrnConfirmOpen(true)}
+                  disabled={!prnEligibility?.eligible}
+                  className={`gap-1.5 text-xs h-8 w-full ${prnEligibility?.eligible ? "border-red-300 text-red-600 hover:bg-red-50 hover:text-red-700" : "opacity-50 cursor-not-allowed"}`}
+                >
+                  <PhoneOff className="w-3.5 h-3.5" />
+                  Mark PRN
+                </Button>
+                {!prnEligibility?.eligible && prnEligibility && (
+                  <div className="absolute right-0 top-full mt-1 z-50 bg-slate-800 text-white text-xs rounded-lg p-3 w-64 shadow-lg hidden group-hover:block">
+                    <p className="font-semibold mb-2">PRN requirements not yet met:</p>
+                    <ul className="space-y-1">
+                      {Object.values(prnEligibility.requirements).map((req, i) => (
+                        <li key={i} className={`flex items-start gap-1.5 ${req.met ? "text-green-300" : "text-red-300"}`}>
+                          {req.met ? <CheckCircle2 className="w-3 h-3 mt-0.5 shrink-0" /> : <XCircle className="w-3 h-3 mt-0.5 shrink-0" />}
+                          {req.label}
+                          {!req.met && req.actual !== undefined && req.required !== undefined && (
+                            <span className="text-slate-400">({req.actual ?? 0}/{req.required})</span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -1350,6 +1444,82 @@ export default function PatientChart() {
           </div>
         )}
       </div>
+
+      {/* ── Communication Risk Alert Modal ── */}
+      {commRisk?.isCommRisk && !commRiskDismissed && patient.status === "active" && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full p-6">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-orange-100 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5 text-orange-500" />
+              </div>
+              <div className="flex-1">
+                <h3 className="text-base font-semibold text-slate-900">Communication Risk</h3>
+                <p className="text-sm text-slate-600 mt-1">
+                  This patient has not been successfully reached since{" "}
+                  <strong>{commRisk.lastSuccessfulContactDate ? new Date(commRisk.lastSuccessfulContactDate).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) : "unknown"}</strong>.
+                  {commRisk.daysSinceContact !== null && (
+                    <span> That is <strong>{commRisk.daysSinceContact} days</strong> without successful contact.</span>
+                  )}
+                </p>
+                <p className="text-sm text-orange-600 font-medium mt-2">Communication risk.</p>
+              </div>
+            </div>
+            <div className="flex justify-end mt-5">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => commRiskDismissMut.mutate()}
+                disabled={commRiskDismissMut.isPending}
+                className="text-slate-600"
+              >
+                <X className="w-3.5 h-3.5 mr-1" />
+                Dismiss
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── PRN Confirmation Dialog ── */}
+      {prnConfirmOpen && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setPrnConfirmOpen(false)}>
+          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full p-6" onClick={e => e.stopPropagation()}>
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center shrink-0">
+                <PhoneOff className="w-5 h-5 text-red-500" />
+              </div>
+              <div className="flex-1">
+                <h3 className="text-base font-semibold text-slate-900">Mark Patient as PRN?</h3>
+                <p className="text-sm text-slate-600 mt-1">
+                  This will move <strong>{patient.firstName} {patient.lastName}</strong> to April's review queue with a full communication history summary. This cannot be self-reversed.
+                </p>
+                {prnEligibility && (
+                  <div className="mt-3 bg-slate-50 rounded-lg p-3 text-xs space-y-1">
+                    <p className="font-semibold text-slate-700">Communication summary:</p>
+                    <p className="text-slate-600">{prnEligibility.totalAttempts} total call attempts</p>
+                    {prnEligibility.daysSinceContact !== null && (
+                      <p className="text-slate-600">{prnEligibility.daysSinceContact} days since last successful contact</p>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 mt-5">
+              <Button size="sm" variant="outline" onClick={() => setPrnConfirmOpen(false)}>Cancel</Button>
+              <Button
+                size="sm"
+                className="bg-red-600 hover:bg-red-700 text-white"
+                onClick={() => prnSubmitMut.mutate()}
+                disabled={prnSubmitMut.isPending}
+              >
+                <PhoneOff className="w-3.5 h-3.5 mr-1" />
+                {prnSubmitMut.isPending ? "Submitting…" : "Confirm — Mark PRN"}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
         {/* Grouped tab navigation */}

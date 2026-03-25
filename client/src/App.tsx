@@ -61,6 +61,7 @@ import AutomationRules from "@/pages/clinical/automation-rules";
 import AlertsCenter from "@/pages/clinical/alerts-center";
 import ClinicalAnalytics from "@/pages/clinical/analytics";
 import ClinicProfilePage from "@/pages/clinical/clinic-profile";
+import ClinicalAdminReports from "@/pages/clinical/admin-reports";
 import PortalLogin from "@/pages/portal/login";
 import PortalDashboard from "@/pages/portal/dashboard";
 
@@ -108,6 +109,7 @@ function Router() {
           <Route path="/clinical/analytics" component={ClinicalAnalytics} />
           <Route path="/clinical/clinic-profile" component={ClinicProfilePage} />
           <Route path="/clinical/clinic-profile/:id" component={ClinicProfilePage} />
+          <Route path="/clinical/admin-reports" component={ClinicalAdminReports} />
 
           <Route path="/clinical/users" component={UserManagement} />
           <Route path="/clinical">{() => { window.location.href = "/clinical/schedule"; return null; }}</Route>

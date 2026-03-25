@@ -58,6 +58,7 @@ interface ScheduleEvent {
   userId: number | null;
   createdAt: string;
   source: "local" | "thoroughcare";
+  isCommRisk?: boolean;
 }
 
 interface EventFormData {
@@ -989,6 +990,11 @@ function EventCard({ event, onClick, onDelete, compact = false }: { event: Sched
             className="mt-1 text-[9px] px-1 py-0"
           >
             {event.status}
+          </Badge>
+        )}
+        {event.isCommRisk && (
+          <Badge className="mt-1 text-[9px] px-1 py-0 bg-orange-100 text-orange-700 border border-orange-200">
+            Comm Risk
           </Badge>
         )}
       </CardContent>

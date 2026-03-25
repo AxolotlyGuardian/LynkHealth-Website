@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Users, ClipboardList, LayoutDashboard, LogOut, Home, CheckSquare, Calendar, FileText, FormInput, Building2, FileSpreadsheet, Mic, Globe, Target, Bell, BarChart3, Eye, Phone, MessageSquare, Headphones, Hospital } from "lucide-react";
+import { Users, ClipboardList, LayoutDashboard, LogOut, Home, CheckSquare, Calendar, FileText, FormInput, Building2, FileSpreadsheet, Mic, Globe, Target, Bell, BarChart3, Eye, Phone, MessageSquare, Headphones, Hospital, ShieldAlert } from "lucide-react";
 import lynkHealthLogo from "@assets/LOGO-Lynk_Health_1749182161866.png";
 import { getAdminUser, hasPermission, clearAdminAuth, adminFetch, updateAdminUser } from "@/lib/admin-auth";
 import TimeTracker from "@/components/clinical/time-tracker";
@@ -88,6 +88,7 @@ const navItems = [
   { label: "Analytics", path: "/clinical/analytics", icon: BarChart3, permission: "VIEW_CLINICAL" },
   { label: "ERA/EOB", path: "/clinical/era-eob", icon: FileSpreadsheet, permission: "VIEW_ERA_EOB" },
   { label: "Clinic Profiles", path: "/clinical/clinic-profile", icon: Hospital, permission: "VIEW_DASHBOARD" },
+  { label: "Admin Reports", path: "/clinical/admin-reports", icon: ShieldAlert, permission: "VIEW_DASHBOARD", adminOnly: true },
 ];
 
 const adminNavItem = { label: "Admin Platform", path: "/admin", icon: LayoutDashboard, permission: "VIEW_DASHBOARD" };
@@ -131,8 +132,9 @@ export default function ClinicalLayout({ children }: { children: ReactNode }) {
 
   const isCareManager = CARE_MANAGER_ROLES.includes(effectiveRole);
 
-  const filteredNav = navItems.filter(item => {
+  const filteredNav = navItems.filter((item: any) => {
     if (item.careManagerOnly && !isCareManager) return false;
+    if (item.adminOnly && !isAdminOrAbove) return false;
     if (!item.permission) return true;
     return hasEffectivePerm(item.permission);
   });
