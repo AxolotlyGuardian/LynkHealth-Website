@@ -45,6 +45,8 @@ import {
   userPracticeAssignments,
   tcStaffTimeLogs,
   tcAppointments,
+  tcClaims,
+  patientEncounters,
   programEnrollments,
   carePlans,
   carePlanItems,
@@ -696,6 +698,31 @@ export function registerClinicalRoutes(app: Express) {
       res.json(screening);
     } catch (error) {
       res.status(500).json({ error: "Failed to update screening" });
+    }
+  });
+
+  app.get("/api/clinical/patients/:id/encounters", ...clinicalAuth, async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const [encounters, appointments] = await Promise.all([
+        db.select().from(patientEncounters).where(eq(patientEncounters.patientId, patientId)).orderBy(desc(patientEncounters.startDate)).limit(200),
+        db.select().from(tcAppointments).where(eq(tcAppointments.patientId, patientId)).orderBy(desc(tcAppointments.startDate)).limit(200),
+      ]);
+      res.json({ encounters, appointments });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to get encounters" });
+    }
+  });
+
+  app.get("/api/clinical/patients/:id/tc-claims", ...clinicalAuth, async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const claims = await db.select().from(tcClaims).where(eq(tcClaims.patientId, patientId)).orderBy(desc(tcClaims.createdDate));
+      res.json(claims);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to get TC claims" });
     }
   });
 

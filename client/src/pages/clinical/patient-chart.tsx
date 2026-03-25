@@ -7,7 +7,7 @@ import { z } from "zod";
 import { queryClient } from "@/lib/queryClient";
 import { adminFetch, getAdminUser } from "@/lib/admin-auth";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, Heart, Pill, AlertTriangle, Activity, Shield, ClipboardList, Clock, FileText, Plus, Trash2, Edit, Home, Truck, Zap, ShieldAlert, Apple, CheckCircle2, XCircle, HelpCircle, MinusCircle, Save, RefreshCw, ClipboardCheck, ScrollText, UserCheck, MessageSquare, Pin, Send, X, Syringe, FlaskConical, Stethoscope, Scissors, Download, Pencil, ChevronDown, ChevronUp, FolderOpen, Upload, Stamp, NotebookPen, Search, Phone, PhoneOff, Mic, MicOff, PhoneCall, Target, ChevronRight, Calendar, CloudDownload } from "lucide-react";
+import { ArrowLeft, Heart, Pill, AlertTriangle, Activity, Shield, ClipboardList, Clock, FileText, Plus, Trash2, Edit, Home, Truck, Zap, ShieldAlert, Apple, CheckCircle2, XCircle, HelpCircle, MinusCircle, Save, RefreshCw, ClipboardCheck, ScrollText, UserCheck, MessageSquare, Pin, Send, X, Syringe, FlaskConical, Stethoscope, Scissors, Download, Pencil, ChevronDown, ChevronUp, FolderOpen, Upload, Stamp, NotebookPen, Search, Phone, PhoneOff, Mic, MicOff, PhoneCall, Target, ChevronRight, Calendar, CloudDownload, CreditCard } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 import { useVoice } from "@/components/voice/VoiceProvider";
 import { PatientContactPanel } from "@/components/voice/PatientContactPanel";
@@ -1019,7 +1019,94 @@ function EnrollmentsTab({ id, patient }: { id: string; patient: Patient }) {
           </div>
         </DialogContent>
       </Dialog>
+
+      <TcClaimsSection id={id} />
     </div>
+  );
+}
+
+const CPT_LABELS: Record<string, string> = {
+  "99490": "CCM", "99439": "CCM Additional", "99487": "CCM Complex", "99489": "CCM Complex Additional",
+  "99457": "RPM Monthly Monitoring", "99458": "RPM Additional", "99484": "BHI", "99491": "CCM (Physician)",
+  "99453": "RPM Setup", "99454": "RPM Device Supply", "99426": "PCM", "99427": "PCM Additional",
+};
+
+function TcClaimsSection({ id }: { id: string }) {
+  const { data: claims = [], isLoading } = useQuery<any[]>({
+    queryKey: ['/api/clinical/patients', id, 'tc-claims'],
+    queryFn: () => adminFetch(`/api/clinical/patients/${id}/tc-claims`).then(r => r.json()),
+  });
+
+  if (isLoading) return null;
+  if (!claims.length) return null;
+
+  const sortedClaims = [...claims].sort((a, b) => {
+    const da = a.createdDate || a.billablePeriodStart || "";
+    const db = b.createdDate || b.billablePeriodStart || "";
+    return db.localeCompare(da);
+  });
+
+  return (
+    <Card className="border shadow-sm">
+      <CardHeader className="pb-3 border-b bg-slate-50/80">
+        <CardTitle className="text-sm flex items-center gap-2">
+          <CreditCard className="w-4 h-4 text-blue-600" /> TC Claims
+          <span className="text-xs text-slate-400 font-normal">({claims.length})</span>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="p-0">
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm border-collapse">
+            <thead>
+              <tr className="border-b-2 border-blue-200 bg-blue-50/60">
+                <th className="text-left py-2.5 px-3 text-xs font-semibold text-blue-900">Date of Service</th>
+                <th className="text-left py-2.5 px-3 text-xs font-semibold text-blue-900 min-w-[220px]">CPT Code</th>
+                <th className="text-left py-2.5 px-3 text-xs font-semibold text-blue-900 min-w-[140px]">Note</th>
+                <th className="text-left py-2.5 px-3 text-xs font-semibold text-blue-900">Provider</th>
+                <th className="text-left py-2.5 px-3 text-xs font-semibold text-blue-900">TC Claim</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sortedClaims.map((claim: any) => {
+                const procedures = typeof claim.procedures === "string" ? JSON.parse(claim.procedures) : (claim.procedures || []);
+                const cptParts = procedures.map((p: any) => {
+                  const label = CPT_LABELS[p.code] || p.display || p.code;
+                  const mult = p.multiplier && p.multiplier > 1 ? `${p.multiplier} × ` : "";
+                  return `${mult}${p.code} - ${label}`;
+                });
+                const infoText = claim.submittedInfo || "";
+                const minutesMatch = infoText.match(/(\d+)\s*minutes/i);
+                const minutes = minutesMatch ? parseInt(minutesMatch[1]) : null;
+                const monthMatch = infoText.match(/(January|February|March|April|May|June|July|August|September|October|November|December)\s+(\d{4})/i);
+                const programMatch = infoText.match(/^(CCM|RPM|BHI|PCM)\s/i);
+                const noteTitle = monthMatch ? `${programMatch?.[1]?.toUpperCase() || ""} ${monthMatch[1]} ${monthMatch[2]}` : infoText;
+                const dateOfService = claim.createdDate ? new Date(claim.createdDate).toLocaleDateString() : "—";
+                const billableDate = claim.billablePeriodStart ? new Date(claim.billablePeriodStart).toLocaleDateString() : dateOfService;
+                return (
+                  <tr key={claim.id} className="border-b border-slate-100 hover:bg-blue-50/30 align-top">
+                    <td className="py-3 px-3 text-xs text-slate-600">{dateOfService}</td>
+                    <td className="py-3 px-3 text-xs">
+                      {cptParts.map((c: string, i: number) => <div key={i} className="font-semibold text-slate-800">{c}</div>)}
+                    </td>
+                    <td className="py-3 px-3 text-xs">
+                      <div className="text-slate-700">{noteTitle}</div>
+                      {minutes !== null && (
+                        <div className={`font-bold mt-0.5 ${minutes >= 20 ? "text-green-600" : "text-blue-600"}`}>{minutes} min</div>
+                      )}
+                    </td>
+                    <td className="py-3 px-3 text-xs text-blue-600">{claim.providerName || claim.providerRef?.replace("Practitioner/", "Pract. #") || "—"}</td>
+                    <td className="py-3 px-3 text-xs text-slate-500">
+                      <div>TC ID: {claim.tcClaimId || "—"}</div>
+                      <div className="text-[10px] text-slate-400 mt-0.5">Billable: {billableDate}</div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -1742,6 +1829,7 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
             <div className="w-px h-4 bg-slate-300 shrink-0" />
             <div className="grid grid-cols-7 flex-1 items-center">
               {[
+                { value: "encounters", label: "Encounters", icon: Calendar },
                 { value: "procedures", label: "Procedures", icon: Scissors },
                 { value: "immunizations", label: "Immunizations", icon: Syringe },
                 { value: "labs", label: "Labs", icon: FlaskConical },
@@ -1761,7 +1849,6 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
                   <Icon className="w-3.5 h-3.5" />{label}
                 </button>
               ))}
-              <div />
             </div>
           </div>
         </div>
@@ -1780,8 +1867,9 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
         <TabsContent value="time-logs"><TimeLogsTab id={id} /></TabsContent>
         <TabsContent value="sdoh"><SDOHTab id={id} /></TabsContent>
         <TabsContent value="acp"><ACPTab id={id} /></TabsContent>
+        <TabsContent value="encounters"><EncountersTab id={id} /></TabsContent>
         <TabsContent value="referrals"><ReferralsTab id={id} /></TabsContent>
-        <TabsContent value="rpm"><RpmTab id={id} /></TabsContent>
+        <TabsContent value="rpm"><RpmTab id={id} patient={patient} /></TabsContent>
         <TabsContent value="documents"><DocumentsTab id={id} /></TabsContent>
         <TabsContent value="team-notes"><TeamNotesTab id={id} /></TabsContent>
         <TabsContent value="smart-goals"><SmartGoalsTab id={id} /></TabsContent>
@@ -2669,6 +2757,147 @@ function DocumentsTab({ id }: { id: string }) {
           </div>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+// ─── Encounters + Appointments Tab ───────────────────────────────────────────
+
+function EncountersTab({ id }: { id: string }) {
+  const [encPage, setEncPage] = useState(1);
+  const [apptPage, setApptPage] = useState(1);
+  const perPage = 10;
+
+  const { data, isLoading } = useQuery<{ encounters: any[]; appointments: any[] }>({
+    queryKey: ['/api/clinical/patients', id, 'encounters'],
+    queryFn: () => adminFetch(`/api/clinical/patients/${id}/encounters`).then(r => r.json()),
+  });
+
+  const sortedEncounters = (data?.encounters || []).slice().sort((a: any, b: any) =>
+    new Date(b.startDate || 0).getTime() - new Date(a.startDate || 0).getTime()
+  );
+  const sortedAppointments = (data?.appointments || []).slice().sort((a: any, b: any) =>
+    new Date(b.startDate || 0).getTime() - new Date(a.startDate || 0).getTime()
+  );
+
+  const encTotal = sortedEncounters.length;
+  const encTotalPages = Math.ceil(encTotal / perPage);
+  const encSlice = sortedEncounters.slice((encPage - 1) * perPage, encPage * perPage);
+  const apptTotal = sortedAppointments.length;
+  const apptTotalPages = Math.ceil(apptTotal / perPage);
+  const apptSlice = sortedAppointments.slice((apptPage - 1) * perPage, apptPage * perPage);
+
+  const Pagination = ({ page, totalPages, total, setPage }: { page: number; totalPages: number; total: number; setPage: (p: number) => void }) => {
+    if (totalPages <= 1) return null;
+    return (
+      <div className="flex items-center justify-between pt-3 border-t mt-2">
+        <span className="text-xs text-slate-500">Showing {(page - 1) * perPage + 1}–{Math.min(page * perPage, total)} of {total}</span>
+        <div className="flex items-center gap-1">
+          <button onClick={() => setPage(Math.max(1, page - 1))} disabled={page === 1} className="px-2.5 py-1 text-xs border rounded hover:bg-slate-50 disabled:opacity-40">Previous</button>
+          <button onClick={() => setPage(Math.min(totalPages, page + 1))} disabled={page === totalPages} className="px-2.5 py-1 text-xs border rounded hover:bg-slate-50 disabled:opacity-40">Next</button>
+        </div>
+      </div>
+    );
+  };
+
+  if (isLoading) return <p className="text-sm text-slate-400 py-4">Loading encounters…</p>;
+
+  return (
+    <div className="space-y-4">
+      <Card className="border shadow-sm">
+        <CardHeader className="pb-3 border-b bg-slate-50/80">
+          <CardTitle className="text-sm flex items-center gap-2">
+            <Stethoscope className="w-4 h-4 text-blue-600" /> Encounters
+            <span className="text-xs text-slate-400 font-normal">({encTotal})</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="p-0">
+          {encTotal === 0 ? (
+            <div className="p-6 text-center text-sm text-slate-400">No encounters recorded — run a TC sync to pull visit history.</div>
+          ) : (
+            <div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b bg-slate-50">
+                      <th className="text-left py-2.5 px-3 text-xs font-semibold text-slate-600">Type</th>
+                      <th className="text-left py-2.5 px-3 text-xs font-semibold text-slate-600">Description</th>
+                      <th className="text-left py-2.5 px-3 text-xs font-semibold text-slate-600">ICD-10</th>
+                      <th className="text-left py-2.5 px-3 text-xs font-semibold text-slate-600">Date</th>
+                      <th className="text-left py-2.5 px-3 text-xs font-semibold text-slate-600">Status</th>
+                      <th className="text-left py-2.5 px-3 text-xs font-semibold text-slate-600">Provider</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {encSlice.map((enc: any) => (
+                      <tr key={enc.id} className="border-b border-slate-100 hover:bg-blue-50/30">
+                        <td className="py-2.5 px-3 text-xs capitalize">{enc.encounterType?.replace(/-/g, " ") || "—"}</td>
+                        <td className="py-2.5 px-3 text-xs">{enc.description || enc.reasonDisplay || "—"}</td>
+                        <td className="py-2.5 px-3 text-xs text-slate-500">{enc.reasonCode || "—"}</td>
+                        <td className="py-2.5 px-3 text-xs">{enc.startDate ? new Date(enc.startDate).toLocaleDateString() : "—"}</td>
+                        <td className="py-2.5 px-3 text-xs capitalize">{enc.status || "—"}</td>
+                        <td className="py-2.5 px-3 text-xs">{enc.provider || "—"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="px-3 pb-3"><Pagination page={encPage} totalPages={encTotalPages} total={encTotal} setPage={setEncPage} /></div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <Card className="border shadow-sm">
+        <CardHeader className="pb-3 border-b bg-slate-50/80">
+          <CardTitle className="text-sm flex items-center gap-2">
+            <Calendar className="w-4 h-4 text-blue-600" /> Appointments
+            <span className="text-xs text-slate-400 font-normal">({apptTotal})</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="p-0">
+          {apptTotal === 0 ? (
+            <div className="p-6 text-center text-sm text-slate-400">No appointments found.</div>
+          ) : (
+            <div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="border-b bg-slate-50">
+                      <th className="text-left py-2.5 px-3 text-xs font-semibold text-slate-600">Type</th>
+                      <th className="text-left py-2.5 px-3 text-xs font-semibold text-slate-600">Description</th>
+                      <th className="text-left py-2.5 px-3 text-xs font-semibold text-slate-600">Date</th>
+                      <th className="text-left py-2.5 px-3 text-xs font-semibold text-slate-600">Duration</th>
+                      <th className="text-left py-2.5 px-3 text-xs font-semibold text-slate-600">Participant</th>
+                      <th className="text-left py-2.5 px-3 text-xs font-semibold text-slate-600">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {apptSlice.map((appt: any) => (
+                      <tr key={appt.id} className="border-b border-slate-100 hover:bg-blue-50/30">
+                        <td className="py-2.5 px-3 text-xs capitalize">{appt.appointmentType?.replace(/-/g, " ") || "—"}</td>
+                        <td className="py-2.5 px-3 text-xs">{appt.description || "—"}</td>
+                        <td className="py-2.5 px-3 text-xs">{appt.startDate ? new Date(appt.startDate).toLocaleDateString() : "—"}</td>
+                        <td className="py-2.5 px-3 text-xs text-slate-500">{appt.minutesDuration ? `${appt.minutesDuration} min` : "—"}</td>
+                        <td className="py-2.5 px-3 text-xs">{appt.participantName || "—"}</td>
+                        <td className="py-2.5 px-3">
+                          <span className={`px-2 py-0.5 rounded text-[11px] font-medium ${
+                            appt.status === "fulfilled" || appt.status === "completed" ? "bg-green-50 text-green-700 border border-green-200" :
+                            appt.status === "cancelled" || appt.status === "noshow" ? "bg-red-50 text-red-700 border border-red-200" :
+                            appt.status === "pending" ? "bg-blue-50 text-blue-600 border border-blue-200" :
+                            "bg-slate-50 text-slate-500 border border-slate-200"
+                          }`}>{appt.status || "—"}</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="px-3 pb-3"><Pagination page={apptPage} totalPages={apptTotalPages} total={apptTotal} setPage={setApptPage} /></div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
