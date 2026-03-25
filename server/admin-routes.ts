@@ -3329,6 +3329,26 @@ export async function registerAdminRoutes(app: Express) {
       const programFilter = programType ? sql`AND UPPER(tl.program_type) = ${(programType as string).toUpperCase()}` : sql``;
 
       const rows = await db.execute(sql`
+        WITH cm_stats AS (
+          SELECT
+            patient_tc_id,
+            staff_name,
+            SUM(minutes) AS total_minutes
+          FROM tc_staff_time_logs
+          WHERE month = ${monthAbbr}
+            AND year = ${year}
+            AND staff_role = 'Care Manager'
+            AND patient_tc_id IS NOT NULL
+            AND staff_name IS NOT NULL
+          GROUP BY patient_tc_id, staff_name
+        ),
+        cm_lookup AS (
+          SELECT DISTINCT ON (patient_tc_id)
+            patient_tc_id,
+            staff_name AS care_manager_name
+          FROM cm_stats
+          ORDER BY patient_tc_id, total_minutes DESC
+        )
         SELECT
           p.id                                                   AS "patientId",
           tl.program_type                                        AS "programType",
@@ -3338,18 +3358,19 @@ export async function registerAdminRoutes(app: Express) {
           p.first_name                                           AS "firstName",
           p.last_name                                            AS "lastName",
           p.practice_id                                          AS "practiceId",
-          p.care_manager_name                                    AS "careManagerName",
+          COALESCE(cm.care_manager_name, p.care_manager_name)   AS "careManagerName",
           pr.name                                                AS "practiceName"
         FROM tc_staff_time_logs tl
         JOIN patients p ON p.thoroughcare_id = tl.patient_tc_id
         LEFT JOIN practices pr ON pr.id = p.practice_id
+        LEFT JOIN cm_lookup cm ON cm.patient_tc_id = tl.patient_tc_id
         WHERE tl.month = ${monthAbbr}
           AND tl.year = ${year}
           AND tl.patient_tc_id IS NOT NULL
           ${practiceFilter}
           ${programFilter}
         GROUP BY p.id, tl.program_type, p.first_name, p.last_name,
-                 p.practice_id, p.care_manager_name, pr.name
+                 p.practice_id, p.care_manager_name, pr.name, cm.care_manager_name
         HAVING COALESCE(SUM(tl.minutes), 0) > 0
         ORDER BY "minutesLogged" DESC
       `);
