@@ -2554,3 +2554,18 @@ export const clinicNotifications = pgTable("clinic_notifications", {
 
 export type ClinicNotification = typeof clinicNotifications.$inferSelect;
 
+// ─── Patient Score History ────────────────────────────────────────────────────
+export const patientScoreHistory = pgTable("patient_score_history", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  riskScore: integer("risk_score"),
+  riskLevel: text("risk_level"),
+  engagementScore: integer("engagement_score"),
+  computedBy: integer("computed_by"),
+  computedAt: timestamp("computed_at").defaultNow().notNull(),
+});
+
+export const insertPatientScoreHistorySchema = createInsertSchema(patientScoreHistory).omit({ id: true, computedAt: true });
+export type InsertPatientScoreHistory = z.infer<typeof insertPatientScoreHistorySchema>;
+export type PatientScoreHistory = typeof patientScoreHistory.$inferSelect;
+

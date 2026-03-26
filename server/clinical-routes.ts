@@ -2341,17 +2341,18 @@ export function registerClinicalRoutes(app: Express) {
   });
 
   // ─── Risk Stratification ────────────────────────────────────────────────────
-  app.post("/api/clinical/patients/:id/compute-risk", ...clinicalAuth, async (req, res) => {
+  app.post("/api/clinical/patients/:id/compute-risk", ...clinicalAuth, async (req: any, res) => {
     try {
       const patientId = parseInt(req.params.id);
       if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
 
       // Gather clinical data in parallel
-      const [conditions, medications, sdohList, timeLogs] = await Promise.all([
+      const [conditions, medications, sdohList, timeLogs, currentPatient] = await Promise.all([
         storage.getPatientConditions(patientId),
         storage.getPatientMedications(patientId),
         storage.getSdohAssessments(patientId),
         storage.getTimeLogs(patientId),
+        storage.getPatient(patientId),
       ]);
 
       // Scoring algorithm
@@ -2381,7 +2382,16 @@ export function registerClinicalRoutes(app: Express) {
       const finalScore = Math.min(10, Math.max(1, Math.round(score)));
       const riskLevel = finalScore >= 7 ? "high" : finalScore >= 4 ? "medium" : "low";
 
-      const updated = await storage.updatePatient(patientId, { riskLevel, riskScore: finalScore });
+      const [updated] = await Promise.all([
+        storage.updatePatient(patientId, { riskLevel, riskScore: finalScore }),
+        storage.insertScoreHistory({
+          patientId,
+          riskScore: finalScore,
+          riskLevel,
+          engagementScore: (currentPatient as any)?.engagementScore ?? null,
+          computedBy: req.adminUser?.id ?? null,
+        }),
+      ]);
       res.json({ riskScore: finalScore, riskLevel, patient: updated });
     } catch (error) {
       console.error("Error computing risk score:", error);
@@ -2414,15 +2424,16 @@ export function registerClinicalRoutes(app: Express) {
   });
 
   // ─── Engagement Scoring ─────────────────────────────────────────────────────
-  app.post("/api/clinical/patients/:id/compute-engagement", ...clinicalAuth, async (req, res) => {
+  app.post("/api/clinical/patients/:id/compute-engagement", ...clinicalAuth, async (req: any, res) => {
     try {
       const patientId = parseInt(req.params.id);
       if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
 
-      const [timeLogs, sdohList, enrollments] = await Promise.all([
+      const [timeLogs, sdohList, enrollments, currentPatient] = await Promise.all([
         storage.getTimeLogs(patientId),
         storage.getSdohAssessments(patientId),
         storage.getEnrollments(patientId),
+        storage.getPatient(patientId),
       ]);
 
       let score = 3; // base
@@ -2448,11 +2459,32 @@ export function registerClinicalRoutes(app: Express) {
 
       // Clamp to 1-10
       const finalScore = Math.min(10, Math.max(1, Math.round(score)));
-      const updated = await storage.updatePatient(patientId, { engagementScore: finalScore });
+      const [updated] = await Promise.all([
+        storage.updatePatient(patientId, { engagementScore: finalScore }),
+        storage.insertScoreHistory({
+          patientId,
+          engagementScore: finalScore,
+          riskScore: (currentPatient as any)?.riskScore ?? null,
+          riskLevel: (currentPatient as any)?.riskLevel ?? null,
+          computedBy: req.adminUser?.id ?? null,
+        }),
+      ]);
       res.json({ engagementScore: finalScore, patient: updated });
     } catch (error) {
       console.error("Error computing engagement score:", error);
       res.status(500).json({ error: "Failed to compute engagement score" });
+    }
+  });
+
+  // ─── Score History ───────────────────────────────────────────────────────────
+  app.get("/api/clinical/patients/:id/score-history", ...clinicalAuth, async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const history = await storage.getScoreHistory(patientId, 24);
+      res.json(history.reverse()); // oldest-first for charting
+    } catch (error) {
+      res.status(500).json({ error: "Failed to get score history" });
     }
   });
 

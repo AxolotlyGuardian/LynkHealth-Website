@@ -21,7 +21,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import type { Patient, PatientCondition, PatientMedication, PatientAllergy, PatientVital, PatientInsurance, ProgramEnrollment, CarePlan, TimeLog, SdohAssessment, AcpRecord, SmartGoal } from "@shared/schema";
+import type { Patient, PatientCondition, PatientMedication, PatientAllergy, PatientVital, PatientInsurance, ProgramEnrollment, CarePlan, TimeLog, SdohAssessment, AcpRecord, SmartGoal, PatientScoreHistory } from "@shared/schema";
+import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import { insertPatientConditionSchema, insertPatientMedicationSchema, insertPatientAllergySchema, insertPatientVitalSchema, insertPatientInsuranceSchema, insertProgramEnrollmentSchema, insertTimeLogSchema } from "@shared/schema";
 import { ProceduresTab, ImmunizationsTab, LabResultsTab, ScreeningsTab, ReferralsTab, RpmTab } from "./chart-tabs";
 
@@ -1296,6 +1297,15 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
     enabled: !!id,
   });
 
+  const { data: scoreHistory = [] } = useQuery<PatientScoreHistory[]>({
+    queryKey: ['/api/clinical/patients', id, 'score-history'],
+    queryFn: async () => {
+      const res = await adminFetch(`/api/clinical/patients/${id}/score-history`);
+      return res.json();
+    },
+    enabled: !!id,
+  });
+
   const invalidatePopulationHealth = () => {
     queryClient.invalidateQueries({
       predicate: (query) => {
@@ -1313,6 +1323,7 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id] });
+      queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'score-history'] });
       invalidatePopulationHealth();
       toast({ title: `Risk score updated: ${data.riskScore}/10 (${data.riskLevel})` });
     },
@@ -1327,6 +1338,7 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id] });
+      queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id, 'score-history'] });
       invalidatePopulationHealth();
       toast({ title: `Engagement score updated: ${data.engagementScore}/10` });
     },
@@ -1552,6 +1564,27 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
                 </span>
               )}
             </div>
+            {scoreHistory.length >= 2 && (
+              <div className="mt-3">
+                <p className="text-xs text-slate-400 mb-1 font-medium">Health Score Trend</p>
+                <ResponsiveContainer width="100%" height={72}>
+                  <LineChart data={scoreHistory.map(h => ({
+                    label: new Date(h.computedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+                    risk: h.riskScore,
+                    engagement: h.engagementScore,
+                  }))} margin={{ top: 2, right: 4, left: -28, bottom: 0 }}>
+                    <XAxis dataKey="label" tick={{ fontSize: 9, fill: "#94a3b8" }} tickLine={false} axisLine={false} interval="preserveStartEnd" />
+                    <YAxis domain={[0, 10]} tick={{ fontSize: 9, fill: "#94a3b8" }} tickLine={false} axisLine={false} ticks={[0, 5, 10]} />
+                    <Tooltip
+                      contentStyle={{ fontSize: 11, padding: "4px 8px", borderRadius: 6 }}
+                      formatter={(val: any, name: string) => [`${val}/10`, name === "risk" ? "Risk" : "Engagement"]}
+                    />
+                    <Line type="monotone" dataKey="risk" stroke="#ef4444" strokeWidth={1.5} dot={false} connectNulls />
+                    <Line type="monotone" dataKey="engagement" stroke="#10b981" strokeWidth={1.5} dot={false} connectNulls />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            )}
           </div>
           <div className="flex flex-col gap-2 shrink-0 pt-1">
             <Button
