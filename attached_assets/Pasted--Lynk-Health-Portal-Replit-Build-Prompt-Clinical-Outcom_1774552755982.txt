@@ -1,0 +1,341 @@
+# Lynk Health Portal — Replit Build Prompt: Clinical Outcomes & Population Health
+## Derived from Will Moon / April Hall 1:1 Meeting, March 24, 2026
+
+> **Context for Replit Agent:** This prompt adds clinical outcome tracking, population health dashboards, and lightweight patient-submitted vitals features to the Lynk Health care management portal. These features support two parallel goals: (1) demonstrating measurable clinical value to current fee-for-service clients, and (2) laying the data infrastructure for the CMS ACCESS model's Outcome Aligned Payment (OAP) system launching January 2027. The portal is built on Railway with PostgreSQL and integrates with Twilio for voice/SMS/MMS and athenaOne as the EHR.
+
+---
+
+## 1. Population Health Dashboard
+
+### 1.1 Purpose
+Leadership needs a dashboard view showing aggregate clinical trends across the enrolled patient population — not just enrollment counts and revenue. The current vendor (ThoroughCare) only shows enrollment and revenue. Their population health tools are, per leadership, "useless." This dashboard must show whether patients are actually getting healthier.
+
+### 1.2 Primary Metrics to Track
+The clinical team has identified **hypertension** as the primary outcome focus. ~90% of enrolled patients have hypertension. It is the upstream driver of kidney disease, cardiac dysrhythmias, edema, fall risk, neuropathy, and gout — controlling it has cascading positive effects across multiple comorbidities.
+
+**Blood Pressure:**
+- Current reading (systolic/diastolic)
+- Historical trend over enrollment period (chart/graph)
+- Classification: well-controlled, poorly controlled, critically elevated
+- Source of reading: RPM device, patient-submitted (photo/manual), CM-reported from call
+
+**A1C (Hemoglobin A1C for diabetes):**
+- Current value
+- Historical values with dates (need to store ALL historical values, not just most recent)
+- Trend direction: improving, stable, worsening
+- Target: demonstrate ≥1 point reduction over 12-month enrollment
+
+**Weight / BMI:**
+- Current weight
+- Historical trend
+- BMI calculation
+
+**Medication Count (Polypharmacy Tracking):**
+- Total active medications
+- Total PRN medications
+- Historical count over enrollment (goal: reduce total medications over time as conditions improve)
+- Flag patients on 9+ medications as polypharmacy risk
+
+**Specialist Count:**
+- Number of active specialists the patient sees
+- Goal: reduce unnecessary specialist visits through better primary management
+
+### 1.3 Dashboard Views
+
+**Aggregate (Population Level):**
+- % of hypertensive patients with controlled BP (<140/90)
+- % of diabetic patients with A1C < 8.0 (or whatever threshold Tracy/April define)
+- Average medication count trend across population
+- Patients improving vs. stable vs. worsening (pie chart or bar)
+- Filter by: clinic, care manager, program (CCM/RPM/BHI), date range, diagnosis
+
+**Individual Patient Health Trend:**
+- When a CM or admin opens a patient profile, there should be a visual trend chart showing:
+  - Blood pressure readings over time (line chart, systolic and diastolic as separate lines)
+  - A1C values plotted at each lab date
+  - Weight over time
+  - Medication count over time
+- This was specifically requested by April: "If we pulled up a patient chart we could see a flowchart of it... as long as we have had them in the program, we need to see that flowchart"
+- X-axis = time (enrollment start to present), Y-axis = the metric value
+- Color coding: green zone (controlled), yellow (borderline), red (uncontrolled)
+
+### 1.4 Data Model for Vitals/Labs
+
+```
+Table: patient_vitals
+- id (PK)
+- patient_id (FK → patients)
+- vital_type (enum: blood_pressure, weight, blood_glucose, heart_rate, spo2)
+- value_systolic (nullable, for BP)
+- value_diastolic (nullable, for BP)
+- value_numeric (for weight, glucose, heart_rate, spo2)
+- unit (enum: mmHg, lbs, kg, mg/dL, bpm, %)
+- source (enum: rpm_device, patient_submitted_photo, patient_reported_verbal, cm_documented, ehr_import)
+- reading_date (timestamp — when the patient actually took the reading)
+- recorded_date (timestamp — when it was entered in our system)
+- recorded_by_user_id (FK → users, nullable — null if from device or patient submission)
+- clinic_id (FK → clinics)
+- notes (text, nullable)
+
+Table: patient_labs
+- id (PK)
+- patient_id (FK → patients)
+- lab_type (enum: a1c, creatinine, egfr, potassium, sodium, bun, glucose_fasting, lipid_panel, uric_acid)
+- value_numeric (decimal)
+- unit (varchar)
+- lab_date (date — when the lab was drawn)
+- recorded_date (timestamp)
+- source (enum: ehr_import, cm_documented, patient_reported)
+- recorded_by_user_id (FK → users, nullable)
+- clinic_id (FK → clinics)
+- notes (text, nullable)
+
+Table: patient_medications
+- id (PK)
+- patient_id (FK → patients)
+- medication_name (varchar)
+- dosage (varchar)
+- frequency (varchar)
+- medication_type (enum: scheduled, prn)
+- prescribing_provider (varchar, nullable)
+- start_date (date)
+- end_date (date, nullable — null if still active)
+- discontinuation_reason (text, nullable)
+- recorded_date (timestamp)
+- recorded_by_user_id (FK → users)
+- is_active (boolean, default true)
+
+-- View for polypharmacy tracking
+-- Query: SELECT patient_id, COUNT(*) as active_med_count, 
+--   SUM(CASE WHEN medication_type = 'prn' THEN 1 ELSE 0 END) as prn_count
+--   FROM patient_medications WHERE is_active = true GROUP BY patient_id
+```
+
+---
+
+## 2. Patient-Submitted BP Readings via Photo (MMS)
+
+### 2.1 Purpose
+For the future ACCESS model (and potentially current patients who don't have RPM devices), patients can submit blood pressure readings by texting a photo of their BP cuff display to their care manager's Twilio number. This is simpler for the elderly demographic than typing numbers — many can't see well enough to type accurately on a phone, but they can point and click a photo.
+
+### 2.2 Workflow
+
+1. **Patient takes a photo** of their BP cuff screen showing the reading
+2. **Patient texts the photo** (MMS) to the Lynk Health Twilio number
+3. **Twilio webhook** receives the inbound MMS, identifies the patient by phone number
+4. **System stores the image** and routes it to the assigned CM's message inbox
+5. **CM reviews the photo**, manually enters the reading values (systolic/diastolic/heart rate if shown) into the patient's vitals record
+6. System logs the vital with `source = 'patient_submitted_photo'` and links to the stored image
+
+### 2.3 Future Enhancement (Not Required for MVP)
+- OCR on the photo to auto-extract the BP numbers and pre-fill the entry form for CM confirmation
+- Automated text reminder if patient hasn't submitted a reading by a configurable time (e.g., 1:00 PM)
+
+### 2.4 Implementation Notes
+- Twilio MMS inbound handling is already part of the Twilio integration spec — this just extends the message_log to handle image attachments
+- Store images in a secure location (not publicly accessible — these are PHI since they're tied to a patient record)
+- The CM's message inbox should display the image inline so they can read the BP cuff display without downloading
+
+```
+-- Extend existing message_log table
+ALTER TABLE message_log ADD COLUMN has_attachment boolean DEFAULT false;
+ALTER TABLE message_log ADD COLUMN attachment_url varchar(500);  -- internal secure storage URL
+ALTER TABLE message_log ADD COLUMN attachment_type varchar(50);  -- image/jpeg, image/png, etc.
+
+-- When CM reviews a BP photo and enters the reading:
+-- 1. INSERT into patient_vitals with source='patient_submitted_photo'
+-- 2. UPDATE message_log SET reviewed=true, reviewed_by=cm_user_id
+```
+
+---
+
+## 3. Clinical Outcome Analysis (COA) Tracking
+
+### 3.1 Purpose
+April has developed a Clinical Outcome Analysis framework where CMs perform "forensic reviews" of patient charts — not just patient interactions but systematic clinical reviews to identify trends, risks, and intervention opportunities. The portal needs to support logging and tracking these analyses.
+
+### 3.2 Data Model
+
+```
+Table: clinical_outcome_analyses
+- id (PK)
+- patient_id (FK → patients)
+- cm_user_id (FK → users — the CM who performed the analysis)
+- analysis_date (timestamp)
+- analysis_type (enum: pharmacy_consult, anticoagulant_therapy, bp_trend_review, a1c_review, polypharmacy_review, fall_risk, general)
+- trigger_reason (text — what flagged this patient for review)
+- findings (text — clinical findings from the review)
+- recommended_actions (text — what should happen next)
+- actions_taken (text, nullable — updated after CM acts on recommendations)
+- outcome_status (enum: pending_action, in_progress, resolved, escalated, no_action_needed)
+- follow_up_date (date, nullable)
+- clinic_id (FK → clinics)
+- created_at (timestamp)
+- updated_at (timestamp)
+```
+
+### 3.3 Integration with CM Workflow
+- When a CM opens a patient profile, if there's a pending COA with `outcome_status = 'pending_action'`, display an alert banner
+- COA history should be visible on the patient profile as a collapsible section
+- Admin/Clinical Director can run a report: all COAs by type, by CM, by status, by date range
+- Future: auto-trigger COA when certain thresholds are met (e.g., 3 consecutive elevated BP readings, A1C increase of >0.5 between labs)
+
+---
+
+## 4. RPM Analysis Integration
+
+### 4.1 Current State
+Tracy maintains an Excel spreadsheet for RPM analysis that categorizes patients into control tiers (well-controlled, poorly controlled, needs provider follow-up). This spreadsheet needs to be replaced by in-portal functionality.
+
+### 4.2 RPM Patient Categories
+- **Well-controlled**: readings consistently within target range
+- **Poorly controlled**: readings frequently outside target range despite medication
+- **Needs provider referral**: readings indicate the current treatment plan is not working; patient needs to see their provider for medication adjustment or further evaluation
+
+### 4.3 RPM Dashboard (Leslie's View)
+Leslie Hester is the RPM Coordinator. She needs a dedicated view:
+- All RPM patients with their most recent reading
+- Color-coded by control status (green/yellow/red)
+- Reading compliance: has the patient taken a reading in the last 24 hours? Last 48? Last week?
+- Trend arrows: is the patient trending better, stable, or worse over the last 30 days?
+- Quick-action buttons: "Flag for CM" (sends an alert to the assigned CM about a concerning trend), "Flag for provider" (generates a note to send to the patient's clinic)
+- Export to CSV for Tracy's analysis workflow until fully migrated
+
+### 4.4 Active Spreadsheet Ingestion
+Will directed that ALL active spreadsheets being used operationally need to be sent to Alexander for portal integration. The platform should have a CSV import utility that can:
+- Accept a CSV/XLSX upload
+- Map columns to known fields (patient ID, vital type, value, date, etc.)
+- Preview the import before committing
+- Log the import with source file name and timestamp
+
+---
+
+## 5. "Did the Patient Get the Thing?" Outcome Tracking
+
+### 5.1 Context
+Will referenced a conference anecdote about a care coordinator who spent four months trying to find a DME item for a patient, couldn't find it, checked the box as "attempted," and moved on. The patient never got what they needed. Will's directive: Lynk should measure whether the patient's need was actually MET, not just whether an attempt was made.
+
+### 5.2 Patient Needs / Referral Tracker
+
+```
+Table: patient_needs
+- id (PK)
+- patient_id (FK → patients)
+- need_type (enum: dme_equipment, medication_refill, specialist_referral, lab_order, transportation, nutrition_consult, pharmacy_consult, social_services, other)
+- description (text — what does the patient need?)
+- identified_date (date)
+- identified_by_user_id (FK → users)
+- status (enum: identified, in_progress, fulfilled, unfulfilled_closed, escalated)
+- fulfillment_date (date, nullable)
+- fulfillment_notes (text, nullable — how was it resolved?)
+- attempts (integer, default 0 — how many attempts were made?)
+- last_attempt_date (date, nullable)
+- days_open (computed — CURRENT_DATE - identified_date)
+- clinic_id (FK → clinics)
+- assigned_to_user_id (FK → users — who is responsible for fulfilling this need?)
+- created_at (timestamp)
+- updated_at (timestamp)
+```
+
+### 5.3 Rules
+- A need CANNOT be marked as `unfulfilled_closed` without a mandatory note explaining why it couldn't be fulfilled
+- If a need has been `in_progress` for 30+ days, auto-flag for admin review
+- Dashboard metric: "Need Fulfillment Rate" — % of identified needs that reached `fulfilled` status
+- Admin report: all open needs sorted by days_open descending (oldest unresolved first)
+- This metric becomes a key differentiator: "We don't just check boxes — we measure whether the patient actually got what they needed"
+
+---
+
+## 6. Enrollment-to-Outcome Pipeline View
+
+### 6.1 Purpose
+For both current client reporting and future ACCESS model preparation, leadership wants to be able to show: "Give me a patient that looks like THIS, they go through the Lynk model, and I give you a patient that looks like THIS on the other side."
+
+### 6.2 Implementation
+- **Enrollment snapshot**: when a patient is enrolled, capture baseline vitals (BP, A1C, weight, medication count, active diagnoses)
+- **Periodic snapshots**: at 3, 6, 9, and 12 months, auto-generate a comparison view showing baseline vs. current for all tracked metrics
+- **Before/After view on patient profile**: side-by-side comparison of enrollment baseline vs. current state
+- **Aggregate version for client reporting**: across all patients at a clinic, what % showed improvement in each metric category?
+
+```
+Table: patient_enrollment_snapshots
+- id (PK)
+- patient_id (FK → patients)
+- enrollment_id (FK → patient_enrollments)
+- snapshot_type (enum: baseline, 3_month, 6_month, 9_month, 12_month, discharge)
+- snapshot_date (date)
+- bp_systolic (integer, nullable)
+- bp_diastolic (integer, nullable)
+- a1c (decimal, nullable)
+- weight (decimal, nullable)
+- bmi (decimal, nullable)
+- active_medication_count (integer)
+- prn_medication_count (integer)
+- active_specialist_count (integer)
+- active_diagnoses_count (integer)
+- primary_diagnosis_codes (text — comma-separated ICD-10 codes)
+- notes (text, nullable)
+- created_by_user_id (FK → users)
+- created_at (timestamp)
+```
+
+---
+
+## 7. Updates to Existing Modules
+
+### 7.1 Patient Profile — Add Clinical Trend Section
+- New tab or section on patient profile: **"Health Trends"**
+- Contains the visual line charts for BP, A1C, weight, medication count over time
+- Color-coded zones (green = controlled, yellow = borderline, red = uncontrolled)
+- Thresholds configurable per clinic via clinic profile (some clinics may use different BP targets)
+
+### 7.2 Patient Profile — Add COA History Section
+- Collapsible section showing all Clinical Outcome Analyses for this patient
+- Most recent at top
+- Status badge on each (pending, in progress, resolved, etc.)
+
+### 7.3 Patient Profile — Add Needs Tracker Section
+- List of all identified patient needs with status
+- Quick-add button for CM to log a new need during a call
+- Visual indicator: green checkmark (fulfilled), yellow clock (in progress), red X (unfulfilled/closed)
+
+### 7.4 CM Dashboard — Add Clinical Alerts
+- When CM views their calendar/patient list, surface alerts for:
+  - Patients with 3+ consecutive elevated BP readings
+  - Patients with A1C increase since last lab
+  - Patients with needs open 30+ days
+  - Patients with pending COA actions
+  - Patients whose medication count increased since last review
+
+### 7.5 Reporting Module — Add Clinical Reports
+- **Hypertension Control Report**: % of patients at target, trend over time, by clinic/CM
+- **A1C Improvement Report**: average A1C change from baseline, by clinic/CM
+- **Polypharmacy Report**: patients on 9+ medications, medication count trends
+- **Need Fulfillment Report**: fulfillment rate, average days to fulfill, by need type
+- **COA Activity Report**: analyses performed by CM, by type, outcomes
+
+---
+
+## 8. Priority Build Order for This Prompt
+
+1. **Patient vitals and labs tables** — foundation for everything else
+2. **Patient profile health trend charts** — immediate visual value for CMs and admin
+3. **Population health dashboard** — aggregate view for leadership
+4. **Enrollment snapshots** (baseline capture) — start collecting baselines NOW so we have data for before/after comparisons
+5. **MMS photo handling** for patient-submitted BP readings — extends existing Twilio integration
+6. **Patient needs tracker** — "did the patient get the thing?"
+7. **COA tracking** — formalizes April's framework in the portal
+8. **RPM dashboard** (Leslie's view) — replaces Tracy's Excel spreadsheet
+9. **Clinical alert system** — surfaces actionable items in CM workflow
+10. **Clinical reports** — reporting layer on top of all the above data
+
+---
+
+## Technical Notes
+
+- All vitals/labs data is PHI — must be encrypted at rest and in transit
+- MMS images stored in secure private storage (not public URLs)
+- Trend charts can use Recharts (React charting library) for the frontend
+- Enrollment snapshots should auto-generate at the appropriate intervals via a scheduled job (cron) that checks enrollment dates
+- CSV import utility should validate data types before committing and provide error feedback on malformed rows
+- All clinical thresholds (BP target, A1C target, polypharmacy threshold) should be configurable at the system level and overridable at the clinic level via the clinic profile module

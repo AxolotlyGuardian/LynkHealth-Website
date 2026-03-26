@@ -5036,6 +5036,8 @@ function PatientEngagementReport({ selectedMonth, currentYear, selectedPractice,
               <thead><tr className="border-b bg-slate-50">
                 <th className="text-left py-2 px-3 font-medium">#</th>
                 <th className="text-left py-2 px-3 font-medium">Patient ID</th>
+                <th className="text-left py-2 px-3 font-medium">Patient Name</th>
+                <th className="text-left py-2 px-3 font-medium">Care Manager</th>
                 <th className="text-right py-2 px-3 font-medium">Total Minutes</th>
                 <th className="text-right py-2 px-3 font-medium">Hours</th>
                 <th className="text-left py-2 px-3 font-medium">Status</th>
@@ -5044,7 +5046,9 @@ function PatientEngagementReport({ selectedMonth, currentYear, selectedPractice,
                 {topPatients.map((p: any, i: number) => (
                   <tr key={i} className="border-b hover:bg-slate-50">
                     <td className="py-2 px-3 text-slate-400">{i + 1}</td>
-                    <td className="py-2 px-3 font-mono text-xs">{p.patientTcId}</td>
+                    <td className="py-2 px-3 font-mono text-xs text-slate-500">{p.patientTcId}</td>
+                    <td className="py-2 px-3 font-medium">{p.patientName ?? <span className="text-slate-400 text-xs">—</span>}</td>
+                    <td className="py-2 px-3 text-sm text-slate-600">{p.careManager ?? <span className="text-slate-400 text-xs">—</span>}</td>
                     <td className="py-2 px-3 text-right tabular-nums font-medium">{p.totalMinutes}</td>
                     <td className="py-2 px-3 text-right tabular-nums">{Math.round(p.totalMinutes / 60 * 10) / 10}</td>
                     <td className="py-2 px-3">

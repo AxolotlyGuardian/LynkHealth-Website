@@ -3020,10 +3020,47 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
         else minutesBuckets.over60++;
       }
 
-      const topPatients = Array.from(patientTotals.entries())
+      const topEntries = Array.from(patientTotals.entries())
         .sort((a, b) => b[1] - a[1])
-        .slice(0, 10)
-        .map(([id, mins]) => ({ patientTcId: id, totalMinutes: mins }));
+        .slice(0, 10);
+      const topPatientIds = topEntries.map(([id]) => id);
+
+      let nameMap = new Map<string, string>();
+      let cmMap = new Map<string, string>();
+
+      if (topPatientIds.length > 0) {
+        const inClause = sql.join(topPatientIds.map(id => sql`${id}`), sql`, `);
+        const [nameRows, cmRows] = await Promise.all([
+          db.execute(sql`
+            SELECT DISTINCT ON (thoroughcare_id) thoroughcare_id,
+              first_name || ' ' || last_name AS full_name
+            FROM patients
+            WHERE thoroughcare_id IN (${inClause})
+            ORDER BY thoroughcare_id, id ASC
+          `),
+          db.execute(sql`
+            SELECT patient_tc_id, staff_name
+            FROM (
+              SELECT patient_tc_id, staff_name,
+                ROW_NUMBER() OVER (PARTITION BY patient_tc_id ORDER BY SUM(minutes) DESC) AS rn
+              FROM tc_staff_time_logs
+              WHERE month = ${m} AND year = ${y}
+                AND patient_tc_id IN (${inClause})
+              GROUP BY patient_tc_id, staff_name
+            ) ranked
+            WHERE rn = 1
+          `),
+        ]);
+        nameMap = new Map((nameRows.rows as any[]).map(r => [r.thoroughcare_id, r.full_name]));
+        cmMap = new Map((cmRows.rows as any[]).map(r => [r.patient_tc_id, r.staff_name]));
+      }
+
+      const topPatients = topEntries.map(([id, mins]) => ({
+        patientTcId: id,
+        totalMinutes: mins,
+        patientName: nameMap.get(id) ?? null,
+        careManager: cmMap.get(id) ?? null,
+      }));
 
       res.json({
         uniquePatients,
