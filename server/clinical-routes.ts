@@ -34,6 +34,13 @@ import {
   insertPatientPhoneSchema,
   insertCallAttemptSchema,
   insertScheduledFollowupSchema,
+  insertPatientNeedSchema,
+  updatePatientNeedSchema,
+  insertClinicalOutcomeAnalysisSchema,
+  updateClinicalOutcomeAnalysisSchema,
+  insertPatientEnrollmentSnapshotSchema,
+  updatePatientEnrollmentSnapshotSchema,
+  VITAL_TYPES,
   CARE_TEAM_ROLES,
   callLogs,
   smartGoals,
@@ -5429,6 +5436,219 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
       });
     } catch (error) {
       res.status(500).json({ error: "Failed to generate weekly report" });
+    }
+  });
+
+  // ============================================================
+  // Patient Needs
+  // ============================================================
+
+  app.get("/api/clinical/patients/:id/needs", ...clinicalAuth, async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const needs = await storage.getPatientNeeds(patientId);
+      res.json(needs);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to get patient needs" });
+    }
+  });
+
+  app.post("/api/clinical/patients/:id/needs", ...clinicalAuth, async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const data = insertPatientNeedSchema.parse({ ...req.body, patientId });
+      const need = await storage.createPatientNeed(data);
+      res.status(201).json(need);
+    } catch (error) {
+      if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
+      res.status(500).json({ error: "Failed to create patient need" });
+    }
+  });
+
+  app.put("/api/clinical/needs/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const existing = await storage.getPatientNeed(id);
+      if (!existing) return res.status(404).json({ error: "Need not found" });
+      if (!await verifyPatientPracticeAccess(req, existing.patientId)) return res.status(403).json({ error: "Access denied" });
+      const updates = updatePatientNeedSchema.parse(req.body);
+      const mergedStatus = updates.status ?? existing.status;
+      const mergedNotes = updates.fulfillmentNotes !== undefined ? updates.fulfillmentNotes : existing.fulfillmentNotes;
+      if (mergedStatus === "unfulfilled_closed" && (!mergedNotes || mergedNotes.trim() === "")) {
+        return res.status(400).json({ error: "fulfillmentNotes is required when status is unfulfilled_closed" });
+      }
+      const need = await storage.updatePatientNeed(id, updates);
+      if (!need) return res.status(404).json({ error: "Need not found" });
+      res.json(need);
+    } catch (error) {
+      if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
+      res.status(500).json({ error: "Failed to update patient need" });
+    }
+  });
+
+  app.delete("/api/clinical/needs/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const existing = await storage.getPatientNeed(id);
+      if (!existing) return res.status(404).json({ error: "Need not found" });
+      if (!await verifyPatientPracticeAccess(req, existing.patientId)) return res.status(403).json({ error: "Access denied" });
+      await storage.deletePatientNeed(id);
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete patient need" });
+    }
+  });
+
+  // ============================================================
+  // Clinical Outcome Analyses (COA)
+  // ============================================================
+
+  app.get("/api/clinical/patients/:id/coas", ...clinicalAuth, async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const analyses = await storage.getClinicalOutcomeAnalyses(patientId);
+      res.json(analyses);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to get clinical outcome analyses" });
+    }
+  });
+
+  app.post("/api/clinical/patients/:id/coas", ...clinicalAuth, async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const data = insertClinicalOutcomeAnalysisSchema.parse({ ...req.body, patientId });
+      const analysis = await storage.createClinicalOutcomeAnalysis(data);
+      res.status(201).json(analysis);
+    } catch (error) {
+      if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
+      res.status(500).json({ error: "Failed to create clinical outcome analysis" });
+    }
+  });
+
+  app.put("/api/clinical/coas/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const existing = await storage.getClinicalOutcomeAnalysis(id);
+      if (!existing) return res.status(404).json({ error: "Analysis not found" });
+      if (!await verifyPatientPracticeAccess(req, existing.patientId)) return res.status(403).json({ error: "Access denied" });
+      const updates = updateClinicalOutcomeAnalysisSchema.parse(req.body);
+      const analysis = await storage.updateClinicalOutcomeAnalysis(id, updates);
+      if (!analysis) return res.status(404).json({ error: "Analysis not found" });
+      res.json(analysis);
+    } catch (error) {
+      if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
+      res.status(500).json({ error: "Failed to update clinical outcome analysis" });
+    }
+  });
+
+  app.delete("/api/clinical/coas/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const existing = await storage.getClinicalOutcomeAnalysis(id);
+      if (!existing) return res.status(404).json({ error: "Analysis not found" });
+      if (!await verifyPatientPracticeAccess(req, existing.patientId)) return res.status(403).json({ error: "Access denied" });
+      await storage.deleteClinicalOutcomeAnalysis(id);
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete clinical outcome analysis" });
+    }
+  });
+
+  // ============================================================
+  // Patient Enrollment Snapshots
+  // ============================================================
+
+  app.get("/api/clinical/patients/:id/snapshots", ...clinicalAuth, async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const enrollmentId = req.query.enrollmentId ? parseInt(req.query.enrollmentId as string) : undefined;
+      const snapshots = await storage.getPatientEnrollmentSnapshots(patientId, enrollmentId);
+      res.json(snapshots);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to get enrollment snapshots" });
+    }
+  });
+
+  app.post("/api/clinical/patients/:id/snapshots", ...clinicalAuth, async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const data = insertPatientEnrollmentSnapshotSchema.parse({ ...req.body, patientId });
+      const snapshot = await storage.createPatientEnrollmentSnapshot(data);
+      res.status(201).json(snapshot);
+    } catch (error) {
+      if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
+      res.status(500).json({ error: "Failed to create enrollment snapshot" });
+    }
+  });
+
+  app.put("/api/clinical/snapshots/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const existing = await storage.getPatientEnrollmentSnapshot(id);
+      if (!existing) return res.status(404).json({ error: "Snapshot not found" });
+      if (!await verifyPatientPracticeAccess(req, existing.patientId)) return res.status(403).json({ error: "Access denied" });
+      const updates = updatePatientEnrollmentSnapshotSchema.parse(req.body);
+      const snapshot = await storage.updatePatientEnrollmentSnapshot(id, updates);
+      if (!snapshot) return res.status(404).json({ error: "Snapshot not found" });
+      res.json(snapshot);
+    } catch (error) {
+      if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
+      res.status(500).json({ error: "Failed to update enrollment snapshot" });
+    }
+  });
+
+  app.delete("/api/clinical/snapshots/:id", ...clinicalAuth, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const existing = await storage.getPatientEnrollmentSnapshot(id);
+      if (!existing) return res.status(404).json({ error: "Snapshot not found" });
+      if (!await verifyPatientPracticeAccess(req, existing.patientId)) return res.status(403).json({ error: "Access denied" });
+      await storage.deletePatientEnrollmentSnapshot(id);
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete enrollment snapshot" });
+    }
+  });
+
+  // ============================================================
+  // Polypharmacy Query
+  // ============================================================
+
+  app.get("/api/clinical/polypharmacy", ...clinicalAuth, async (req, res) => {
+    try {
+      const practiceId = getRequestPracticeId(req);
+      const threshold = req.query.threshold ? parseInt(req.query.threshold as string) : 9;
+      const results = await storage.getPatientsWithPolypharmacy(practiceId, threshold);
+      res.json({ threshold, count: results.length, patients: results });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to query polypharmacy patients" });
+    }
+  });
+
+  // ============================================================
+  // Vitals Trend
+  // ============================================================
+
+  app.get("/api/clinical/patients/:id/vitals-trend", ...clinicalAuth, async (req, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
+      const vitalTypeRaw = req.query.vitalType as string;
+      if (!vitalTypeRaw) return res.status(400).json({ error: "vitalType query parameter is required" });
+      const vitalTypeResult = z.enum(VITAL_TYPES).safeParse(vitalTypeRaw);
+      if (!vitalTypeResult.success) {
+        return res.status(400).json({ error: `Invalid vitalType. Must be one of: ${VITAL_TYPES.join(", ")}` });
+      }
+      const trend = await storage.getVitalsTrend(patientId, vitalTypeResult.data);
+      res.json(trend);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to get vitals trend" });
     }
   });
 

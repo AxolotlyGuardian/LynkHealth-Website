@@ -688,6 +688,9 @@ export const insertPatientConditionSchema = createInsertSchema(patientConditions
 export type InsertPatientCondition = z.infer<typeof insertPatientConditionSchema>;
 export type PatientCondition = typeof patientConditions.$inferSelect;
 
+export const MEDICATION_TYPES = ["scheduled", "prn"] as const;
+export type MedicationType = typeof MEDICATION_TYPES[number];
+
 export const patientMedications = pgTable("patient_medications", {
   id: serial("id").primaryKey(),
   patientId: integer("patient_id").notNull(),
@@ -702,12 +705,17 @@ export const patientMedications = pgTable("patient_medications", {
   reasonTaken: text("reason_taken"),
   status: text("status").notNull().default("active"),
   notes: text("notes"),
+  medicationType: text("medication_type").notNull().default("scheduled"),
+  isActive: boolean("is_active").notNull().default(true),
+  discontinuationReason: text("discontinuation_reason"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
 export const insertPatientMedicationSchema = createInsertSchema(patientMedications).omit({
   id: true,
   createdAt: true,
+}).extend({
+  medicationType: z.enum(MEDICATION_TYPES).optional(),
 });
 
 export type InsertPatientMedication = z.infer<typeof insertPatientMedicationSchema>;
@@ -755,6 +763,15 @@ export const insertPatientImmunizationSchema = createInsertSchema(patientImmuniz
 export type InsertPatientImmunization = z.infer<typeof insertPatientImmunizationSchema>;
 export type PatientImmunization = typeof patientImmunizations.$inferSelect;
 
+export const LAB_TYPES = [
+  "a1c", "creatinine", "egfr", "potassium", "sodium", "bun",
+  "fasting_glucose", "lipid_panel", "uric_acid", "other"
+] as const;
+export type LabType = typeof LAB_TYPES[number];
+
+export const LAB_SOURCES = ["rpm_device", "patient_submitted_photo", "patient_reported_verbal", "cm_documented", "ehr_import", "manual"] as const;
+export type LabSource = typeof LAB_SOURCES[number];
+
 export const patientLabResults = pgTable("patient_lab_results", {
   id: serial("id").primaryKey(),
   patientId: integer("patient_id").notNull(),
@@ -765,12 +782,22 @@ export const patientLabResults = pgTable("patient_lab_results", {
   conclusion: text("conclusion"),
   performer: text("performer"),
   code: text("code"),
+  labType: text("lab_type"),
+  value: real("value"),
+  unit: text("unit"),
+  labDate: text("lab_date"),
+  recordedDate: text("recorded_date"),
+  labSource: text("lab_source"),
+  clinicId: integer("clinic_id"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
 export const insertPatientLabResultSchema = createInsertSchema(patientLabResults).omit({
   id: true,
   createdAt: true,
+}).extend({
+  labType: z.enum(LAB_TYPES).optional(),
+  labSource: z.enum(LAB_SOURCES).optional(),
 });
 
 export type InsertPatientLabResult = z.infer<typeof insertPatientLabResultSchema>;
@@ -842,6 +869,15 @@ export const insertPatientEncounterSchema = createInsertSchema(patientEncounters
 export type InsertPatientEncounter = z.infer<typeof insertPatientEncounterSchema>;
 export type PatientEncounter = typeof patientEncounters.$inferSelect;
 
+export const VITAL_TYPES = [
+  "blood_pressure", "heart_rate", "weight", "height", "bmi", "temperature",
+  "oxygen_saturation", "blood_glucose", "respiratory_rate", "pain_level", "other"
+] as const;
+export type VitalType = typeof VITAL_TYPES[number];
+
+export const VITAL_SOURCES = ["rpm_device", "patient_submitted_photo", "patient_reported_verbal", "cm_documented", "ehr_import", "manual"] as const;
+export type VitalSource = typeof VITAL_SOURCES[number];
+
 export const patientVitals = pgTable("patient_vitals", {
   id: serial("id").primaryKey(),
   patientId: integer("patient_id").notNull(),
@@ -852,12 +888,20 @@ export const patientVitals = pgTable("patient_vitals", {
   recordedBy: integer("recorded_by"),
   source: text("source").default("manual"),
   notes: text("notes"),
+  bpSystolic: integer("bp_systolic"),
+  bpDiastolic: integer("bp_diastolic"),
+  readingDate: text("reading_date"),
+  recordedDate: text("recorded_date"),
+  clinicId: integer("clinic_id"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
 export const insertPatientVitalSchema = createInsertSchema(patientVitals).omit({
   id: true,
   createdAt: true,
+}).extend({
+  vitalType: z.enum(VITAL_TYPES),
+  source: z.enum(VITAL_SOURCES).optional(),
 });
 
 export type InsertPatientVital = z.infer<typeof insertPatientVitalSchema>;
@@ -2568,4 +2612,160 @@ export const patientScoreHistory = pgTable("patient_score_history", {
 export const insertPatientScoreHistorySchema = createInsertSchema(patientScoreHistory).omit({ id: true, computedAt: true });
 export type InsertPatientScoreHistory = z.infer<typeof insertPatientScoreHistorySchema>;
 export type PatientScoreHistory = typeof patientScoreHistory.$inferSelect;
+
+// ============================================================
+// Patient Needs
+// ============================================================
+
+export const NEED_TYPES = [
+  "transportation", "food_insecurity", "housing", "medication_cost", "utilities",
+  "social_isolation", "mental_health", "substance_use", "financial", "caregiver_support",
+  "health_literacy", "technology_access", "follow_up_appointment", "specialist_referral",
+  "home_safety", "other"
+] as const;
+export type NeedType = typeof NEED_TYPES[number];
+
+export const NEED_STATUSES = [
+  "identified", "in_progress", "fulfilled", "unfulfilled_closed", "escalated"
+] as const;
+export type NeedStatus = typeof NEED_STATUSES[number];
+
+export const patientNeeds = pgTable("patient_needs", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  needType: text("need_type").notNull(),
+  description: text("description"),
+  identifiedDate: text("identified_date"),
+  identifiedByUserId: integer("identified_by_user_id"),
+  status: text("status").notNull().default("identified"),
+  fulfillmentDate: text("fulfillment_date"),
+  fulfillmentNotes: text("fulfillment_notes"),
+  attempts: integer("attempts").default(0),
+  lastAttemptDate: text("last_attempt_date"),
+  clinicId: integer("clinic_id"),
+  assignedToUserId: integer("assigned_to_user_id"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+const _basePatientNeedSchema = createInsertSchema(patientNeeds).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  needType: z.enum(NEED_TYPES),
+  status: z.enum(NEED_STATUSES).optional(),
+});
+
+export const insertPatientNeedSchema = _basePatientNeedSchema.superRefine((data, ctx) => {
+  if (data.status === "unfulfilled_closed" && (!data.fulfillmentNotes || data.fulfillmentNotes.trim() === "")) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["fulfillmentNotes"], message: "fulfillmentNotes is required when status is unfulfilled_closed" });
+  }
+});
+
+export const updatePatientNeedSchema = _basePatientNeedSchema
+  .omit({ patientId: true })
+  .partial()
+  .superRefine((data, ctx) => {
+    if (data.status === "unfulfilled_closed") {
+      if (!data.fulfillmentNotes || data.fulfillmentNotes.trim() === "") {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["fulfillmentNotes"], message: "fulfillmentNotes is required when status is unfulfilled_closed" });
+      }
+    }
+  });
+
+export type InsertPatientNeed = z.infer<typeof insertPatientNeedSchema>;
+export type PatientNeed = typeof patientNeeds.$inferSelect;
+
+// ============================================================
+// Clinical Outcome Analyses (COA)
+// ============================================================
+
+export const COA_ANALYSIS_TYPES = [
+  "quarterly_review", "annual_review", "incident_review", "discharge_review",
+  "enrollment_review", "clinical_escalation", "care_transition", "other"
+] as const;
+export type CoaAnalysisType = typeof COA_ANALYSIS_TYPES[number];
+
+export const COA_OUTCOME_STATUSES = [
+  "in_progress", "completed", "pending_follow_up", "escalated", "closed"
+] as const;
+export type CoaOutcomeStatus = typeof COA_OUTCOME_STATUSES[number];
+
+export const clinicalOutcomeAnalyses = pgTable("clinical_outcome_analyses", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  cmUserId: integer("cm_user_id"),
+  analysisDate: text("analysis_date").notNull(),
+  analysisType: text("analysis_type").notNull(),
+  triggerReason: text("trigger_reason"),
+  findings: text("findings"),
+  recommendedActions: text("recommended_actions"),
+  actionsTaken: text("actions_taken"),
+  outcomeStatus: text("outcome_status").notNull().default("in_progress"),
+  followUpDate: text("follow_up_date"),
+  clinicId: integer("clinic_id"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertClinicalOutcomeAnalysisSchema = createInsertSchema(clinicalOutcomeAnalyses).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+}).extend({
+  analysisType: z.enum(COA_ANALYSIS_TYPES),
+  outcomeStatus: z.enum(COA_OUTCOME_STATUSES).optional(),
+});
+
+export const updateClinicalOutcomeAnalysisSchema = insertClinicalOutcomeAnalysisSchema
+  .omit({ patientId: true })
+  .partial();
+
+export type InsertClinicalOutcomeAnalysis = z.infer<typeof insertClinicalOutcomeAnalysisSchema>;
+export type ClinicalOutcomeAnalysis = typeof clinicalOutcomeAnalyses.$inferSelect;
+
+// ============================================================
+// Patient Enrollment Snapshots
+// ============================================================
+
+export const SNAPSHOT_TYPES = [
+  "baseline", "3_month", "6_month", "9_month", "12_month", "discharge"
+] as const;
+export type SnapshotType = typeof SNAPSHOT_TYPES[number];
+
+export const patientEnrollmentSnapshots = pgTable("patient_enrollment_snapshots", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  enrollmentId: integer("enrollment_id"),
+  snapshotType: text("snapshot_type").notNull(),
+  snapshotDate: text("snapshot_date").notNull(),
+  bpSystolic: integer("bp_systolic"),
+  bpDiastolic: integer("bp_diastolic"),
+  a1c: real("a1c"),
+  weight: real("weight"),
+  bmi: real("bmi"),
+  activeMedicationCount: integer("active_medication_count"),
+  prnMedicationCount: integer("prn_medication_count"),
+  activeSpecialistCount: integer("active_specialist_count"),
+  activeDiagnosesCount: integer("active_diagnoses_count"),
+  primaryDiagnosisCodes: text("primary_diagnosis_codes"),
+  notes: text("notes"),
+  createdByUserId: integer("created_by_user_id"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertPatientEnrollmentSnapshotSchema = createInsertSchema(patientEnrollmentSnapshots).omit({
+  id: true,
+  createdAt: true,
+}).extend({
+  snapshotType: z.enum(SNAPSHOT_TYPES),
+});
+
+export const updatePatientEnrollmentSnapshotSchema = insertPatientEnrollmentSnapshotSchema
+  .omit({ patientId: true, enrollmentId: true })
+  .partial();
+
+export type InsertPatientEnrollmentSnapshot = z.infer<typeof insertPatientEnrollmentSnapshotSchema>;
+export type PatientEnrollmentSnapshot = typeof patientEnrollmentSnapshots.$inferSelect;
 

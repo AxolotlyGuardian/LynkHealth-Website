@@ -1,4 +1,4 @@
-import { users, contactInquiries, nightCoverageInquiries, woundCareReferrals, adminUsers, adminSessions, practices, programSnapshots, revenueSnapshots, revenueByCode, cptBillingCodes, patients, patientConditions, patientMedications, patientAllergies, patientVitals, patientInsurance, patientProcedures, patientEncounters, programEnrollments, carePlans, carePlanItems, timeLogs, clinicalTasks, patientAssessments, calendarEvents, sdohAssessments, acpRecords, claims, carePlanTemplates, carePlanTemplateItems, poorEngagementForms, billingEvaluationForms, invoices, invoiceLineItems, auditLogs, loginAttempts, passwordHistory, callSessions, transcripts, soapNotes, timeEntries, type User, type InsertUser, type ContactInquiry, type InsertContactInquiry, type NightCoverageInquiry, type InsertNightCoverageInquiry, type WoundCareReferral, type InsertWoundCareReferral, type AdminUser, type InsertAdminUser, type AdminSession, type Practice, type InsertPractice, type ProgramSnapshot, type InsertProgramSnapshot, type RevenueSnapshot, type InsertRevenueSnapshot, type RevenueByCode, type CptBillingCode, type InsertCptBillingCode, type Patient, type InsertPatient, type PatientCondition, type InsertPatientCondition, type PatientMedication, type InsertPatientMedication, type PatientAllergy, type InsertPatientAllergy, type PatientVital, type InsertPatientVital, type PatientInsurance, type InsertPatientInsurance, type PatientProcedure, type InsertPatientProcedure, type PatientEncounter, type InsertPatientEncounter, type ProgramEnrollment, type InsertProgramEnrollment, type CarePlan, type InsertCarePlan, type CarePlanItem, type InsertCarePlanItem, type TimeLog, type InsertTimeLog, type ClinicalTask, type InsertClinicalTask, type PatientAssessment, type InsertPatientAssessment, type CalendarEvent, type InsertCalendarEvent, type SdohAssessment, type InsertSdohAssessment, type AcpRecord, type InsertAcpRecord, type Claim, type InsertClaim, type CarePlanTemplate, type InsertCarePlanTemplate, type CarePlanTemplateItem, type InsertCarePlanTemplateItem, type PoorEngagementForm, type InsertPoorEngagementForm, type BillingEvaluationForm, type InsertBillingEvaluationForm, type Invoice, type InsertInvoice, type InvoiceLineItem, type InsertInvoiceLineItem, invoiceRates, type InvoiceRate, type InsertInvoiceRate, tcStaffTimeLogs, type TcStaffTimeLog, type InsertTcStaffTimeLog, type AuditLog, type LoginAttempt, type PasswordHistory, passwordResetTokens, type CallSession, type InsertCallSession, type Transcript, type InsertTranscript, type SoapNote, type InsertSoapNote, type TimeEntry, type InsertTimeEntry, eraUploads, eraLineItems, callLogs, thresholdAlerts, tcAppointments, type CallLog, type InsertCallLog, type ThresholdAlert, type InsertThresholdAlert, type TcAppointment, outreachRules, type OutreachRule, type InsertOutreachRule, careTeamMessages, type CareTeamMessage, type InsertCareTeamMessage, patientImmunizations, type PatientImmunization, type InsertPatientImmunization, patientLabResults, type PatientLabResult, type InsertPatientLabResult, patientScreenings, type PatientScreening, type InsertPatientScreening, clinicalReferrals, type ClinicalReferral, type InsertClinicalReferral, patientCareTeamMembers, type PatientCareTeamMember, type InsertPatientCareTeamMember, rpmThresholdConfigs, type RpmThresholdConfig, type InsertRpmThresholdConfig, rpmThresholdAlerts, type RpmThresholdAlert, type InsertRpmThresholdAlert, tcCareTeams, tcCarePlanNotes, tcClinicalImpressions, tcDocumentReferences, tcPatientFlags, patientFlagAssignments, tcRiskAssessments, tcClaims, patientPortalSessions, clinicalAutomationRules, automationRuleEvents, type ClinicalAutomationRule, type InsertClinicalAutomationRule, type AutomationRuleEvent, patientDocuments, type PatientDocument, type InsertPatientDocument, patientScoreHistory, type PatientScoreHistory, type InsertPatientScoreHistory } from "@shared/schema";
+import { users, contactInquiries, nightCoverageInquiries, woundCareReferrals, adminUsers, adminSessions, practices, programSnapshots, revenueSnapshots, revenueByCode, cptBillingCodes, patients, patientConditions, patientMedications, patientAllergies, patientVitals, patientInsurance, patientProcedures, patientEncounters, programEnrollments, carePlans, carePlanItems, timeLogs, clinicalTasks, patientAssessments, calendarEvents, sdohAssessments, acpRecords, claims, carePlanTemplates, carePlanTemplateItems, poorEngagementForms, billingEvaluationForms, invoices, invoiceLineItems, auditLogs, loginAttempts, passwordHistory, callSessions, transcripts, soapNotes, timeEntries, type User, type InsertUser, type ContactInquiry, type InsertContactInquiry, type NightCoverageInquiry, type InsertNightCoverageInquiry, type WoundCareReferral, type InsertWoundCareReferral, type AdminUser, type InsertAdminUser, type AdminSession, type Practice, type InsertPractice, type ProgramSnapshot, type InsertProgramSnapshot, type RevenueSnapshot, type InsertRevenueSnapshot, type RevenueByCode, type CptBillingCode, type InsertCptBillingCode, type Patient, type InsertPatient, type PatientCondition, type InsertPatientCondition, type PatientMedication, type InsertPatientMedication, type PatientAllergy, type InsertPatientAllergy, type PatientVital, type InsertPatientVital, type PatientInsurance, type InsertPatientInsurance, type PatientProcedure, type InsertPatientProcedure, type PatientEncounter, type InsertPatientEncounter, type ProgramEnrollment, type InsertProgramEnrollment, type CarePlan, type InsertCarePlan, type CarePlanItem, type InsertCarePlanItem, type TimeLog, type InsertTimeLog, type ClinicalTask, type InsertClinicalTask, type PatientAssessment, type InsertPatientAssessment, type CalendarEvent, type InsertCalendarEvent, type SdohAssessment, type InsertSdohAssessment, type AcpRecord, type InsertAcpRecord, type Claim, type InsertClaim, type CarePlanTemplate, type InsertCarePlanTemplate, type CarePlanTemplateItem, type InsertCarePlanTemplateItem, type PoorEngagementForm, type InsertPoorEngagementForm, type BillingEvaluationForm, type InsertBillingEvaluationForm, type Invoice, type InsertInvoice, type InvoiceLineItem, type InsertInvoiceLineItem, invoiceRates, type InvoiceRate, type InsertInvoiceRate, tcStaffTimeLogs, type TcStaffTimeLog, type InsertTcStaffTimeLog, type AuditLog, type LoginAttempt, type PasswordHistory, passwordResetTokens, type CallSession, type InsertCallSession, type Transcript, type InsertTranscript, type SoapNote, type InsertSoapNote, type TimeEntry, type InsertTimeEntry, eraUploads, eraLineItems, callLogs, thresholdAlerts, tcAppointments, type CallLog, type InsertCallLog, type ThresholdAlert, type InsertThresholdAlert, type TcAppointment, outreachRules, type OutreachRule, type InsertOutreachRule, careTeamMessages, type CareTeamMessage, type InsertCareTeamMessage, patientImmunizations, type PatientImmunization, type InsertPatientImmunization, patientLabResults, type PatientLabResult, type InsertPatientLabResult, patientScreenings, type PatientScreening, type InsertPatientScreening, clinicalReferrals, type ClinicalReferral, type InsertClinicalReferral, patientCareTeamMembers, type PatientCareTeamMember, type InsertPatientCareTeamMember, rpmThresholdConfigs, type RpmThresholdConfig, type InsertRpmThresholdConfig, rpmThresholdAlerts, type RpmThresholdAlert, type InsertRpmThresholdAlert, tcCareTeams, tcCarePlanNotes, tcClinicalImpressions, tcDocumentReferences, tcPatientFlags, patientFlagAssignments, tcRiskAssessments, tcClaims, patientPortalSessions, clinicalAutomationRules, automationRuleEvents, type ClinicalAutomationRule, type InsertClinicalAutomationRule, type AutomationRuleEvent, patientDocuments, type PatientDocument, type InsertPatientDocument, patientScoreHistory, type PatientScoreHistory, type InsertPatientScoreHistory, patientNeeds, type PatientNeed, type InsertPatientNeed, clinicalOutcomeAnalyses, type ClinicalOutcomeAnalysis, type InsertClinicalOutcomeAnalysis, patientEnrollmentSnapshots, type PatientEnrollmentSnapshot, type InsertPatientEnrollmentSnapshot } from "@shared/schema";
 import { db } from "./db";
 import { eq, ne, and, desc, or, ilike, sql, gte, lte, isNull, lt, inArray } from "drizzle-orm";
 import {
@@ -314,6 +314,33 @@ export interface IStorage {
   fireAutomationRulesForCondition(patientId: number, practiceId: number | null, icdCode: string | null, conditionName: string | null, triggeredByUserId: number): Promise<void>;
   insertScoreHistory(data: InsertPatientScoreHistory): Promise<PatientScoreHistory>;
   getScoreHistory(patientId: number, limit?: number): Promise<PatientScoreHistory[]>;
+
+  // Patient Needs
+  getPatientNeeds(patientId: number, clinicId?: number): Promise<PatientNeed[]>;
+  getPatientNeed(id: number): Promise<PatientNeed | undefined>;
+  createPatientNeed(data: InsertPatientNeed): Promise<PatientNeed>;
+  updatePatientNeed(id: number, updates: Partial<InsertPatientNeed>): Promise<PatientNeed | undefined>;
+  deletePatientNeed(id: number): Promise<void>;
+
+  // Clinical Outcome Analyses
+  getClinicalOutcomeAnalyses(patientId: number): Promise<ClinicalOutcomeAnalysis[]>;
+  getClinicalOutcomeAnalysis(id: number): Promise<ClinicalOutcomeAnalysis | undefined>;
+  createClinicalOutcomeAnalysis(data: InsertClinicalOutcomeAnalysis): Promise<ClinicalOutcomeAnalysis>;
+  updateClinicalOutcomeAnalysis(id: number, updates: Partial<InsertClinicalOutcomeAnalysis>): Promise<ClinicalOutcomeAnalysis | undefined>;
+  deleteClinicalOutcomeAnalysis(id: number): Promise<void>;
+
+  // Patient Enrollment Snapshots
+  getPatientEnrollmentSnapshots(patientId: number, enrollmentId?: number): Promise<PatientEnrollmentSnapshot[]>;
+  getPatientEnrollmentSnapshot(id: number): Promise<PatientEnrollmentSnapshot | undefined>;
+  createPatientEnrollmentSnapshot(data: InsertPatientEnrollmentSnapshot): Promise<PatientEnrollmentSnapshot>;
+  updatePatientEnrollmentSnapshot(id: number, updates: Partial<InsertPatientEnrollmentSnapshot>): Promise<PatientEnrollmentSnapshot | undefined>;
+  deletePatientEnrollmentSnapshot(id: number): Promise<void>;
+
+  // Polypharmacy query (9+ active medications)
+  getPatientsWithPolypharmacy(practiceId?: number, threshold?: number): Promise<{ patientId: number; activeMedCount: number }[]>;
+
+  // Vitals trend by type
+  getVitalsTrend(patientId: number, vitalType: string): Promise<PatientVital[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -3097,6 +3124,138 @@ export class DatabaseStorage implements IStorage {
       .where(eq(patientScoreHistory.patientId, patientId))
       .orderBy(desc(patientScoreHistory.computedAt))
       .limit(limit);
+  }
+
+  // ── Patient Needs ──────────────────────────────────────────────────────────
+
+  async getPatientNeeds(patientId: number, clinicId?: number): Promise<PatientNeed[]> {
+    const conditions = [eq(patientNeeds.patientId, patientId)];
+    if (clinicId !== undefined) conditions.push(eq(patientNeeds.clinicId, clinicId));
+    return db.select().from(patientNeeds).where(and(...conditions)).orderBy(desc(patientNeeds.createdAt));
+  }
+
+  async getPatientNeed(id: number): Promise<PatientNeed | undefined> {
+    const [row] = await db.select().from(patientNeeds).where(eq(patientNeeds.id, id));
+    return row;
+  }
+
+  async createPatientNeed(data: InsertPatientNeed): Promise<PatientNeed> {
+    const [row] = await db.insert(patientNeeds).values(data).returning();
+    return row;
+  }
+
+  async updatePatientNeed(id: number, updates: Partial<InsertPatientNeed>): Promise<PatientNeed | undefined> {
+    const [row] = await db.update(patientNeeds)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(patientNeeds.id, id))
+      .returning();
+    return row;
+  }
+
+  async deletePatientNeed(id: number): Promise<void> {
+    await db.delete(patientNeeds).where(eq(patientNeeds.id, id));
+  }
+
+  // ── Clinical Outcome Analyses ─────────────────────────────────────────────
+
+  async getClinicalOutcomeAnalyses(patientId: number): Promise<ClinicalOutcomeAnalysis[]> {
+    return db.select().from(clinicalOutcomeAnalyses)
+      .where(eq(clinicalOutcomeAnalyses.patientId, patientId))
+      .orderBy(desc(clinicalOutcomeAnalyses.createdAt));
+  }
+
+  async getClinicalOutcomeAnalysis(id: number): Promise<ClinicalOutcomeAnalysis | undefined> {
+    const [row] = await db.select().from(clinicalOutcomeAnalyses).where(eq(clinicalOutcomeAnalyses.id, id));
+    return row;
+  }
+
+  async createClinicalOutcomeAnalysis(data: InsertClinicalOutcomeAnalysis): Promise<ClinicalOutcomeAnalysis> {
+    const [row] = await db.insert(clinicalOutcomeAnalyses).values(data).returning();
+    return row;
+  }
+
+  async updateClinicalOutcomeAnalysis(id: number, updates: Partial<InsertClinicalOutcomeAnalysis>): Promise<ClinicalOutcomeAnalysis | undefined> {
+    const [row] = await db.update(clinicalOutcomeAnalyses)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(clinicalOutcomeAnalyses.id, id))
+      .returning();
+    return row;
+  }
+
+  async deleteClinicalOutcomeAnalysis(id: number): Promise<void> {
+    await db.delete(clinicalOutcomeAnalyses).where(eq(clinicalOutcomeAnalyses.id, id));
+  }
+
+  // ── Patient Enrollment Snapshots ──────────────────────────────────────────
+
+  async getPatientEnrollmentSnapshots(patientId: number, enrollmentId?: number): Promise<PatientEnrollmentSnapshot[]> {
+    const conditions = [eq(patientEnrollmentSnapshots.patientId, patientId)];
+    if (enrollmentId !== undefined) conditions.push(eq(patientEnrollmentSnapshots.enrollmentId, enrollmentId));
+    return db.select().from(patientEnrollmentSnapshots).where(and(...conditions)).orderBy(desc(patientEnrollmentSnapshots.createdAt));
+  }
+
+  async getPatientEnrollmentSnapshot(id: number): Promise<PatientEnrollmentSnapshot | undefined> {
+    const [row] = await db.select().from(patientEnrollmentSnapshots).where(eq(patientEnrollmentSnapshots.id, id));
+    return row;
+  }
+
+  async createPatientEnrollmentSnapshot(data: InsertPatientEnrollmentSnapshot): Promise<PatientEnrollmentSnapshot> {
+    const [row] = await db.insert(patientEnrollmentSnapshots).values(data).returning();
+    return row;
+  }
+
+  async updatePatientEnrollmentSnapshot(id: number, updates: Partial<InsertPatientEnrollmentSnapshot>): Promise<PatientEnrollmentSnapshot | undefined> {
+    const [row] = await db.update(patientEnrollmentSnapshots)
+      .set(updates)
+      .where(eq(patientEnrollmentSnapshots.id, id))
+      .returning();
+    return row;
+  }
+
+  async deletePatientEnrollmentSnapshot(id: number): Promise<void> {
+    await db.delete(patientEnrollmentSnapshots).where(eq(patientEnrollmentSnapshots.id, id));
+  }
+
+  // ── Polypharmacy Query ────────────────────────────────────────────────────
+
+  async getPatientsWithPolypharmacy(practiceId?: number, threshold = 9): Promise<{ patientId: number; activeMedCount: number }[]> {
+    const medsQuery = db
+      .select({
+        patientId: patientMedications.patientId,
+        activeMedCount: sql<number>`count(*)::int`,
+      })
+      .from(patientMedications)
+      .where(eq(patientMedications.isActive, true))
+      .groupBy(patientMedications.patientId)
+      .having(sql`count(*) >= ${threshold}`);
+
+    if (practiceId) {
+      const patientIds = await db
+        .select({ id: patients.id })
+        .from(patients)
+        .where(eq(patients.practiceId, practiceId));
+      const ids = patientIds.map(p => p.id);
+      if (ids.length === 0) return [];
+      return db
+        .select({
+          patientId: patientMedications.patientId,
+          activeMedCount: sql<number>`count(*)::int`,
+        })
+        .from(patientMedications)
+        .where(and(eq(patientMedications.isActive, true), inArray(patientMedications.patientId, ids)))
+        .groupBy(patientMedications.patientId)
+        .having(sql`count(*) >= ${threshold}`);
+    }
+
+    return medsQuery;
+  }
+
+  // ── Vitals Trend ─────────────────────────────────────────────────────────
+
+  async getVitalsTrend(patientId: number, vitalType: string): Promise<PatientVital[]> {
+    return db.select().from(patientVitals)
+      .where(and(eq(patientVitals.patientId, patientId), eq(patientVitals.vitalType, vitalType)))
+      .orderBy(patientVitals.readingDate, patientVitals.recordedAt);
   }
 }
 
