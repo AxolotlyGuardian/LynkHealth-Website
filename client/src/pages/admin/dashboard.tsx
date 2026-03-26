@@ -3989,18 +3989,18 @@ function AnalyticsTab({ selectedMonth, currentYear, selectedPractice, selectedDe
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap bg-slate-100 rounded-lg p-1 gap-1">
+      <div className="flex bg-slate-100 rounded-lg p-1 gap-1">
         {reportTabs.map(tab => {
           const Icon = tab.icon;
           return (
             <button
               key={tab.id}
               onClick={() => setReportTab(tab.id)}
-              className={`flex items-center gap-1.5 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+              className={`flex-1 flex items-center justify-center gap-1.5 px-2 py-2 rounded-md text-sm font-medium transition-colors whitespace-nowrap ${
                 reportTab === tab.id ? "bg-blue-600 text-white shadow-sm" : "text-slate-500 hover:text-slate-700"
               }`}
             >
-              <Icon className="w-4 h-4" />
+              <Icon className="w-4 h-4 shrink-0" />
               {tab.label}
             </button>
           );
