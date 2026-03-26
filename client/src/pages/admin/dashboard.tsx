@@ -7112,7 +7112,7 @@ export default function AdminDashboard() {
                 <AddPracticeDialog
                   open={showAddPractice}
                   onClose={() => setShowAddPractice(false)}
-                  onSuccess={(p) => setPracticeDetailId(p.id)}
+                  onSuccess={(p) => { setPractices(prev => [...prev, p as Practice]); setPracticeDetailId(p.id); }}
                 />
                 <Card>
                   <CardHeader>
