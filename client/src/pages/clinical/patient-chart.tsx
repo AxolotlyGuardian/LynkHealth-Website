@@ -1775,7 +1775,7 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
           <div className="flex items-center gap-2">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 w-16 shrink-0 text-right pr-1 leading-none">Clinical</span>
             <div className="w-px h-4 bg-slate-300 shrink-0" />
-            <div className="grid grid-cols-7 flex-1 items-center">
+            <div className="grid grid-cols-8 flex-1 items-center">
               {[
                 { value: "overview", label: "Overview", icon: FileText },
                 { value: "conditions", label: "Conditions", icon: Heart },
@@ -1796,7 +1796,7 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
                   <Icon className="w-3.5 h-3.5" />{label}
                 </button>
               ))}
-              <div />
+              <div /><div />
             </div>
           </div>
           {/* Row 2: Programs */}
@@ -1832,7 +1832,7 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
           <div className="flex items-center gap-2">
             <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 w-16 shrink-0 text-right pr-1 leading-none">Records</span>
             <div className="w-px h-4 bg-slate-300 shrink-0" />
-            <div className="grid grid-cols-7 flex-1 items-center">
+            <div className="grid grid-cols-8 flex-1 items-center">
               {[
                 { value: "encounters", label: "Encounters", icon: Calendar },
                 { value: "procedures", label: "Procedures", icon: Scissors },
@@ -1854,6 +1854,7 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
                   <Icon className="w-3.5 h-3.5" />{label}
                 </button>
               ))}
+              <div />
             </div>
           </div>
         </div>
