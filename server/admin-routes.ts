@@ -1116,6 +1116,18 @@ export async function registerAdminRoutes(app: Express) {
     }
   });
 
+  app.patch("/api/admin/practices/:id/status", adminAuth, requirePermission(Permission.MANAGE_PRACTICES), async (req, res) => {
+    try {
+      const practiceId = parseInt(req.params.id);
+      const { status } = z.object({ status: z.enum(["active", "inactive"]) }).parse(req.body);
+      await db.update(practices).set({ status }).where(eq(practices.id, practiceId));
+      const [updated] = await db.select().from(practices).where(eq(practices.id, practiceId));
+      res.json({ success: true, practice: updated });
+    } catch (error: any) {
+      res.status(500).json({ success: false, message: error.message || "Failed to update practice status" });
+    }
+  });
+
   app.put("/api/admin/practices/:id/billing-settings", adminAuth, requirePermission(Permission.MANAGE_PRACTICES), async (req, res) => {
     try {
       const practiceId = parseInt(req.params.id);

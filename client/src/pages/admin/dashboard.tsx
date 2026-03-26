@@ -762,7 +762,7 @@ const PROGRAM_COLORS: Record<string, string> = {
   TCM: "bg-orange-50 text-orange-700 border-orange-200",
 };
 
-function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkPracticeId }: { practice: any; onBack: () => void; currentMonth: string; currentYear: number; lynkPracticeId: number | null }) {
+function PracticeDetailView({ practice, onBack, onStatusChange, currentMonth, currentYear, lynkPracticeId }: { practice: any; onBack: () => void; onStatusChange?: (updatedPractice: any) => void; currentMonth: string; currentYear: number; lynkPracticeId: number | null }) {
   const PROGRAMS = ["CCM", "RPM", "BHI", "PCM", "RTM", "APCM", "AWV", "TCM"];
   const MONTHS_LIST = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
   const MONTH_DISPLAY: Record<string, string> = {
@@ -794,6 +794,31 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
   const [syncingAthena, setSyncingAthena] = useState(false);
   const [athenaSyncResult, setAthenaSyncResult] = useState<any>(null);
   const [patientChartId, setPatientChartId] = useState<number | null>(null);
+  const [localStatus, setLocalStatus] = useState<string>(practice.status || "active");
+  const [togglingStatus, setTogglingStatus] = useState(false);
+  const { toast } = useToast();
+
+  const toggleStatus = async () => {
+    const newStatus = localStatus === "active" ? "inactive" : "active";
+    setTogglingStatus(true);
+    try {
+      const res = await adminFetch(`/api/admin/practices/${practice.id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: newStatus }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setLocalStatus(newStatus);
+        onStatusChange?.(data.practice);
+        toast({ title: `Practice marked ${newStatus}`, description: `${practice.name} is now ${newStatus}.` });
+      } else {
+        toast({ title: "Error", description: data.message || "Failed to update status", variant: "destructive" });
+      }
+    } catch {
+      toast({ title: "Error", description: "Failed to update practice status", variant: "destructive" });
+    }
+    setTogglingStatus(false);
+  };
 
   const loadEraRates = async () => {
     setEraRatesLoading(true);
@@ -1040,13 +1065,30 @@ function PracticeDetailView({ practice, onBack, currentMonth, currentYear, lynkP
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2">
-        <Button variant="ghost" size="sm" onClick={onBack} className="text-slate-500 hover:text-slate-700">
-          <ChevronLeft className="w-4 h-4 mr-1" /> Back to Practices
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" size="sm" onClick={onBack} className="text-slate-500 hover:text-slate-700">
+            <ChevronLeft className="w-4 h-4 mr-1" /> Back to Practices
+          </Button>
+          <span className={`px-2 py-0.5 rounded text-xs font-medium ${
+            localStatus === "active" ? "bg-green-100 text-green-700" : "bg-slate-100 text-slate-600"
+          }`}>{localStatus}</span>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={toggleStatus}
+          disabled={togglingStatus}
+          className={localStatus === "active"
+            ? "text-slate-600 border-slate-300 hover:bg-slate-50"
+            : "text-emerald-700 border-emerald-300 hover:bg-emerald-50"}
+        >
+          {togglingStatus
+            ? <><Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> Saving…</>
+            : localStatus === "active"
+              ? <><CircleX className="w-3.5 h-3.5 mr-1" /> Mark Inactive</>
+              : <><CircleCheck className="w-3.5 h-3.5 mr-1" /> Mark Active</>}
         </Button>
-        <span className={`px-2 py-0.5 rounded text-xs font-medium ${
-          practice.status === "active" ? "bg-green-100 text-green-700" : "bg-slate-100 text-slate-600"
-        }`}>{practice.status}</span>
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
@@ -7097,7 +7139,7 @@ export default function AdminDashboard() {
                 if (practiceDetailId !== null) {
                   const detailPractice = practices.find(p => p.id === practiceDetailId);
                   if (!detailPractice) return null;
-                  return <PracticeDetailView practice={detailPractice} onBack={() => setPracticeDetailId(null)} currentMonth={currentMonth} currentYear={currentYear} lynkPracticeId={lynkPracticeId} />;
+                  return <PracticeDetailView practice={detailPractice} onBack={() => setPracticeDetailId(null)} onStatusChange={(updated) => setPractices(prev => prev.map(p => p.id === updated.id ? { ...p, ...updated } : p))} currentMonth={currentMonth} currentYear={currentYear} lynkPracticeId={lynkPracticeId} />;
                 }
 
                 const activePractices = otherPractices.filter(p => p.status === "active");
