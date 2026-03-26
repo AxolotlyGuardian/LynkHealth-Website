@@ -3878,6 +3878,111 @@ export async function registerAdminRoutes(app: Express) {
   });
 
   // ============================================================
+  // Population Health Panel (admin)
+  // ============================================================
+
+  app.get("/api/admin/population-health", adminAuth, async (req, res) => {
+    try {
+      const practiceIdParam = req.query.practiceId;
+      const practiceFilter = practiceIdParam && practiceIdParam !== "all"
+        ? sql`AND p.practice_id = ${parseInt(practiceIdParam as string)}`
+        : sql``;
+
+      const rows = await db.execute(sql`
+        SELECT
+          p.id,
+          p.risk_level    AS "riskLevel",
+          p.risk_score    AS "riskScore",
+          p.engagement_score AS "engagementScore",
+          p.consent_status AS "consentStatus"
+        FROM patients p
+        WHERE p.status = 'active'
+          ${practiceFilter}
+      `);
+      const activePatients = rows.rows as any[];
+
+      const riskDist = { high: 0, medium: 0, low: 0 };
+      let riskSum = 0, riskCount = 0, engSum = 0, engCount = 0;
+      for (const p of activePatients) {
+        const lvl = (p.riskLevel || "low").toLowerCase();
+        if (lvl === "high") riskDist.high++;
+        else if (lvl === "medium") riskDist.medium++;
+        else riskDist.low++;
+        if (p.riskScore != null) { riskSum += Number(p.riskScore); riskCount++; }
+        if (p.engagementScore != null) { engSum += Number(p.engagementScore); engCount++; }
+      }
+
+      // SDOH screening rate
+      const sdohRows = await db.execute(sql`
+        SELECT COUNT(DISTINCT sa.patient_id)::int AS "screened"
+        FROM sdoh_assessments sa
+        JOIN patients p ON p.id = sa.patient_id
+        WHERE p.status = 'active' ${practiceFilter}
+      `);
+      const sdohScreened = Number((sdohRows.rows[0] as any)?.screened ?? 0);
+      const sdohScreeningRate = activePatients.length > 0
+        ? Math.round((sdohScreened / activePatients.length) * 100) : 0;
+
+      const consentObtained = activePatients.filter((p: any) => p.consentStatus === "obtained").length;
+      const consentRate = activePatients.length > 0
+        ? Math.round((consentObtained / activePatients.length) * 100) : 0;
+
+      // Top 10 high-risk patients with their programs
+      const topRiskRaw = [...activePatients]
+        .filter((p: any) => p.riskScore != null)
+        .sort((a: any, b: any) => (b.riskScore || 0) - (a.riskScore || 0))
+        .slice(0, 10)
+        .map((p: any) => p.id);
+
+      let topRiskPatients: any[] = [];
+      if (topRiskRaw.length > 0) {
+        const idInList = sql.join(topRiskRaw.map(id => sql`${id}`), sql`, `);
+        const topRows = await db.execute(sql`
+          SELECT
+            p.id,
+            p.first_name   AS "firstName",
+            p.last_name    AS "lastName",
+            p.mrn,
+            p.risk_score   AS "riskScore",
+            p.risk_level   AS "riskLevel",
+            p.engagement_score AS "engagementScore",
+            array_agg(DISTINCT pe.program_type) FILTER (WHERE pe.status = 'enrolled') AS "programTypes"
+          FROM patients p
+          LEFT JOIN program_enrollments pe ON pe.patient_id = p.id
+          WHERE p.id IN (${idInList})
+          GROUP BY p.id, p.first_name, p.last_name, p.mrn, p.risk_score, p.risk_level, p.engagement_score
+          ORDER BY p.risk_score DESC NULLS LAST
+        `);
+        topRiskPatients = (topRows.rows as any[]).map(r => ({
+          id: r.id,
+          firstName: r.firstName,
+          lastName: r.lastName,
+          mrn: r.mrn,
+          riskScore: r.riskScore,
+          riskLevel: r.riskLevel || "low",
+          engagementScore: r.engagementScore,
+          programTypes: (r.programTypes || []).filter(Boolean),
+        }));
+      }
+
+      res.json({
+        totalActivePatients: activePatients.length,
+        highRiskCount: riskDist.high,
+        mediumRiskCount: riskDist.medium,
+        lowRiskCount: riskDist.low,
+        avgRiskScore: riskCount > 0 ? Math.round((riskSum / riskCount) * 10) / 10 : null,
+        avgEngagementScore: engCount > 0 ? Math.round((engSum / engCount) * 10) / 10 : null,
+        sdohScreeningRate,
+        consentRate,
+        topRiskPatients,
+      });
+    } catch (error) {
+      console.error("Admin population health error:", error);
+      res.status(500).json({ error: "Failed to get population health data" });
+    }
+  });
+
+  // ============================================================
   // Patient Flag Definitions - CRUD
   // ============================================================
 

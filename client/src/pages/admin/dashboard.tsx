@@ -37,10 +37,11 @@ import {
   HeartPulse,
 } from "lucide-react";
 import type { ProgramSnapshot, Practice, ContactInquiry, RevenueSnapshot, RevenueByCode, CptBillingCode } from "@shared/schema";
-import { DollarSign, TrendingUp, Receipt, Pencil, Check, Trash2, Plus, ChevronDown, ChevronUp, Download, BarChart3, FileCheck, Eye, Clock, CircleCheck, CircleX, Users, Upload, FileSpreadsheet, ArrowUpDown, AlertTriangle, UserCog, Info, Settings, Flag, CalendarDays, Phone, PlusCircle, Star, Hospital, ShieldAlert, Timer, UserCheck, TrendingDown } from "lucide-react";
+import { DollarSign, TrendingUp, Receipt, Pencil, Check, Trash2, Plus, ChevronDown, ChevronUp, Download, BarChart3, FileCheck, Eye, Clock, CircleCheck, CircleX, Users, Upload, FileSpreadsheet, ArrowUpDown, AlertTriangle, UserCog, Info, Settings, Flag, CalendarDays, Phone, PlusCircle, Star, Hospital, ShieldAlert, Timer, UserCheck, TrendingDown, Globe } from "lucide-react";
 import UserManagement from "@/pages/clinical/users";
 import { ClinicProfileDetail } from "@/pages/clinical/clinic-profile";
 import ClinicalAdminReports from "@/pages/clinical/admin-reports";
+import PopulationHealth from "@/pages/clinical/population-health";
 import { LineChart, Line, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from "recharts";
 import CallsPage from "./calls";
 import TimeTrackingPage from "./time-tracking";
@@ -5737,6 +5738,7 @@ export default function AdminDashboard() {
     { id: "inquiries",     label: "Inquiries",         icon: Mail,            roles: ["super_admin", "admin", "enrollment_specialist"] },
     { id: "practices",     label: "Practices",         icon: Building2,       roles: ["super_admin", "admin", "care_coordinator", "enrollment_specialist", "billing_specialist"] },
     { id: "staffing",      label: "Staffing",          icon: Users,           roles: ["super_admin", "admin", "billing_specialist"] },
+    { id: "population-health", label: "Population Health", icon: Globe,       roles: ["super_admin", "admin", "care_coordinator"] },
     { id: "flags",         label: "Patient Flags",     icon: Flag,            roles: ["super_admin", "admin"] },
     { id: "users",           label: "User Mgmt",       icon: UserCog,         roles: ["super_admin"] },
     { id: "audit",           label: "Audit Trail",     icon: Shield,          roles: ["super_admin"] },
@@ -5858,6 +5860,7 @@ export default function AdminDashboard() {
               {activeTab === "inquiries" && "Contact Inquiries"}
               {activeTab === "practices" && (practiceDetailId !== null ? (practices.find(p => p.id === practiceDetailId)?.name || "Practice") : "Partner Practices")}
               {activeTab === "staffing" && "Staffing & FTE Report"}
+              {activeTab === "population-health" && "Population Health Panel"}
               {activeTab === "flags" && "Patient Flags"}
               {activeTab === "users" && "User Management"}
               {activeTab === "audit" && "Audit Trail"}
@@ -6421,6 +6424,13 @@ export default function AdminDashboard() {
 
 
               {activeTab === "users" && <UserManagement />}
+
+              {activeTab === "population-health" && (
+                <PopulationHealth
+                  apiPath={`/api/admin/population-health${selectedPracticeId !== "all" ? `?practiceId=${selectedPracticeId}` : ""}`}
+                  patientLinkBase="/admin"
+                />
+              )}
 
               {activeTab === "flags" && <PatientFlagsManager practices={practices} />}
 

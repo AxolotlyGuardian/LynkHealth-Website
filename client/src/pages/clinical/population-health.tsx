@@ -62,11 +62,17 @@ function pct(n: number) {
   return `${Math.round(n)}%`;
 }
 
-export default function PopulationHealth() {
+export default function PopulationHealth({
+  apiPath = "/api/clinical/population-health",
+  patientLinkBase = "/clinical",
+}: {
+  apiPath?: string;
+  patientLinkBase?: string;
+} = {}) {
   const { data, isLoading, error } = useQuery<PopulationHealthData>({
-    queryKey: ["/api/clinical/population-health"],
+    queryKey: [apiPath],
     queryFn: async () => {
-      const res = await adminFetch("/api/clinical/population-health");
+      const res = await adminFetch(apiPath);
       if (!res.ok) throw new Error(await res.text());
       return res.json();
     },
@@ -142,7 +148,7 @@ export default function PopulationHealth() {
               {data.topRiskPatients.map(p => (
                 <div key={p.id} className="grid grid-cols-6 items-center py-2.5 px-1 hover:bg-slate-50 rounded-md">
                   <div className="col-span-2">
-                    <Link href={`/clinical/patients/${p.id}`}>
+                    <Link href={`${patientLinkBase}/patients/${p.id}`}>
                       <span className="text-sm font-medium text-blue-600 hover:underline cursor-pointer">
                         {p.lastName}, {p.firstName}
                       </span>

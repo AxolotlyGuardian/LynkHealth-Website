@@ -2513,7 +2513,7 @@ export function registerClinicalRoutes(app: Express) {
 
       const topRiskPatients: any[] = [];
       for (const p of topRiskRaw) {
-        const enrollments = await storage.getPatientEnrollments(p.id);
+        const enrollments = await storage.getEnrollments(p.id);
         const activePrograms = (enrollments || [])
           .filter((e: any) => e.status === "active")
           .map((e: any) => e.programType);
