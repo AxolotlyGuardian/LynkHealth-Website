@@ -4102,6 +4102,7 @@ function GeographyReport({ selectedPractice }: { selectedPractice: string }) {
   const [hoveredState, setHoveredState] = useState<{ state: string; name: string; count: number; highRisk: number; mediumRisk: number; lowRisk: number } | null>(null);
   const [tooltipPos, setTooltipPos] = useState({ x: 0, y: 0 });
   const [selectedState, setSelectedState] = useState<string | null>(null);
+  const [selectedCounty, setSelectedCounty] = useState<{ fips: string; name: string } | null>(null);
   const [hoveredCity, setHoveredCity] = useState<{ city: string; count: number; highRisk: number; mediumRisk: number; x: number; y: number } | null>(null);
 
   const practiceParam = selectedPractice !== "all" ? `?practiceId=${selectedPractice}` : "";
@@ -4160,13 +4161,17 @@ function GeographyReport({ selectedPractice }: { selectedPractice: string }) {
     : 0;
   const citiesCount = new Set((geoData?.topCities ?? []).map(c => c.city)).size;
 
-  const displayedCities = selectedState
-    ? (stateCitiesData?.cities ?? [])
-    : (geoData?.topCities ?? []);
+  const stateCities = selectedState ? (stateCitiesData?.cities ?? []) : [];
+  const displayedCities = selectedCounty
+    ? stateCities.filter(c => CITY_COUNTY_FIPS[`${c.city}-${c.state}`] === selectedCounty.fips)
+    : selectedState
+      ? stateCities
+      : (geoData?.topCities ?? []);
   const displayMax = Math.max(...displayedCities.map(c => c.count), 1);
 
   const handleStateClick = (stateCode: string | undefined, hasData: boolean) => {
     if (!stateCode || !hasData) return;
+    setSelectedCounty(null);
     setSelectedState(prev => prev === stateCode ? null : stateCode);
   };
 
@@ -4344,18 +4349,25 @@ function GeographyReport({ selectedPractice }: { selectedPractice: string }) {
                                     const cFips = String(geo.id).padStart(5, "0");
                                     const cData = countyPatients[cFips];
                                     const cCount = cData?.count ?? 0;
-                                    const fill = cCount > 0 ? countyColorScale(cCount) : "#e8f0fe";
+                                    const isCountySelected = selectedCounty?.fips === cFips;
+                                    const countyDimmed = selectedCounty && !isCountySelected;
+                                    const baseFill = cCount > 0 ? countyColorScale(cCount) : "#e8f0fe";
+                                    const fill = countyDimmed ? "#e8edf5" : baseFill;
                                     return (
                                       <Geography
                                         key={geo.rsmKey}
                                         geography={geo}
                                         fill={fill}
-                                        stroke="#93c5fd"
-                                        strokeWidth={0.5}
+                                        stroke={isCountySelected ? "#f59e0b" : "#93c5fd"}
+                                        strokeWidth={isCountySelected ? 2 : 0.5}
                                         style={{
                                           default: { outline: "none" },
-                                          hover: { outline: "none", fill: cCount > 0 ? countyColorScale(Math.min(cCount * 1.2, maxCounty)) : "#dbeafe" },
+                                          hover: { outline: "none", fill: countyDimmed ? "#dde5f0" : (cCount > 0 ? countyColorScale(Math.min(cCount * 1.2, maxCounty)) : "#dbeafe"), cursor: "pointer" },
                                           pressed: { outline: "none" },
+                                        }}
+                                        onClick={() => {
+                                          const countyName = (geo.properties?.name ?? cFips) + " County";
+                                          setSelectedCounty(prev => prev?.fips === cFips ? null : { fips: cFips, name: countyName });
                                         }}
                                       />
                                     );
@@ -4479,23 +4491,36 @@ function GeographyReport({ selectedPractice }: { selectedPractice: string }) {
       {/* Cities Table — filtered when a state is selected */}
       <Card>
         <CardHeader className="pb-2">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between flex-wrap gap-2">
             <CardTitle className="text-sm font-semibold text-slate-700 flex items-center gap-2">
               <MapPin className="w-4 h-4 text-blue-500" />
-              {selectedState
-                ? `Cities in ${STATE_NAMES[selectedState] ?? selectedState}`
-                : "Top Cities by Patient Volume"}
+              {selectedCounty
+                ? `Cities in ${selectedCounty.name}`
+                : selectedState
+                  ? `Cities in ${STATE_NAMES[selectedState] ?? selectedState}`
+                  : "Top Cities by Patient Volume"}
             </CardTitle>
-            {selectedState && (
-              <button
-                onClick={() => setSelectedState(null)}
-                className="flex items-center gap-1.5 text-xs bg-amber-100 text-amber-700 hover:bg-amber-200 rounded-full px-3 py-1 font-medium transition-colors"
-              >
-                <span className="font-bold">{selectedState}</span>
-                <X className="w-3 h-3" />
-                <span>Clear filter</span>
-              </button>
-            )}
+            <div className="flex items-center gap-2">
+              {selectedCounty && (
+                <button
+                  onClick={() => setSelectedCounty(null)}
+                  className="flex items-center gap-1.5 text-xs bg-amber-100 text-amber-700 hover:bg-amber-200 rounded-full px-3 py-1 font-medium transition-colors"
+                >
+                  <span className="font-bold">{selectedCounty.name}</span>
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+              {selectedState && !selectedCounty && (
+                <button
+                  onClick={() => setSelectedState(null)}
+                  className="flex items-center gap-1.5 text-xs bg-amber-100 text-amber-700 hover:bg-amber-200 rounded-full px-3 py-1 font-medium transition-colors"
+                >
+                  <span className="font-bold">{selectedState}</span>
+                  <X className="w-3 h-3" />
+                  <span>Clear filter</span>
+                </button>
+              )}
+            </div>
           </div>
         </CardHeader>
         <CardContent className="p-0">
@@ -4549,7 +4574,11 @@ function GeographyReport({ selectedPractice }: { selectedPractice: string }) {
               </table>
               {displayedCities.length === 0 && (
                 <div className="py-8 text-center text-slate-400 text-sm">
-                  {selectedState ? `No city data found for ${STATE_NAMES[selectedState] ?? selectedState}` : "No city data available"}
+                  {selectedCounty
+                    ? `No mapped cities found in ${selectedCounty.name}`
+                    : selectedState
+                      ? `No city data found for ${STATE_NAMES[selectedState] ?? selectedState}`
+                      : "No city data available"}
                 </div>
               )}
             </div>
