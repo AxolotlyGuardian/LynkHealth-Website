@@ -6429,6 +6429,7 @@ export default function AdminDashboard() {
                 <PopulationHealth
                   apiPath={`/api/admin/population-health${selectedPracticeId !== "all" ? `?practiceId=${selectedPracticeId}` : ""}`}
                   patientLinkBase="/admin"
+                  onOpenPatient={(id) => setPatientChartId(id)}
                 />
               )}
 

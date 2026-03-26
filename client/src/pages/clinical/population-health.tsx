@@ -5,8 +5,18 @@ import { Badge } from "@/components/ui/badge";
 import { Link } from "wouter";
 import {
   Users, AlertTriangle, Heart, TrendingUp, FileCheck, ClipboardCheck,
-  Globe
+  Globe, UserCheck
 } from "lucide-react";
+import {
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend
+} from "recharts";
+
+interface TrendPoint {
+  label: string;
+  newEnrollments?: number;
+  totalMinutes?: number;
+  patientCount?: number;
+}
 
 interface PopulationHealthData {
   totalActivePatients: number;
@@ -25,22 +35,26 @@ interface PopulationHealthData {
     riskScore: number | null;
     riskLevel: string;
     engagementScore: number | null;
+    careManagerName: string | null;
     programTypes: string[];
   }[];
+  enrollmentTrend?: TrendPoint[];
+  careTrend?: TrendPoint[];
 }
 
-function StatCard({ icon: Icon, label, value, sub, color }: {
+function StatCard({ icon: Icon, label, value, sub, color, iconColor }: {
   icon: React.ElementType;
   label: string;
   value: string | number;
   sub?: string;
   color?: string;
+  iconColor?: string;
 }) {
   return (
     <Card>
       <CardContent className="p-5 flex gap-4 items-start">
         <div className={`mt-0.5 p-2.5 rounded-lg ${color || "bg-blue-50"}`}>
-          <Icon className="w-5 h-5 text-blue-600" />
+          <Icon className={`w-5 h-5 ${iconColor || "text-blue-600"}`} />
         </div>
         <div>
           <p className="text-xs text-slate-500 uppercase tracking-wide font-medium">{label}</p>
@@ -62,12 +76,20 @@ function pct(n: number) {
   return `${Math.round(n)}%`;
 }
 
+function fmtMins(mins: number) {
+  const h = Math.floor(mins / 60);
+  const m = mins % 60;
+  return h > 0 ? `${h}h ${m}m` : `${m}m`;
+}
+
 export default function PopulationHealth({
   apiPath = "/api/clinical/population-health",
   patientLinkBase = "/clinical",
+  onOpenPatient,
 }: {
   apiPath?: string;
   patientLinkBase?: string;
+  onOpenPatient?: (id: number) => void;
 } = {}) {
   const { data, isLoading, error } = useQuery<PopulationHealthData>({
     queryKey: [apiPath],
@@ -90,6 +112,9 @@ export default function PopulationHealth({
   const medPct = data.totalActivePatients > 0 ? (data.mediumRiskCount / data.totalActivePatients) * 100 : 0;
   const lowPct = data.totalActivePatients > 0 ? (data.lowRiskCount / data.totalActivePatients) * 100 : 0;
 
+  const hasTrends = (data.enrollmentTrend && data.enrollmentTrend.length > 0) ||
+                    (data.careTrend && data.careTrend.length > 0);
+
   return (
     <div className="p-6 space-y-6">
       <div className="flex items-center gap-2">
@@ -102,13 +127,17 @@ export default function PopulationHealth({
 
       {/* Summary Stats */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-        <StatCard icon={Users} label="Active Patients" value={data.totalActivePatients} color="bg-blue-50" />
+        <StatCard icon={Users} label="Active Patients" value={data.totalActivePatients} color="bg-blue-50" iconColor="text-blue-600" />
         <StatCard icon={AlertTriangle} label="High Risk" value={data.highRiskCount}
-          sub={`${pct(highPct)} of panel`} color="bg-red-50" />
-        <StatCard icon={Heart} label="Avg Risk Score" value={data.avgRiskScore != null ? `${data.avgRiskScore.toFixed(1)}/10` : "—"} color="bg-orange-50" />
-        <StatCard icon={TrendingUp} label="Avg Engagement" value={data.avgEngagementScore != null ? `${data.avgEngagementScore.toFixed(1)}/10` : "—"} color="bg-teal-50" />
-        <StatCard icon={ClipboardCheck} label="SDOH Screened" value={pct(data.sdohScreeningRate)} color="bg-purple-50" />
-        <StatCard icon={FileCheck} label="Consent Rate" value={pct(data.consentRate)} color="bg-green-50" />
+          sub={`${pct(highPct)} of panel`} color="bg-red-50" iconColor="text-red-500" />
+        <StatCard icon={Heart} label="Avg Risk Score"
+          value={data.avgRiskScore != null ? `${data.avgRiskScore.toFixed(1)}/10` : "—"}
+          color="bg-orange-50" iconColor="text-orange-500" />
+        <StatCard icon={TrendingUp} label="Avg Engagement"
+          value={data.avgEngagementScore != null ? `${data.avgEngagementScore.toFixed(1)}/10` : "—"}
+          color="bg-teal-50" iconColor="text-teal-600" />
+        <StatCard icon={ClipboardCheck} label="SDOH Screened" value={pct(data.sdohScreeningRate)} color="bg-purple-50" iconColor="text-purple-600" />
+        <StatCard icon={FileCheck} label="Consent Rate" value={pct(data.consentRate)} color="bg-green-50" iconColor="text-green-600" />
       </div>
 
       {/* Risk Distribution */}
@@ -128,6 +157,60 @@ export default function PopulationHealth({
         </CardContent>
       </Card>
 
+      {/* Trend Charts */}
+      {hasTrends && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {data.enrollmentTrend && data.enrollmentTrend.length > 0 && (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm">New Enrollments — Last 6 Months</CardTitle>
+              </CardHeader>
+              <CardContent className="pb-4">
+                <ResponsiveContainer width="100%" height={200}>
+                  <BarChart data={data.enrollmentTrend} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                    <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                    <YAxis tick={{ fontSize: 11 }} allowDecimals={false} />
+                    <Tooltip
+                      formatter={(v: number) => [v, "Enrollments"]}
+                      contentStyle={{ fontSize: 12 }}
+                    />
+                    <Bar dataKey="newEnrollments" name="New Enrollments" fill="#6366f1" radius={[3, 3, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+          )}
+
+          {data.careTrend && data.careTrend.length > 0 && (
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm">Care Minutes Logged — Last 6 Months</CardTitle>
+              </CardHeader>
+              <CardContent className="pb-4">
+                <ResponsiveContainer width="100%" height={200}>
+                  <BarChart data={data.careTrend} margin={{ top: 4, right: 8, left: -20, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                    <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+                    <YAxis tick={{ fontSize: 11 }} allowDecimals={false} />
+                    <Tooltip
+                      formatter={(v: number, name: string) => [
+                        name === "totalMinutes" ? fmtMins(v) : v,
+                        name === "totalMinutes" ? "Care Time" : "Patients"
+                      ]}
+                      contentStyle={{ fontSize: 12 }}
+                    />
+                    <Legend wrapperStyle={{ fontSize: 11 }} />
+                    <Bar dataKey="totalMinutes" name="Care Time (min)" fill="#14b8a6" radius={[3, 3, 0, 0]} />
+                    <Bar dataKey="patientCount" name="Patients Served" fill="#94a3b8" radius={[3, 3, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
+
       {/* Top Risk Patients */}
       <Card>
         <CardHeader className="pb-3">
@@ -138,21 +221,31 @@ export default function PopulationHealth({
             <p className="text-sm text-slate-400 italic py-4 text-center">No high-risk patients found.</p>
           ) : (
             <div className="divide-y divide-slate-100">
-              <div className="grid grid-cols-6 text-xs font-medium text-slate-500 uppercase tracking-wide pb-2 px-1">
+              <div className="grid grid-cols-7 text-xs font-medium text-slate-500 uppercase tracking-wide pb-2 px-1">
                 <span className="col-span-2">Patient</span>
                 <span>MRN</span>
                 <span>Risk</span>
                 <span>Engagement</span>
+                <span>Care Manager</span>
                 <span>Programs</span>
               </div>
               {data.topRiskPatients.map(p => (
-                <div key={p.id} className="grid grid-cols-6 items-center py-2.5 px-1 hover:bg-slate-50 rounded-md">
+                <div key={p.id} className="grid grid-cols-7 items-center py-2.5 px-1 hover:bg-slate-50 rounded-md">
                   <div className="col-span-2">
-                    <Link href={`${patientLinkBase}/patients/${p.id}`}>
-                      <span className="text-sm font-medium text-blue-600 hover:underline cursor-pointer">
+                    {onOpenPatient ? (
+                      <button
+                        onClick={() => onOpenPatient(p.id)}
+                        className="text-sm font-medium text-blue-600 hover:underline cursor-pointer text-left"
+                      >
                         {p.lastName}, {p.firstName}
-                      </span>
-                    </Link>
+                      </button>
+                    ) : (
+                      <Link href={`${patientLinkBase}/patients/${p.id}`}>
+                        <span className="text-sm font-medium text-blue-600 hover:underline cursor-pointer">
+                          {p.lastName}, {p.firstName}
+                        </span>
+                      </Link>
+                    )}
                   </div>
                   <span className="text-xs font-mono text-slate-500">{p.mrn || "—"}</span>
                   <div className="flex items-center gap-1">
@@ -169,6 +262,16 @@ export default function PopulationHealth({
                         <span className="text-xs font-mono">{p.engagementScore}/10</span>
                       </div>
                     ) : <span className="text-xs text-slate-300">—</span>}
+                  </div>
+                  <div className="flex items-center gap-1 min-w-0">
+                    {p.careManagerName ? (
+                      <>
+                        <UserCheck className="w-3 h-3 text-slate-400 shrink-0" />
+                        <span className="text-xs text-slate-600 truncate">{p.careManagerName}</span>
+                      </>
+                    ) : (
+                      <span className="text-xs text-slate-300">Unassigned</span>
+                    )}
                   </div>
                   <div className="flex flex-wrap gap-1">
                     {(p.programTypes || []).map(pt => (

@@ -3927,7 +3927,7 @@ export async function registerAdminRoutes(app: Express) {
       const consentRate = activePatients.length > 0
         ? Math.round((consentObtained / activePatients.length) * 100) : 0;
 
-      // Top 10 high-risk patients with their programs
+      // Top 10 high-risk patients with their programs and care manager
       const topRiskRaw = [...activePatients]
         .filter((p: any) => p.riskScore != null)
         .sort((a: any, b: any) => (b.riskScore || 0) - (a.riskScore || 0))
@@ -3940,17 +3940,18 @@ export async function registerAdminRoutes(app: Express) {
         const topRows = await db.execute(sql`
           SELECT
             p.id,
-            p.first_name   AS "firstName",
-            p.last_name    AS "lastName",
+            p.first_name            AS "firstName",
+            p.last_name             AS "lastName",
             p.mrn,
-            p.risk_score   AS "riskScore",
-            p.risk_level   AS "riskLevel",
-            p.engagement_score AS "engagementScore",
+            p.risk_score            AS "riskScore",
+            p.risk_level            AS "riskLevel",
+            p.engagement_score      AS "engagementScore",
+            p.care_manager_name     AS "careManagerName",
             array_agg(DISTINCT pe.program_type) FILTER (WHERE pe.status = 'enrolled') AS "programTypes"
           FROM patients p
           LEFT JOIN program_enrollments pe ON pe.patient_id = p.id
           WHERE p.id IN (${idInList})
-          GROUP BY p.id, p.first_name, p.last_name, p.mrn, p.risk_score, p.risk_level, p.engagement_score
+          GROUP BY p.id, p.first_name, p.last_name, p.mrn, p.risk_score, p.risk_level, p.engagement_score, p.care_manager_name
           ORDER BY p.risk_score DESC NULLS LAST
         `);
         topRiskPatients = (topRows.rows as any[]).map(r => ({
@@ -3961,9 +3962,61 @@ export async function registerAdminRoutes(app: Express) {
           riskScore: r.riskScore,
           riskLevel: r.riskLevel || "low",
           engagementScore: r.engagementScore,
+          careManagerName: r.careManagerName || null,
           programTypes: (r.programTypes || []).filter(Boolean),
         }));
       }
+
+      // Enrollment trend — new enrollments by month (take most recent 6)
+      const enrollmentTrendRows = await db.execute(sql`
+        SELECT
+          TO_CHAR(DATE_TRUNC('month', pe.enrolled_at), 'Mon ''YY') AS "label",
+          DATE_TRUNC('month', pe.enrolled_at)                       AS "monthDate",
+          COUNT(DISTINCT pe.patient_id)::int                        AS "newEnrollments"
+        FROM program_enrollments pe
+        JOIN patients p ON p.id = pe.patient_id
+        WHERE pe.enrolled_at IS NOT NULL
+          ${practiceFilter}
+        GROUP BY DATE_TRUNC('month', pe.enrolled_at)
+        ORDER BY DATE_TRUNC('month', pe.enrolled_at) DESC
+        LIMIT 6
+      `);
+      const enrollmentTrend = [...(enrollmentTrendRows.rows as any[])]
+        .reverse()
+        .map(r => ({
+          label: r.label,
+          newEnrollments: Number(r.newEnrollments),
+        }));
+
+      // Care time trend — pull last ~12 months from tc_staff_time_logs, take most recent 6
+      const monthNumMap: Record<string, number> = {
+        JAN:1,FEB:2,MAR:3,APR:4,MAY:5,JUN:6,JUL:7,AUG:8,SEP:9,OCT:10,NOV:11,DEC:12
+      };
+      const careTrendRows = await db.execute(sql`
+        SELECT
+          tl.year,
+          tl.month,
+          INITCAP(tl.month) || ' ''' || (tl.year % 100)::text AS "label",
+          SUM(tl.minutes)::int                                  AS "totalMinutes",
+          COUNT(DISTINCT tl.patient_tc_id)::int                 AS "patientCount"
+        FROM tc_staff_time_logs tl
+        JOIN patients p ON p.thoroughcare_id = tl.patient_tc_id
+        WHERE tl.patient_tc_id IS NOT NULL
+          ${practiceFilter}
+        GROUP BY tl.year, tl.month
+      `);
+      const careTrend = (careTrendRows.rows as any[])
+        .sort((a, b) => {
+          const aSort = a.year * 100 + (monthNumMap[a.month] ?? 0);
+          const bSort = b.year * 100 + (monthNumMap[b.month] ?? 0);
+          return aSort - bSort;
+        })
+        .slice(-6)
+        .map(r => ({
+          label: r.label,
+          totalMinutes: Number(r.totalMinutes),
+          patientCount: Number(r.patientCount),
+        }));
 
       res.json({
         totalActivePatients: activePatients.length,
@@ -3975,6 +4028,8 @@ export async function registerAdminRoutes(app: Express) {
         sdohScreeningRate,
         consentRate,
         topRiskPatients,
+        enrollmentTrend,
+        careTrend,
       });
     } catch (error) {
       console.error("Admin population health error:", error);
