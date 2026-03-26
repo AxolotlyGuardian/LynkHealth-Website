@@ -3888,28 +3888,83 @@ export async function registerAdminRoutes(app: Express) {
         ? sql`AND p.practice_id = ${parseInt(practiceIdParam as string)}`
         : sql``;
 
+      // Current month for live minutes calculation
+      const now = new Date();
+      const mo = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"][now.getMonth()];
+      const yr = now.getFullYear();
+
+      // Dynamically compute risk scores using live clinical data
       const rows = await db.execute(sql`
+        WITH
+          cond_counts AS (
+            SELECT patient_id, COUNT(*)::int AS cnt
+            FROM patient_conditions
+            GROUP BY patient_id
+          ),
+          med_counts AS (
+            SELECT patient_id, COUNT(*)::int AS cnt
+            FROM patient_medications
+            GROUP BY patient_id
+          ),
+          latest_sdoh AS (
+            SELECT DISTINCT ON (patient_id)
+              patient_id, overall_status
+            FROM sdoh_assessments
+            ORDER BY patient_id, id DESC
+          ),
+          mins_month AS (
+            SELECT patient_tc_id, SUM(minutes)::int AS total_mins
+            FROM tc_staff_time_logs
+            WHERE month = ${mo} AND year = ${yr}
+            GROUP BY patient_tc_id
+          )
         SELECT
           p.id,
-          p.risk_level    AS "riskLevel",
-          p.risk_score    AS "riskScore",
-          p.engagement_score AS "engagementScore",
-          p.consent_status AS "consentStatus"
+          p.engagement_score      AS "engagementScore",
+          p.consent_status        AS "consentStatus",
+          LEAST(10, GREATEST(1, ROUND(
+            1.0
+            + LEAST(COALESCE(cc.cnt, 0)::numeric, 5)
+            + LEAST(COALESCE(mc.cnt, 0)::numeric * 0.5, 3.0)
+            + CASE WHEN ls.overall_status = 'needs_intervention' THEN 2 ELSE 0 END
+            + CASE WHEN ls.patient_id IS NULL THEN 1 ELSE 0 END
+            + CASE WHEN COALESCE(mm.total_mins, 0) < 20 THEN 1 ELSE 0 END
+          )))::int AS "riskScore"
         FROM patients p
+        LEFT JOIN cond_counts cc ON cc.patient_id = p.id
+        LEFT JOIN med_counts mc ON mc.patient_id = p.id
+        LEFT JOIN latest_sdoh ls ON ls.patient_id = p.id
+        LEFT JOIN mins_month mm ON mm.patient_tc_id = p.thoroughcare_id
         WHERE p.status = 'active'
           ${practiceFilter}
       `);
       const activePatients = rows.rows as any[];
 
+      // Derive risk level from computed score, accumulate distribution + averages
       const riskDist = { high: 0, medium: 0, low: 0 };
       let riskSum = 0, riskCount = 0, engSum = 0, engCount = 0;
-      for (const p of activePatients) {
-        const lvl = (p.riskLevel || "low").toLowerCase();
+      const scoredPatients = activePatients.map((p: any) => {
+        const score = p.riskScore as number;
+        const lvl = score >= 7 ? "high" : score >= 4 ? "medium" : "low";
         if (lvl === "high") riskDist.high++;
         else if (lvl === "medium") riskDist.medium++;
         else riskDist.low++;
-        if (p.riskScore != null) { riskSum += Number(p.riskScore); riskCount++; }
+        riskSum += score; riskCount++;
         if (p.engagementScore != null) { engSum += Number(p.engagementScore); engCount++; }
+        return { ...p, riskLevel: lvl };
+      });
+
+      // Persist fresh scores back to patients table (best-effort, fire-and-forget)
+      if (scoredPatients.length > 0) {
+        const updates = scoredPatients.map((p: any) =>
+          db.execute(sql`
+            UPDATE patients
+            SET risk_score = ${p.riskScore},
+                risk_level = ${p.riskLevel === "high" ? "high" : p.riskLevel === "medium" ? "medium" : "low"}
+            WHERE id = ${p.id}
+          `)
+        );
+        Promise.all(updates).catch((e: any) => console.error("Risk score bulk update error:", e));
       }
 
       // SDOH screening rate
@@ -3927,16 +3982,15 @@ export async function registerAdminRoutes(app: Express) {
       const consentRate = activePatients.length > 0
         ? Math.round((consentObtained / activePatients.length) * 100) : 0;
 
-      // Top 10 high-risk patients with their programs and care manager
-      const topRiskRaw = [...activePatients]
-        .filter((p: any) => p.riskScore != null)
+      // Top 10 high-risk patients — ranked by freshly computed score
+      const topRiskRaw = [...scoredPatients]
         .sort((a: any, b: any) => (b.riskScore || 0) - (a.riskScore || 0))
         .slice(0, 10)
         .map((p: any) => p.id);
 
       let topRiskPatients: any[] = [];
       if (topRiskRaw.length > 0) {
-        const idInList = sql.join(topRiskRaw.map(id => sql`${id}`), sql`, `);
+        const idInList = sql.join(topRiskRaw.map((id: number) => sql`${id}`), sql`, `);
         const topRows = await db.execute(sql`
           WITH cm_all AS (
             SELECT
@@ -3967,8 +4021,6 @@ export async function registerAdminRoutes(app: Express) {
             p.first_name            AS "firstName",
             p.last_name             AS "lastName",
             p.mrn,
-            p.risk_score            AS "riskScore",
-            p.risk_level            AS "riskLevel",
             p.engagement_score      AS "engagementScore",
             COALESCE(cm.care_manager_name, p.care_manager_name, au.name) AS "careManagerName",
             array_agg(DISTINCT pe.program_type) FILTER (WHERE pe.status = 'enrolled') AS "programTypes"
@@ -3977,20 +4029,28 @@ export async function registerAdminRoutes(app: Express) {
           LEFT JOIN admin_users au ON au.id = p.assigned_care_manager_id
           LEFT JOIN cm_lookup cm ON cm.patient_tc_id = p.thoroughcare_id
           WHERE p.id IN (${idInList})
-          GROUP BY p.id, p.first_name, p.last_name, p.mrn, p.risk_score, p.risk_level, p.engagement_score, p.care_manager_name, au.name, cm.care_manager_name
-          ORDER BY p.risk_score DESC NULLS LAST
+          GROUP BY p.id, p.first_name, p.last_name, p.mrn, p.engagement_score, p.care_manager_name, au.name, cm.care_manager_name
+          ORDER BY p.id
         `);
-        topRiskPatients = (topRows.rows as any[]).map(r => ({
-          id: r.id,
-          firstName: r.firstName,
-          lastName: r.lastName,
-          mrn: r.mrn,
-          riskScore: r.riskScore,
-          riskLevel: r.riskLevel || "low",
-          engagementScore: r.engagementScore,
-          careManagerName: r.careManagerName || null,
-          programTypes: (r.programTypes || []).filter(Boolean),
-        }));
+
+        // Merge freshly computed scores back into top patients
+        const scoreMap = new Map(scoredPatients.map((p: any) => [p.id, p]));
+        topRiskPatients = (topRows.rows as any[])
+          .map(r => {
+            const scored = scoreMap.get(r.id) as any;
+            return {
+              id: r.id,
+              firstName: r.firstName,
+              lastName: r.lastName,
+              mrn: r.mrn,
+              riskScore: scored?.riskScore ?? null,
+              riskLevel: scored?.riskLevel ?? "low",
+              engagementScore: r.engagementScore,
+              careManagerName: r.careManagerName || null,
+              programTypes: (r.programTypes || []).filter(Boolean),
+            };
+          })
+          .sort((a, b) => (b.riskScore || 0) - (a.riskScore || 0));
       }
 
       // Enrollment trend — new enrollments by month (take most recent 6)
