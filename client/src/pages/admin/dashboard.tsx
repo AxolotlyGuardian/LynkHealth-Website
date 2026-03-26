@@ -5360,6 +5360,7 @@ export default function AdminDashboard() {
   const [currentYear, setCurrentYear] = useState(() => new Date().getFullYear());
   const [drilldownTarget, setDrilldownTarget] = useState<DrilldownTarget | null>(null);
   const [drilldownChartPatient, setDrilldownChartPatient] = useState<{ patientId: number; practiceId: number } | null>(null);
+  const [popHealthPatientId, setPopHealthPatientId] = useState<number | null>(null);
 
   const user = getAdminUser();
   const isSuperAdmin = user?.role === "super_admin";
@@ -6429,7 +6430,7 @@ export default function AdminDashboard() {
                 <PopulationHealth
                   apiPath={`/api/admin/population-health${selectedPracticeId !== "all" ? `?practiceId=${selectedPracticeId}` : ""}`}
                   patientLinkBase="/admin"
-                  onOpenPatient={(id) => setPatientChartId(id)}
+                  onOpenPatient={(id) => setPopHealthPatientId(id)}
                 />
               )}
 
@@ -6590,6 +6591,13 @@ export default function AdminDashboard() {
           practiceId={drilldownChartPatient.practiceId}
           patientId={drilldownChartPatient.patientId}
           onBack={() => setDrilldownChartPatient(null)}
+        />
+      )}
+      {popHealthPatientId !== null && (
+        <DrilldownPatientOverlay
+          practiceId={0}
+          patientId={popHealthPatientId}
+          onBack={() => setPopHealthPatientId(null)}
         />
       )}
     </div>
