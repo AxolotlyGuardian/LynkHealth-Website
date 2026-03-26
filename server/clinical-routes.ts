@@ -5439,35 +5439,87 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
     }
   });
 
-  // ============================================================
-  // Patient Needs
-  // ============================================================
-
-  app.get("/api/clinical/patients/:id/needs", ...clinicalAuth, async (req, res) => {
+  // ── COA (Clinical Outcome Analyses) ──────────────────────────────────────
+  app.get("/api/clinical/patients/:id/coas", ...clinicalAuth, async (req: any, res) => {
     try {
       const patientId = parseInt(req.params.id);
-      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
-      const needs = await storage.getPatientNeeds(patientId);
-      res.json(needs);
+      const rows = await storage.getPatientCoas(patientId);
+      res.json(rows);
     } catch (error) {
-      res.status(500).json({ error: "Failed to get patient needs" });
+      res.status(500).json({ error: "Failed to fetch COAs" });
     }
   });
 
-  app.post("/api/clinical/patients/:id/needs", ...clinicalAuth, async (req, res) => {
+  app.post("/api/clinical/patients/:id/coas", ...clinicalAuth, async (req: any, res) => {
     try {
       const patientId = parseInt(req.params.id);
-      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
-      const data = insertPatientNeedSchema.parse({ ...req.body, patientId });
-      const need = await storage.createPatientNeed(data);
-      res.status(201).json(need);
+      const user = req.adminUser;
+      const data = insertPatientCoaSchema.parse({
+        ...req.body,
+        patientId,
+        createdByUserId: user?.id,
+        createdByName: user?.name,
+      });
+      const row = await storage.createPatientCoa(data);
+      res.status(201).json(row);
+    } catch (error) {
+      if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
+      res.status(500).json({ error: "Failed to create COA" });
+    }
+  });
+
+  app.put("/api/clinical/coas/:coaId", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const coaId = parseInt(req.params.coaId);
+      const { id: _id, createdAt: _c, updatedAt: _u, patientId: _p, ...updates } = req.body;
+      const row = await storage.updatePatientCoa(coaId, updates);
+      if (!row) return res.status(404).json({ error: "COA not found" });
+      res.json(row);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to update COA" });
+    }
+  });
+
+  app.delete("/api/clinical/coas/:coaId", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const coaId = parseInt(req.params.coaId);
+      await storage.deletePatientCoa(coaId);
+      res.json({ success: true });
+    } catch (error) {
+      res.status(500).json({ error: "Failed to delete COA" });
+    }
+  });
+
+  // ── Patient Needs ─────────────────────────────────────────────────────────
+  app.get("/api/clinical/patients/:id/needs", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      const rows = await storage.getPatientNeeds(patientId);
+      res.json(rows);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to fetch patient needs" });
+    }
+  });
+
+  app.post("/api/clinical/patients/:id/needs", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      const user = req.adminUser;
+      const data = insertPatientNeedSchema.parse({
+        ...req.body,
+        patientId,
+        createdByUserId: user?.id,
+        createdByName: user?.name,
+      });
+      const row = await storage.createPatientNeed(data);
+      res.status(201).json(row);
     } catch (error) {
       if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
       res.status(500).json({ error: "Failed to create patient need" });
     }
   });
 
-  app.put("/api/clinical/needs/:id", ...clinicalAuth, async (req, res) => {
+  app.put("/api/clinical/needs/:id", ...clinicalAuth, async (req: any, res) => {
     try {
       const id = parseInt(req.params.id);
       const existing = await storage.getPatientNeed(id);
@@ -5488,7 +5540,7 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
     }
   });
 
-  app.delete("/api/clinical/needs/:id", ...clinicalAuth, async (req, res) => {
+  app.delete("/api/clinical/needs/:id", ...clinicalAuth, async (req: any, res) => {
     try {
       const id = parseInt(req.params.id);
       const existing = await storage.getPatientNeed(id);
@@ -5498,63 +5550,6 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
       res.json({ success: true });
     } catch (error) {
       res.status(500).json({ error: "Failed to delete patient need" });
-    }
-  });
-
-  // ============================================================
-  // Clinical Outcome Analyses (COA)
-  // ============================================================
-
-  app.get("/api/clinical/patients/:id/coas", ...clinicalAuth, async (req, res) => {
-    try {
-      const patientId = parseInt(req.params.id);
-      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
-      const analyses = await storage.getClinicalOutcomeAnalyses(patientId);
-      res.json(analyses);
-    } catch (error) {
-      res.status(500).json({ error: "Failed to get clinical outcome analyses" });
-    }
-  });
-
-  app.post("/api/clinical/patients/:id/coas", ...clinicalAuth, async (req, res) => {
-    try {
-      const patientId = parseInt(req.params.id);
-      if (!await verifyPatientPracticeAccess(req, patientId)) return res.status(403).json({ error: "Access denied" });
-      const data = insertClinicalOutcomeAnalysisSchema.parse({ ...req.body, patientId });
-      const analysis = await storage.createClinicalOutcomeAnalysis(data);
-      res.status(201).json(analysis);
-    } catch (error) {
-      if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
-      res.status(500).json({ error: "Failed to create clinical outcome analysis" });
-    }
-  });
-
-  app.put("/api/clinical/coas/:id", ...clinicalAuth, async (req, res) => {
-    try {
-      const id = parseInt(req.params.id);
-      const existing = await storage.getClinicalOutcomeAnalysis(id);
-      if (!existing) return res.status(404).json({ error: "Analysis not found" });
-      if (!await verifyPatientPracticeAccess(req, existing.patientId)) return res.status(403).json({ error: "Access denied" });
-      const updates = updateClinicalOutcomeAnalysisSchema.parse(req.body);
-      const analysis = await storage.updateClinicalOutcomeAnalysis(id, updates);
-      if (!analysis) return res.status(404).json({ error: "Analysis not found" });
-      res.json(analysis);
-    } catch (error) {
-      if (error instanceof z.ZodError) return res.status(400).json({ error: error.errors });
-      res.status(500).json({ error: "Failed to update clinical outcome analysis" });
-    }
-  });
-
-  app.delete("/api/clinical/coas/:id", ...clinicalAuth, async (req, res) => {
-    try {
-      const id = parseInt(req.params.id);
-      const existing = await storage.getClinicalOutcomeAnalysis(id);
-      if (!existing) return res.status(404).json({ error: "Analysis not found" });
-      if (!await verifyPatientPracticeAccess(req, existing.patientId)) return res.status(403).json({ error: "Access denied" });
-      await storage.deleteClinicalOutcomeAnalysis(id);
-      res.json({ success: true });
-    } catch (error) {
-      res.status(500).json({ error: "Failed to delete clinical outcome analysis" });
     }
   });
 
@@ -5649,6 +5644,66 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
       res.json(trend);
     } catch (error) {
       res.status(500).json({ error: "Failed to get vitals trend" });
+    }
+  });
+
+  // ── Health Trends (vitals + labs for charting) ────────────────────────────
+  app.get("/api/clinical/patients/:id/health-trends", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const patientId = parseInt(req.params.id);
+      const vitals = await storage.getPatientVitals(patientId, 200);
+      const labs = await storage.getPatientLabResults(patientId);
+      const meds = await storage.getPatientMedications(patientId);
+
+      const bpPoints: { date: string; systolic: number; diastolic: number }[] = [];
+      const weightPoints: { date: string; value: number }[] = [];
+
+      for (const v of vitals) {
+        const dateStr = v.recordedAt ? new Date(v.recordedAt).toISOString().split("T")[0] : null;
+        if (!dateStr) continue;
+        const vt = v.vitalType.toLowerCase().replace(/ /g, "_");
+        if (vt === "blood_pressure" || vt === "blood pressure") {
+          const m = v.value.match(/(\d+)\s*\/\s*(\d+)/);
+          if (m) {
+            bpPoints.push({ date: dateStr, systolic: parseInt(m[1]), diastolic: parseInt(m[2]) });
+          }
+        } else if (vt === "weight") {
+          const n = parseFloat(v.value);
+          if (!isNaN(n)) weightPoints.push({ date: dateStr, value: n });
+        }
+      }
+
+      const a1cPoints: { date: string; value: number }[] = [];
+      for (const l of labs) {
+        const dateStr = l.date;
+        if (!dateStr) continue;
+        const name = l.name.toLowerCase();
+        if (name.includes("a1c") || name.includes("hemoglobin a1c") || name.includes("hba1c") || name.includes("glycat")) {
+          const m = l.conclusion?.match(/(\d+\.?\d*)/);
+          if (m) a1cPoints.push({ date: dateStr, value: parseFloat(m[1]) });
+        }
+      }
+
+      const medCountByDate: Record<string, number> = {};
+      const activeMeds = meds.filter(m => m.status === "active");
+      if (activeMeds.length > 0 && vitals.length > 0) {
+        const earliest = vitals.reduce((d, v) => {
+          const t = v.recordedAt ? new Date(v.recordedAt).getTime() : Infinity;
+          return t < d ? t : d;
+        }, Date.now());
+        const step = 30 * 24 * 60 * 60 * 1000;
+        for (let t = earliest; t <= Date.now(); t += step) {
+          const d = new Date(t).toISOString().split("T")[0];
+          medCountByDate[d] = activeMeds.length;
+        }
+      }
+
+      const medCountPoints = Object.entries(medCountByDate).map(([date, count]) => ({ date, count }));
+
+      res.json({ bp: bpPoints, weight: weightPoints, a1c: a1cPoints, medCount: medCountPoints });
+    } catch (error) {
+      console.error("[HealthTrends]", error);
+      res.status(500).json({ error: "Failed to fetch health trends" });
     }
   });
 

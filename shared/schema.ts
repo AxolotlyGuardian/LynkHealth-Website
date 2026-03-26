@@ -2613,6 +2613,42 @@ export const insertPatientScoreHistorySchema = createInsertSchema(patientScoreHi
 export type InsertPatientScoreHistory = z.infer<typeof insertPatientScoreHistorySchema>;
 export type PatientScoreHistory = typeof patientScoreHistory.$inferSelect;
 
+// ─── Clinical Outcome Analyses (COA) ─────────────────────────────────────────
+export const COA_OUTCOME_STATUSES = ['pending_action', 'in_progress', 'resolved', 'escalated', 'no_action_needed'] as const;
+export type CoaOutcomeStatus = typeof COA_OUTCOME_STATUSES[number];
+
+export const COA_TYPES = ['medication_review', 'care_gap', 'risk_stratification', 'fall_risk', 'chronic_disease', 'mental_health', 'social_determinants', 'transition_of_care', 'other'] as const;
+export type CoaType = typeof COA_TYPES[number];
+
+export const patientClinicalOutcomeAnalyses = pgTable("patient_clinical_outcome_analyses", {
+  id: serial("id").primaryKey(),
+  patientId: integer("patient_id").notNull(),
+  coaType: text("coa_type").notNull().default("other"),
+  triggerReason: text("trigger_reason"),
+  findings: text("findings"),
+  recommendedActions: text("recommended_actions"),
+  outcomeStatus: text("outcome_status").notNull().default("pending_action"),
+  followUpDate: text("follow_up_date"),
+  createdByUserId: integer("created_by_user_id"),
+  createdByName: text("created_by_name"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export const insertPatientCoaSchema = createInsertSchema(patientClinicalOutcomeAnalyses).omit({
+  id: true, createdAt: true, updatedAt: true,
+});
+export type InsertPatientCoa = z.infer<typeof insertPatientCoaSchema>;
+export type PatientCoa = typeof patientClinicalOutcomeAnalyses.$inferSelect;
+
+// ─── Patient Needs Tracker ────────────────────────────────────────────────────
+export const PATIENT_NEED_STATUSES = ['in_progress', 'fulfilled', 'unfulfilled', 'closed'] as const;
+export type PatientNeedStatus = typeof PATIENT_NEED_STATUSES[number];
+
+export const PATIENT_NEED_TYPES = ['housing', 'food', 'transportation', 'medication_access', 'mental_health', 'social_support', 'financial', 'education', 'employment', 'legal', 'other'] as const;
+export type PatientNeedType = typeof PATIENT_NEED_TYPES[number];
+
 // ============================================================
 // Patient Needs
 // ============================================================
@@ -2687,10 +2723,10 @@ export const COA_ANALYSIS_TYPES = [
 ] as const;
 export type CoaAnalysisType = typeof COA_ANALYSIS_TYPES[number];
 
-export const COA_OUTCOME_STATUSES = [
+export const CLINICAL_OUTCOME_STATUSES = [
   "in_progress", "completed", "pending_follow_up", "escalated", "closed"
 ] as const;
-export type CoaOutcomeStatus = typeof COA_OUTCOME_STATUSES[number];
+export type ClinicalOutcomeStatus = typeof CLINICAL_OUTCOME_STATUSES[number];
 
 export const clinicalOutcomeAnalyses = pgTable("clinical_outcome_analyses", {
   id: serial("id").primaryKey(),
@@ -2715,7 +2751,7 @@ export const insertClinicalOutcomeAnalysisSchema = createInsertSchema(clinicalOu
   updatedAt: true,
 }).extend({
   analysisType: z.enum(COA_ANALYSIS_TYPES),
-  outcomeStatus: z.enum(COA_OUTCOME_STATUSES).optional(),
+  outcomeStatus: z.enum(CLINICAL_OUTCOME_STATUSES).optional(),
 });
 
 export const updateClinicalOutcomeAnalysisSchema = insertClinicalOutcomeAnalysisSchema

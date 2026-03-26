@@ -7,7 +7,7 @@ import { z } from "zod";
 import { queryClient } from "@/lib/queryClient";
 import { adminFetch, getAdminUser } from "@/lib/admin-auth";
 import { useToast } from "@/hooks/use-toast";
-import { ArrowLeft, Heart, Pill, AlertTriangle, Activity, Shield, ClipboardList, Clock, FileText, Plus, Trash2, Edit, Home, Truck, Zap, ShieldAlert, Apple, CheckCircle2, XCircle, HelpCircle, MinusCircle, Save, RefreshCw, ClipboardCheck, ScrollText, UserCheck, MessageSquare, Pin, Send, X, Syringe, FlaskConical, Stethoscope, Scissors, Download, Pencil, ChevronDown, ChevronUp, FolderOpen, Upload, Stamp, NotebookPen, Search, Phone, PhoneOff, Mic, MicOff, PhoneCall, Target, ChevronRight, Calendar, CloudDownload, CreditCard } from "lucide-react";
+import { ArrowLeft, Heart, Pill, AlertTriangle, Activity, Shield, ClipboardList, Clock, FileText, Plus, Trash2, Edit, Home, Truck, Zap, ShieldAlert, Apple, CheckCircle2, XCircle, HelpCircle, MinusCircle, Save, RefreshCw, ClipboardCheck, ScrollText, UserCheck, MessageSquare, Pin, Send, X, Syringe, FlaskConical, Stethoscope, Scissors, Download, Pencil, ChevronDown, ChevronUp, FolderOpen, Upload, Stamp, NotebookPen, Search, Phone, PhoneOff, Mic, MicOff, PhoneCall, Target, ChevronRight, Calendar, CloudDownload, CreditCard, TrendingUp, ClipboardCheck as ClipboardCheckIcon, ListTodo } from "lucide-react";
 import { apiRequest } from "@/lib/queryClient";
 import { useVoice } from "@/components/voice/VoiceProvider";
 import { PatientContactPanel } from "@/components/voice/PatientContactPanel";
@@ -21,8 +21,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import type { Patient, PatientCondition, PatientMedication, PatientAllergy, PatientVital, PatientInsurance, ProgramEnrollment, CarePlan, TimeLog, SdohAssessment, AcpRecord, SmartGoal, PatientScoreHistory } from "@shared/schema";
-import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend } from "recharts";
+import type { Patient, PatientCondition, PatientMedication, PatientAllergy, PatientVital, PatientInsurance, ProgramEnrollment, CarePlan, TimeLog, SdohAssessment, AcpRecord, SmartGoal, PatientScoreHistory, PatientCoa, PatientNeed } from "@shared/schema";
+import { COA_OUTCOME_STATUSES, COA_TYPES, PATIENT_NEED_STATUSES, PATIENT_NEED_TYPES } from "@shared/schema";
+import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, Legend, ReferenceLine, ReferenceArea } from "recharts";
 import { insertPatientConditionSchema, insertPatientMedicationSchema, insertPatientAllergySchema, insertPatientVitalSchema, insertPatientInsuranceSchema, insertProgramEnrollmentSchema, insertTimeLogSchema } from "@shared/schema";
 import { ProceduresTab, ImmunizationsTab, LabResultsTab, ScreeningsTab, ReferralsTab, RpmTab } from "./chart-tabs";
 
@@ -1443,6 +1444,13 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
     onSuccess: () => setCommRiskDismissed(true),
   });
 
+  const { data: coas = [] } = useQuery<PatientCoa[]>({
+    queryKey: ["/api/clinical/patients", id, "coas"],
+    queryFn: () => adminFetch(`/api/clinical/patients/${id}/coas`).then(r => r.json()),
+    enabled: !!id,
+  });
+  const hasPendingCoa = coas.some(c => c.outcomeStatus === "pending_action");
+
   const bannerMutation = useMutation({
     mutationFn: async (notes: string) => {
       const res = await adminFetch(`/api/clinical/patients/${id}/banner-notes`, {
@@ -1496,6 +1504,17 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
               </button>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* ── COA Pending Action Alert Banner ── */}
+      {hasPendingCoa && (
+        <div className="flex items-center gap-3 px-4 py-2.5 rounded-lg border bg-red-50 border-red-200 text-red-800 text-sm">
+          <AlertTriangle className="w-4 h-4 shrink-0 text-red-500" />
+          <span className="flex-1 font-medium">This patient has a Clinical Outcome Analysis requiring action.</span>
+          <button onClick={() => setActiveTab("overview")} className="text-xs underline opacity-80 hover:opacity-100 shrink-0">
+            View COA
+          </button>
         </div>
       )}
 
@@ -1827,6 +1846,7 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
                 { value: "allergies", label: "Allergies", icon: AlertTriangle },
                 { value: "vitals", label: "Vitals", icon: Activity },
                 { value: "insurance", label: "Insurance", icon: Shield },
+                { value: "health-trends", label: "Trends", icon: TrendingUp },
               ].map(({ value, label, icon: Icon }) => (
                 <button
                   key={value}
@@ -1840,7 +1860,7 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
                   <Icon className="w-3.5 h-3.5" />{label}
                 </button>
               ))}
-              <div /><div />
+              <div />
             </div>
           </div>
           {/* Row 2: Programs */}
@@ -1902,7 +1922,13 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
             </div>
           </div>
         </div>
-        <TabsContent value="overview"><OverviewTab patient={patient} id={id} onCallPhone={() => setShowContactPanel(true)} canEdit={canEditOverride !== undefined ? canEditOverride : (() => { const u = getAdminUser(); return u?.role === "super_admin" || u?.id === patient.assignedCareManagerId; })()} /></TabsContent>
+        <TabsContent value="overview">
+          <div className="space-y-4">
+            <OverviewTab patient={patient} id={id} onCallPhone={() => setShowContactPanel(true)} canEdit={canEditOverride !== undefined ? canEditOverride : (() => { const u = getAdminUser(); return u?.role === "super_admin" || u?.id === patient.assignedCareManagerId; })()} />
+            <COASection id={id} />
+            <NeedsTrackerSection id={id} />
+          </div>
+        </TabsContent>
         <TabsContent value="conditions"><ConditionsTab id={id} /></TabsContent>
         <TabsContent value="medications"><MedicationsTab id={id} /></TabsContent>
         <TabsContent value="allergies"><AllergiesTab id={id} /></TabsContent>
@@ -1923,6 +1949,7 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
         <TabsContent value="documents"><DocumentsTab id={id} /></TabsContent>
         <TabsContent value="team-notes"><TeamNotesTab id={id} /></TabsContent>
         <TabsContent value="smart-goals"><SmartGoalsTab id={id} /></TabsContent>
+        <TabsContent value="health-trends"><HealthTrendsTab id={id} /></TabsContent>
       </Tabs>
 
       {/* ── Contact Panel (Call + SMS) ── */}
@@ -3245,6 +3272,650 @@ function TeamNotesTab({ id }: { id: string }) {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+// ─── Health Trends Tab ───────────────────────────────────────────────────────
+
+interface HealthTrendsData {
+  bp: { date: string; systolic: number; diastolic: number }[];
+  weight: { date: string; value: number }[];
+  a1c: { date: string; value: number }[];
+  medCount: { date: string; count: number }[];
+}
+
+function getBpZoneColor(systolic: number, diastolic: number) {
+  if (systolic > 160 || diastolic > 100) return "#ef4444";
+  if (systolic >= 140 || diastolic >= 90) return "#f59e0b";
+  return "#22c55e";
+}
+
+function getA1cZoneColor(value: number) {
+  if (value > 9.0) return "#ef4444";
+  if (value >= 8.0) return "#f59e0b";
+  return "#22c55e";
+}
+
+function TrendChartCard({
+  title,
+  children,
+  isEmpty,
+  emptyMsg,
+}: {
+  title: string;
+  children: React.ReactNode;
+  isEmpty?: boolean;
+  emptyMsg?: string;
+}) {
+  return (
+    <Card className="border shadow-sm">
+      <CardHeader className="pb-2 border-b bg-slate-50/60">
+        <CardTitle className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+          <TrendingUp className="w-4 h-4 text-blue-500" />
+          {title}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="pt-4 pb-2">
+        {isEmpty ? (
+          <div className="h-32 flex items-center justify-center text-slate-400 text-sm italic">
+            {emptyMsg ?? "No data recorded yet."}
+          </div>
+        ) : (
+          children
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function HealthTrendsTab({ id }: { id: string }) {
+  const { data, isLoading } = useQuery<HealthTrendsData>({
+    queryKey: ["/api/clinical/patients", id, "health-trends"],
+    queryFn: () => adminFetch(`/api/clinical/patients/${id}/health-trends`).then(r => r.json()),
+  });
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-16 text-slate-400 text-sm">
+        Loading health trends…
+      </div>
+    );
+  }
+
+  const bp = data?.bp ?? [];
+  const weight = data?.weight ?? [];
+  const a1c = data?.a1c ?? [];
+  const medCount = data?.medCount ?? [];
+
+  const bpSorted = bp.slice().sort((a, b) => a.date.localeCompare(b.date));
+  const weightSorted = weight.slice().sort((a, b) => a.date.localeCompare(b.date));
+  const a1cSorted = a1c.slice().sort((a, b) => a.date.localeCompare(b.date));
+  const medSorted = medCount.slice().sort((a, b) => a.date.localeCompare(b.date));
+
+  const Legend2 = ({ items }: { items: { color: string; label: string }[] }) => (
+    <div className="flex items-center gap-4 mt-2 text-xs text-slate-500">
+      {items.map(it => (
+        <div key={it.label} className="flex items-center gap-1.5">
+          <div className="w-3 h-0.5 rounded" style={{ backgroundColor: it.color }} />
+          {it.label}
+        </div>
+      ))}
+    </div>
+  );
+
+  const ZoneLegend = () => (
+    <div className="flex items-center gap-3 mt-1 text-[11px]">
+      <div className="flex items-center gap-1"><div className="w-2.5 h-2.5 rounded-sm bg-green-100 border border-green-300" />Controlled</div>
+      <div className="flex items-center gap-1"><div className="w-2.5 h-2.5 rounded-sm bg-yellow-100 border border-yellow-300" />Borderline</div>
+      <div className="flex items-center gap-1"><div className="w-2.5 h-2.5 rounded-sm bg-red-100 border border-red-300" />Uncontrolled</div>
+    </div>
+  );
+
+  return (
+    <div className="space-y-6 pt-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-900 flex items-center gap-2">
+            <TrendingUp className="w-5 h-5 text-blue-500" />
+            Health Trends
+          </h2>
+          <p className="text-sm text-slate-500 mt-0.5">Time-series view of key clinical metrics</p>
+        </div>
+      </div>
+
+      {/* Blood Pressure */}
+      <TrendChartCard title="Blood Pressure (mmHg)" isEmpty={bpSorted.length === 0} emptyMsg="No BP readings recorded.">
+        <ReferenceArea y1={0} y2={90} fill="#dcfce7" fillOpacity={0.4} />
+        <ReferenceArea y1={90} y2={100} fill="#fef9c3" fillOpacity={0.5} />
+        <ReferenceArea y1={100} y2={200} fill="#fee2e2" fillOpacity={0.3} />
+        <ZoneLegend />
+        <ResponsiveContainer width="100%" height={200}>
+          <LineChart data={bpSorted} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+            <ReferenceArea y1={0} y2={90} fill="#dcfce7" fillOpacity={0.4} />
+            <ReferenceArea y1={90} y2={100} fill="#fef9c3" fillOpacity={0.5} />
+            <ReferenceArea y1={100} y2={200} fill="#fee2e2" fillOpacity={0.3} />
+            <XAxis dataKey="date" tick={{ fontSize: 10 }} />
+            <YAxis domain={[60, 200]} tick={{ fontSize: 10 }} />
+            <Tooltip formatter={(v: number, name: string) => [`${v} mmHg`, name]} />
+            <Line type="monotone" dataKey="systolic" stroke="#3b82f6" dot={{ r: 3 }} name="Systolic" strokeWidth={2} />
+            <Line type="monotone" dataKey="diastolic" stroke="#8b5cf6" dot={{ r: 3 }} name="Diastolic" strokeWidth={2} strokeDasharray="4 2" />
+          </LineChart>
+        </ResponsiveContainer>
+        <Legend2 items={[{ color: "#3b82f6", label: "Systolic" }, { color: "#8b5cf6", label: "Diastolic" }]} />
+        <p className="text-[11px] text-slate-400 mt-1">Zones: &lt;140/90 = controlled, 140-160/90-100 = borderline, &gt;160/100 = uncontrolled</p>
+      </TrendChartCard>
+
+      {/* A1C */}
+      <TrendChartCard title="HbA1C (%)" isEmpty={a1cSorted.length === 0} emptyMsg="No A1C lab values detected. A1C values are parsed from lab conclusions.">
+        <ZoneLegend />
+        <ResponsiveContainer width="100%" height={200}>
+          <LineChart data={a1cSorted} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+            <ReferenceArea y1={0} y2={8.0} fill="#dcfce7" fillOpacity={0.4} />
+            <ReferenceArea y1={8.0} y2={9.0} fill="#fef9c3" fillOpacity={0.5} />
+            <ReferenceArea y1={9.0} y2={20} fill="#fee2e2" fillOpacity={0.3} />
+            <XAxis dataKey="date" tick={{ fontSize: 10 }} />
+            <YAxis domain={[4, 14]} tick={{ fontSize: 10 }} />
+            <Tooltip formatter={(v: number) => [`${v}%`, "A1C"]} />
+            <Line type="monotone" dataKey="value" stroke="#10b981" dot={(props: any) => {
+              const { cx, cy, payload } = props;
+              const color = getA1cZoneColor(payload.value);
+              return <circle key={`dot-${cx}-${cy}`} cx={cx} cy={cy} r={4} fill={color} stroke="white" strokeWidth={1.5} />;
+            }} name="A1C" strokeWidth={2} />
+            <ReferenceLine y={8.0} stroke="#f59e0b" strokeDasharray="4 2" label={{ value: "8.0", fontSize: 10, fill: "#f59e0b" }} />
+            <ReferenceLine y={9.0} stroke="#ef4444" strokeDasharray="4 2" label={{ value: "9.0", fontSize: 10, fill: "#ef4444" }} />
+          </LineChart>
+        </ResponsiveContainer>
+        <p className="text-[11px] text-slate-400 mt-1">Zones: &lt;8.0 = controlled, 8.0-9.0 = borderline, &gt;9.0 = uncontrolled</p>
+      </TrendChartCard>
+
+      {/* Weight */}
+      <TrendChartCard title="Weight Over Time" isEmpty={weightSorted.length === 0} emptyMsg="No weight readings recorded.">
+        <ResponsiveContainer width="100%" height={200}>
+          <LineChart data={weightSorted} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+            <XAxis dataKey="date" tick={{ fontSize: 10 }} />
+            <YAxis tick={{ fontSize: 10 }} />
+            <Tooltip formatter={(v: number) => [`${v}`, "Weight"]} />
+            <Line type="monotone" dataKey="value" stroke="#f59e0b" dot={{ r: 3 }} name="Weight" strokeWidth={2} />
+          </LineChart>
+        </ResponsiveContainer>
+      </TrendChartCard>
+
+      {/* Medication Count */}
+      <TrendChartCard title="Active Medication Count Over Time" isEmpty={medSorted.length === 0} emptyMsg="No medication history available.">
+        <ResponsiveContainer width="100%" height={180}>
+          <LineChart data={medSorted} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+            <XAxis dataKey="date" tick={{ fontSize: 10 }} />
+            <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
+            <Tooltip formatter={(v: number) => [`${v}`, "Active Meds"]} />
+            <Line type="stepAfter" dataKey="count" stroke="#6366f1" dot={false} name="Med Count" strokeWidth={2} />
+          </LineChart>
+        </ResponsiveContainer>
+      </TrendChartCard>
+    </div>
+  );
+}
+
+// ─── COA Status Config ────────────────────────────────────────────────────────
+
+const COA_STATUS_CONFIG: Record<string, { label: string; color: string }> = {
+  pending_action:    { label: "Pending Action",    color: "bg-red-100 text-red-800 border-red-200" },
+  in_progress:       { label: "In Progress",       color: "bg-blue-100 text-blue-800 border-blue-200" },
+  resolved:          { label: "Resolved",          color: "bg-green-100 text-green-800 border-green-200" },
+  escalated:         { label: "Escalated",         color: "bg-orange-100 text-orange-800 border-orange-200" },
+  no_action_needed:  { label: "No Action Needed",  color: "bg-slate-100 text-slate-600 border-slate-200" },
+};
+
+const COA_TYPE_LABELS: Record<string, string> = {
+  medication_review:    "Medication Review",
+  care_gap:             "Care Gap",
+  risk_stratification:  "Risk Stratification",
+  fall_risk:            "Fall Risk",
+  chronic_disease:      "Chronic Disease",
+  mental_health:        "Mental Health",
+  social_determinants:  "Social Determinants",
+  transition_of_care:   "Transition of Care",
+  other:                "Other",
+};
+
+function COASection({ id }: { id: string }) {
+  const { toast } = useToast();
+  const patientId = parseInt(id);
+  const [expanded, setExpanded] = useState(true);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editing, setEditing] = useState<PatientCoa | null>(null);
+
+  const emptyForm = {
+    coaType: "other",
+    triggerReason: "",
+    findings: "",
+    recommendedActions: "",
+    outcomeStatus: "pending_action",
+    followUpDate: "",
+    notes: "",
+  };
+  const [form, setForm] = useState(emptyForm);
+
+  const { data: coas = [], isLoading } = useQuery<PatientCoa[]>({
+    queryKey: ["/api/clinical/patients", id, "coas"],
+    queryFn: () => adminFetch(`/api/clinical/patients/${id}/coas`).then(r => r.json()),
+  });
+
+  const createMut = useMutation({
+    mutationFn: (body: typeof emptyForm) => apiRequest("POST", `/api/clinical/patients/${id}/coas`, body).then(r => r.json()),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/clinical/patients", id, "coas"] });
+      toast({ title: "COA created" });
+      setDialogOpen(false);
+      setForm(emptyForm);
+    },
+    onError: () => toast({ title: "Failed to create COA", variant: "destructive" }),
+  });
+
+  const updateMut = useMutation({
+    mutationFn: ({ coaId, body }: { coaId: number; body: Partial<typeof emptyForm> }) =>
+      apiRequest("PUT", `/api/clinical/coas/${coaId}`, body).then(r => r.json()),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/clinical/patients", id, "coas"] });
+      toast({ title: "COA updated" });
+      setDialogOpen(false);
+      setEditing(null);
+      setForm(emptyForm);
+    },
+    onError: () => toast({ title: "Failed to update COA", variant: "destructive" }),
+  });
+
+  const deleteMut = useMutation({
+    mutationFn: (coaId: number) => apiRequest("DELETE", `/api/clinical/coas/${coaId}`).then(r => r.json()),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/clinical/patients", id, "coas"] });
+      toast({ title: "COA deleted" });
+    },
+    onError: () => toast({ title: "Failed to delete COA", variant: "destructive" }),
+  });
+
+  function openAdd() {
+    setEditing(null);
+    setForm(emptyForm);
+    setDialogOpen(true);
+  }
+
+  function openEdit(coa: PatientCoa) {
+    setEditing(coa);
+    setForm({
+      coaType: coa.coaType,
+      triggerReason: coa.triggerReason ?? "",
+      findings: coa.findings ?? "",
+      recommendedActions: coa.recommendedActions ?? "",
+      outcomeStatus: coa.outcomeStatus,
+      followUpDate: coa.followUpDate ?? "",
+      notes: coa.notes ?? "",
+    });
+    setDialogOpen(true);
+  }
+
+  function handleSubmit() {
+    if (editing) {
+      updateMut.mutate({ coaId: editing.id, body: form });
+    } else {
+      createMut.mutate(form);
+    }
+  }
+
+  return (
+    <Card className="border shadow-sm">
+      <CardHeader className="pb-3 cursor-pointer" onClick={() => setExpanded(e => !e)}>
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+            <ClipboardCheck className="w-4 h-4 text-violet-500" />
+            Clinical Outcome Analyses
+            {coas.length > 0 && <span className="text-xs bg-slate-100 text-slate-600 px-1.5 rounded-full font-normal">{coas.length}</span>}
+          </CardTitle>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={e => { e.stopPropagation(); openAdd(); }}>
+              <Plus className="w-3 h-3" />Add COA
+            </Button>
+            {expanded ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+          </div>
+        </div>
+      </CardHeader>
+
+      {expanded && (
+        <CardContent className="pt-0">
+          {isLoading && <p className="text-sm text-slate-400 py-4">Loading…</p>}
+          {!isLoading && coas.length === 0 && (
+            <div className="text-center py-6 text-slate-400 text-sm">
+              No clinical outcome analyses recorded yet.
+            </div>
+          )}
+          <div className="space-y-3">
+            {coas.map(coa => {
+              const cfg = COA_STATUS_CONFIG[coa.outcomeStatus] ?? COA_STATUS_CONFIG.pending_action;
+              return (
+                <div key={coa.id} className="border border-slate-200 rounded-lg p-3 bg-white">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap mb-1">
+                        <span className="text-sm font-semibold text-slate-800">{COA_TYPE_LABELS[coa.coaType] ?? coa.coaType}</span>
+                        <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${cfg.color}`}>{cfg.label}</span>
+                        <span className="text-xs text-slate-400">{new Date(coa.createdAt).toLocaleDateString()}</span>
+                      </div>
+                      {coa.triggerReason && <p className="text-xs text-slate-600 mb-1"><span className="font-medium">Trigger:</span> {coa.triggerReason}</p>}
+                      {coa.findings && <p className="text-xs text-slate-600 mb-1"><span className="font-medium">Findings:</span> {coa.findings}</p>}
+                      {coa.recommendedActions && <p className="text-xs text-slate-600 mb-1"><span className="font-medium">Actions:</span> {coa.recommendedActions}</p>}
+                      {coa.followUpDate && <p className="text-xs text-slate-500">Follow-up: {coa.followUpDate}</p>}
+                      {coa.createdByName && <p className="text-xs text-slate-400 mt-1">By {coa.createdByName}</p>}
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={() => openEdit(coa)}>
+                        <Pencil className="w-3.5 h-3.5 text-blue-500" />
+                      </Button>
+                      <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={() => { if (confirm("Delete this COA?")) deleteMut.mutate(coa.id); }}>
+                        <Trash2 className="w-3.5 h-3.5 text-red-400" />
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </CardContent>
+      )}
+
+      <Dialog open={dialogOpen} onOpenChange={open => { setDialogOpen(open); if (!open) { setEditing(null); setForm(emptyForm); } }}>
+        <DialogContent className="sm:max-w-[560px] max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ClipboardCheck className="w-4 h-4 text-violet-500" />
+              {editing ? "Edit COA" : "New Clinical Outcome Analysis"}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Type</label>
+                <Select value={form.coaType} onValueChange={v => setForm(f => ({ ...f, coaType: v }))}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {COA_TYPES.map(t => <SelectItem key={t} value={t}>{COA_TYPE_LABELS[t]}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Status</label>
+                <Select value={form.outcomeStatus} onValueChange={v => setForm(f => ({ ...f, outcomeStatus: v }))}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {COA_OUTCOME_STATUSES.map(s => <SelectItem key={s} value={s}>{COA_STATUS_CONFIG[s]?.label ?? s}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-600">Trigger Reason</label>
+              <Textarea rows={2} value={form.triggerReason} onChange={e => setForm(f => ({ ...f, triggerReason: e.target.value }))} placeholder="What triggered this analysis?" />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-600">Findings</label>
+              <Textarea rows={2} value={form.findings} onChange={e => setForm(f => ({ ...f, findings: e.target.value }))} placeholder="Clinical findings…" />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-600">Recommended Actions</label>
+              <Textarea rows={2} value={form.recommendedActions} onChange={e => setForm(f => ({ ...f, recommendedActions: e.target.value }))} placeholder="What actions are recommended?" />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Follow-up Date</label>
+                <Input type="date" value={form.followUpDate} onChange={e => setForm(f => ({ ...f, followUpDate: e.target.value }))} />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-600">Notes</label>
+              <Textarea rows={2} value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} placeholder="Additional notes…" />
+            </div>
+          </div>
+          <div className="flex justify-end gap-3 pt-2 border-t">
+            <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
+            <Button
+              className="bg-violet-600 hover:bg-violet-700 text-white gap-2"
+              onClick={handleSubmit}
+              disabled={createMut.isPending || updateMut.isPending}
+            >
+              <Save className="w-4 h-4" />
+              {editing ? "Save Changes" : "Create COA"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </Card>
+  );
+}
+
+// ─── Needs Tracker Section ────────────────────────────────────────────────────
+
+const NEED_STATUS_CONFIG: Record<string, { label: string; icon: React.ReactNode; color: string }> = {
+  in_progress: { label: "In Progress", icon: <Clock className="w-4 h-4 text-yellow-500" />, color: "bg-yellow-50 border-yellow-200" },
+  fulfilled:   { label: "Fulfilled",   icon: <CheckCircle2 className="w-4 h-4 text-green-500" />, color: "bg-green-50 border-green-200" },
+  unfulfilled: { label: "Unfulfilled", icon: <XCircle className="w-4 h-4 text-red-500" />, color: "bg-red-50 border-red-200" },
+  closed:      { label: "Closed",      icon: <MinusCircle className="w-4 h-4 text-slate-400" />, color: "bg-slate-50 border-slate-200" },
+};
+
+const NEED_TYPE_LABELS: Record<string, string> = {
+  housing: "Housing", food: "Food", transportation: "Transportation",
+  medication_access: "Medication Access", mental_health: "Mental Health",
+  social_support: "Social Support", financial: "Financial",
+  education: "Education", employment: "Employment", legal: "Legal", other: "Other",
+};
+
+function NeedsTrackerSection({ id }: { id: string }) {
+  const { toast } = useToast();
+  const [expanded, setExpanded] = useState(true);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editing, setEditing] = useState<PatientNeed | null>(null);
+  const [closureNoteRequired, setClosureNoteRequired] = useState(false);
+
+  const emptyForm = {
+    needType: "other",
+    description: "",
+    status: "in_progress",
+    assignedToName: "",
+    closureNote: "",
+  };
+  const [form, setForm] = useState(emptyForm);
+
+  const { data: needs = [], isLoading } = useQuery<PatientNeed[]>({
+    queryKey: ["/api/clinical/patients", id, "needs"],
+    queryFn: () => adminFetch(`/api/clinical/patients/${id}/needs`).then(r => r.json()),
+  });
+
+  const createMut = useMutation({
+    mutationFn: (body: typeof emptyForm) => apiRequest("POST", `/api/clinical/patients/${id}/needs`, body).then(r => r.json()),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/clinical/patients", id, "needs"] });
+      toast({ title: "Need logged" });
+      setDialogOpen(false);
+      setForm(emptyForm);
+    },
+    onError: () => toast({ title: "Failed to log need", variant: "destructive" }),
+  });
+
+  const updateMut = useMutation({
+    mutationFn: ({ needId, body }: { needId: number; body: Partial<typeof emptyForm> }) =>
+      apiRequest("PUT", `/api/clinical/needs/${needId}`, body).then(r => r.json()),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/clinical/patients", id, "needs"] });
+      toast({ title: "Need updated" });
+      setDialogOpen(false);
+      setEditing(null);
+      setForm(emptyForm);
+      setClosureNoteRequired(false);
+    },
+    onError: () => toast({ title: "Failed to update need", variant: "destructive" }),
+  });
+
+  const deleteMut = useMutation({
+    mutationFn: (needId: number) => apiRequest("DELETE", `/api/clinical/needs/${needId}`).then(r => r.json()),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/clinical/patients", id, "needs"] });
+      toast({ title: "Need removed" });
+    },
+    onError: () => toast({ title: "Failed to remove need", variant: "destructive" }),
+  });
+
+  function openAdd() {
+    setEditing(null);
+    setForm(emptyForm);
+    setClosureNoteRequired(false);
+    setDialogOpen(true);
+  }
+
+  function openEdit(need: PatientNeed) {
+    setEditing(need);
+    setForm({
+      needType: need.needType,
+      description: need.description,
+      status: need.status,
+      assignedToName: need.assignedToName ?? "",
+      closureNote: need.closureNote ?? "",
+    });
+    setClosureNoteRequired(need.status === "unfulfilled" || need.status === "closed");
+    setDialogOpen(true);
+  }
+
+  function handleSubmit() {
+    const isClosing = form.status === "unfulfilled" || form.status === "closed";
+    if (isClosing && !form.closureNote.trim()) {
+      toast({ title: "A closure note is required when closing a need as unfulfilled or closed.", variant: "destructive" });
+      return;
+    }
+    if (editing) {
+      updateMut.mutate({ needId: editing.id, body: form });
+    } else {
+      createMut.mutate(form);
+    }
+  }
+
+  const inProgress = needs.filter(n => n.status === "in_progress");
+  const fulfilled = needs.filter(n => n.status === "fulfilled");
+  const unfulfilled = needs.filter(n => n.status === "unfulfilled" || n.status === "closed");
+
+  return (
+    <Card className="border shadow-sm">
+      <CardHeader className="pb-3 cursor-pointer" onClick={() => setExpanded(e => !e)}>
+        <div className="flex items-center justify-between">
+          <CardTitle className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+            <ListTodo className="w-4 h-4 text-teal-500" />
+            Patient Needs
+            {needs.length > 0 && <span className="text-xs bg-slate-100 text-slate-600 px-1.5 rounded-full font-normal">{needs.length}</span>}
+          </CardTitle>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="outline" className="h-7 gap-1 text-xs" onClick={e => { e.stopPropagation(); openAdd(); }}>
+              <Plus className="w-3 h-3" />Log Need
+            </Button>
+            {expanded ? <ChevronUp className="w-4 h-4 text-slate-400" /> : <ChevronDown className="w-4 h-4 text-slate-400" />}
+          </div>
+        </div>
+      </CardHeader>
+
+      {expanded && (
+        <CardContent className="pt-0">
+          {isLoading && <p className="text-sm text-slate-400 py-4">Loading…</p>}
+          {!isLoading && needs.length === 0 && (
+            <div className="text-center py-6 text-slate-400 text-sm">No patient needs recorded yet.</div>
+          )}
+          {!isLoading && needs.length > 0 && (
+            <div className="space-y-2">
+              {needs.map(need => {
+                const cfg = NEED_STATUS_CONFIG[need.status] ?? NEED_STATUS_CONFIG.in_progress;
+                return (
+                  <div key={need.id} className={`border rounded-lg p-3 flex items-start gap-3 ${cfg.color}`}>
+                    <div className="mt-0.5 shrink-0">{cfg.icon}</div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap mb-0.5">
+                        <span className="text-sm font-semibold text-slate-800">{NEED_TYPE_LABELS[need.needType] ?? need.needType}</span>
+                        <span className="text-xs text-slate-500">{cfg.label}</span>
+                        <span className="text-xs text-slate-400">{new Date(need.createdAt).toLocaleDateString()}</span>
+                      </div>
+                      <p className="text-xs text-slate-700 mb-0.5">{need.description}</p>
+                      {need.assignedToName && <p className="text-xs text-slate-500">Assigned: {need.assignedToName}</p>}
+                      {need.closureNote && <p className="text-xs text-slate-500 italic mt-0.5">Note: {need.closureNote}</p>}
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={() => openEdit(need)}>
+                        <Pencil className="w-3.5 h-3.5 text-blue-500" />
+                      </Button>
+                      <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={() => { if (confirm("Remove this need?")) deleteMut.mutate(need.id); }}>
+                        <Trash2 className="w-3.5 h-3.5 text-red-400" />
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      )}
+
+      <Dialog open={dialogOpen} onOpenChange={open => { setDialogOpen(open); if (!open) { setEditing(null); setForm(emptyForm); setClosureNoteRequired(false); } }}>
+        <DialogContent className="sm:max-w-[480px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ListTodo className="w-4 h-4 text-teal-500" />
+              {editing ? "Edit Patient Need" : "Log New Need"}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Need Type</label>
+                <Select value={form.needType} onValueChange={v => setForm(f => ({ ...f, needType: v }))}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {PATIENT_NEED_TYPES.map(t => <SelectItem key={t} value={t}>{NEED_TYPE_LABELS[t]}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-slate-600">Status</label>
+                <Select value={form.status} onValueChange={v => {
+                  setForm(f => ({ ...f, status: v }));
+                  setClosureNoteRequired(v === "unfulfilled" || v === "closed");
+                }}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {PATIENT_NEED_STATUSES.map(s => <SelectItem key={s} value={s}>{NEED_STATUS_CONFIG[s]?.label ?? s}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-600">Description *</label>
+              <Textarea rows={2} value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="Describe the patient need…" />
+            </div>
+            <div className="space-y-1">
+              <label className="text-xs font-semibold text-slate-600">Assigned To</label>
+              <Input value={form.assignedToName} onChange={e => setForm(f => ({ ...f, assignedToName: e.target.value }))} placeholder="Care manager, specialist…" />
+            </div>
+            {closureNoteRequired && (
+              <div className="space-y-1">
+                <label className="text-xs font-semibold text-red-600">Closure Note * (required when unfulfilled/closed)</label>
+                <Textarea rows={2} value={form.closureNote} onChange={e => setForm(f => ({ ...f, closureNote: e.target.value }))} placeholder="Explain why this need is being closed…" />
+              </div>
+            )}
+          </div>
+          <div className="flex justify-end gap-3 pt-2 border-t">
+            <Button variant="outline" onClick={() => setDialogOpen(false)}>Cancel</Button>
+            <Button
+              className="bg-teal-600 hover:bg-teal-700 text-white gap-2"
+              onClick={handleSubmit}
+              disabled={createMut.isPending || updateMut.isPending}
+            >
+              <Save className="w-4 h-4" />
+              {editing ? "Save Changes" : "Log Need"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </Card>
   );
 }
 
