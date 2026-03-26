@@ -3300,22 +3300,21 @@ export async function registerAdminRoutes(app: Express) {
         cptRates[r.code] = Number(r.rate_cents);
       }
 
-      // Load Lynk invoice rates (practice-specific overrides + defaults where practice_id IS NULL)
-      const invoiceRateRows = await db.execute(sql`
-        SELECT cpt_code, invoice_rate_cents, practice_id
-        FROM invoice_rates WHERE effective_year = 2026
+      // Load practice billing settings: Lynk revenue = claimRate × (claimRateTier / 100)
+      const practiceRows = await db.execute(sql`
+        SELECT id, billing_mode, claim_rate_tier FROM practices
       `);
-      // Build lookup: "practiceId:code" for practice-specific, "default:code" for NULL practice
-      const invoiceRates: Record<string, number> = {};
-      for (const r of invoiceRateRows.rows as any[]) {
-        const key = r.practice_id != null ? `${r.practice_id}:${r.cpt_code}` : `default:${r.cpt_code}`;
-        invoiceRates[key] = Number(r.invoice_rate_cents);
+      const practiceBilling: Record<number, { billingMode: string; claimRateTier: number }> = {};
+      for (const r of practiceRows.rows as any[]) {
+        practiceBilling[Number(r.id)] = {
+          billingMode: r.billing_mode || "allowable_claim_rate",
+          claimRateTier: Number(r.claim_rate_tier) || 60,
+        };
       }
-      function getLynkRate(practiceId: number, code: string): number | null {
-        const specific = invoiceRates[`${practiceId}:${code}`];
-        if (specific !== undefined) return specific;
-        const def = invoiceRates[`default:${code}`];
-        return def !== undefined ? def : null;
+      function getLynkRevenue(practiceId: number, claimRateCents: number): number {
+        const p = practiceBilling[practiceId];
+        const pct = p ? p.claimRateTier : 60;
+        return Math.round(claimRateCents * pct / 100);
       }
 
       // Determine month range
@@ -3431,16 +3430,17 @@ export async function registerAdminRoutes(app: Express) {
         let currentLynkRevenueCents = 0;
         const pId = Number(row.practiceId);
         for (const t of thresholds) {
-          if (t.minutes <= minutes) {
-            if (cptRates[t.code] !== undefined) currentBilledValueCents += cptRates[t.code];
-            const lr = getLynkRate(pId, t.code);
-            if (lr !== null) currentLynkRevenueCents += lr;
+          if (t.minutes <= minutes && cptRates[t.code] !== undefined) {
+            const claimCents = cptRates[t.code];
+            currentBilledValueCents += claimCents;
+            currentLynkRevenueCents += getLynkRevenue(pId, claimCents);
           }
         }
-        const nextTierValueCents = nextTierCode && cptRates[nextTierCode] !== undefined
-          ? cptRates[nextTierCode]
-          : null;
-        const nextTierLynkRevenueCents = nextTierCode ? getLynkRate(pId, nextTierCode) : null;
+        const nextTierClaimCents = nextTierCode && cptRates[nextTierCode] !== undefined
+          ? cptRates[nextTierCode] : null;
+        const nextTierValueCents = nextTierClaimCents;
+        const nextTierLynkRevenueCents = nextTierClaimCents !== null
+          ? getLynkRevenue(pId, nextTierClaimCents) : null;
 
         let firstName = "";
         let lastName = "";
