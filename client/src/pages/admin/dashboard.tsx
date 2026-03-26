@@ -2334,7 +2334,7 @@ function AddPracticeDialog({ open, onClose, onSuccess }: { open: boolean; onClos
   const qc = useQueryClient();
   const [step, setStep] = useState<"search" | "review">("search");
   const [query, setQuery] = useState("");
-  const [stateFilter, setStateFilter] = useState("");
+  const [stateFilter, setStateFilter] = useState("all");
   const [searching, setSearching] = useState(false);
   const [results, setResults] = useState<any[]>([]);
   const [searched, setSearched] = useState(false);
@@ -2355,7 +2355,7 @@ function AddPracticeDialog({ open, onClose, onSuccess }: { open: boolean; onClos
     setSearching(true); setSearched(false);
     try {
       const params = new URLSearchParams({ q: query.trim() });
-      if (stateFilter) params.set("state", stateFilter);
+      if (stateFilter && stateFilter !== "all") params.set("state", stateFilter);
       const r = await adminFetch(`/api/admin/npi-lookup?${params.toString()}`);
       const data = await r.json();
       setResults(data.results || []);
@@ -2371,7 +2371,7 @@ function AddPracticeDialog({ open, onClose, onSuccess }: { open: boolean; onClos
   };
 
   const startManual = () => {
-    setForm({ name: query.trim(), npi: "", address: "", city: "", state: stateFilter, zipCode: "", phone: "", specialty: "", status: "active" });
+    setForm({ name: query.trim(), npi: "", address: "", city: "", state: stateFilter === "all" ? "" : stateFilter, zipCode: "", phone: "", specialty: "", status: "active" });
     setStep("review");
   };
 
@@ -2420,7 +2420,7 @@ function AddPracticeDialog({ open, onClose, onSuccess }: { open: boolean; onClos
                   <SelectValue placeholder="State" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">All</SelectItem>
+                  <SelectItem value="all">All</SelectItem>
                   {US_STATES.map(s => <SelectItem key={s} value={s}>{s}</SelectItem>)}
                 </SelectContent>
               </Select>
