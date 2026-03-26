@@ -4224,7 +4224,7 @@ function GeographyReport({ selectedPractice }: { selectedPractice: string }) {
                 )}
               </CardTitle>
               <span className="text-xs text-slate-400 italic">
-                {selectedState ? "Hover cities for details" : "Click a state to zoom in"}
+                {selectedState ? "Scroll to zoom · drag to pan · hover cities" : "Click a state to zoom in"}
               </span>
             </div>
           </CardHeader>
@@ -4334,58 +4334,60 @@ function GeographyReport({ selectedPractice }: { selectedPractice: string }) {
                           projectionConfig={{ center: mapCfg.center, scale: mapCfg.scale }}
                           style={{ width: "100%", height: "100%" }}
                         >
-                          {/* County choropleth */}
-                          <Geographies geography={COUNTIES_GEO_URL}>
-                            {({ geographies }: { geographies: any[] }) =>
-                              geographies
-                                .filter((geo: any) => String(geo.id).padStart(5, "0").startsWith(stateFips))
-                                .map((geo: any) => {
-                                  const cFips = String(geo.id).padStart(5, "0");
-                                  const cData = countyPatients[cFips];
-                                  const cCount = cData?.count ?? 0;
-                                  const fill = cCount > 0 ? countyColorScale(cCount) : "#e8f0fe";
-                                  return (
-                                    <Geography
-                                      key={geo.rsmKey}
-                                      geography={geo}
-                                      fill={fill}
-                                      stroke="#93c5fd"
-                                      strokeWidth={0.5}
-                                      style={{
-                                        default: { outline: "none" },
-                                        hover: { outline: "none", fill: cCount > 0 ? countyColorScale(Math.min(cCount * 1.2, maxCounty)) : "#dbeafe" },
-                                        pressed: { outline: "none" },
-                                      }}
-                                    />
-                                  );
-                                })
-                            }
-                          </Geographies>
-                          {/* City bubble markers */}
-                          {cities.map(city => {
-                            const coordKey = `${city.city}-${city.state}`;
-                            const coords = CITY_COORDS[coordKey];
-                            if (!coords) return null;
-                            const r = 4 + (city.count / maxCity) * 20;
-                            const riskRatio = city.count > 0 ? city.highRisk / city.count : 0;
-                            const fill = riskRatio > 0.3 ? "rgba(239,68,68,0.80)" : riskRatio > 0.15 ? "rgba(245,158,11,0.80)" : "rgba(59,130,246,0.80)";
-                            return (
-                              <Marker key={coordKey} coordinates={coords}>
-                                <circle
-                                  r={r}
-                                  fill={fill}
-                                  stroke="#ffffff"
-                                  strokeWidth={1.5}
-                                  style={{ cursor: "pointer" }}
-                                  onMouseEnter={(evt: React.MouseEvent<SVGCircleElement>) => {
-                                    const rect = (evt.currentTarget as SVGCircleElement).closest("div")?.getBoundingClientRect();
-                                    setHoveredCity({ city: city.city, count: city.count, highRisk: city.highRisk, mediumRisk: city.mediumRisk, x: evt.clientX - (rect?.left ?? 0), y: evt.clientY - (rect?.top ?? 0) });
-                                  }}
-                                  onMouseLeave={() => setHoveredCity(null)}
-                                />
-                              </Marker>
-                            );
-                          })}
+                          <ZoomableGroup center={mapCfg.center} zoom={1} minZoom={1} maxZoom={12}>
+                            {/* County choropleth */}
+                            <Geographies geography={COUNTIES_GEO_URL}>
+                              {({ geographies }: { geographies: any[] }) =>
+                                geographies
+                                  .filter((geo: any) => String(geo.id).padStart(5, "0").startsWith(stateFips))
+                                  .map((geo: any) => {
+                                    const cFips = String(geo.id).padStart(5, "0");
+                                    const cData = countyPatients[cFips];
+                                    const cCount = cData?.count ?? 0;
+                                    const fill = cCount > 0 ? countyColorScale(cCount) : "#e8f0fe";
+                                    return (
+                                      <Geography
+                                        key={geo.rsmKey}
+                                        geography={geo}
+                                        fill={fill}
+                                        stroke="#93c5fd"
+                                        strokeWidth={0.5}
+                                        style={{
+                                          default: { outline: "none" },
+                                          hover: { outline: "none", fill: cCount > 0 ? countyColorScale(Math.min(cCount * 1.2, maxCounty)) : "#dbeafe" },
+                                          pressed: { outline: "none" },
+                                        }}
+                                      />
+                                    );
+                                  })
+                              }
+                            </Geographies>
+                            {/* City bubble markers */}
+                            {cities.map(city => {
+                              const coordKey = `${city.city}-${city.state}`;
+                              const coords = CITY_COORDS[coordKey];
+                              if (!coords) return null;
+                              const r = 4 + (city.count / maxCity) * 20;
+                              const riskRatio = city.count > 0 ? city.highRisk / city.count : 0;
+                              const fill = riskRatio > 0.3 ? "rgba(239,68,68,0.80)" : riskRatio > 0.15 ? "rgba(245,158,11,0.80)" : "rgba(59,130,246,0.80)";
+                              return (
+                                <Marker key={coordKey} coordinates={coords}>
+                                  <circle
+                                    r={r}
+                                    fill={fill}
+                                    stroke="#ffffff"
+                                    strokeWidth={1.5}
+                                    style={{ cursor: "pointer" }}
+                                    onMouseEnter={(evt: React.MouseEvent<SVGCircleElement>) => {
+                                      const rect = (evt.currentTarget as SVGCircleElement).closest("div")?.getBoundingClientRect();
+                                      setHoveredCity({ city: city.city, count: city.count, highRisk: city.highRisk, mediumRisk: city.mediumRisk, x: evt.clientX - (rect?.left ?? 0), y: evt.clientY - (rect?.top ?? 0) });
+                                    }}
+                                    onMouseLeave={() => setHoveredCity(null)}
+                                  />
+                                </Marker>
+                              );
+                            })}
+                          </ZoomableGroup>
                         </ComposableMap>
                         {/* City hover tooltip */}
                         {hoveredCity && (
