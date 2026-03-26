@@ -55,6 +55,7 @@ import ClinicalForms from "@/pages/clinical/forms";
 import ClinicalEraEob from "@/pages/clinical/era-eob";
 import ClinicalEncounters from "@/pages/clinical/encounters";
 import PopulationHealth from "@/pages/clinical/population-health";
+import RpmCoordinator from "@/pages/clinical/rpm-coordinator";
 import CareGapTracking from "@/pages/clinical/care-gap-tracking";
 import OutreachRules from "@/pages/clinical/outreach-rules";
 import AutomationRules from "@/pages/clinical/automation-rules";
@@ -102,6 +103,7 @@ function Router() {
           <Route path="/clinical/era-eob" component={ClinicalEraEob} />
           <Route path="/clinical/encounters" component={ClinicalEncounters} />
           <Route path="/clinical/population-health" component={PopulationHealth} />
+          <Route path="/clinical/rpm-coordinator" component={RpmCoordinator} />
           <Route path="/clinical/care-gap-tracking" component={CareGapTracking} />
           <Route path="/clinical/outreach-rules" component={OutreachRules} />
           <Route path="/clinical/automation-rules" component={AutomationRules} />

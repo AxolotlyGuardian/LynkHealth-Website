@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Users, ClipboardList, LayoutDashboard, LogOut, Home, CheckSquare, Calendar, FileText, FormInput, Building2, FileSpreadsheet, Mic, Globe, Target, Bell, BarChart3, Eye, Phone, MessageSquare, Headphones } from "lucide-react";
+import { Users, ClipboardList, LayoutDashboard, LogOut, Home, CheckSquare, Calendar, FileText, FormInput, Building2, FileSpreadsheet, Mic, Globe, Target, Bell, BarChart3, Eye, Phone, MessageSquare, Headphones, Activity } from "lucide-react";
 import lynkHealthLogo from "@assets/LOGO-Lynk_Health_1749182161866.png";
 import { getAdminUser, hasPermission, clearAdminAuth, adminFetch, updateAdminUser } from "@/lib/admin-auth";
 import TimeTracker from "@/components/clinical/time-tracker";
@@ -83,6 +83,7 @@ const navItems = [
   { label: "Forms", path: "/clinical/forms", icon: FormInput, permission: "VIEW_FORMS" },
   { label: "Encounters", path: "/clinical/encounters", icon: Mic, permission: "VIEW_CLINICAL" },
   { label: "Population Health", path: "/clinical/population-health", icon: Globe, permission: "VIEW_CLINICAL" },
+  { label: "RPM Coordinator", path: "/clinical/rpm-coordinator", icon: Activity, permission: "VIEW_CLINICAL" },
   { label: "Care Gap Tracking", path: "/clinical/care-gap-tracking", icon: Target, permission: "VIEW_CLINICAL" },
   { label: "Alerts Center", path: "/clinical/alerts-center", icon: Bell, permission: "VIEW_CLINICAL", careManagerOnly: true },
   { label: "Analytics", path: "/clinical/analytics", icon: BarChart3, permission: "VIEW_CLINICAL" },

@@ -2550,12 +2550,29 @@ export function registerClinicalRoutes(app: Express) {
         .sort((a: any, b: any) => (b.riskScore || 0) - (a.riskScore || 0))
         .slice(0, 10);
 
-      const topRiskPatients: any[] = [];
+      const topRiskPatients: {
+        id: number;
+        firstName: string;
+        lastName: string;
+        mrn: string;
+        riskScore: number | null;
+        riskLevel: string;
+        engagementScore: number | null;
+        careManagerId: number | null;
+        careManagerName: string | null;
+        location: string | null;
+        programTypes: string[];
+      }[] = [];
       for (const p of topRiskRaw) {
         const enrollments = await storage.getEnrollments(p.id);
         const activePrograms = (enrollments || [])
           .filter((e: any) => e.status === "active")
           .map((e: any) => e.programType);
+        let careManagerName: string | null = null;
+        if (p.assignedCareManagerId) {
+          const cm = await storage.getAdminUserById(p.assignedCareManagerId);
+          careManagerName = cm?.name ?? null;
+        }
         topRiskPatients.push({
           id: p.id,
           firstName: p.firstName,
@@ -2564,6 +2581,9 @@ export function registerClinicalRoutes(app: Express) {
           riskScore: p.riskScore,
           riskLevel: p.riskLevel || "low",
           engagementScore: p.engagementScore,
+          careManagerId: p.assignedCareManagerId ?? null,
+          careManagerName,
+          location: p.location ?? null,
           programTypes: [...new Set(activePrograms)],
         });
       }
@@ -5623,6 +5643,321 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
       res.json({ threshold, count: results.length, patients: results });
     } catch (error) {
       res.status(500).json({ error: "Failed to query polypharmacy patients" });
+    }
+  });
+
+  // ============================================================
+  // Population Health Clinical Outcomes
+  // ============================================================
+
+  app.get("/api/clinical/population-health-clinical", ...clinicalAuth, async (req, res) => {
+    try {
+      const practiceId = getRequestPracticeId(req);
+
+      // Supported query filters
+      const careManagerIdParam = req.query.careManagerId ? parseInt(req.query.careManagerId as string) : null;
+      const programTypeParam = req.query.programType as string | undefined;
+      const dateFromParam = req.query.dateFrom as string | undefined;
+      const dateToParam = req.query.dateTo as string | undefined;
+      const locationParam = req.query.location as string | undefined;
+
+      // If filtering by programType, collect only patientIds enrolled in that program
+      let programPatientIds: Set<number> | null = null;
+      if (programTypeParam && programTypeParam !== "all") {
+        const enrollments = await storage.getEnrollmentsByProgram(programTypeParam, practiceId || undefined);
+        const active = enrollments.filter(e => e.status === "enrolled" || e.status === "active");
+        programPatientIds = new Set(active.map(e => e.patientId));
+      }
+
+      // Get all active patients (use location/department for clinic filter)
+      const { patients: allActivePatients } = await storage.listPatients(
+        practiceId, undefined, 1, 2000, "active",
+        undefined, undefined,
+        locationParam && locationParam !== "all" ? locationParam : undefined
+      );
+
+      // Collect distinct locations for the filter dropdown
+      const allLocations = [...new Set(allActivePatients.map(p => p.location).filter(Boolean))].sort();
+
+      // Apply additional in-memory filters (care manager, program)
+      const activePatients = allActivePatients.filter(p => {
+        if (careManagerIdParam && p.assignedCareManagerId !== careManagerIdParam) return false;
+        if (programPatientIds && !programPatientIds.has(p.id)) return false;
+        return true;
+      });
+
+      // Build a Set of filtered patientIds for consistent polypharmacy scoping
+      const filteredPatientIds = new Set(activePatients.map(p => p.id));
+
+      let bpControlled = 0, bpTotal = 0;
+      let a1cUnder8 = 0, a1cTotal = 0;
+      let totalMedCount = 0, patientsWithMeds = 0;
+      let improving = 0, stable = 0, worsening = 0;
+
+      for (const p of activePatients) {
+        const [conditions, vitals, labs, medications] = await Promise.all([
+          storage.getPatientConditions(p.id),
+          storage.getPatientVitals(p.id, 20),
+          storage.getPatientLabResults(p.id),
+          storage.getPatientMedications(p.id),
+        ]);
+
+        // Medication count (active meds)
+        const activeMeds = medications.filter(m => m.isActive && m.status === "active");
+        if (activeMeds.length > 0) {
+          totalMedCount += activeMeds.length;
+          patientsWithMeds++;
+        }
+
+        // Apply date range filter to vitals if requested
+        const filteredVitals = vitals.filter(v => {
+          if (!dateFromParam && !dateToParam) return true;
+          const rDate = v.recordedAt ? new Date(v.recordedAt) : null;
+          if (!rDate) return false;
+          if (dateFromParam && rDate < new Date(dateFromParam)) return false;
+          if (dateToParam && rDate > new Date(dateToParam + "T23:59:59Z")) return false;
+          return true;
+        });
+
+        // BP control: hypertensive patients (ICD I10-I16) with controlled BP (<140/90)
+        const isHypertensive = conditions.some(c =>
+          c.icdCode && /^I1[0-6]/.test(c.icdCode) && c.status === "active"
+        );
+        if (isHypertensive) {
+          bpTotal++;
+          const bpVitals = filteredVitals.filter(v => v.vitalType === "blood_pressure" && v.bpSystolic && v.bpDiastolic);
+          if (bpVitals.length > 0) {
+            const latest = bpVitals[0];
+            if ((latest.bpSystolic ?? 999) < 140 && (latest.bpDiastolic ?? 999) < 90) {
+              bpControlled++;
+            }
+          }
+        }
+
+        // A1C: diabetic patients (ICD E08-E13) with A1C < 8.0
+        const isDiabetic = conditions.some(c =>
+          c.icdCode && /^E(08|09|10|11|12|13)/.test(c.icdCode) && c.status === "active"
+        );
+        if (isDiabetic) {
+          // Apply date range filter to labs (same semantics as vitals filter)
+          const filteredLabs = labs.filter(l => {
+            if (l.labType !== "a1c" || l.value == null) return false;
+            if (!dateFromParam && !dateToParam) return true;
+            const labDateStr = l.labDate ?? l.recordedDate ?? null;
+            if (!labDateStr) return false;
+            const lDate = new Date(labDateStr);
+            if (dateFromParam && lDate < new Date(dateFromParam)) return false;
+            if (dateToParam && lDate > new Date(dateToParam + "T23:59:59Z")) return false;
+            return true;
+          });
+          if (filteredLabs.length > 0) {
+            a1cTotal++;
+            const sortedLabs = [...filteredLabs].sort((la, lb) => {
+              const da = la.labDate ?? la.recordedDate ?? "";
+              const db = lb.labDate ?? lb.recordedDate ?? "";
+              return db.localeCompare(da);
+            });
+            if ((sortedLabs[0].value ?? 999) < 8.0) a1cUnder8++;
+          }
+        }
+
+        // Trend: compare most recent BP vs earliest BP in window
+        const bpVitals = filteredVitals.filter(v => v.vitalType === "blood_pressure" && v.bpSystolic);
+        if (bpVitals.length >= 2) {
+          const latestSys = bpVitals[0].bpSystolic ?? 0;
+          const olderSys = bpVitals[bpVitals.length - 1].bpSystolic ?? 0;
+          const diff = olderSys - latestSys;
+          if (diff > 5) improving++;
+          else if (diff < -5) worsening++;
+          else stable++;
+        }
+      }
+
+      const avgMedCount = patientsWithMeds > 0 ? Math.round((totalMedCount / patientsWithMeds) * 10) / 10 : 0;
+      const bpControlRate = bpTotal > 0 ? Math.round((bpControlled / bpTotal) * 100) : null;
+      const a1cControlRate = a1cTotal > 0 ? Math.round((a1cUnder8 / a1cTotal) * 100) : null;
+
+      // Polypharmacy count (9+ meds) — consistently scoped to the filtered patient set
+      const allPolypharmacy = await storage.getPatientsWithPolypharmacy(practiceId, 9);
+      const hasActiveFilters = careManagerIdParam != null || programPatientIds != null || (locationParam && locationParam !== "all");
+      const polypharmacyCount = hasActiveFilters
+        ? allPolypharmacy.filter(pp => filteredPatientIds.has(pp.patientId)).length
+        : allPolypharmacy.length;
+
+      res.json({
+        bpControlRate,
+        bpControlled,
+        bpTotal,
+        a1cControlRate,
+        a1cUnder8,
+        a1cTotal,
+        avgMedCount,
+        polypharmacyCount,
+        improving,
+        stable,
+        worsening,
+        totalWithTrend: improving + stable + worsening,
+        availableLocations: allLocations,
+      });
+    } catch (error) {
+      console.error("Population health clinical error:", error);
+      res.status(500).json({ error: "Failed to get clinical outcome data" });
+    }
+  });
+
+  // ============================================================
+  // RPM Coordinator Dashboard
+  // ============================================================
+
+  app.get("/api/clinical/rpm-coordinator", ...clinicalAuth, async (req, res) => {
+    try {
+      const practiceId = getRequestPracticeId(req);
+
+      // Get all RPM enrollments for this practice
+      const rpmEnrollments = await storage.getEnrollmentsByProgram("RPM", practiceId || undefined);
+      const activeEnrollments = rpmEnrollments.filter(e => e.status === "enrolled" || e.status === "active");
+
+      const now = new Date();
+      const results: {
+        patientId: number;
+        firstName: string;
+        lastName: string;
+        mrn: string | null;
+        dob: string | null;
+        careManagerName: string | null;
+        clinicName: string | null;
+        enrollmentId: number;
+        enrolledAt: Date;
+        latestBpSystolic: number | null;
+        latestBpDiastolic: number | null;
+        latestReadingAt: Date | null;
+        withinLast24h: boolean;
+        withinLast48h: boolean;
+        withinLast7d: boolean;
+        controlStatus: "controlled" | "poorly_controlled" | "needs_followup";
+        trend: "improving" | "stable" | "worsening";
+      }[] = [];
+
+      for (const enrollment of activeEnrollments) {
+        const patient = await storage.getPatient(enrollment.patientId);
+        if (!patient) continue;
+
+        const vitals = await storage.getPatientVitals(enrollment.patientId, 30);
+        const bpVitals = vitals.filter(v => v.vitalType === "blood_pressure" && v.bpSystolic != null && v.bpDiastolic != null);
+
+        const latestVital = vitals.length > 0 ? vitals[0] : null;
+        const latestBp = bpVitals.length > 0 ? bpVitals[0] : null;
+
+        // Reading recency
+        const lastReadingAt = latestVital ? new Date(latestVital.recordedAt) : null;
+        const hoursSinceReading = lastReadingAt ? (now.getTime() - lastReadingAt.getTime()) / (1000 * 60 * 60) : null;
+        const withinLast24h = hoursSinceReading != null && hoursSinceReading <= 24;
+        const withinLast48h = hoursSinceReading != null && hoursSinceReading <= 48;
+        const withinLast7d = hoursSinceReading != null && hoursSinceReading <= 168;
+
+        // Control status from latest BP reading
+        // If there is no BP reading at all (regardless of other vitals), patient needs follow-up
+        let controlStatus: "controlled" | "poorly_controlled" | "needs_followup";
+        if (!latestBp || latestBp.bpSystolic == null || latestBp.bpDiastolic == null) {
+          controlStatus = "needs_followup";
+        } else if (latestBp.bpSystolic >= 160 || latestBp.bpDiastolic >= 100) {
+          controlStatus = "needs_followup";
+        } else if (latestBp.bpSystolic >= 140 || latestBp.bpDiastolic >= 90) {
+          controlStatus = "poorly_controlled";
+        } else {
+          controlStatus = "controlled";
+        }
+
+        // Trend over BP readings (30-day window)
+        let trend: "improving" | "stable" | "worsening" = "stable";
+        if (bpVitals.length >= 2) {
+          const latestSys = bpVitals[0].bpSystolic ?? 0;
+          const olderSys = bpVitals[bpVitals.length - 1].bpSystolic ?? 0;
+          const diff = olderSys - latestSys;
+          if (diff > 5) trend = "improving";
+          else if (diff < -5) trend = "worsening";
+        }
+
+        // Care manager name — prefer the stored field on patient, fall back to enrollment CM
+        let careManagerName: string | null = patient.careManagerName ?? null;
+        if (!careManagerName && enrollment.assignedCareManagerId) {
+          const cm = await storage.getAdminUserById(enrollment.assignedCareManagerId);
+          if (cm) careManagerName = cm.name;
+        }
+
+        results.push({
+          patientId: patient.id,
+          firstName: patient.firstName,
+          lastName: patient.lastName,
+          mrn: patient.mrn ?? null,
+          dob: patient.dateOfBirth ?? null,
+          careManagerName,
+          clinicName: patient.location ?? null,
+          enrollmentId: enrollment.id,
+          enrolledAt: enrollment.enrolledAt,
+          latestBpSystolic: latestBp?.bpSystolic ?? null,
+          latestBpDiastolic: latestBp?.bpDiastolic ?? null,
+          latestReadingAt: latestVital?.recordedAt ?? null,
+          withinLast24h,
+          withinLast48h,
+          withinLast7d,
+          controlStatus,
+          trend,
+        });
+      }
+
+      // Sort: needs_followup first, then poorly_controlled, then controlled
+      const statusOrder: Record<string, number> = { needs_followup: 0, poorly_controlled: 1, controlled: 2 };
+      results.sort((a, b) => (statusOrder[a.controlStatus] ?? 0) - (statusOrder[b.controlStatus] ?? 0));
+
+      res.json({ patients: results, total: results.length });
+    } catch (error) {
+      console.error("RPM coordinator error:", error);
+      res.status(500).json({ error: "Failed to get RPM coordinator data" });
+    }
+  });
+
+  // Flag for CM or Provider (RPM quick actions)
+  app.post("/api/clinical/rpm-coordinator/flag", ...clinicalAuth, async (req, res) => {
+    try {
+      const { patientId, flagType, note } = req.body;
+      if (!patientId || !flagType) return res.status(400).json({ error: "patientId and flagType required" });
+      if (!["cm", "provider"].includes(flagType)) return res.status(400).json({ error: "flagType must be 'cm' or 'provider'" });
+
+      // Enforce practice-scoped access: patient must belong to the current user's practice
+      if (!await verifyPatientPracticeAccess(req, patientId)) {
+        return res.status(403).json({ error: "Access denied: patient is not in your practice" });
+      }
+
+      const patient = await storage.getPatient(patientId);
+      if (!patient) return res.status(404).json({ error: "Patient not found" });
+
+      const currentUser = (req as any).adminUser;
+
+      const taskData: z.infer<typeof insertClinicalTaskSchema> = {
+        patientId,
+        title: flagType === "cm"
+          ? `RPM Alert: Flag for Care Manager — ${patient.firstName} ${patient.lastName}`
+          : `RPM Alert: Flag for Provider Review — ${patient.firstName} ${patient.lastName}`,
+        description: (note as string | undefined) || (flagType === "cm"
+          ? "Patient flagged for care manager review via RPM Coordinator dashboard."
+          : "Patient flagged for provider follow-up via RPM Coordinator dashboard. Action: review recent RPM readings."),
+        status: "pending",
+        priority: "high",
+        source: "rpm_coordinator",
+        assignedTo: flagType === "cm" ? (patient.assignedCareManagerId ?? null) : null,
+        createdBy: currentUser?.id ?? 0,
+        dueDate: null,
+        completedAt: null,
+        careGapMeasureId: null,
+        isAdminTask: false,
+      };
+
+      const task = await storage.createTask(taskData);
+      res.json({ success: true, taskId: task.id });
+    } catch (error) {
+      console.error("RPM flag error:", error);
+      res.status(500).json({ error: "Failed to create flag" });
     }
   });
 
