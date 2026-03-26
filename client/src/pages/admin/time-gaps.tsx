@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Clock, Timer, AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight,
-  Search, ArrowUpDown, TrendingUp, Users, Zap, ExternalLink, ChevronDown, ChevronRight as ChevronRightIcon,
+  Search, ArrowUpDown, TrendingUp, Users, Zap, ChevronDown, ChevronRight as ChevronRightIcon,
   DollarSign, TrendingDown,
 } from "lucide-react";
 
@@ -544,7 +544,6 @@ export default function TimeGapsPage({ practices, onNavigateToPatient, effective
                         <div className="text-[10px] text-slate-400 font-normal">current · +next tier</div>
                       </th>
                     )}
-                    <th className="px-3 py-2.5" />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -562,22 +561,28 @@ export default function TimeGapsPage({ practices, onNavigateToPatient, effective
                       <tr className={`hover:bg-slate-50 transition-colors ${cfg.rowClass}`}>
                         {/* Patient */}
                         <td className="px-4 py-3">
-                          <button
-                            className="flex items-start gap-1.5 text-left w-full group"
-                            onClick={() => toggleExpand(rowKey)}
-                          >
-                            <span className="mt-0.5 shrink-0 text-slate-400 group-hover:text-slate-600 transition-colors">
+                          <div className="flex items-start gap-1.5">
+                            <button
+                              className="mt-0.5 shrink-0 text-slate-400 hover:text-slate-600 transition-colors"
+                              onClick={() => toggleExpand(rowKey)}
+                              aria-label={isExpanded ? "Collapse" : "Expand"}
+                            >
                               {isExpanded
                                 ? <ChevronDown className="h-3.5 w-3.5" />
                                 : <ChevronRightIcon className="h-3.5 w-3.5" />}
-                            </span>
+                            </button>
                             <span>
-                              <div className="font-medium text-slate-900 text-sm group-hover:text-blue-700 transition-colors">{row.patientName}</div>
+                              <button
+                                className="font-medium text-slate-900 text-sm hover:text-blue-700 transition-colors text-left"
+                                onClick={() => onNavigateToPatient && onNavigateToPatient(row.patientId)}
+                              >
+                                {row.patientName}
+                              </button>
                               <div className="text-xs text-slate-400 mt-0.5">
                                 Last: {row.lastLogDate || "—"} · {row.entryCount} {row.entryCount === 1 ? "entry" : "entries"}
                               </div>
                             </span>
-                          </button>
+                          </div>
                         </td>
 
                         {/* Practice */}
@@ -675,27 +680,13 @@ export default function TimeGapsPage({ practices, onNavigateToPatient, effective
                           </td>
                         )}
 
-                        {/* Actions */}
-                        <td className="px-3 py-3 text-right">
-                          {onNavigateToPatient && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-7 px-2 text-xs text-blue-600 hover:text-blue-800 hover:bg-blue-50"
-                              onClick={() => onNavigateToPatient(row.patientId)}
-                            >
-                              <ExternalLink className="h-3.5 w-3.5 mr-1" />
-                              View
-                            </Button>
-                          )}
-                        </td>
                       </tr>
                       {isExpanded && (
                         <ExpandedEntriesRow
                           patientId={row.patientId}
                           month={selectedMonth}
                           programType={row.programType}
-                          colSpan={showBilling ? 9 : 8}
+                          colSpan={showBilling ? 8 : 7}
                         />
                       )}
                       </Fragment>
