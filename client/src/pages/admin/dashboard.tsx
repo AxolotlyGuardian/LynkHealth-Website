@@ -37,7 +37,7 @@ import {
   HeartPulse,
 } from "lucide-react";
 import type { ProgramSnapshot, Practice, ContactInquiry, RevenueSnapshot, RevenueByCode, CptBillingCode } from "@shared/schema";
-import { DollarSign, TrendingUp, Receipt, Pencil, Check, Trash2, Plus, ChevronDown, ChevronUp, Download, BarChart3, FileCheck, Eye, Clock, CircleCheck, CircleX, Users, Upload, FileSpreadsheet, ArrowUpDown, AlertTriangle, UserCog, Info, Settings, Flag, CalendarDays, Phone, PlusCircle, Star, Hospital, ShieldAlert, Timer } from "lucide-react";
+import { DollarSign, TrendingUp, Receipt, Pencil, Check, Trash2, Plus, ChevronDown, ChevronUp, Download, BarChart3, FileCheck, Eye, Clock, CircleCheck, CircleX, Users, Upload, FileSpreadsheet, ArrowUpDown, AlertTriangle, UserCog, Info, Settings, Flag, CalendarDays, Phone, PlusCircle, Star, Hospital, ShieldAlert, Timer, UserCheck, TrendingDown } from "lucide-react";
 import UserManagement from "@/pages/clinical/users";
 import { ClinicProfileDetail } from "@/pages/clinical/clinic-profile";
 import ClinicalAdminReports from "@/pages/clinical/admin-reports";
@@ -3975,7 +3975,7 @@ function BillingCodesTab() {
 }
 
 function AnalyticsTab({ selectedMonth, currentYear, selectedPractice, selectedDepartment = "all" }: { selectedMonth: string; currentYear: number; selectedPractice: string; selectedDepartment?: string | "all" }) {
-  const [reportTab, setReportTab] = useState<"revenue" | "staff" | "patients" | "programs" | "practices" | "time">("revenue");
+  const [reportTab, setReportTab] = useState<"revenue" | "staff" | "patients" | "programs" | "practices" | "time" | "care-managers">("revenue");
 
   const reportTabs = [
     { id: "revenue" as const, label: "Revenue", icon: DollarSign },
@@ -3984,6 +3984,7 @@ function AnalyticsTab({ selectedMonth, currentYear, selectedPractice, selectedDe
     { id: "programs" as const, label: "Programs", icon: Activity },
     { id: "practices" as const, label: "Practices", icon: Building2 },
     { id: "time" as const, label: "Time Analysis", icon: Clock },
+    { id: "care-managers" as const, label: "Care Managers", icon: UserCheck },
   ];
 
   return (
@@ -4012,6 +4013,7 @@ function AnalyticsTab({ selectedMonth, currentYear, selectedPractice, selectedDe
       {reportTab === "programs" && <ProgramPerformanceReport selectedPractice={selectedPractice} selectedDepartment={selectedDepartment} />}
       {reportTab === "practices" && <PracticeDeepDiveReport selectedMonth={selectedMonth} currentYear={currentYear} />}
       {reportTab === "time" && <TimeDistributionReport selectedMonth={selectedMonth} currentYear={currentYear} selectedPractice={selectedPractice} selectedDepartment={selectedDepartment} />}
+      {reportTab === "care-managers" && <CareManagerPerformanceReport selectedMonth={selectedMonth} selectedPractice={selectedPractice} />}
     </div>
   );
 }
@@ -4750,6 +4752,225 @@ function TimeDistributionReport({ selectedMonth, currentYear, selectedPractice, 
                   </tr>
                 ))}
               </tbody>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+function CareManagerPerformanceReport({ selectedMonth, selectedPractice }: { selectedMonth: string; selectedPractice: string }) {
+  const [data, setData] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [sortKey, setSortKey] = useState<string>("capturedLynkCents");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+
+  useEffect(() => {
+    const load = async () => {
+      setLoading(true);
+      try {
+        const practiceParam = selectedPractice !== "all" ? `&practiceId=${selectedPractice}` : "";
+        const res = await adminFetch(`/api/admin/analytics/care-managers?month=${selectedMonth}${practiceParam}`);
+        if (res.ok) setData(await res.json());
+      } catch {}
+      setLoading(false);
+    };
+    load();
+  }, [selectedMonth, selectedPractice]);
+
+  function toggleSort(key: string) {
+    if (sortKey === key) setSortDir(d => d === "asc" ? "desc" : "asc");
+    else { setSortKey(key); setSortDir("desc"); }
+  }
+
+  const fmtDollars = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+
+  if (loading) return <div className="flex items-center justify-center py-12 text-slate-500"><Loader2 className="w-5 h-5 animate-spin mr-2" />Loading care manager data…</div>;
+  if (!data?.careManagers?.length) return <p className="text-sm text-slate-500 py-8 text-center">No care manager data for this period.</p>;
+
+  const cms: any[] = [...data.careManagers].sort((a, b) => {
+    const va = a[sortKey] ?? 0;
+    const vb = b[sortKey] ?? 0;
+    const cmp = typeof va === "string" ? va.localeCompare(vb) : va - vb;
+    return sortDir === "asc" ? cmp : -cmp;
+  });
+
+  const totals = cms.reduce((acc, cm) => ({
+    patients: acc.patients + cm.patientCount,
+    entries: acc.entries + cm.programEntries,
+    captured: acc.captured + cm.capturedLynkCents,
+    atRisk: acc.atRisk + cm.atRiskLynkCents,
+    critical: acc.critical + cm.critical,
+    warning: acc.warning + cm.warning,
+    complete: acc.complete + cm.complete,
+  }), { patients: 0, entries: 0, captured: 0, atRisk: 0, critical: 0, warning: 0, complete: 0 });
+
+  const totalEfficiency = totals.captured + totals.atRisk > 0
+    ? Math.round(totals.captured / (totals.captured + totals.atRisk) * 100) : 100;
+
+  function SortTh({ label, k, right = false }: { label: string; k: string; right?: boolean }) {
+    return (
+      <th
+        className={`py-2.5 px-3 text-xs font-semibold text-slate-500 cursor-pointer select-none whitespace-nowrap ${right ? "text-right" : "text-left"}`}
+        onClick={() => toggleSort(k)}
+      >
+        <span className="inline-flex items-center gap-1">
+          {label}
+          <ArrowUpDown className={`w-3 h-3 ${sortKey === k ? "text-blue-600" : "text-slate-300"}`} />
+        </span>
+      </th>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      {/* Summary KPI bar */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+        <Card className="border-slate-200">
+          <CardContent className="p-4">
+            <p className="text-xs text-slate-500 mb-0.5">Total Captured (Lynk)</p>
+            <p className="text-xl font-bold text-violet-700">{fmtDollars(totals.captured)}</p>
+            <p className="text-xs text-slate-400">{cms.length} care managers</p>
+          </CardContent>
+        </Card>
+        <Card className="border-slate-200">
+          <CardContent className="p-4">
+            <p className="text-xs text-slate-500 mb-0.5">At-Risk Revenue (≤15 min)</p>
+            <p className="text-xl font-bold text-rose-600">{fmtDollars(totals.atRisk)}</p>
+            <p className="text-xs text-slate-400">{totals.warning + totals.critical} patients close to tier</p>
+          </CardContent>
+        </Card>
+        <Card className="border-slate-200">
+          <CardContent className="p-4">
+            <p className="text-xs text-slate-500 mb-0.5">Overall Efficiency</p>
+            <p className="text-xl font-bold text-emerald-600">{totalEfficiency}%</p>
+            <p className="text-xs text-slate-400">Captured ÷ (Captured + At-Risk)</p>
+          </CardContent>
+        </Card>
+        <Card className="border-slate-200">
+          <CardContent className="p-4">
+            <p className="text-xs text-slate-500 mb-0.5">Ready to Bill Now (≤5 min)</p>
+            <p className="text-xl font-bold text-red-600">{totals.critical}</p>
+            <p className="text-xs text-slate-400">patients across all managers</p>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Efficiency bar overview */}
+      <Card className="border-slate-200">
+        <CardHeader className="pb-2 pt-4 px-4">
+          <CardTitle className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+            <TrendingDown className="w-4 h-4 text-rose-500" />
+            Revenue Efficiency by Care Manager
+            <span className="text-xs font-normal text-slate-400 ml-1">— Captured ÷ (Captured + At-Risk). Higher is better.</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="px-4 pb-4 space-y-2.5">
+          {[...cms].sort((a, b) => a.efficiencyPct - b.efficiencyPct).map((cm) => (
+            <div key={cm.name} className="flex items-center gap-3">
+              <span className="text-xs text-slate-600 w-40 shrink-0 truncate">{cm.name}</span>
+              <div className="flex-1 bg-slate-100 rounded-full h-2 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all ${cm.efficiencyPct >= 80 ? "bg-emerald-500" : cm.efficiencyPct >= 60 ? "bg-amber-400" : "bg-rose-500"}`}
+                  style={{ width: `${cm.efficiencyPct}%` }}
+                />
+              </div>
+              <span className={`text-xs font-semibold w-10 text-right tabular-nums ${cm.efficiencyPct >= 80 ? "text-emerald-600" : cm.efficiencyPct >= 60 ? "text-amber-600" : "text-rose-600"}`}>
+                {cm.efficiencyPct}%
+              </span>
+              <span className="text-xs text-slate-400 w-24 text-right tabular-nums hidden xl:block">
+                {fmtDollars(cm.atRiskLynkCents)} at risk
+              </span>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      {/* Detailed sortable table */}
+      <Card className="border-slate-200 shadow-sm">
+        <CardHeader className="pb-2 pt-4 px-4">
+          <CardTitle className="text-sm font-semibold text-slate-700">Detailed Performance Table</CardTitle>
+          <p className="text-xs text-slate-400 mt-0.5">Click column headers to sort. Data reflects {selectedMonth}.</p>
+        </CardHeader>
+        <CardContent className="p-0">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-100 bg-slate-50">
+                  <SortTh label="Care Manager" k="name" />
+                  <SortTh label="Patients" k="patientCount" right />
+                  <SortTh label="Programs" k="programEntries" right />
+                  <SortTh label="Avg Min" k="avgMinutes" right />
+                  <SortTh label="Fully Billed" k="completionRate" right />
+                  <SortTh label="≤5 min" k="critical" right />
+                  <SortTh label="≤15 min" k="warning" right />
+                  <SortTh label="Captured (Lynk)" k="capturedLynkCents" right />
+                  <SortTh label="At-Risk (Lynk)" k="atRiskLynkCents" right />
+                  <SortTh label="Efficiency %" k="efficiencyPct" right />
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-50">
+                {cms.map((cm) => (
+                  <tr key={cm.name} className="hover:bg-slate-50 transition-colors">
+                    <td className="py-3 px-3">
+                      <div className="flex items-center gap-2">
+                        <div className="w-7 h-7 rounded-full bg-blue-100 flex items-center justify-center shrink-0">
+                          <span className="text-[10px] font-bold text-blue-700">{cm.name.split(" ").map((n: string) => n[0]).join("").slice(0, 2)}</span>
+                        </div>
+                        <span className="font-medium text-slate-800 text-sm">{cm.name}</span>
+                      </div>
+                    </td>
+                    <td className="py-3 px-3 text-right tabular-nums text-slate-700">{cm.patientCount}</td>
+                    <td className="py-3 px-3 text-right tabular-nums text-slate-500">{cm.programEntries}</td>
+                    <td className="py-3 px-3 text-right tabular-nums text-slate-600">{cm.avgMinutes} min</td>
+                    <td className="py-3 px-3 text-right">
+                      <span className={`text-xs font-semibold tabular-nums ${cm.completionRate >= 50 ? "text-emerald-600" : "text-slate-500"}`}>
+                        {cm.complete} <span className="font-normal text-slate-400">({cm.completionRate}%)</span>
+                      </span>
+                    </td>
+                    <td className="py-3 px-3 text-right">
+                      {cm.critical > 0
+                        ? <span className="text-xs font-bold text-red-600 bg-red-50 px-1.5 py-0.5 rounded">{cm.critical}</span>
+                        : <span className="text-xs text-slate-300">—</span>}
+                    </td>
+                    <td className="py-3 px-3 text-right">
+                      {cm.warning > 0
+                        ? <span className="text-xs font-semibold text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded">{cm.warning}</span>
+                        : <span className="text-xs text-slate-300">—</span>}
+                    </td>
+                    <td className="py-3 px-3 text-right tabular-nums font-semibold text-violet-700">{fmtDollars(cm.capturedLynkCents)}</td>
+                    <td className="py-3 px-3 text-right tabular-nums font-semibold text-rose-600">{fmtDollars(cm.atRiskLynkCents)}</td>
+                    <td className="py-3 px-3 text-right">
+                      <div className="flex items-center justify-end gap-2">
+                        <div className="w-16 bg-slate-100 rounded-full h-1.5 overflow-hidden hidden lg:block">
+                          <div
+                            className={`h-full rounded-full ${cm.efficiencyPct >= 80 ? "bg-emerald-500" : cm.efficiencyPct >= 60 ? "bg-amber-400" : "bg-rose-500"}`}
+                            style={{ width: `${cm.efficiencyPct}%` }}
+                          />
+                        </div>
+                        <span className={`text-xs font-bold tabular-nums ${cm.efficiencyPct >= 80 ? "text-emerald-600" : cm.efficiencyPct >= 60 ? "text-amber-600" : "text-rose-600"}`}>
+                          {cm.efficiencyPct}%
+                        </span>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot>
+                <tr className="border-t-2 border-slate-200 bg-slate-50 font-semibold">
+                  <td className="py-2.5 px-3 text-xs text-slate-600">TOTAL</td>
+                  <td className="py-2.5 px-3 text-right text-xs tabular-nums text-slate-700">{totals.patients}</td>
+                  <td className="py-2.5 px-3 text-right text-xs tabular-nums text-slate-500">{totals.entries}</td>
+                  <td className="py-2.5 px-3 text-right text-xs text-slate-400">—</td>
+                  <td className="py-2.5 px-3 text-right text-xs text-slate-500">{totals.complete}</td>
+                  <td className="py-2.5 px-3 text-right text-xs text-red-600">{totals.critical}</td>
+                  <td className="py-2.5 px-3 text-right text-xs text-amber-600">{totals.warning}</td>
+                  <td className="py-2.5 px-3 text-right text-xs font-bold text-violet-700">{fmtDollars(totals.captured)}</td>
+                  <td className="py-2.5 px-3 text-right text-xs font-bold text-rose-600">{fmtDollars(totals.atRisk)}</td>
+                  <td className="py-2.5 px-3 text-right text-xs font-bold text-emerald-600">{totalEfficiency}%</td>
+                </tr>
+              </tfoot>
             </table>
           </div>
         </CardContent>

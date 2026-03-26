@@ -3512,6 +3512,154 @@ export async function registerAdminRoutes(app: Express) {
     }
   });
 
+  // Care Manager Performance Analytics
+  app.get("/api/admin/analytics/care-managers", adminAuth, async (req, res) => {
+    try {
+      const { month, practiceId } = req.query;
+      const { CMS_BILLING_RULES } = await import("@shared/cms-billing-rules");
+
+      let monthStr: string;
+      if (month && typeof month === "string" && /^\d{4}-\d{2}$/.test(month)) {
+        monthStr = month;
+      } else {
+        const now = new Date();
+        monthStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+      }
+      const [year, mon] = monthStr.split("-").map(Number);
+      const MONTH_ABBRS = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+      const monthAbbr = MONTH_ABBRS[mon - 1];
+
+      // CPT rates
+      const cptRateRows = await db.execute(sql`
+        SELECT code, rate_cents FROM cpt_billing_codes WHERE effective_year = 2026 AND is_active = 1
+      `);
+      const cptRates: Record<string, number> = {};
+      for (const r of cptRateRows.rows as any[]) cptRates[r.code] = Number(r.rate_cents);
+
+      // Practice billing settings
+      const practiceRows = await db.execute(sql`SELECT id, claim_rate_tier FROM practices`);
+      const practiceTier: Record<number, number> = {};
+      for (const r of practiceRows.rows as any[]) practiceTier[Number(r.id)] = Number(r.claim_rate_tier) || 60;
+
+      function getLynk(pId: number, cents: number) { return Math.round(cents * (practiceTier[pId] ?? 60) / 100); }
+
+      // Thresholds helper
+      function computeThresholds(program: string): Array<{ minutes: number; code: string }> {
+        const rules = CMS_BILLING_RULES[program?.toUpperCase()];
+        if (!rules || rules.billingType !== "time_based") return [];
+        const out: Array<{ minutes: number; code: string }> = [];
+        for (const tier of rules.tiers) {
+          if (!tier.isAddOn) {
+            out.push({ minutes: tier.minuteThreshold, code: tier.code });
+          } else {
+            const max = tier.maxPerMonth !== null ? tier.maxPerMonth : 5;
+            for (let i = 0; i < max; i++) out.push({ minutes: tier.minuteThreshold + i * tier.incrementMinutes, code: tier.code });
+          }
+        }
+        return out;
+      }
+
+      // Fetch patient-program entries grouped per patient+program+careManager
+      const practiceFilter = practiceId && practiceId !== "all"
+        ? sql`AND p.practice_id = ${parseInt(practiceId as string)}`
+        : sql``;
+
+      const rows = await db.execute(sql`
+        SELECT
+          p.id                               AS "patientId",
+          p.practice_id                      AS "practiceId",
+          UPPER(tl.program_type)             AS "programType",
+          COALESCE(tl.care_manager_name, '')  AS "careManagerName",
+          SUM(tl.minutes)                    AS "totalMinutes"
+        FROM tc_staff_time_logs tl
+        JOIN patients p ON p.thoroughcare_id = tl.patient_tc_id
+        WHERE tl.month = ${monthAbbr}
+          AND tl.year = ${year}
+          AND tl.patient_tc_id IS NOT NULL
+          ${practiceFilter}
+        GROUP BY p.id, p.practice_id, UPPER(tl.program_type), COALESCE(tl.care_manager_name, '')
+      `);
+
+      // Aggregate by care manager
+      type CMStats = {
+        patients: Set<number>;
+        programEntries: number;
+        totalMinutes: number;
+        critical: number;
+        warning: number;
+        complete: number;
+        capturedLynkCents: number;
+        atRiskLynkCents: number;
+        capturedMedicareCents: number;
+      };
+      const byManager = new Map<string, CMStats>();
+
+      for (const row of rows.rows as any[]) {
+        const name: string = row.careManagerName || "Unassigned";
+        const minutes = Number(row.totalMinutes) || 0;
+        const pId = Number(row.practiceId);
+        const thresholds = computeThresholds(row.programType);
+
+        let currentBilledCents = 0;
+        let currentLynkCents = 0;
+        let currentTierIdx = -1;
+        for (let i = 0; i < thresholds.length; i++) {
+          if (thresholds[i].minutes <= minutes && cptRates[thresholds[i].code] !== undefined) {
+            const c = cptRates[thresholds[i].code];
+            currentBilledCents += c;
+            currentLynkCents += getLynk(pId, c);
+            currentTierIdx = i;
+          }
+        }
+        const nextThreshold = thresholds[currentTierIdx + 1];
+        const isComplete = thresholds.length > 0 && currentTierIdx >= thresholds.length - 1;
+        const minutesToNext = nextThreshold ? nextThreshold.minutes - minutes : null;
+        const nextLynkCents = nextThreshold && cptRates[nextThreshold.code]
+          ? getLynk(pId, cptRates[nextThreshold.code]) : null;
+
+        if (!byManager.has(name)) byManager.set(name, { patients: new Set(), programEntries: 0, totalMinutes: 0, critical: 0, warning: 0, complete: 0, capturedLynkCents: 0, atRiskLynkCents: 0, capturedMedicareCents: 0 });
+        const s = byManager.get(name)!;
+        s.patients.add(Number(row.patientId));
+        s.programEntries++;
+        s.totalMinutes += minutes;
+        s.capturedLynkCents += currentLynkCents;
+        s.capturedMedicareCents += currentBilledCents;
+        if (isComplete) s.complete++;
+        else if (minutesToNext !== null && minutesToNext <= 5) s.critical++;
+        else if (minutesToNext !== null && minutesToNext <= 15) s.warning++;
+        if (!isComplete && nextLynkCents && minutesToNext !== null && minutesToNext <= 15) {
+          s.atRiskLynkCents += nextLynkCents;
+        }
+      }
+
+      const careManagers = Array.from(byManager.entries()).map(([name, s]) => {
+        const patientCount = s.patients.size;
+        const efficiency = s.capturedLynkCents + s.atRiskLynkCents > 0
+          ? Math.round(s.capturedLynkCents / (s.capturedLynkCents + s.atRiskLynkCents) * 100) : 100;
+        const completionRate = s.programEntries > 0 ? Math.round(s.complete / s.programEntries * 100) : 0;
+        return {
+          name,
+          patientCount,
+          programEntries: s.programEntries,
+          avgMinutes: patientCount > 0 ? Math.round(s.totalMinutes / patientCount) : 0,
+          critical: s.critical,
+          warning: s.warning,
+          complete: s.complete,
+          completionRate,
+          capturedLynkCents: s.capturedLynkCents,
+          atRiskLynkCents: s.atRiskLynkCents,
+          capturedMedicareCents: s.capturedMedicareCents,
+          efficiencyPct: efficiency,
+        };
+      }).sort((a, b) => b.capturedLynkCents - a.capturedLynkCents);
+
+      res.json({ success: true, month: monthStr, careManagers });
+    } catch (error: any) {
+      console.error("Care manager analytics error:", error);
+      res.status(500).json({ success: false, message: "Failed to fetch care manager analytics" });
+    }
+  });
+
   // ============================================================
   // Patient Flag Definitions - CRUD
   // ============================================================
