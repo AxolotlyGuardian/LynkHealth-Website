@@ -3654,11 +3654,186 @@ export async function registerAdminRoutes(app: Express) {
         }
       }
 
+      // ── Population Health Queries ──────────────────────────────────────────
+      // cm_map CTE: maps patient.id -> care_manager_name derived from time logs (same
+      // derivation as the billing query, so names always match byManager keys).
+      // Reused as a sub-CTE in all 5 population health queries below.
+
+      // Query A: care gap task closure
+      const cgRows = await db.execute(sql`
+        WITH cm_agg AS (
+          SELECT p.id AS patient_id, tl.staff_name,
+                 SUM(tl.minutes) AS total_minutes
+          FROM tc_staff_time_logs tl
+          JOIN patients p ON p.thoroughcare_id = tl.patient_tc_id
+          WHERE tl.month = ${monthAbbr} AND tl.year = ${year}
+            AND tl.staff_role = 'Care Manager'
+            AND tl.patient_tc_id IS NOT NULL AND tl.staff_name IS NOT NULL
+          GROUP BY p.id, tl.staff_name
+        ),
+        cm_map AS (
+          SELECT DISTINCT ON (patient_id) patient_id, staff_name AS care_manager_name
+          FROM cm_agg ORDER BY patient_id, total_minutes DESC
+        )
+        SELECT
+          m.care_manager_name                                          AS "cmName",
+          COUNT(*) FILTER (WHERE ct.status = 'completed')::int        AS "completedGaps",
+          COUNT(*)::int                                                AS "totalGaps"
+        FROM clinical_tasks ct
+        JOIN cm_map m ON m.patient_id = ct.patient_id
+        WHERE ct.care_gap_measure_id IS NOT NULL
+        GROUP BY m.care_manager_name
+      `);
+      const cgMap = new Map<string, { completedGaps: number; totalGaps: number }>();
+      for (const r of cgRows.rows as any[]) cgMap.set(r.cmName, { completedGaps: Number(r.completedGaps), totalGaps: Number(r.totalGaps) });
+
+      // Query B: SDOH screening completion
+      const sdohRows = await db.execute(sql`
+        WITH cm_agg AS (
+          SELECT p.id AS patient_id, tl.staff_name,
+                 SUM(tl.minutes) AS total_minutes
+          FROM tc_staff_time_logs tl
+          JOIN patients p ON p.thoroughcare_id = tl.patient_tc_id
+          WHERE tl.month = ${monthAbbr} AND tl.year = ${year}
+            AND tl.staff_role = 'Care Manager'
+            AND tl.patient_tc_id IS NOT NULL AND tl.staff_name IS NOT NULL
+          GROUP BY p.id, tl.staff_name
+        ),
+        cm_map AS (
+          SELECT DISTINCT ON (patient_id) patient_id, staff_name AS care_manager_name
+          FROM cm_agg ORDER BY patient_id, total_minutes DESC
+        )
+        SELECT
+          m.care_manager_name                              AS "cmName",
+          COUNT(DISTINCT m.patient_id)::int                AS "totalPatients",
+          COUNT(DISTINCT sa.patient_id)::int               AS "sdohScreened"
+        FROM cm_map m
+        LEFT JOIN sdoh_assessments sa ON sa.patient_id = m.patient_id
+        GROUP BY m.care_manager_name
+      `);
+      const sdohMap = new Map<string, { totalPatients: number; sdohScreened: number }>();
+      for (const r of sdohRows.rows as any[]) sdohMap.set(r.cmName, { totalPatients: Number(r.totalPatients), sdohScreened: Number(r.sdohScreened) });
+
+      // Query C: PHQ-9 / GAD-7 screening completion
+      const bhiRows = await db.execute(sql`
+        WITH cm_agg AS (
+          SELECT p.id AS patient_id, tl.staff_name,
+                 SUM(tl.minutes) AS total_minutes
+          FROM tc_staff_time_logs tl
+          JOIN patients p ON p.thoroughcare_id = tl.patient_tc_id
+          WHERE tl.month = ${monthAbbr} AND tl.year = ${year}
+            AND tl.staff_role = 'Care Manager'
+            AND tl.patient_tc_id IS NOT NULL AND tl.staff_name IS NOT NULL
+          GROUP BY p.id, tl.staff_name
+        ),
+        cm_map AS (
+          SELECT DISTINCT ON (patient_id) patient_id, staff_name AS care_manager_name
+          FROM cm_agg ORDER BY patient_id, total_minutes DESC
+        )
+        SELECT
+          m.care_manager_name                              AS "cmName",
+          COUNT(DISTINCT m.patient_id)::int                AS "totalPatients",
+          COUNT(DISTINCT ps.patient_id)::int               AS "bhiScreened"
+        FROM cm_map m
+        LEFT JOIN patient_screenings ps
+          ON ps.patient_id = m.patient_id
+          AND (LOWER(ps.name) LIKE '%phq%' OR LOWER(ps.name) LIKE '%gad%')
+        GROUP BY m.care_manager_name
+      `);
+      const bhiMap = new Map<string, { totalPatients: number; bhiScreened: number }>();
+      for (const r of bhiRows.rows as any[]) bhiMap.set(r.cmName, { totalPatients: Number(r.totalPatients), bhiScreened: Number(r.bhiScreened) });
+
+      // Query D: risk level distribution
+      const riskRows = await db.execute(sql`
+        WITH cm_agg AS (
+          SELECT p.id AS patient_id, tl.staff_name,
+                 SUM(tl.minutes) AS total_minutes
+          FROM tc_staff_time_logs tl
+          JOIN patients p ON p.thoroughcare_id = tl.patient_tc_id
+          WHERE tl.month = ${monthAbbr} AND tl.year = ${year}
+            AND tl.staff_role = 'Care Manager'
+            AND tl.patient_tc_id IS NOT NULL AND tl.staff_name IS NOT NULL
+          GROUP BY p.id, tl.staff_name
+        ),
+        cm_map AS (
+          SELECT DISTINCT ON (patient_id) patient_id, staff_name AS care_manager_name
+          FROM cm_agg ORDER BY patient_id, total_minutes DESC
+        )
+        SELECT
+          m.care_manager_name                                          AS "cmName",
+          COUNT(*)::int                                                AS "total",
+          COUNT(*) FILTER (WHERE p.risk_level = 'low')::int           AS "lowRisk",
+          COUNT(*) FILTER (WHERE p.risk_level = 'medium')::int        AS "medRisk",
+          COUNT(*) FILTER (WHERE p.risk_level = 'high')::int          AS "highRisk"
+        FROM cm_map m
+        JOIN patients p ON p.id = m.patient_id
+        GROUP BY m.care_manager_name
+      `);
+      const riskMap = new Map<string, { total: number; lowRisk: number; medRisk: number; highRisk: number }>();
+      for (const r of riskRows.rows as any[]) riskMap.set(r.cmName, { total: Number(r.total), lowRisk: Number(r.lowRisk), medRisk: Number(r.medRisk), highRisk: Number(r.highRisk) });
+
+      // Query E: patient retention
+      const retRows = await db.execute(sql`
+        WITH cm_agg AS (
+          SELECT p.id AS patient_id, tl.staff_name,
+                 SUM(tl.minutes) AS total_minutes
+          FROM tc_staff_time_logs tl
+          JOIN patients p ON p.thoroughcare_id = tl.patient_tc_id
+          WHERE tl.month = ${monthAbbr} AND tl.year = ${year}
+            AND tl.staff_role = 'Care Manager'
+            AND tl.patient_tc_id IS NOT NULL AND tl.staff_name IS NOT NULL
+          GROUP BY p.id, tl.staff_name
+        ),
+        cm_map AS (
+          SELECT DISTINCT ON (patient_id) patient_id, staff_name AS care_manager_name
+          FROM cm_agg ORDER BY patient_id, total_minutes DESC
+        )
+        SELECT
+          m.care_manager_name                                         AS "cmName",
+          COUNT(*) FILTER (WHERE pe.status = 'enrolled')::int         AS "enrolled",
+          COUNT(*)::int                                               AS "total"
+        FROM cm_map m
+        JOIN program_enrollments pe ON pe.patient_id = m.patient_id
+        GROUP BY m.care_manager_name
+      `);
+      const retMap = new Map<string, { enrolled: number; total: number }>();
+      for (const r of retRows.rows as any[]) retMap.set(r.cmName, { enrolled: Number(r.enrolled), total: Number(r.total) });
+
+      // ── Composite scoring helper (0–100 for each dimension) ───────────────
+      function pctScore(num: number, den: number, defaultScore = 100) {
+        return den > 0 ? Math.round((num / den) * 100) : defaultScore;
+      }
+
       const careManagers = Array.from(byManager.entries()).map(([name, s]) => {
         const patientCount = s.patients.size;
         const efficiency = s.capturedLynkCents + s.atRiskLynkCents > 0
           ? Math.round(s.capturedLynkCents / (s.capturedLynkCents + s.atRiskLynkCents) * 100) : 100;
         const completionRate = s.programEntries > 0 ? Math.round(s.complete / s.programEntries * 100) : 0;
+
+        // Population health dimensions
+        const cg  = cgMap.get(name);
+        const sd  = sdohMap.get(name);
+        const bhi = bhiMap.get(name);
+        const rk  = riskMap.get(name);
+        const ret = retMap.get(name);
+
+        const careGapScore   = pctScore(cg?.completedGaps ?? 0, cg?.totalGaps ?? 0);
+        const sdohScore      = pctScore(sd?.sdohScreened ?? 0, sd?.totalPatients ?? 0);
+        const bhiScore       = pctScore(bhi?.bhiScreened ?? 0, bhi?.totalPatients ?? 0);
+        // Risk score: weighted toward low risk (low=1.0, med=0.5, high=0.0)
+        const rkTotal = rk?.total ?? 0;
+        const riskScore = rkTotal > 0
+          ? Math.round(((rk!.lowRisk * 1.0 + rk!.medRisk * 0.5) / rkTotal) * 100) : 100;
+        const retentionScore = pctScore(ret?.enrolled ?? 0, ret?.total ?? 0);
+
+        const populationHealthScore = Math.round(
+          careGapScore   * 0.30 +
+          sdohScore      * 0.20 +
+          bhiScore       * 0.20 +
+          riskScore      * 0.15 +
+          retentionScore * 0.15
+        );
+
         return {
           name,
           patientCount,
@@ -3672,6 +3847,26 @@ export async function registerAdminRoutes(app: Express) {
           atRiskLynkCents: s.atRiskLynkCents,
           capturedMedicareCents: s.capturedMedicareCents,
           efficiencyPct: efficiency,
+          populationHealth: {
+            score: populationHealthScore,
+            careGapScore,
+            careGapClosed: cg?.completedGaps ?? 0,
+            careGapTotal: cg?.totalGaps ?? 0,
+            sdohScore,
+            sdohScreened: sd?.sdohScreened ?? 0,
+            sdohTotal: sd?.totalPatients ?? 0,
+            bhiScore,
+            bhiScreened: bhi?.bhiScreened ?? 0,
+            bhiTotal: bhi?.totalPatients ?? 0,
+            riskScore,
+            lowRisk: rk?.lowRisk ?? 0,
+            medRisk: rk?.medRisk ?? 0,
+            highRisk: rk?.highRisk ?? 0,
+            riskTotal: rkTotal,
+            retentionScore,
+            enrolled: ret?.enrolled ?? 0,
+            retentionTotal: ret?.total ?? 0,
+          },
         };
       }).sort((a, b) => b.capturedLynkCents - a.capturedLynkCents);
 

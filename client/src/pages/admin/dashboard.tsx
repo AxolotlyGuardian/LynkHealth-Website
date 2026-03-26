@@ -4765,6 +4765,7 @@ function CareManagerPerformanceReport({ selectedMonth, selectedPractice }: { sel
   const [loading, setLoading] = useState(true);
   const [sortKey, setSortKey] = useState<string>("capturedLynkCents");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+  const [expandedRow, setExpandedRow] = useState<string | null>(null);
 
   useEffect(() => {
     const load = async () => {
@@ -4779,6 +4780,11 @@ function CareManagerPerformanceReport({ selectedMonth, selectedPractice }: { sel
     load();
   }, [selectedMonth, selectedPractice]);
 
+  function getSortVal(cm: any, key: string) {
+    if (key === "phScore") return cm.populationHealth?.score ?? 0;
+    return cm[key] ?? 0;
+  }
+
   function toggleSort(key: string) {
     if (sortKey === key) setSortDir(d => d === "asc" ? "desc" : "asc");
     else { setSortKey(key); setSortDir("desc"); }
@@ -4786,12 +4792,18 @@ function CareManagerPerformanceReport({ selectedMonth, selectedPractice }: { sel
 
   const fmtDollars = (cents: number) => `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 
+  function scoreBg(s: number) { return s >= 75 ? "bg-emerald-100 text-emerald-700" : s >= 50 ? "bg-amber-100 text-amber-700" : "bg-rose-100 text-rose-700"; }
+  function scoreBar(s: number) { return s >= 75 ? "bg-emerald-500" : s >= 50 ? "bg-amber-400" : "bg-rose-500"; }
+  function scoreText(s: number) { return s >= 75 ? "text-emerald-600" : s >= 50 ? "text-amber-600" : "text-rose-600"; }
+  function effText(s: number) { return s >= 80 ? "text-emerald-600" : s >= 60 ? "text-amber-600" : "text-rose-600"; }
+  function effBar(s: number) { return s >= 80 ? "bg-emerald-500" : s >= 60 ? "bg-amber-400" : "bg-rose-500"; }
+
   if (loading) return <div className="flex items-center justify-center py-12 text-slate-500"><Loader2 className="w-5 h-5 animate-spin mr-2" />Loading care manager data…</div>;
   if (!data?.careManagers?.length) return <p className="text-sm text-slate-500 py-8 text-center">No care manager data for this period.</p>;
 
   const cms: any[] = [...data.careManagers].sort((a, b) => {
-    const va = a[sortKey] ?? 0;
-    const vb = b[sortKey] ?? 0;
+    const va = getSortVal(a, sortKey);
+    const vb = getSortVal(b, sortKey);
     const cmp = typeof va === "string" ? va.localeCompare(vb) : va - vb;
     return sortDir === "asc" ? cmp : -cmp;
   });
@@ -4809,9 +4821,13 @@ function CareManagerPerformanceReport({ selectedMonth, selectedPractice }: { sel
   const totalEfficiency = totals.captured + totals.atRisk > 0
     ? Math.round(totals.captured / (totals.captured + totals.atRisk) * 100) : 100;
 
-  function SortTh({ label, k, right = false }: { label: string; k: string; right?: boolean }) {
+  const avgPhScore = cms.length > 0
+    ? Math.round(cms.reduce((s, cm) => s + (cm.populationHealth?.score ?? 0), 0) / cms.length) : 0;
+
+  function SortTh({ label, k, right = false, title }: { label: string; k: string; right?: boolean; title?: string }) {
     return (
       <th
+        title={title}
         className={`py-2.5 px-3 text-xs font-semibold text-slate-500 cursor-pointer select-none whitespace-nowrap ${right ? "text-right" : "text-left"}`}
         onClick={() => toggleSort(k)}
       >
@@ -4823,10 +4839,18 @@ function CareManagerPerformanceReport({ selectedMonth, selectedPractice }: { sel
     );
   }
 
+  const PH_DIMENSIONS = [
+    { key: "careGapScore", label: "Care Gap Closure", weight: "30%", desc: "closed / total care gap tasks", closedKey: "careGapClosed", totalKey: "careGapTotal" },
+    { key: "sdohScore", label: "SDOH Screening", weight: "20%", desc: "patients with SDOH assessment", closedKey: "sdohScreened", totalKey: "sdohTotal" },
+    { key: "bhiScore", label: "BHI Screening (PHQ-9/GAD-7)", weight: "20%", desc: "patients screened", closedKey: "bhiScreened", totalKey: "bhiTotal" },
+    { key: "riskScore", label: "Panel Risk Composition", weight: "15%", desc: "low / low+medium risk patients", closedKey: null, totalKey: null },
+    { key: "retentionScore", label: "Patient Retention", weight: "15%", desc: "enrolled / total enrollments", closedKey: "enrolled", totalKey: "retentionTotal" },
+  ];
+
   return (
     <div className="space-y-5">
-      {/* Summary KPI bar */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+      {/* KPI Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
         <Card className="border-slate-200">
           <CardContent className="p-4">
             <p className="text-xs text-slate-500 mb-0.5">Total Captured (Lynk)</p>
@@ -4838,14 +4862,21 @@ function CareManagerPerformanceReport({ selectedMonth, selectedPractice }: { sel
           <CardContent className="p-4">
             <p className="text-xs text-slate-500 mb-0.5">At-Risk Revenue (≤15 min)</p>
             <p className="text-xl font-bold text-rose-600">{fmtDollars(totals.atRisk)}</p>
-            <p className="text-xs text-slate-400">{totals.warning + totals.critical} patients close to tier</p>
+            <p className="text-xs text-slate-400">{totals.warning + totals.critical} patients near tier</p>
           </CardContent>
         </Card>
         <Card className="border-slate-200">
           <CardContent className="p-4">
-            <p className="text-xs text-slate-500 mb-0.5">Overall Efficiency</p>
-            <p className="text-xl font-bold text-emerald-600">{totalEfficiency}%</p>
+            <p className="text-xs text-slate-500 mb-0.5">Billing Efficiency</p>
+            <p className={`text-xl font-bold ${effText(totalEfficiency)}`}>{totalEfficiency}%</p>
             <p className="text-xs text-slate-400">Captured ÷ (Captured + At-Risk)</p>
+          </CardContent>
+        </Card>
+        <Card className={`border-2 ${avgPhScore >= 75 ? "border-emerald-200 bg-emerald-50" : avgPhScore >= 50 ? "border-amber-200 bg-amber-50" : "border-rose-200 bg-rose-50"}`}>
+          <CardContent className="p-4">
+            <p className="text-xs text-slate-500 mb-0.5">Avg Population Health Score</p>
+            <p className={`text-xl font-bold ${scoreText(avgPhScore)}`}>{avgPhScore}<span className="text-sm font-normal">/100</span></p>
+            <p className="text-xs text-slate-400">Across {cms.length} managers</p>
           </CardContent>
         </Card>
         <Card className="border-slate-200">
@@ -4857,41 +4888,46 @@ function CareManagerPerformanceReport({ selectedMonth, selectedPractice }: { sel
         </Card>
       </div>
 
-      {/* Efficiency bar overview */}
+      {/* Dual bar comparison */}
       <Card className="border-slate-200">
         <CardHeader className="pb-2 pt-4 px-4">
-          <CardTitle className="text-sm font-semibold text-slate-700 flex items-center gap-2">
-            <TrendingDown className="w-4 h-4 text-rose-500" />
-            Revenue Efficiency by Care Manager
-            <span className="text-xs font-normal text-slate-400 ml-1">— Captured ÷ (Captured + At-Risk). Higher is better.</span>
-          </CardTitle>
+          <CardTitle className="text-sm font-semibold text-slate-700">Billing Efficiency vs. Population Health Score</CardTitle>
+          <p className="text-xs text-slate-400 mt-0.5">Each row shows both dimensions side-by-side. A manager may score high on one but need coaching on the other.</p>
         </CardHeader>
-        <CardContent className="px-4 pb-4 space-y-2.5">
-          {[...cms].sort((a, b) => a.efficiencyPct - b.efficiencyPct).map((cm) => (
-            <div key={cm.name} className="flex items-center gap-3">
-              <span className="text-xs text-slate-600 w-40 shrink-0 truncate">{cm.name}</span>
-              <div className="flex-1 bg-slate-100 rounded-full h-2 overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all ${cm.efficiencyPct >= 80 ? "bg-emerald-500" : cm.efficiencyPct >= 60 ? "bg-amber-400" : "bg-rose-500"}`}
-                  style={{ width: `${cm.efficiencyPct}%` }}
-                />
+        <CardContent className="px-4 pb-4 space-y-3">
+          {[...cms].sort((a, b) => (b.populationHealth?.score ?? 0) - (a.populationHealth?.score ?? 0)).map((cm) => {
+            const ph = cm.populationHealth?.score ?? 0;
+            return (
+              <div key={cm.name} className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-medium text-slate-700 w-44 shrink-0 truncate">{cm.name}</span>
+                  <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${scoreBg(ph)}`}>{ph}</span>
+                </div>
+                <div className="flex items-center gap-2 pl-46">
+                  <span className="text-[10px] text-slate-400 w-20 shrink-0">Health</span>
+                  <div className="flex-1 bg-slate-100 rounded-full h-2">
+                    <div className={`h-full rounded-full ${scoreBar(ph)}`} style={{ width: `${ph}%` }} />
+                  </div>
+                  <span className={`text-[10px] font-semibold w-8 text-right ${scoreText(ph)}`}>{ph}%</span>
+                </div>
+                <div className="flex items-center gap-2 pl-46">
+                  <span className="text-[10px] text-slate-400 w-20 shrink-0">Billing eff.</span>
+                  <div className="flex-1 bg-slate-100 rounded-full h-2">
+                    <div className={`h-full rounded-full ${effBar(cm.efficiencyPct)}`} style={{ width: `${cm.efficiencyPct}%` }} />
+                  </div>
+                  <span className={`text-[10px] font-semibold w-8 text-right ${effText(cm.efficiencyPct)}`}>{cm.efficiencyPct}%</span>
+                </div>
               </div>
-              <span className={`text-xs font-semibold w-10 text-right tabular-nums ${cm.efficiencyPct >= 80 ? "text-emerald-600" : cm.efficiencyPct >= 60 ? "text-amber-600" : "text-rose-600"}`}>
-                {cm.efficiencyPct}%
-              </span>
-              <span className="text-xs text-slate-400 w-24 text-right tabular-nums hidden xl:block">
-                {fmtDollars(cm.atRiskLynkCents)} at risk
-              </span>
-            </div>
-          ))}
+            );
+          })}
         </CardContent>
       </Card>
 
-      {/* Detailed sortable table */}
+      {/* Detailed sortable table with expandable health breakdown */}
       <Card className="border-slate-200 shadow-sm">
         <CardHeader className="pb-2 pt-4 px-4">
           <CardTitle className="text-sm font-semibold text-slate-700">Detailed Performance Table</CardTitle>
-          <p className="text-xs text-slate-400 mt-0.5">Click column headers to sort. Data reflects {selectedMonth}.</p>
+          <p className="text-xs text-slate-400 mt-0.5">Click any row to expand its population health breakdown. Click column headers to sort.</p>
         </CardHeader>
         <CardContent className="p-0">
           <div className="overflow-x-auto">
@@ -4900,75 +4936,115 @@ function CareManagerPerformanceReport({ selectedMonth, selectedPractice }: { sel
                 <tr className="border-b border-slate-100 bg-slate-50">
                   <SortTh label="Care Manager" k="name" />
                   <SortTh label="Patients" k="patientCount" right />
-                  <SortTh label="Programs" k="programEntries" right />
                   <SortTh label="Avg Min" k="avgMinutes" right />
-                  <SortTh label="Fully Billed" k="completionRate" right />
                   <SortTh label="≤5 min" k="critical" right />
                   <SortTh label="≤15 min" k="warning" right />
                   <SortTh label="Captured (Lynk)" k="capturedLynkCents" right />
                   <SortTh label="At-Risk (Lynk)" k="atRiskLynkCents" right />
-                  <SortTh label="Efficiency %" k="efficiencyPct" right />
+                  <SortTh label="Billing Eff." k="efficiencyPct" right />
+                  <SortTh label="Health Score" k="phScore" right title="Population Health Score (0–100): Care Gap Closure 30% + SDOH 20% + BHI Screening 20% + Risk Composition 15% + Retention 15%" />
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-50">
-                {cms.map((cm) => (
-                  <tr key={cm.name} className="hover:bg-slate-50 transition-colors">
-                    <td className="py-3 px-3">
-                      <div className="flex items-center gap-2">
-                        <div className="w-7 h-7 rounded-full bg-blue-100 flex items-center justify-center shrink-0">
-                          <span className="text-[10px] font-bold text-blue-700">{cm.name.split(" ").map((n: string) => n[0]).join("").slice(0, 2)}</span>
-                        </div>
-                        <span className="font-medium text-slate-800 text-sm">{cm.name}</span>
-                      </div>
-                    </td>
-                    <td className="py-3 px-3 text-right tabular-nums text-slate-700">{cm.patientCount}</td>
-                    <td className="py-3 px-3 text-right tabular-nums text-slate-500">{cm.programEntries}</td>
-                    <td className="py-3 px-3 text-right tabular-nums text-slate-600">{cm.avgMinutes} min</td>
-                    <td className="py-3 px-3 text-right">
-                      <span className={`text-xs font-semibold tabular-nums ${cm.completionRate >= 50 ? "text-emerald-600" : "text-slate-500"}`}>
-                        {cm.complete} <span className="font-normal text-slate-400">({cm.completionRate}%)</span>
-                      </span>
-                    </td>
-                    <td className="py-3 px-3 text-right">
-                      {cm.critical > 0
-                        ? <span className="text-xs font-bold text-red-600 bg-red-50 px-1.5 py-0.5 rounded">{cm.critical}</span>
-                        : <span className="text-xs text-slate-300">—</span>}
-                    </td>
-                    <td className="py-3 px-3 text-right">
-                      {cm.warning > 0
-                        ? <span className="text-xs font-semibold text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded">{cm.warning}</span>
-                        : <span className="text-xs text-slate-300">—</span>}
-                    </td>
-                    <td className="py-3 px-3 text-right tabular-nums font-semibold text-violet-700">{fmtDollars(cm.capturedLynkCents)}</td>
-                    <td className="py-3 px-3 text-right tabular-nums font-semibold text-rose-600">{fmtDollars(cm.atRiskLynkCents)}</td>
-                    <td className="py-3 px-3 text-right">
-                      <div className="flex items-center justify-end gap-2">
-                        <div className="w-16 bg-slate-100 rounded-full h-1.5 overflow-hidden hidden lg:block">
-                          <div
-                            className={`h-full rounded-full ${cm.efficiencyPct >= 80 ? "bg-emerald-500" : cm.efficiencyPct >= 60 ? "bg-amber-400" : "bg-rose-500"}`}
-                            style={{ width: `${cm.efficiencyPct}%` }}
-                          />
-                        </div>
-                        <span className={`text-xs font-bold tabular-nums ${cm.efficiencyPct >= 80 ? "text-emerald-600" : cm.efficiencyPct >= 60 ? "text-amber-600" : "text-rose-600"}`}>
-                          {cm.efficiencyPct}%
-                        </span>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+              <tbody>
+                {cms.map((cm) => {
+                  const ph = cm.populationHealth ?? {};
+                  const isExpanded = expandedRow === cm.name;
+                  return (
+                    <>
+                      <tr
+                        key={cm.name}
+                        className="border-b border-slate-50 hover:bg-slate-50 cursor-pointer transition-colors"
+                        onClick={() => setExpandedRow(isExpanded ? null : cm.name)}
+                      >
+                        <td className="py-3 px-3">
+                          <div className="flex items-center gap-2">
+                            <div className="w-7 h-7 rounded-full bg-blue-100 flex items-center justify-center shrink-0">
+                              <span className="text-[10px] font-bold text-blue-700">{cm.name.split(" ").map((n: string) => n[0]).join("").slice(0, 2)}</span>
+                            </div>
+                            <div>
+                              <span className="font-medium text-slate-800 text-sm">{cm.name}</span>
+                              <span className="ml-1.5 text-[10px] text-slate-400">{isExpanded ? "▲" : "▼"}</span>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 text-right tabular-nums text-slate-700">{cm.patientCount}</td>
+                        <td className="py-3 px-3 text-right tabular-nums text-slate-600">{cm.avgMinutes} min</td>
+                        <td className="py-3 px-3 text-right">
+                          {cm.critical > 0 ? <span className="text-xs font-bold text-red-600 bg-red-50 px-1.5 py-0.5 rounded">{cm.critical}</span> : <span className="text-xs text-slate-300">—</span>}
+                        </td>
+                        <td className="py-3 px-3 text-right">
+                          {cm.warning > 0 ? <span className="text-xs font-semibold text-amber-600 bg-amber-50 px-1.5 py-0.5 rounded">{cm.warning}</span> : <span className="text-xs text-slate-300">—</span>}
+                        </td>
+                        <td className="py-3 px-3 text-right tabular-nums font-semibold text-violet-700">{fmtDollars(cm.capturedLynkCents)}</td>
+                        <td className="py-3 px-3 text-right tabular-nums font-semibold text-rose-600">{fmtDollars(cm.atRiskLynkCents)}</td>
+                        <td className="py-3 px-3 text-right">
+                          <div className="flex items-center justify-end gap-1.5">
+                            <div className="w-12 bg-slate-100 rounded-full h-1.5 overflow-hidden hidden lg:block">
+                              <div className={`h-full rounded-full ${effBar(cm.efficiencyPct)}`} style={{ width: `${cm.efficiencyPct}%` }} />
+                            </div>
+                            <span className={`text-xs font-bold tabular-nums ${effText(cm.efficiencyPct)}`}>{cm.efficiencyPct}%</span>
+                          </div>
+                        </td>
+                        <td className="py-3 px-3 text-right">
+                          <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${scoreBg(ph.score ?? 0)}`}>{ph.score ?? "—"}</span>
+                        </td>
+                      </tr>
+                      {isExpanded && (
+                        <tr key={`${cm.name}-expanded`} className="bg-slate-50 border-b border-slate-100">
+                          <td colSpan={9} className="px-4 py-4">
+                            <div className="space-y-2">
+                              <p className="text-xs font-semibold text-slate-600 mb-3 flex items-center gap-1.5">
+                                <UserCheck className="w-3.5 h-3.5" /> Population Health Breakdown — {cm.name}
+                                <span className="font-normal text-slate-400 ml-1">Overall score: <strong className={scoreText(ph.score ?? 0)}>{ph.score ?? 0}/100</strong></span>
+                              </p>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
+                                {PH_DIMENSIONS.map((dim) => {
+                                  const score = ph[dim.key] ?? 0;
+                                  const closed = dim.closedKey ? (ph[dim.closedKey] ?? 0) : null;
+                                  const total = dim.totalKey ? (ph[dim.totalKey] ?? 0) : null;
+                                  const riskDetail = dim.key === "riskScore"
+                                    ? `${ph.lowRisk ?? 0}L / ${ph.medRisk ?? 0}M / ${ph.highRisk ?? 0}H`
+                                    : null;
+                                  return (
+                                    <div key={dim.key} className="bg-white border border-slate-200 rounded-lg p-3">
+                                      <div className="flex items-start justify-between mb-1.5">
+                                        <p className="text-[10px] font-semibold text-slate-600 leading-tight">{dim.label}</p>
+                                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${scoreBg(score)}`}>{score}%</span>
+                                      </div>
+                                      <div className="w-full bg-slate-100 rounded-full h-1.5 mb-1.5">
+                                        <div className={`h-full rounded-full ${scoreBar(score)}`} style={{ width: `${score}%` }} />
+                                      </div>
+                                      {riskDetail ? (
+                                        <p className="text-[10px] text-slate-400">{riskDetail}</p>
+                                      ) : closed !== null && total !== null ? (
+                                        <p className="text-[10px] text-slate-400">{closed} / {total} {dim.desc}</p>
+                                      ) : null}
+                                      <p className="text-[10px] text-slate-300 mt-0.5">weight {dim.weight}</p>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </>
+                  );
+                })}
               </tbody>
               <tfoot>
                 <tr className="border-t-2 border-slate-200 bg-slate-50 font-semibold">
-                  <td className="py-2.5 px-3 text-xs text-slate-600">TOTAL</td>
+                  <td className="py-2.5 px-3 text-xs text-slate-600">TOTAL / AVG</td>
                   <td className="py-2.5 px-3 text-right text-xs tabular-nums text-slate-700">{totals.patients}</td>
-                  <td className="py-2.5 px-3 text-right text-xs tabular-nums text-slate-500">{totals.entries}</td>
                   <td className="py-2.5 px-3 text-right text-xs text-slate-400">—</td>
-                  <td className="py-2.5 px-3 text-right text-xs text-slate-500">{totals.complete}</td>
                   <td className="py-2.5 px-3 text-right text-xs text-red-600">{totals.critical}</td>
                   <td className="py-2.5 px-3 text-right text-xs text-amber-600">{totals.warning}</td>
                   <td className="py-2.5 px-3 text-right text-xs font-bold text-violet-700">{fmtDollars(totals.captured)}</td>
                   <td className="py-2.5 px-3 text-right text-xs font-bold text-rose-600">{fmtDollars(totals.atRisk)}</td>
                   <td className="py-2.5 px-3 text-right text-xs font-bold text-emerald-600">{totalEfficiency}%</td>
+                  <td className="py-2.5 px-3 text-right">
+                    <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${scoreBg(avgPhScore)}`}>{avgPhScore}</span>
+                  </td>
                 </tr>
               </tfoot>
             </table>
