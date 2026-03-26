@@ -3878,6 +3878,97 @@ export async function registerAdminRoutes(app: Express) {
   });
 
   // ============================================================
+  // Geographic Patient Distribution Analytics
+  // ============================================================
+  app.get("/api/admin/analytics/geographic", adminAuth, async (req, res) => {
+    try {
+      const practiceFilter = req.query.practiceId && req.query.practiceId !== "all"
+        ? sql`AND p.practice_id = ${parseInt(req.query.practiceId as string)}`
+        : sql``;
+
+      const STATE_NORM = sql`
+        CASE
+          WHEN UPPER(TRIM(p.state)) IN ('MS','MISSISSIPPI') THEN 'MS'
+          WHEN UPPER(TRIM(p.state)) IN ('AR','ARKANSAS')    THEN 'AR'
+          WHEN UPPER(TRIM(p.state)) IN ('TX','TEXAS')       THEN 'TX'
+          WHEN UPPER(TRIM(p.state)) IN ('TN','TENNESSEE')   THEN 'TN'
+          WHEN UPPER(TRIM(p.state)) IN ('LA','LOUISIANA')   THEN 'LA'
+          WHEN UPPER(TRIM(p.state)) IN ('AL','ALABAMA')     THEN 'AL'
+          WHEN UPPER(TRIM(p.state)) IN ('FL','FLORIDA')     THEN 'FL'
+          WHEN UPPER(TRIM(p.state)) IN ('GA','GEORGIA')     THEN 'GA'
+          WHEN UPPER(TRIM(p.state)) IN ('AZ','ARIZONA')     THEN 'AZ'
+          WHEN UPPER(TRIM(p.state)) IN ('MO','MISSOURI')    THEN 'MO'
+          WHEN UPPER(TRIM(p.state)) IN ('KY','KENTUCKY')    THEN 'KY'
+          WHEN UPPER(TRIM(p.state)) IN ('OK','OKLAHOMA')    THEN 'OK'
+          WHEN LENGTH(TRIM(p.state)) = 2 THEN UPPER(TRIM(p.state))
+          ELSE NULL
+        END
+      `;
+
+      const [stateRows, cityRows, totalRow] = await Promise.all([
+        db.execute(sql`
+          SELECT
+            ${STATE_NORM} AS state_code,
+            COUNT(*)::int AS count,
+            SUM(CASE WHEN risk_level = 'high'   THEN 1 ELSE 0 END)::int AS high_risk,
+            SUM(CASE WHEN risk_level = 'medium' THEN 1 ELSE 0 END)::int AS med_risk,
+            SUM(CASE WHEN risk_level = 'low' OR risk_level IS NULL THEN 1 ELSE 0 END)::int AS low_risk
+          FROM patients p
+          WHERE p.status = 'active'
+            AND p.state IS NOT NULL AND TRIM(p.state) != ''
+            ${practiceFilter}
+          GROUP BY 1
+          HAVING (${STATE_NORM}) IS NOT NULL
+          ORDER BY count DESC
+        `),
+        db.execute(sql`
+          SELECT
+            INITCAP(TRIM(p.city)) AS city,
+            ${STATE_NORM} AS state_code,
+            COUNT(*)::int AS count,
+            SUM(CASE WHEN risk_level = 'high'   THEN 1 ELSE 0 END)::int AS high_risk,
+            SUM(CASE WHEN risk_level = 'medium' THEN 1 ELSE 0 END)::int AS med_risk
+          FROM patients p
+          WHERE p.status = 'active'
+            AND p.city IS NOT NULL AND TRIM(p.city) != ''
+            AND p.state IS NOT NULL AND TRIM(p.state) != ''
+            ${practiceFilter}
+          GROUP BY 1, 2
+          HAVING (${STATE_NORM}) IS NOT NULL
+          ORDER BY count DESC
+          LIMIT 25
+        `),
+        db.execute(sql`SELECT COUNT(*)::int AS total FROM patients p WHERE p.status = 'active' ${practiceFilter}`),
+      ]);
+
+      const totalPatients = Number((totalRow.rows[0] as any).total);
+      const totalMapped = (stateRows.rows as any[]).reduce((s: number, r: any) => s + r.count, 0);
+
+      res.json({
+        byState: (stateRows.rows as any[]).map((r: any) => ({
+          state: r.state_code,
+          count: r.count,
+          highRisk: r.high_risk,
+          mediumRisk: r.med_risk,
+          lowRisk: r.low_risk,
+        })),
+        topCities: (cityRows.rows as any[]).map((r: any) => ({
+          city: r.city,
+          state: r.state_code,
+          count: r.count,
+          highRisk: r.high_risk,
+          mediumRisk: r.med_risk,
+        })),
+        totalMapped,
+        totalPatients,
+      });
+    } catch (error: any) {
+      console.error("Geographic analytics error:", error);
+      res.status(500).json({ error: "Failed to load geographic data" });
+    }
+  });
+
+  // ============================================================
   // Population Health Panel (admin)
   // ============================================================
 
