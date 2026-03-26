@@ -38,7 +38,7 @@ import {
 } from "lucide-react";
 import type { ProgramSnapshot, Practice, ContactInquiry, RevenueSnapshot, RevenueByCode, CptBillingCode } from "@shared/schema";
 import { ComposableMap, Geographies, Geography, ZoomableGroup, Marker } from "react-simple-maps";
-import { DollarSign, TrendingUp, Receipt, Pencil, Check, Trash2, Plus, ChevronDown, ChevronUp, Download, BarChart3, FileCheck, Eye, Clock, CircleCheck, CircleX, Users, Upload, FileSpreadsheet, ArrowUpDown, AlertTriangle, UserCog, Info, Settings, Flag, CalendarDays, Phone, PlusCircle, Star, Hospital, ShieldAlert, Timer, UserCheck, TrendingDown, Globe, MapPin, Map } from "lucide-react";
+import { DollarSign, TrendingUp, Receipt, Pencil, Check, Trash2, Plus, ChevronDown, ChevronUp, Download, BarChart3, FileCheck, Eye, Clock, CircleCheck, CircleX, Users, Upload, FileSpreadsheet, ArrowUpDown, AlertTriangle, UserCog, Info, Settings, Flag, CalendarDays, Phone, PlusCircle, Star, Hospital, ShieldAlert, Timer, UserCheck, TrendingDown, Globe, MapPin, Map as MapIcon } from "lucide-react";
 import UserManagement from "@/pages/clinical/users";
 import { ClinicProfileDetail } from "@/pages/clinical/clinic-profile";
 import ClinicalAdminReports from "@/pages/clinical/admin-reports";
@@ -4181,7 +4181,7 @@ function GeographyReport({ selectedPractice }: { selectedPractice: string }) {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
           { label: "Total Patients", value: (geoData?.totalPatients ?? 0).toLocaleString(), sub: `${geoData?.totalMapped ?? 0} with location data`, icon: Users, color: "text-blue-600 bg-blue-50" },
-          { label: "States Served", value: statesServed, sub: "Active patient states", icon: Map, color: "text-violet-600 bg-violet-50" },
+          { label: "States Served", value: statesServed, sub: "Active patient states", icon: MapIcon, color: "text-violet-600 bg-violet-50" },
           { label: "Primary Market", value: primaryState ? `${primaryState.state} — ${primaryPct}%` : "—", sub: STATE_NAMES[primaryState?.state ?? ""] ?? "", icon: MapPin, color: "text-emerald-600 bg-emerald-50" },
           { label: "Cities Covered", value: citiesCount, sub: "Top 25 cities overall", icon: Globe, color: "text-amber-600 bg-amber-50" },
         ].map(kpi => (
@@ -4213,12 +4213,12 @@ function GeographyReport({ selectedPractice }: { selectedPractice: string }) {
                     className="flex items-center gap-1.5 text-blue-500 hover:text-blue-700 transition-colors"
                     title="Back to US view"
                   >
-                    <Map className="w-4 h-4" />
+                    <MapIcon className="w-4 h-4" />
                     <span className="text-xs font-medium">← All States</span>
                   </button>
                 ) : (
                   <>
-                    <Map className="w-4 h-4 text-blue-500" />
+                    <MapIcon className="w-4 h-4 text-blue-500" />
                     <span>Patient Distribution by State</span>
                   </>
                 )}
@@ -4602,7 +4602,7 @@ function AnalyticsTab({ selectedMonth, currentYear, selectedPractice, selectedDe
     { id: "practices" as const, label: "Practices", icon: Building2 },
     { id: "time" as const, label: "Time Analysis", icon: Clock },
     { id: "care-managers" as const, label: "Care Managers", icon: UserCheck },
-    { id: "geography" as const, label: "Geography", icon: Map },
+    { id: "geography" as const, label: "Geography", icon: MapIcon },
   ];
 
   return (
