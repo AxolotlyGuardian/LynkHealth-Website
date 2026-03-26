@@ -276,28 +276,50 @@ export default function TimeGapsPage({ practices, onNavigateToPatient, effective
     return out;
   }, [rows, showComplete, search, urgencyFilter, careManagerFilter, sortKey, sortDir]);
 
+  // Stat cards reflect all active filters (practice/program/search/urgency/careManager)
+  // but ignore showComplete so "Fully Billed" always counts complete rows in scope
+  const statsBase = useMemo(() => {
+    let out = [...rows];
+    if (search.trim()) {
+      const s = search.toLowerCase();
+      out = out.filter(
+        (r) =>
+          r.patientName.toLowerCase().includes(s) ||
+          r.practiceName.toLowerCase().includes(s) ||
+          (r.careManagerName || "").toLowerCase().includes(s)
+      );
+    }
+    if (urgencyFilter !== "all") {
+      out = out.filter((r) => getUrgency(r) === urgencyFilter);
+    }
+    if (careManagerFilter !== "all") {
+      out = out.filter((r) => (r.careManagerName || "") === careManagerFilter);
+    }
+    return out;
+  }, [rows, search, urgencyFilter, careManagerFilter]);
+
   const stats = useMemo(() => {
-    const active = rows.filter((r) => !r.isComplete && r.minutesToNextTier !== null);
-    const totalBilledCents = rows.reduce((s, r) => s + (r.currentBilledValueCents || 0), 0);
+    const active = statsBase.filter((r) => !r.isComplete && r.minutesToNextTier !== null);
+    const totalBilledCents = statsBase.reduce((s, r) => s + (r.currentBilledValueCents || 0), 0);
     const atRiskCents = active
       .filter((r) => (r.minutesToNextTier ?? 999) <= 15 && r.nextTierValueCents)
       .reduce((s, r) => s + (r.nextTierValueCents || 0), 0);
-    const totalLynkRevenueCents = rows.reduce((s, r) => s + (r.currentLynkRevenueCents || 0), 0);
+    const totalLynkRevenueCents = statsBase.reduce((s, r) => s + (r.currentLynkRevenueCents || 0), 0);
     const atRiskLynkCents = active
       .filter((r) => (r.minutesToNextTier ?? 999) <= 15 && r.nextTierLynkRevenueCents)
       .reduce((s, r) => s + (r.nextTierLynkRevenueCents || 0), 0);
     return {
-      total: rows.length,
+      total: statsBase.length,
       critical: active.filter((r) => (r.minutesToNextTier ?? 999) <= 5).length,
       warning: active.filter((r) => { const g = r.minutesToNextTier ?? 999; return g > 5 && g <= 15; }).length,
-      complete: rows.filter((r) => r.isComplete).length,
-      uniquePatients: new Set(rows.map((r) => r.patientId)).size,
+      complete: statsBase.filter((r) => r.isComplete).length,
+      uniquePatients: new Set(statsBase.map((r) => r.patientId)).size,
       totalBilledCents,
       atRiskCents,
       totalLynkRevenueCents,
       atRiskLynkCents,
     };
-  }, [rows]);
+  }, [statsBase]);
 
   function toggleSort(key: SortKey) {
     if (sortKey === key) setSortDir((d) => (d === "asc" ? "desc" : "asc"));
