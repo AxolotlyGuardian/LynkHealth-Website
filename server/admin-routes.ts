@@ -3938,6 +3938,30 @@ export async function registerAdminRoutes(app: Express) {
       if (topRiskRaw.length > 0) {
         const idInList = sql.join(topRiskRaw.map(id => sql`${id}`), sql`, `);
         const topRows = await db.execute(sql`
+          WITH cm_all AS (
+            SELECT
+              patient_tc_id,
+              staff_name,
+              SUM(minutes) AS total_minutes,
+              MAX(year * 100 + CASE month
+                WHEN 'JAN' THEN 1 WHEN 'FEB' THEN 2 WHEN 'MAR' THEN 3
+                WHEN 'APR' THEN 4 WHEN 'MAY' THEN 5 WHEN 'JUN' THEN 6
+                WHEN 'JUL' THEN 7 WHEN 'AUG' THEN 8 WHEN 'SEP' THEN 9
+                WHEN 'OCT' THEN 10 WHEN 'NOV' THEN 11 WHEN 'DEC' THEN 12
+                ELSE 0 END) AS sort_key
+            FROM tc_staff_time_logs
+            WHERE staff_role = 'Care Manager'
+              AND patient_tc_id IS NOT NULL
+              AND staff_name IS NOT NULL
+            GROUP BY patient_tc_id, staff_name
+          ),
+          cm_lookup AS (
+            SELECT DISTINCT ON (patient_tc_id)
+              patient_tc_id,
+              staff_name AS care_manager_name
+            FROM cm_all
+            ORDER BY patient_tc_id, sort_key DESC, total_minutes DESC
+          )
           SELECT
             p.id,
             p.first_name            AS "firstName",
@@ -3946,12 +3970,14 @@ export async function registerAdminRoutes(app: Express) {
             p.risk_score            AS "riskScore",
             p.risk_level            AS "riskLevel",
             p.engagement_score      AS "engagementScore",
-            p.care_manager_name     AS "careManagerName",
+            COALESCE(cm.care_manager_name, p.care_manager_name, au.name) AS "careManagerName",
             array_agg(DISTINCT pe.program_type) FILTER (WHERE pe.status = 'enrolled') AS "programTypes"
           FROM patients p
           LEFT JOIN program_enrollments pe ON pe.patient_id = p.id
+          LEFT JOIN admin_users au ON au.id = p.assigned_care_manager_id
+          LEFT JOIN cm_lookup cm ON cm.patient_tc_id = p.thoroughcare_id
           WHERE p.id IN (${idInList})
-          GROUP BY p.id, p.first_name, p.last_name, p.mrn, p.risk_score, p.risk_level, p.engagement_score, p.care_manager_name
+          GROUP BY p.id, p.first_name, p.last_name, p.mrn, p.risk_score, p.risk_level, p.engagement_score, p.care_manager_name, au.name, cm.care_manager_name
           ORDER BY p.risk_score DESC NULLS LAST
         `);
         topRiskPatients = (topRows.rows as any[]).map(r => ({
