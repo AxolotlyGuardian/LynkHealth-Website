@@ -4209,7 +4209,7 @@ function GeographyReport({ selectedPractice }: { selectedPractice: string }) {
               <CardTitle className="text-sm font-semibold text-slate-700 flex items-center gap-2">
                 {selectedState ? (
                   <button
-                    onClick={() => setSelectedState(null)}
+                    onClick={() => { setSelectedState(null); setSelectedCounty(null); }}
                     className="flex items-center gap-1.5 text-blue-500 hover:text-blue-700 transition-colors"
                     title="Back to US view"
                   >
