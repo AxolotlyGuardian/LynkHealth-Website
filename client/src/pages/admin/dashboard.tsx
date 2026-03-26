@@ -6109,6 +6109,7 @@ export default function AdminDashboard() {
                   <TimeGapsPage
                     practices={practices.map((p) => ({ id: p.id, name: p.name }))}
                     onNavigateToPatient={(patientId) => setTimeGapChartPatientId(patientId)}
+                    effectiveRole={effectiveRole}
                   />
                 )
               )}

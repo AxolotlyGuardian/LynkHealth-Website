@@ -45,6 +45,7 @@ interface TimeGapsResponse {
 interface TimeGapsPageProps {
   practices: { id: number; name: string }[];
   onNavigateToPatient?: (patientId: number) => void;
+  effectiveRole?: string;
 }
 
 const PROGRAM_COLORS: Record<string, string> = {
@@ -182,7 +183,7 @@ function ExpandedEntriesRow({
   );
 }
 
-export default function TimeGapsPage({ practices, onNavigateToPatient }: TimeGapsPageProps) {
+export default function TimeGapsPage({ practices, onNavigateToPatient, effectiveRole }: TimeGapsPageProps) {
   const [selectedMonth, setSelectedMonth] = useState(getCurrentMonth());
   const [practiceFilter, setPracticeFilter] = useState<string>("all");
   const [programFilter, setProgramFilter] = useState<string>("all");
@@ -192,7 +193,9 @@ export default function TimeGapsPage({ practices, onNavigateToPatient }: TimeGap
   const [sortKey, setSortKey] = useState<SortKey>("gap");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
-  const showBilling = isAdmin();
+  const showBilling = effectiveRole
+    ? effectiveRole === "admin" || effectiveRole === "super_admin"
+    : isAdmin();
 
   function toggleExpand(key: string) {
     setExpandedRows((prev) => {
