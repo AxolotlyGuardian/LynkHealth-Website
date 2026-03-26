@@ -4592,16 +4592,15 @@ function GeographyReport({ selectedPractice }: { selectedPractice: string }) {
 }
 
 function AnalyticsTab({ selectedMonth, currentYear, selectedPractice, selectedDepartment = "all" }: { selectedMonth: string; currentYear: number; selectedPractice: string; selectedDepartment?: string | "all" }) {
-  const [reportTab, setReportTab] = useState<"revenue" | "staff" | "patients" | "programs" | "practices" | "time" | "care-managers" | "geography">("revenue");
+  const [reportTab, setReportTab] = useState<"revenue" | "staff" | "patients" | "programs" | "practices" | "time" | "geography">("revenue");
 
   const reportTabs = [
     { id: "revenue" as const, label: "Revenue", icon: DollarSign },
-    { id: "staff" as const, label: "Staff", icon: Users },
+    { id: "staff" as const, label: "Staff & Managers", icon: Users },
     { id: "patients" as const, label: "Patients", icon: Heart },
     { id: "programs" as const, label: "Programs", icon: Activity },
     { id: "practices" as const, label: "Practices", icon: Building2 },
     { id: "time" as const, label: "Time Analysis", icon: Clock },
-    { id: "care-managers" as const, label: "Care Managers", icon: UserCheck },
     { id: "geography" as const, label: "Geography", icon: MapIcon },
   ];
 
@@ -4626,12 +4625,11 @@ function AnalyticsTab({ selectedMonth, currentYear, selectedPractice, selectedDe
       </div>
 
       {reportTab === "revenue" && <RevenueReport selectedMonth={selectedMonth} currentYear={currentYear} selectedPractice={selectedPractice} selectedDepartment={selectedDepartment} />}
-      {reportTab === "staff" && <StaffProductivityReport selectedMonth={selectedMonth} currentYear={currentYear} selectedPractice={selectedPractice} selectedDepartment={selectedDepartment} />}
+      {reportTab === "staff" && <StaffAndManagersTab selectedMonth={selectedMonth} currentYear={currentYear} selectedPractice={selectedPractice} selectedDepartment={selectedDepartment} />}
       {reportTab === "patients" && <PatientEngagementReport selectedMonth={selectedMonth} currentYear={currentYear} selectedPractice={selectedPractice} selectedDepartment={selectedDepartment} />}
       {reportTab === "programs" && <ProgramPerformanceReport selectedPractice={selectedPractice} selectedDepartment={selectedDepartment} />}
       {reportTab === "practices" && <PracticeDeepDiveReport selectedMonth={selectedMonth} currentYear={currentYear} />}
       {reportTab === "time" && <TimeDistributionReport selectedMonth={selectedMonth} currentYear={currentYear} selectedPractice={selectedPractice} selectedDepartment={selectedDepartment} />}
-      {reportTab === "care-managers" && <CareManagerPerformanceReport selectedMonth={selectedMonth} selectedPractice={selectedPractice} />}
       {reportTab === "geography" && <GeographyReport selectedPractice={selectedPractice} />}
     </div>
   );
@@ -4743,6 +4741,35 @@ function RevenueReport({ selectedMonth, currentYear, selectedPractice, selectedD
           )}
         </>
       )}
+    </div>
+  );
+}
+
+function StaffAndManagersTab({ selectedMonth, currentYear, selectedPractice, selectedDepartment }: { selectedMonth: string; currentYear: number; selectedPractice: string; selectedDepartment: string }) {
+  const [subTab, setSubTab] = useState<"productivity" | "care-managers">("productivity");
+  return (
+    <div className="space-y-4">
+      <div className="flex gap-1 border-b border-slate-200">
+        {([
+          { id: "productivity" as const, label: "Staff Productivity", icon: Users },
+          { id: "care-managers" as const, label: "Care Manager Performance", icon: UserCheck },
+        ] as const).map(t => (
+          <button
+            key={t.id}
+            onClick={() => setSubTab(t.id)}
+            className={`flex items-center gap-1.5 px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
+              subTab === t.id
+                ? "border-blue-600 text-blue-600"
+                : "border-transparent text-slate-500 hover:text-slate-700"
+            }`}
+          >
+            <t.icon className="w-4 h-4" />
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {subTab === "productivity" && <StaffProductivityReport selectedMonth={selectedMonth} currentYear={currentYear} selectedPractice={selectedPractice} selectedDepartment={selectedDepartment} />}
+      {subTab === "care-managers" && <CareManagerPerformanceReport selectedMonth={selectedMonth} selectedPractice={selectedPractice} />}
     </div>
   );
 }
