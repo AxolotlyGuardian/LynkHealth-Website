@@ -377,12 +377,164 @@ function CallsTab({ clinicId }: { clinicId: number | null }) {
   );
 }
 
+// ── MMS Vitals Logging Dialog ─────────────────────────────────────────────
+function MmsVitalsDialog({ open, onClose, messageId, patientId, photoUrl }: {
+  open: boolean; onClose: () => void; messageId: number; patientId: number; photoUrl: string;
+}) {
+  const { toast } = useToast();
+  const qc = useQueryClient();
+  const [systolic, setSystolic] = useState("");
+  const [diastolic, setDiastolic] = useState("");
+  const [heartRate, setHeartRate] = useState("");
+  const [additionalType, setAdditionalType] = useState("none");
+  const [additionalValue, setAdditionalValue] = useState("");
+  const [notes, setNotes] = useState("");
+
+  const EXTRA_TYPES = [
+    { value: "none", label: "None" },
+    { value: "weight", label: "Weight (lbs)" },
+    { value: "blood_glucose", label: "Blood Glucose (mg/dL)" },
+    { value: "oxygen_saturation", label: "O₂ Saturation (%)" },
+    { value: "temperature", label: "Temperature (°F)" },
+    { value: "other", label: "Other" },
+  ];
+
+  const save = useMutation({
+    mutationFn: async () => {
+      const vitals: Array<Promise<any>> = [];
+
+      if (systolic && diastolic) {
+        vitals.push(apiRequest("POST", `/api/clinical/patients/${patientId}/vitals`, {
+          vitalType: "blood_pressure",
+          value: `${systolic}/${diastolic}`,
+          bpSystolic: parseInt(systolic),
+          bpDiastolic: parseInt(diastolic),
+          notes,
+          source: "patient_submitted_photo",
+          recordedAt: new Date().toISOString(),
+        }));
+      }
+
+      if (heartRate) {
+        vitals.push(apiRequest("POST", `/api/clinical/patients/${patientId}/vitals`, {
+          vitalType: "heart_rate",
+          value: heartRate,
+          notes,
+          source: "patient_submitted_photo",
+          recordedAt: new Date().toISOString(),
+        }));
+      }
+
+      if (additionalType && additionalType !== "none" && additionalValue) {
+        vitals.push(apiRequest("POST", `/api/clinical/patients/${patientId}/vitals`, {
+          vitalType: additionalType,
+          value: additionalValue,
+          notes,
+          source: "patient_submitted_photo",
+          recordedAt: new Date().toISOString(),
+        }));
+      }
+
+      await Promise.all(vitals);
+      await apiRequest("PATCH", `/api/messaging/${messageId}/reviewed`, { reviewed: true });
+    },
+    onSuccess: () => {
+      toast({ title: "Vitals logged", description: "Vital readings saved from patient photo." });
+      qc.invalidateQueries({ queryKey: [`/api/clinical/patients/${patientId}/vitals`] });
+      onClose();
+      setSystolic(""); setDiastolic(""); setHeartRate(""); setAdditionalType("none"); setAdditionalValue(""); setNotes("");
+    },
+    onError: (err: any) => toast({ title: "Error", description: err.message, variant: "destructive" }),
+  });
+
+  const canSave = (systolic && diastolic) || heartRate || (additionalType && additionalType !== "none" && additionalValue);
+
+  return (
+    <Dialog open={open} onOpenChange={v => !v && onClose()}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <ImageIcon className="h-4 w-4 text-blue-600" /> Log Vitals from Photo
+          </DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4">
+          <div className="rounded-lg overflow-hidden border bg-slate-50 flex items-center justify-center max-h-52">
+            <img src={photoUrl} alt="Patient submitted photo" className="max-h-52 max-w-full object-contain" />
+          </div>
+
+          <div>
+            <Label className="text-sm font-semibold text-slate-700">Blood Pressure</Label>
+            <div className="flex items-center gap-2 mt-1.5">
+              <Input
+                value={systolic}
+                onChange={e => setSystolic(e.target.value.replace(/\D/, ""))}
+                placeholder="Systolic"
+                className="text-center"
+                maxLength={3}
+              />
+              <span className="text-slate-400 font-bold text-lg">/</span>
+              <Input
+                value={diastolic}
+                onChange={e => setDiastolic(e.target.value.replace(/\D/, ""))}
+                placeholder="Diastolic"
+                className="text-center"
+                maxLength={3}
+              />
+              <span className="text-xs text-slate-400 shrink-0">mmHg</span>
+            </div>
+          </div>
+
+          <div>
+            <Label className="text-sm font-semibold text-slate-700">Heart Rate</Label>
+            <div className="flex items-center gap-2 mt-1.5">
+              <Input
+                value={heartRate}
+                onChange={e => setHeartRate(e.target.value.replace(/\D/, ""))}
+                placeholder="e.g. 72"
+                maxLength={3}
+              />
+              <span className="text-xs text-slate-400 shrink-0">bpm</span>
+            </div>
+          </div>
+
+          <div>
+            <Label className="text-sm font-semibold text-slate-700">Additional Reading <span className="font-normal text-slate-400">(optional)</span></Label>
+            <div className="flex items-center gap-2 mt-1.5">
+              <Select value={additionalType} onValueChange={setAdditionalType}>
+                <SelectTrigger className="w-44 shrink-0"><SelectValue placeholder="Type…" /></SelectTrigger>
+                <SelectContent>
+                  {EXTRA_TYPES.map(t => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              {additionalType && (
+                <Input value={additionalValue} onChange={e => setAdditionalValue(e.target.value)} placeholder="Value" />
+              )}
+            </div>
+          </div>
+
+          <div>
+            <Label className="text-sm font-semibold text-slate-700">Notes <span className="font-normal text-slate-400">(optional)</span></Label>
+            <Textarea value={notes} onChange={e => setNotes(e.target.value)} className="mt-1.5 resize-none" rows={2} placeholder="Any additional observations..." />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancel</Button>
+          <Button onClick={() => save.mutate()} disabled={!canSave || save.isPending}>
+            {save.isPending ? "Saving..." : "Log Vitals"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ── SMS Thread View ────────────────────────────────────────────────────────
 function SmsThread({ patientId, clinicId, patientName, patientPhone }: {
   patientId: number; clinicId: number; patientName: string; patientPhone: string;
 }) {
   const { toast } = useToast();
   const [messageText, setMessageText] = useState("");
+  const [vitalsDialog, setVitalsDialog] = useState<{ messageId: number; photoUrl: string } | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const qc = useQueryClient();
 
@@ -447,12 +599,22 @@ function SmsThread({ patientId, clinicId, patientName, patientPhone }: {
                 )}>
                   <p className="leading-relaxed whitespace-pre-wrap break-words">{msg.body}</p>
                   {Array.isArray(msg.mediaUrls) && msg.mediaUrls.length > 0 && (
-                    <div className="mt-2 flex gap-1.5 flex-wrap">
+                    <div className="mt-2 space-y-2">
                       {msg.mediaUrls.map((url: string, i: number) => (
-                        <a key={i} href={url} target="_blank" rel="noopener noreferrer"
-                          className="flex items-center gap-1 text-xs underline opacity-80">
-                          <ImageIcon className="w-3 h-3" /> Media
-                        </a>
+                        <div key={i} className="space-y-1">
+                          <div className="rounded-lg overflow-hidden border border-white/20 cursor-pointer" onClick={() => window.open(url, "_blank")}>
+                            <img src={url} alt={`Attachment ${i + 1}`} className="max-w-full max-h-48 object-contain bg-black/10"
+                              onError={e => { (e.target as HTMLImageElement).style.display = "none"; }} />
+                          </div>
+                          {!isOut && (
+                            <button
+                              onClick={() => setVitalsDialog({ messageId: msg.id, photoUrl: url })}
+                              className="flex items-center gap-1 text-[10px] font-medium bg-white/20 hover:bg-white/30 rounded px-2 py-0.5 transition-colors"
+                            >
+                              <ImageIcon className="w-3 h-3" /> Log Vitals from Photo
+                            </button>
+                          )}
+                        </div>
                       ))}
                     </div>
                   )}
@@ -489,6 +651,15 @@ function SmsThread({ patientId, clinicId, patientName, patientPhone }: {
           HIPAA: SMS is not end-to-end encrypted. Limit PHI to what is clinically necessary.
         </p>
       </div>
+      {vitalsDialog && (
+        <MmsVitalsDialog
+          open={true}
+          onClose={() => setVitalsDialog(null)}
+          messageId={vitalsDialog.messageId}
+          patientId={patientId}
+          photoUrl={vitalsDialog.photoUrl}
+        />
+      )}
     </div>
   );
 }

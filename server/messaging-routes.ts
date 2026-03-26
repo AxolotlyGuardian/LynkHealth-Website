@@ -318,6 +318,30 @@ export function registerMessagingRoutes(app: Express) {
     }
   });
 
+  // ── PATCH /api/messaging/:id/reviewed — Mark message reviewed ──
+  app.patch("/api/messaging/:id/reviewed", adminAuth, requirePermission(Permission.SEND_SMS_MESSAGES), async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id, 10);
+      if (isNaN(id)) return res.status(400).json({ success: false, message: "Invalid message id" });
+      const adminUser = (req as any).adminUser;
+      // Verify the message exists and belongs to a clinic accessible to this user
+      const [msg] = await db.select().from(messageLogs).where(eq(messageLogs.id, id)).limit(1);
+      if (!msg) return res.status(404).json({ success: false, message: "Message not found" });
+      // Only super_admin/admin may review any clinic; others check practice assignment
+      const isAdminOrAbove = adminUser?.role === "super_admin" || adminUser?.role === "admin";
+      if (!isAdminOrAbove && msg.clinicId) {
+        const assignments = await db.select().from(userPracticeAssignments)
+          .where(and(eq(userPracticeAssignments.userId, adminUser.id), eq(userPracticeAssignments.practiceId, msg.clinicId)))
+          .limit(1);
+        if (assignments.length === 0) return res.status(403).json({ success: false, message: "Access denied to this message" });
+      }
+      await db.update(messageLogs).set({ status: "reviewed", updatedAt: new Date() }).where(eq(messageLogs.id, id));
+      res.json({ success: true });
+    } catch (error: any) {
+      res.status(500).json({ success: false, message: "Failed to mark as reviewed" });
+    }
+  });
+
   // ── POST /api/messaging/link-patient — Link inbound msg to patient ──
   app.post("/api/messaging/link-patient", adminAuth, requirePermission(Permission.SEND_SMS_MESSAGES), async (req: Request, res: Response) => {
     try {

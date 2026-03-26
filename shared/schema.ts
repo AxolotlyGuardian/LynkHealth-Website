@@ -2805,3 +2805,29 @@ export const updatePatientEnrollmentSnapshotSchema = insertPatientEnrollmentSnap
 export type InsertPatientEnrollmentSnapshot = z.infer<typeof insertPatientEnrollmentSnapshotSchema>;
 export type PatientEnrollmentSnapshot = typeof patientEnrollmentSnapshots.$inferSelect;
 
+// ============================================================
+// CSV/XLSX Import Logs — for admin import utility
+// ============================================================
+
+export const csvImportLogs = pgTable("csv_import_logs", {
+  id: serial("id").primaryKey(),
+  sourceFilename: text("source_filename").notNull(),
+  importType: text("import_type").notNull().default("vitals"),
+  importedBy: integer("imported_by").notNull(),
+  importedByName: text("imported_by_name"),
+  rowsImported: integer("rows_imported").notNull().default(0),
+  rowsSkipped: integer("rows_skipped").notNull().default(0),
+  rowsErrored: integer("rows_errored").notNull().default(0),
+  errorDetails: text("error_details"),
+  status: text("status").notNull().default("completed"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertCsvImportLogSchema = createInsertSchema(csvImportLogs).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertCsvImportLog = z.infer<typeof insertCsvImportLogSchema>;
+export type CsvImportLog = typeof csvImportLogs.$inferSelect;
+

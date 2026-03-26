@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ThresholdAlertsBanner } from "@/components/clinical/threshold-alerts";
 import StaffingScorecard from "@/components/clinical/staffing-scorecard";
+import { CmAlertsPanel } from "@/components/clinical/cm-alerts-panel";
 
 interface DashboardStats {
   totalPatients: number;
@@ -418,6 +419,8 @@ export default function ClinicalDashboard() {
           </Card>
         </div>
       )}
+
+      <CmAlertsPanel />
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card>

@@ -63,6 +63,8 @@ import AlertsCenter from "@/pages/clinical/alerts-center";
 import ClinicalAnalytics from "@/pages/clinical/analytics";
 import ClinicProfilePage from "@/pages/clinical/clinic-profile";
 import ClinicalAdminReports from "@/pages/clinical/admin-reports";
+import ClinicalReports from "@/pages/clinical/clinical-reports";
+import CsvImport from "@/pages/clinical/csv-import";
 import PortalLogin from "@/pages/portal/login";
 import PortalDashboard from "@/pages/portal/dashboard";
 
@@ -112,6 +114,8 @@ function Router() {
           <Route path="/clinical/clinic-profile" component={ClinicProfilePage} />
           <Route path="/clinical/clinic-profile/:id" component={ClinicProfilePage} />
           <Route path="/clinical/admin-reports" component={ClinicalAdminReports} />
+          <Route path="/clinical/clinical-reports" component={ClinicalReports} />
+          <Route path="/clinical/csv-import" component={CsvImport} />
 
           <Route path="/clinical/users" component={UserManagement} />
           <Route path="/clinical">{() => { window.location.href = "/clinical/schedule"; return null; }}</Route>

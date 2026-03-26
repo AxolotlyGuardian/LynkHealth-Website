@@ -1,13 +1,17 @@
 import type { Express } from "express";
 import { db } from "./db";
 import { storage } from "./storage";
-import { sql, and, eq, gte, lte, desc, ne, isNull, isNotNull, or } from "drizzle-orm";
+import { sql, and, eq, gte, lte, desc, ne, isNull, isNotNull, or, inArray } from "drizzle-orm";
 import {
   patients, programEnrollments, timeLogs, carePlans, carePlanItems,
   patientVitals, patientConditions, cptBillingCodes, claims, adminUsers,
   revenueSnapshots, revenueByCode, accessEnrollments, practices,
+  patientLabResults, patientMedications, patientNeeds, clinicalOutcomeAnalyses,
+  userPracticeAssignments,
 } from "@shared/schema";
 import { adminAuth } from "./admin-routes";
+import { requirePermission, Permission } from "./rbac";
+import { practiceContext } from "./practice-context";
 
 const CPT_MONTHLY_RATES: Record<string, { label: string; program: string; rateCents: number }> = {
   "99490": { label: "CCM Initial (20 min)", program: "CCM", rateCents: 6200 },
@@ -600,6 +604,366 @@ export function registerReportsRoutes(app: Express) {
     } catch (err) {
       console.error("Cumulative value error:", err);
       res.status(500).json({ error: "Failed to generate cumulative value report" });
+    }
+  });
+
+  // Auth middleware for clinical reports: admin + VIEW_CLINICAL permission + practice context
+  const clinicalReportAuth = [adminAuth, practiceContext(), requirePermission(Permission.VIEW_CLINICAL)];
+
+  /**
+   * Resolve the effective practice filter for a clinical report request.
+   * - Super admins and admins with allPracticeAccess can filter by any practiceId from the query.
+   * - Restricted users (practice_admin, CM) are always scoped to their assigned practice(s),
+   *   regardless of what is in the query string.
+   */
+  function getEffectivePracticeId(req: any): number | null {
+    const allAccess = req.allPracticeAccess === true;
+    if (allAccess) {
+      // Global admins may optionally filter by a specific practice via query param
+      return req.query.practiceId ? parseInt(req.query.practiceId as string) : null;
+    }
+    // Restricted users: enforce their assigned practice context
+    const ctxPracticeId = req.practiceId as number | null;
+    if (!ctxPracticeId && Array.isArray(req.assignedPracticeIds) && req.assignedPracticeIds.length > 0) {
+      return req.assignedPracticeIds[0];
+    }
+    return ctxPracticeId ?? null;
+  }
+
+  // ── Clinical Reports ────────────────────────────────────────────────────────
+
+  // 1. Hypertension Control Report — per-patient snapshot + monthly % at target trend
+  app.get("/api/clinical-reports/hypertension-control", ...clinicalReportAuth, async (req: any, res) => {
+    try {
+      const practiceId = getEffectivePracticeId(req);
+      const cmId = req.query.cmId ? parseInt(req.query.cmId as string) : null;
+      const startDate = req.query.startDate ? new Date(req.query.startDate as string) : new Date(Date.now() - 180 * 24 * 60 * 60 * 1000);
+      const endDate = req.query.endDate ? new Date(req.query.endDate as string) : new Date();
+
+      const patientConds: any[] = [eq(patients.status, "active")];
+      if (practiceId) patientConds.push(eq(patients.practiceId, practiceId));
+      if (cmId) patientConds.push(eq(patients.assignedCareManagerId, cmId));
+
+      const activePatients = await db.select({ id: patients.id, firstName: patients.firstName, lastName: patients.lastName, careManagerName: patients.careManagerName }).from(patients).where(and(...patientConds));
+      const patientIds = activePatients.map(p => p.id);
+
+      if (patientIds.length === 0) return res.json({ rows: [], summary: { total: 0, atTarget: 0, pctAtTarget: 0 }, trend: [] });
+
+      const bpVitals = await db.select().from(patientVitals).where(and(
+        inArray(patientVitals.patientId, patientIds),
+        eq(patientVitals.vitalType, "blood_pressure"),
+        gte(patientVitals.recordedAt, startDate),
+        lte(patientVitals.recordedAt, endDate)
+      )).orderBy(desc(patientVitals.recordedAt));
+
+      // Helper to parse BP from a vital record
+      const parseBP = (v: typeof bpVitals[0]) => {
+        let sys = v.bpSystolic ?? null;
+        let dia = v.bpDiastolic ?? null;
+        if ((sys === null || dia === null) && v.value) {
+          const m = v.value.match(/(\d+)\s*\/\s*(\d+)/);
+          if (m) { sys = parseInt(m[1]); dia = parseInt(m[2]); }
+        }
+        return { systolic: sys, diastolic: dia };
+      };
+
+      // Latest BP per patient for summary table
+      const latestByPatient: Record<number, typeof bpVitals[0]> = {};
+      for (const v of bpVitals) {
+        if (!latestByPatient[v.patientId]) latestByPatient[v.patientId] = v;
+      }
+
+      const rows = activePatients.map(p => {
+        const latest = latestByPatient[p.id];
+        const { systolic, diastolic } = latest ? parseBP(latest) : { systolic: null, diastolic: null };
+        const atTarget = systolic !== null && diastolic !== null && systolic < 140 && diastolic < 90;
+        return {
+          patientId: p.id,
+          patientName: `${p.firstName} ${p.lastName}`,
+          careManagerName: p.careManagerName,
+          lastBpDate: latest?.recordedAt?.toISOString().split("T")[0] ?? null,
+          systolic,
+          diastolic,
+          atTarget,
+        };
+      });
+
+      // Monthly trend: for each month bucket, find the most recent reading per patient within that month
+      // and compute % at target for that month's cohort
+      const monthBuckets: Record<string, { total: number; atTarget: number }> = {};
+      for (const v of bpVitals) {
+        if (!v.recordedAt) continue;
+        const d = new Date(v.recordedAt);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+        if (!monthBuckets[key]) monthBuckets[key] = { total: 0, atTarget: 0 };
+      }
+      // For each patient, use their most recent reading per month (sort descending)
+      const patientMonthSeen: Record<string, boolean> = {};
+      for (const v of [...bpVitals].sort((a, b) => (b.recordedAt?.getTime() ?? 0) - (a.recordedAt?.getTime() ?? 0))) {
+        if (!v.recordedAt) continue;
+        const d = new Date(v.recordedAt);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+        const pkey = `${v.patientId}:${key}`;
+        if (patientMonthSeen[pkey]) continue;
+        patientMonthSeen[pkey] = true;
+        const { systolic: sys, diastolic: dia } = parseBP(v);
+        if (sys !== null && dia !== null) {
+          monthBuckets[key].total++;
+          if (sys < 140 && dia < 90) monthBuckets[key].atTarget++;
+        }
+      }
+      const trend = Object.keys(monthBuckets).sort().map(month => ({
+        month,
+        total: monthBuckets[month].total,
+        atTarget: monthBuckets[month].atTarget,
+        pctAtTarget: monthBuckets[month].total > 0 ? Math.round((monthBuckets[month].atTarget / monthBuckets[month].total) * 100) : 0,
+      }));
+
+      const withBp = rows.filter(r => r.systolic !== null);
+      const atTarget = rows.filter(r => r.atTarget).length;
+      return res.json({ rows, summary: { total: patientIds.length, withBpData: withBp.length, atTarget, pctAtTarget: withBp.length > 0 ? Math.round((atTarget / withBp.length) * 100) : 0 }, trend });
+    } catch (err) {
+      console.error("Hypertension control report error:", err);
+      res.status(500).json({ error: "Failed to generate report" });
+    }
+  });
+
+  // 2. A1C Improvement Report
+  app.get("/api/clinical-reports/a1c-improvement", ...clinicalReportAuth, async (req: any, res) => {
+    try {
+      const practiceId = getEffectivePracticeId(req);
+      const cmId = req.query.cmId ? parseInt(req.query.cmId as string) : null;
+      const startDate = req.query.startDate ? new Date(req.query.startDate as string) : null;
+      const endDate = req.query.endDate ? new Date(req.query.endDate as string) : null;
+
+      const patientConds: any[] = [eq(patients.status, "active")];
+      if (practiceId) patientConds.push(eq(patients.practiceId, practiceId));
+      if (cmId) patientConds.push(eq(patients.assignedCareManagerId, cmId));
+
+      const activePatients = await db.select({ id: patients.id, firstName: patients.firstName, lastName: patients.lastName, careManagerName: patients.careManagerName }).from(patients).where(and(...patientConds));
+      const patientIds = activePatients.map(p => p.id);
+
+      if (patientIds.length === 0) return res.json({ rows: [], summary: { avgChange: 0 } });
+
+      const labConds: any[] = [
+        inArray(patientLabResults.patientId, patientIds),
+        sql`(${patientLabResults.labType} = 'a1c' OR LOWER(${patientLabResults.name}) LIKE '%a1c%')`,
+      ];
+      if (startDate) labConds.push(gte(patientLabResults.createdAt, startDate));
+      if (endDate) labConds.push(lte(patientLabResults.createdAt, endDate));
+
+      const a1cLabs = await db.select().from(patientLabResults).where(and(...labConds)).orderBy(patientLabResults.patientId, patientLabResults.createdAt);
+
+      const labsByPatient: Record<number, typeof a1cLabs> = {};
+      for (const l of a1cLabs) {
+        if (!labsByPatient[l.patientId]) labsByPatient[l.patientId] = [];
+        labsByPatient[l.patientId].push(l);
+      }
+
+      const getA1cVal = (lab: typeof a1cLabs[0]) => {
+        if (lab.value != null) return lab.value;
+        const m = lab.conclusion?.match(/(\d+\.?\d*)/);
+        return m ? parseFloat(m[1]) : null;
+      };
+
+      const rows: any[] = [];
+      let totalChange = 0;
+      let countWithChange = 0;
+
+      for (const p of activePatients) {
+        const labs = labsByPatient[p.id] || [];
+        if (labs.length < 2) continue;
+        const baseline = getA1cVal(labs[0]);
+        const current = getA1cVal(labs[labs.length - 1]);
+        if (baseline === null || current === null) continue;
+        const change = current - baseline;
+        totalChange += change;
+        countWithChange++;
+        rows.push({
+          patientId: p.id,
+          patientName: `${p.firstName} ${p.lastName}`,
+          careManagerName: p.careManagerName,
+          baselineA1c: baseline,
+          currentA1c: current,
+          change: parseFloat(change.toFixed(2)),
+          baselineDate: labs[0].labDate ?? labs[0].createdAt?.toISOString().split("T")[0],
+          currentDate: labs[labs.length - 1].labDate ?? labs[labs.length - 1].createdAt?.toISOString().split("T")[0],
+          improved: change < 0,
+        });
+      }
+
+      const avgChange = countWithChange > 0 ? parseFloat((totalChange / countWithChange).toFixed(2)) : 0;
+      rows.sort((a, b) => a.change - b.change);
+      return res.json({ rows, summary: { total: patientIds.length, withA1cData: countWithChange, avgChange } });
+    } catch (err) {
+      console.error("A1C improvement report error:", err);
+      res.status(500).json({ error: "Failed to generate report" });
+    }
+  });
+
+  // 3. Polypharmacy Report (9+ medications) with trend
+  app.get("/api/clinical-reports/polypharmacy", ...clinicalReportAuth, async (req: any, res) => {
+    try {
+      const practiceId = getEffectivePracticeId(req);
+      const cmId = req.query.cmId ? parseInt(req.query.cmId as string) : null;
+      const startDate = req.query.startDate ? new Date(req.query.startDate as string) : null;
+      const endDate = req.query.endDate ? new Date(req.query.endDate as string) : null;
+
+      const patientConds: any[] = [eq(patients.status, "active")];
+      if (practiceId) patientConds.push(eq(patients.practiceId, practiceId));
+      if (cmId) patientConds.push(eq(patients.assignedCareManagerId, cmId));
+
+      const activePatients = await db.select({ id: patients.id, firstName: patients.firstName, lastName: patients.lastName, careManagerName: patients.careManagerName }).from(patients).where(and(...patientConds));
+      const patientIds = activePatients.map(p => p.id);
+
+      if (patientIds.length === 0) return res.json({ rows: [], summary: { total: 0, polypharmacy: 0, pctPolypharmacy: 0 } });
+
+      // Current active medications
+      const activeMeds = await db.select({ patientId: patientMedications.patientId, id: patientMedications.id, startDate: patientMedications.startDate }).from(patientMedications).where(and(
+        inArray(patientMedications.patientId, patientIds),
+        eq(patientMedications.isActive, true)
+      ));
+
+      const medCountByPatient: Record<number, number> = {};
+      for (const m of activeMeds) {
+        medCountByPatient[m.patientId] = (medCountByPatient[m.patientId] || 0) + 1;
+      }
+
+      // Trend: count meds added within date range vs before
+      const trendCutoff = startDate ?? new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+      const medCountBefore: Record<number, number> = {};
+      for (const m of activeMeds) {
+        const addedAt = m.startDate ? new Date(m.startDate) : null;
+        if (!addedAt || addedAt < trendCutoff) {
+          medCountBefore[m.patientId] = (medCountBefore[m.patientId] || 0) + 1;
+        }
+      }
+
+      const rows = activePatients
+        .map(p => {
+          const currentCount = medCountByPatient[p.id] || 0;
+          const priorCount = medCountBefore[p.id] || 0;
+          const trend = currentCount - priorCount;
+          return { patientId: p.id, patientName: `${p.firstName} ${p.lastName}`, careManagerName: p.careManagerName, medicationCount: currentCount, priorMedicationCount: priorCount, medicationTrend: trend };
+        })
+        .filter(r => r.medicationCount >= 9)
+        .sort((a, b) => b.medicationCount - a.medicationCount);
+
+      return res.json({ rows, summary: { total: patientIds.length, polypharmacy: rows.length, pctPolypharmacy: patientIds.length > 0 ? Math.round((rows.length / patientIds.length) * 100) : 0 } });
+    } catch (err) {
+      console.error("Polypharmacy report error:", err);
+      res.status(500).json({ error: "Failed to generate report" });
+    }
+  });
+
+  // 4. Need Fulfillment Report
+  app.get("/api/clinical-reports/need-fulfillment", ...clinicalReportAuth, async (req: any, res) => {
+    try {
+      const practiceId = getEffectivePracticeId(req);
+      const cmId = req.query.cmId ? parseInt(req.query.cmId as string) : null;
+      const startDate = req.query.startDate ? req.query.startDate as string : null;
+      const endDate = req.query.endDate ? req.query.endDate as string : null;
+
+      const needConds: any[] = [];
+      if (startDate) needConds.push(gte(patientNeeds.identifiedDate, startDate));
+      if (endDate) needConds.push(lte(patientNeeds.identifiedDate, endDate));
+      if (practiceId) needConds.push(eq(patientNeeds.clinicId, practiceId));
+
+      // CM filter: resolve via assigned patients
+      let patientIdFilter: number[] | null = null;
+      if (cmId) {
+        const cmPatients = await db.select({ id: patients.id }).from(patients).where(and(eq(patients.status, "active"), eq(patients.assignedCareManagerId, cmId)));
+        patientIdFilter = cmPatients.map(p => p.id);
+        if (patientIdFilter.length === 0) return res.json({ summary: { totalNeeds: 0, fulfilled: 0, fulfillmentRate: 0, avgDaysToFulfill: 0 }, byType: [] });
+        needConds.push(inArray(patientNeeds.patientId, patientIdFilter));
+      }
+
+      const allNeeds = await db.select().from(patientNeeds).where(needConds.length ? and(...needConds) : undefined);
+
+      const totalNeeds = allNeeds.length;
+      const fulfilled = allNeeds.filter(n => n.status === "fulfilled");
+      const fulfillmentRate = totalNeeds > 0 ? Math.round((fulfilled.length / totalNeeds) * 100) : 0;
+
+      const avgDaysToFulfill = fulfilled.reduce((acc, n) => {
+        if (!n.identifiedDate || !n.fulfillmentDate) return acc;
+        const start = new Date(n.identifiedDate).getTime();
+        const end = new Date(n.fulfillmentDate).getTime();
+        const days = Math.round((end - start) / (1000 * 60 * 60 * 24));
+        return acc + days;
+      }, 0) / (fulfilled.length || 1);
+
+      const byType: Record<string, { type: string; total: number; fulfilled: number; rate: number; avgDays: number }> = {};
+      for (const n of allNeeds) {
+        const type = n.needType || "other";
+        if (!byType[type]) byType[type] = { type, total: 0, fulfilled: 0, rate: 0, avgDays: 0 };
+        byType[type].total++;
+        if (n.status === "fulfilled") byType[type].fulfilled++;
+      }
+      for (const t of Object.values(byType)) {
+        t.rate = t.total > 0 ? Math.round((t.fulfilled / t.total) * 100) : 0;
+        const fulfilledOfType = allNeeds.filter(n => n.needType === t.type && n.status === "fulfilled" && n.identifiedDate && n.fulfillmentDate);
+        const totalDays = fulfilledOfType.reduce((a, n) => {
+          const diff = Math.round((new Date(n.fulfillmentDate!).getTime() - new Date(n.identifiedDate!).getTime()) / (1000 * 60 * 60 * 24));
+          return a + diff;
+        }, 0);
+        t.avgDays = fulfilledOfType.length > 0 ? Math.round(totalDays / fulfilledOfType.length) : 0;
+      }
+
+      return res.json({ summary: { totalNeeds, fulfilled: fulfilled.length, fulfillmentRate, avgDaysToFulfill: Math.round(avgDaysToFulfill) }, byType: Object.values(byType).sort((a, b) => b.total - a.total) });
+    } catch (err) {
+      console.error("Need fulfillment report error:", err);
+      res.status(500).json({ error: "Failed to generate report" });
+    }
+  });
+
+  // 5. COA Activity Report
+  app.get("/api/clinical-reports/coa-activity", ...clinicalReportAuth, async (req: any, res) => {
+    try {
+      const practiceId = getEffectivePracticeId(req);
+      const cmId = req.query.cmId ? parseInt(req.query.cmId as string) : null;
+      const startDate = req.query.startDate ? req.query.startDate as string : null;
+      const endDate = req.query.endDate ? req.query.endDate as string : null;
+
+      const coaConds: any[] = [];
+      if (startDate) coaConds.push(gte(clinicalOutcomeAnalyses.analysisDate, startDate));
+      if (endDate) coaConds.push(lte(clinicalOutcomeAnalyses.analysisDate, endDate));
+      if (cmId) coaConds.push(eq(clinicalOutcomeAnalyses.cmUserId, cmId));
+      if (practiceId) coaConds.push(eq(clinicalOutcomeAnalyses.clinicId, practiceId));
+
+      const allCoa = await db.select().from(clinicalOutcomeAnalyses).where(coaConds.length ? and(...coaConds) : undefined).orderBy(desc(clinicalOutcomeAnalyses.createdAt));
+
+      const byCm: Record<string, { cmId: number | null; cmName: string; total: number; byStatus: Record<string, number> }> = {};
+      const byType: Record<string, { type: string; total: number; byStatus: Record<string, number> }> = {};
+      const byStatus: Record<string, number> = {};
+
+      for (const c of allCoa) {
+        const cmKey = String(c.cmUserId ?? "unknown");
+        if (!byCm[cmKey]) byCm[cmKey] = { cmId: c.cmUserId, cmName: "Unknown CM", total: 0, byStatus: {} };
+        byCm[cmKey].total++;
+        byCm[cmKey].byStatus[c.outcomeStatus] = (byCm[cmKey].byStatus[c.outcomeStatus] || 0) + 1;
+
+        const t = c.analysisType || "other";
+        if (!byType[t]) byType[t] = { type: t, total: 0, byStatus: {} };
+        byType[t].total++;
+        byType[t].byStatus[c.outcomeStatus] = (byType[t].byStatus[c.outcomeStatus] || 0) + 1;
+
+        byStatus[c.outcomeStatus] = (byStatus[c.outcomeStatus] || 0) + 1;
+      }
+
+      // Enrich CM names
+      const cmIds = Object.values(byCm).map(c => c.cmId).filter(Boolean) as number[];
+      if (cmIds.length > 0) {
+        const cmUsers = await db.select({ id: adminUsers.id, name: adminUsers.name }).from(adminUsers).where(inArray(adminUsers.id, cmIds));
+        for (const u of cmUsers) {
+          const key = String(u.id);
+          if (byCm[key]) byCm[key].cmName = u.name;
+        }
+      }
+
+      return res.json({ total: allCoa.length, byCm: Object.values(byCm), byType: Object.values(byType), byStatus });
+    } catch (err) {
+      console.error("COA activity report error:", err);
+      res.status(500).json({ error: "Failed to generate report" });
     }
   });
 

@@ -2,6 +2,8 @@ import type { Express, Request, Response, NextFunction } from "express";
 import express from "express";
 import { readFileSync } from "fs";
 import { join } from "path";
+import multer from "multer";
+import * as XLSX from "xlsx";
 import { storage } from "./storage";
 import { adminAuth, requireRole } from "./admin-routes";
 import { requirePermission, Permission } from "./rbac";
@@ -69,7 +71,16 @@ import {
   patientInsurance,
   prnQueueEntries,
   commRiskDismissals,
+  patientVitals,
+  patientMedications,
+  patientLabResults,
+  patientNeeds,
+  clinicalOutcomeAnalyses,
+  messageLogs,
+  csvImportLogs,
+  insertCsvImportLogSchema,
 } from "@shared/schema";
+import type { VitalType } from "@shared/schema";
 import { z } from "zod";
 import { db } from "./db";
 import { eq, and, sql, gte, lt, lte, desc, isNull, ne, or, count, avg, sum, inArray } from "drizzle-orm";
@@ -94,6 +105,13 @@ export function registerClinicalRoutes(app: Express) {
   app.use("/api/clinical", phiAuditMiddleware("clinical"));
 
   const clinicalAuth = [adminAuth, practiceContext()];
+
+  // Admin-only guard: restricts to super_admin or admin roles
+  const adminOnly = (req: any, res: any, next: any) => {
+    const role = req.adminUser?.role;
+    if (role === "super_admin" || role === "admin") return next();
+    return res.status(403).json({ error: "Admin access required" });
+  };
 
   // ============================================================
   // ICD-10 Code Search (CCIR v2026.1 — 75,725 codes)
@@ -1585,6 +1603,231 @@ export function registerClinicalRoutes(app: Express) {
       res.json(events);
     } catch (error) {
       res.status(500).json({ error: "Failed to get upcoming events" });
+    }
+  });
+
+  // ============================================================
+  // CM Clinical Alerts
+  // Returns 5 types of actionable clinical alerts for the logged-in CM's patients
+  // ============================================================
+
+  app.get("/api/clinical/dashboard/alerts", ...clinicalAuth, async (req: any, res) => {
+    try {
+      const userId = req.adminUser?.id;
+      const practiceId = req.practiceId || null;
+
+      // Get patients assigned to this CM
+      const cmPatientsConds: any[] = [eq(patients.status, "active")];
+      if (practiceId) cmPatientsConds.push(eq(patients.practiceId, practiceId));
+      if (userId) cmPatientsConds.push(eq(patients.assignedCareManagerId, userId));
+
+      const cmPatients = await db.select({ id: patients.id, firstName: patients.firstName, lastName: patients.lastName, practiceId: patients.practiceId, enrolledAt: patients.createdAt })
+        .from(patients)
+        .where(and(...cmPatientsConds));
+
+      const patientIds = cmPatients.map(p => p.id);
+      if (patientIds.length === 0) return res.json({ alerts: [] });
+
+      const patientMap: Record<number, { id: number; firstName: string; lastName: string }> = {};
+      for (const p of cmPatients) patientMap[p.id] = p;
+
+      const alerts: Array<{
+        type: string;
+        patientId: number;
+        patientName: string;
+        detail: string;
+        link: string;
+      }> = [];
+
+      // 1. Elevated BP: 3+ consecutive elevated readings (systolic >= 140 or diastolic >= 90)
+      const bpVitals = await db.select()
+        .from(patientVitals)
+        .where(and(
+          inArray(patientVitals.patientId, patientIds),
+          eq(patientVitals.vitalType, "blood_pressure")
+        ))
+        .orderBy(desc(patientVitals.recordedAt));
+
+      const bpByPatient: Record<number, typeof bpVitals> = {};
+      for (const v of bpVitals) {
+        if (!bpByPatient[v.patientId]) bpByPatient[v.patientId] = [];
+        bpByPatient[v.patientId].push(v);
+      }
+
+      for (const [pidStr, readings] of Object.entries(bpByPatient)) {
+        const pid = parseInt(pidStr);
+        const recent = readings.slice(0, 10);
+        let consecutiveElevated = 0;
+        for (const r of recent) {
+          const sys = r.bpSystolic;
+          const dia = r.bpDiastolic;
+          const elevatedFromValue = r.value.match(/(\d+)\s*\/\s*(\d+)/);
+          let isSysElevated = sys != null && sys >= 140;
+          let isDiaElevated = dia != null && dia >= 90;
+          if (!isSysElevated && !isDiaElevated && elevatedFromValue) {
+            isSysElevated = parseInt(elevatedFromValue[1]) >= 140;
+            isDiaElevated = parseInt(elevatedFromValue[2]) >= 90;
+          }
+          if (isSysElevated || isDiaElevated) {
+            consecutiveElevated++;
+          } else {
+            break;
+          }
+        }
+        if (consecutiveElevated >= 3) {
+          const p = patientMap[pid];
+          alerts.push({
+            type: "elevated_bp",
+            patientId: pid,
+            patientName: `${p.firstName} ${p.lastName}`,
+            detail: `${consecutiveElevated} consecutive elevated BP readings`,
+            link: `/clinical/patients/${pid}#vitals`,
+          });
+        }
+      }
+
+      // 2. A1C increase since last lab
+      const a1cLabs = await db.select()
+        .from(patientLabResults)
+        .where(and(
+          inArray(patientLabResults.patientId, patientIds),
+          sql`(${patientLabResults.labType} = 'a1c' OR LOWER(${patientLabResults.name}) LIKE '%a1c%' OR LOWER(${patientLabResults.name}) LIKE '%hemoglobin a1c%')`
+        ))
+        .orderBy(desc(patientLabResults.createdAt));
+
+      const a1cByPatient: Record<number, typeof a1cLabs> = {};
+      for (const l of a1cLabs) {
+        if (!a1cByPatient[l.patientId]) a1cByPatient[l.patientId] = [];
+        a1cByPatient[l.patientId].push(l);
+      }
+
+      for (const [pidStr, labs] of Object.entries(a1cByPatient)) {
+        if (labs.length < 2) continue;
+        const pid = parseInt(pidStr);
+        const latest = labs[0];
+        const prior = labs[1];
+        const latestVal = latest.value ?? parseFloat(latest.conclusion?.match(/(\d+\.?\d*)/)?.[1] || "0");
+        const priorVal = prior.value ?? parseFloat(prior.conclusion?.match(/(\d+\.?\d*)/)?.[1] || "0");
+        if (latestVal > priorVal && priorVal > 0) {
+          const p = patientMap[pid];
+          alerts.push({
+            type: "a1c_increase",
+            patientId: pid,
+            patientName: `${p.firstName} ${p.lastName}`,
+            detail: `A1C increased from ${priorVal.toFixed(1)} to ${latestVal.toFixed(1)}%`,
+            link: `/clinical/patients/${pid}#labs`,
+          });
+        }
+      }
+
+      // 3. Patient needs open 30+ days
+      const thirtyDaysAgo = new Date();
+      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+      const thirtyDaysAgoStr = thirtyDaysAgo.toISOString().split("T")[0];
+
+      const openNeeds = await db.select()
+        .from(patientNeeds)
+        .where(and(
+          inArray(patientNeeds.patientId, patientIds),
+          sql`${patientNeeds.status} IN ('identified', 'in_progress')`,
+          or(
+            sql`${patientNeeds.identifiedDate} <= ${thirtyDaysAgoStr}`,
+            and(
+              isNull(patientNeeds.identifiedDate),
+              lte(patientNeeds.createdAt, thirtyDaysAgo)
+            )
+          )
+        ));
+
+      for (const n of openNeeds) {
+        const p = patientMap[n.patientId];
+        if (!p) continue;
+        alerts.push({
+          type: "open_need",
+          patientId: n.patientId,
+          patientName: `${p.firstName} ${p.lastName}`,
+          detail: `Need "${n.needType.replace(/_/g, " ")}" open for 30+ days`,
+          link: `/clinical/patients/${n.patientId}#needs`,
+        });
+      }
+
+      // 4. Pending COA actions (outcome_status = pending_action, in_progress, or pending_follow_up)
+      const pendingCoas = await db.select()
+        .from(clinicalOutcomeAnalyses)
+        .where(and(
+          inArray(clinicalOutcomeAnalyses.patientId, patientIds),
+          sql`${clinicalOutcomeAnalyses.outcomeStatus} IN ('pending_action', 'in_progress', 'pending_follow_up')`
+        ));
+
+      for (const c of pendingCoas) {
+        const p = patientMap[c.patientId];
+        if (!p) continue;
+        alerts.push({
+          type: "pending_coa",
+          patientId: c.patientId,
+          patientName: `${p.firstName} ${p.lastName}`,
+          detail: `${c.analysisType?.replace(/_/g, " ")} COA pending action`,
+          link: `/clinical/patients/${c.patientId}#coa`,
+        });
+      }
+
+      // 5. Medication count increased since last COA review
+      // Find last COA date per patient, then check for meds added after that
+      const lastCoaByPatient: Record<number, Date> = {};
+      const latestCoas = await db.select({ patientId: clinicalOutcomeAnalyses.patientId, createdAt: clinicalOutcomeAnalyses.createdAt })
+        .from(clinicalOutcomeAnalyses)
+        .where(inArray(clinicalOutcomeAnalyses.patientId, patientIds))
+        .orderBy(desc(clinicalOutcomeAnalyses.createdAt));
+      for (const c of latestCoas) {
+        if (!lastCoaByPatient[c.patientId] && c.createdAt) {
+          lastCoaByPatient[c.patientId] = c.createdAt;
+        }
+      }
+      const defaultReviewCutoff = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000); // 90 days ago if no COA
+
+      const activeMeds = await db.select({ patientId: patientMedications.patientId, id: patientMedications.id, createdAt: patientMedications.createdAt })
+        .from(patientMedications)
+        .where(and(
+          inArray(patientMedications.patientId, patientIds),
+          eq(patientMedications.isActive, true)
+        ));
+
+      const medsByPatient: Record<number, typeof activeMeds> = {};
+      for (const m of activeMeds) {
+        if (!medsByPatient[m.patientId]) medsByPatient[m.patientId] = [];
+        medsByPatient[m.patientId].push(m);
+      }
+
+      for (const [pidStr, meds] of Object.entries(medsByPatient)) {
+        const pid = parseInt(pidStr);
+        const reviewCutoff = lastCoaByPatient[pid] ?? defaultReviewCutoff;
+        const total = meds.length;
+        const added = meds.filter(m => m.createdAt && m.createdAt > reviewCutoff).length;
+        if (added > 0) {
+          const p = patientMap[pid];
+          alerts.push({
+            type: "medication_increase",
+            patientId: pid,
+            patientName: `${p.firstName} ${p.lastName}`,
+            detail: `${added} new medication${added > 1 ? "s" : ""} added since last review (${total} active)`,
+            link: `/clinical/patients/${pid}#medications`,
+          });
+        }
+      }
+
+      // Deduplicate: one alert per patient per type
+      const seen = new Set<string>();
+      const dedupedAlerts = alerts.filter(a => {
+        const key = `${a.type}:${a.patientId}`;
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+
+      res.json({ alerts: dedupedAlerts });
+    } catch (error) {
+      console.error("[Dashboard Alerts]", error);
+      res.status(500).json({ error: "Failed to get clinical alerts" });
     }
   });
 
@@ -5979,6 +6222,177 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
       res.json(trend);
     } catch (error) {
       res.status(500).json({ error: "Failed to get vitals trend" });
+    }
+  });
+
+  // ============================================================
+  // CSV / XLSX Import Utility
+  // ============================================================
+
+  const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
+
+  // Preview: parse file and return first 10 rows + detected columns
+  app.post("/api/clinical/import/preview", ...clinicalAuth, adminOnly, upload.single("file"), async (req: any, res) => {
+    try {
+      if (!req.file) return res.status(400).json({ error: "No file uploaded" });
+      const buffer = req.file.buffer;
+      const workbook = XLSX.read(buffer, { type: "buffer" });
+      const sheetName = workbook.SheetNames[0];
+      const sheet = workbook.Sheets[sheetName];
+      const rows: any[] = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
+      if (rows.length === 0) return res.status(400).json({ error: "File is empty" });
+      const headers = rows[0] as string[];
+      const preview = rows.slice(1, 11).map(row => {
+        const obj: Record<string, any> = {};
+        headers.forEach((h, i) => { obj[h] = row[i]; });
+        return obj;
+      });
+      res.json({ headers, preview, totalRows: rows.length - 1, filename: req.file.originalname });
+    } catch (error: any) {
+      res.status(400).json({ error: "Failed to parse file: " + error.message });
+    }
+  });
+
+  // Commit: validate all rows and import
+  app.post("/api/clinical/import/commit", ...clinicalAuth, adminOnly, upload.single("file"), async (req: any, res) => {
+    try {
+      if (!req.file) return res.status(400).json({ error: "No file uploaded" });
+      const userId = req.adminUser?.id;
+      const userName = req.adminUser?.name;
+      const columnMap: Record<string, string> = JSON.parse(req.body.columnMap || "{}");
+      const importType: string = req.body.importType || "vitals";
+
+      const buffer = req.file.buffer;
+      const workbook = XLSX.read(buffer, { type: "buffer" });
+      const sheetName = workbook.SheetNames[0];
+      const sheet = workbook.Sheets[sheetName];
+      const rows: any[] = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
+      if (rows.length < 2) return res.status(400).json({ error: "File has no data rows" });
+
+      const headers = rows[0] as string[];
+      const dataRows = rows.slice(1);
+
+      let imported = 0;
+      let skipped = 0;
+      let errored = 0;
+      const errorDetails: Array<{ row: number; reason: string }> = [];
+
+      for (let i = 0; i < dataRows.length; i++) {
+        const rowIdx = i + 2;
+        const rawRow = dataRows[i] as any[];
+        const row: Record<string, any> = {};
+        headers.forEach((h, j) => { row[h] = rawRow[j]; });
+
+        try {
+          if (importType === "vitals") {
+            const patientIdCol = columnMap.patientId;
+            const mrnCol = columnMap.mrn;
+            const vitalTypeCol = columnMap.vitalType;
+            const valueCol = columnMap.value;
+            const dateCol = columnMap.date;
+
+            const patientIdRaw = patientIdCol ? row[patientIdCol] : null;
+            const mrnRaw = mrnCol ? row[mrnCol] : null;
+            const vitalTypeRaw = vitalTypeCol ? row[vitalTypeCol] : null;
+            const valueRaw = valueCol ? row[valueCol] : null;
+            const dateRaw = dateCol ? row[dateCol] : null;
+
+            if (!vitalTypeRaw || !valueRaw) {
+              errorDetails.push({ row: rowIdx, reason: "Missing required fields: vitalType, value" });
+              errored++;
+              continue;
+            }
+
+            if (!patientIdRaw && !mrnRaw) {
+              errorDetails.push({ row: rowIdx, reason: "Missing patient identifier: patientId or MRN required" });
+              errored++;
+              continue;
+            }
+
+            // Resolve patient — prefer ID, fall back to MRN lookup; enforce practice scoping
+            const importerPracticeId: number | null = req.allPracticeAccess ? null : (req.practiceId ?? null);
+            let patientId: number;
+            if (patientIdRaw) {
+              const pid = parseInt(String(patientIdRaw));
+              if (isNaN(pid)) { errorDetails.push({ row: rowIdx, reason: "Invalid patientId" }); errored++; continue; }
+              const patient = await storage.getPatient(pid);
+              if (!patient) { errorDetails.push({ row: rowIdx, reason: `Patient ${pid} not found` }); skipped++; continue; }
+              // Enforce practice scope
+              if (importerPracticeId !== null && patient.practiceId !== importerPracticeId) {
+                errorDetails.push({ row: rowIdx, reason: `Patient ${pid} is not in your authorized practice` });
+                skipped++;
+                continue;
+              }
+              patientId = pid;
+            } else {
+              const mrnStr = String(mrnRaw).trim();
+              // Scope MRN lookup by practice for non-global admins
+              const mrnConds: any[] = [eq(patients.mrn, mrnStr)];
+              if (importerPracticeId !== null) mrnConds.push(eq(patients.practiceId, importerPracticeId));
+              const [mrnPatient] = await db.select({ id: patients.id, practiceId: patients.practiceId }).from(patients).where(and(...mrnConds)).limit(1);
+              if (!mrnPatient) { errorDetails.push({ row: rowIdx, reason: `Patient with MRN "${mrnStr}" not found in your authorized practice` }); skipped++; continue; }
+              patientId = mrnPatient.id;
+            }
+
+            const vitalType = String(vitalTypeRaw).trim().toLowerCase().replace(/ /g, "_");
+            if (!(VITAL_TYPES as readonly string[]).includes(vitalType)) { errorDetails.push({ row: rowIdx, reason: `Invalid vitalType: ${vitalType}` }); errored++; continue; }
+
+            const recordedAt = dateRaw ? new Date(dateRaw) : new Date();
+            if (isNaN(recordedAt.getTime())) { errorDetails.push({ row: rowIdx, reason: "Invalid date" }); errored++; continue; }
+
+            const valueStr = String(valueRaw).trim();
+            let bpSystolic: number | undefined;
+            let bpDiastolic: number | undefined;
+            if (vitalType === "blood_pressure") {
+              const m = valueStr.match(/(\d+)\s*\/\s*(\d+)/);
+              if (m) { bpSystolic = parseInt(m[1]); bpDiastolic = parseInt(m[2]); }
+            }
+
+            await db.insert(patientVitals).values({
+              patientId,
+              vitalType: vitalType as VitalType,
+              value: valueStr,
+              recordedAt,
+              source: "ehr_import",
+              recordedBy: userId,
+              bpSystolic,
+              bpDiastolic,
+            });
+            imported++;
+          } else {
+            skipped++;
+          }
+        } catch (rowErr: any) {
+          errorDetails.push({ row: rowIdx, reason: rowErr.message });
+          errored++;
+        }
+      }
+
+      await db.insert(csvImportLogs).values({
+        sourceFilename: req.file.originalname,
+        importType,
+        importedBy: userId,
+        importedByName: userName,
+        rowsImported: imported,
+        rowsSkipped: skipped,
+        rowsErrored: errored,
+        errorDetails: errorDetails.length > 0 ? JSON.stringify(errorDetails) : null,
+        status: "completed",
+      });
+
+      res.json({ success: true, imported, skipped, errored, errorDetails });
+    } catch (error: any) {
+      res.status(500).json({ error: "Import failed: " + error.message });
+    }
+  });
+
+  // GET import logs
+  app.get("/api/clinical/import/logs", ...clinicalAuth, adminOnly, async (req: any, res) => {
+    try {
+      const logs = await db.select().from(csvImportLogs).orderBy(desc(csvImportLogs.createdAt)).limit(50);
+      res.json(logs);
+    } catch (error) {
+      res.status(500).json({ error: "Failed to get import logs" });
     }
   });
 

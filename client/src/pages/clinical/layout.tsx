@@ -87,6 +87,8 @@ const navItems = [
   { label: "Care Gap Tracking", path: "/clinical/care-gap-tracking", icon: Target, permission: "VIEW_CLINICAL" },
   { label: "Alerts Center", path: "/clinical/alerts-center", icon: Bell, permission: "VIEW_CLINICAL", careManagerOnly: true },
   { label: "Analytics", path: "/clinical/analytics", icon: BarChart3, permission: "VIEW_CLINICAL" },
+  { label: "Clinical Reports", path: "/clinical/clinical-reports", icon: BarChart3, permission: "VIEW_CLINICAL" },
+  { label: "CSV Import", path: "/clinical/csv-import", icon: FileSpreadsheet, permission: "VIEW_CLINICAL", adminOnly: true },
   { label: "ERA/EOB", path: "/clinical/era-eob", icon: FileSpreadsheet, permission: "VIEW_ERA_EOB" },
 ];
 
