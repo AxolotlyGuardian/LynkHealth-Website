@@ -3565,19 +3565,41 @@ export async function registerAdminRoutes(app: Express) {
         : sql``;
 
       const rows = await db.execute(sql`
+        WITH cm_stats AS (
+          SELECT
+            patient_tc_id,
+            staff_name,
+            SUM(minutes) AS total_minutes
+          FROM tc_staff_time_logs
+          WHERE month = ${monthAbbr}
+            AND year = ${year}
+            AND staff_role = 'Care Manager'
+            AND patient_tc_id IS NOT NULL
+            AND staff_name IS NOT NULL
+          GROUP BY patient_tc_id, staff_name
+        ),
+        cm_lookup AS (
+          SELECT DISTINCT ON (patient_tc_id)
+            patient_tc_id,
+            staff_name AS care_manager_name
+          FROM cm_stats
+          ORDER BY patient_tc_id, total_minutes DESC
+        )
         SELECT
-          p.id                               AS "patientId",
-          p.practice_id                      AS "practiceId",
-          UPPER(tl.program_type)             AS "programType",
-          COALESCE(tl.care_manager_name, '')  AS "careManagerName",
-          SUM(tl.minutes)                    AS "totalMinutes"
+          p.id                                                    AS "patientId",
+          p.practice_id                                           AS "practiceId",
+          UPPER(tl.program_type)                                  AS "programType",
+          COALESCE(cm.care_manager_name, p.care_manager_name, '') AS "careManagerName",
+          SUM(tl.minutes)                                         AS "totalMinutes"
         FROM tc_staff_time_logs tl
         JOIN patients p ON p.thoroughcare_id = tl.patient_tc_id
+        LEFT JOIN cm_lookup cm ON cm.patient_tc_id = tl.patient_tc_id
         WHERE tl.month = ${monthAbbr}
           AND tl.year = ${year}
           AND tl.patient_tc_id IS NOT NULL
           ${practiceFilter}
-        GROUP BY p.id, p.practice_id, UPPER(tl.program_type), COALESCE(tl.care_manager_name, '')
+        GROUP BY p.id, p.practice_id, UPPER(tl.program_type),
+                 COALESCE(cm.care_manager_name, p.care_manager_name, '')
       `);
 
       // Aggregate by care manager
