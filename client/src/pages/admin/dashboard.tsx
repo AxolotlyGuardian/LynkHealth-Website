@@ -4374,8 +4374,10 @@ function GeographyReport({ selectedPractice }: { selectedPractice: string }) {
                                   })
                               }
                             </Geographies>
-                            {/* City bubble markers */}
-                            {cities.map(city => {
+                            {/* City bubble markers — hidden outside selected county */}
+                            {cities
+                              .filter(city => !selectedCounty || CITY_COUNTY_FIPS[`${city.city}-${city.state}`] === selectedCounty.fips)
+                              .map(city => {
                               const coordKey = `${city.city}-${city.state}`;
                               const coords = CITY_COORDS[coordKey];
                               if (!coords) return null;
