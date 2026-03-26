@@ -924,8 +924,8 @@ function EnrollmentsTab({ id, patient }: { id: string; patient: Patient }) {
 
   function openConsent(e: ProgramEnrollment) {
     setConsentEnrollment(e);
-    setConsentObtained(!!e.consentObtained);
-    setConsentDate(e.consentDate || "");
+    setConsentObtained(true);
+    setConsentDate(e.consentDate || new Date().toISOString().slice(0, 10));
   }
 
   if (isLoading) return <p>Loading...</p>;
