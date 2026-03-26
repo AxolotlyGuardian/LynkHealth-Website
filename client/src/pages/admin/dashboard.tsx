@@ -4005,8 +4005,10 @@ const STATE_NAMES: Record<string, string> = {
 function GeographyReport({ selectedPractice }: { selectedPractice: string }) {
   const [hoveredState, setHoveredState] = useState<{ state: string; name: string; count: number; highRisk: number; mediumRisk: number; lowRisk: number } | null>(null);
   const [tooltipPos, setTooltipPos] = useState({ x: 0, y: 0 });
+  const [selectedState, setSelectedState] = useState<string | null>(null);
 
   const practiceParam = selectedPractice !== "all" ? `?practiceId=${selectedPractice}` : "";
+
   const { data: geoData, isLoading } = useQuery<{
     byState: { state: string; count: number; highRisk: number; mediumRisk: number; lowRisk: number }[];
     topCities: { city: string; state: string; count: number; highRisk: number; mediumRisk: number }[];
@@ -4018,6 +4020,20 @@ function GeographyReport({ selectedPractice }: { selectedPractice: string }) {
       const res = await adminFetch(`/api/admin/analytics/geographic${practiceParam}`);
       return res.json();
     },
+  });
+
+  const { data: stateCitiesData, isLoading: stateCitiesLoading } = useQuery<{
+    state: string;
+    cities: { city: string; state: string; count: number; highRisk: number; mediumRisk: number }[];
+  }>({
+    queryKey: ["/api/admin/analytics/geographic/cities", selectedPractice, selectedState],
+    queryFn: async () => {
+      const params = new URLSearchParams({ state: selectedState! });
+      if (selectedPractice !== "all") params.set("practiceId", selectedPractice);
+      const res = await adminFetch(`/api/admin/analytics/geographic/cities?${params}`);
+      return res.json();
+    },
+    enabled: !!selectedState,
   });
 
   if (isLoading) {
@@ -4047,6 +4063,16 @@ function GeographyReport({ selectedPractice }: { selectedPractice: string }) {
     : 0;
   const citiesCount = new Set((geoData?.topCities ?? []).map(c => c.city)).size;
 
+  const displayedCities = selectedState
+    ? (stateCitiesData?.cities ?? [])
+    : (geoData?.topCities ?? []);
+  const displayMax = Math.max(...displayedCities.map(c => c.count), 1);
+
+  const handleStateClick = (stateCode: string | undefined, hasData: boolean) => {
+    if (!stateCode || !hasData) return;
+    setSelectedState(prev => prev === stateCode ? null : stateCode);
+  };
+
   return (
     <div className="space-y-5">
       {/* KPI Summary */}
@@ -4055,7 +4081,7 @@ function GeographyReport({ selectedPractice }: { selectedPractice: string }) {
           { label: "Total Patients", value: (geoData?.totalPatients ?? 0).toLocaleString(), sub: `${geoData?.totalMapped ?? 0} with location data`, icon: Users, color: "text-blue-600 bg-blue-50" },
           { label: "States Served", value: statesServed, sub: "Active patient states", icon: Map, color: "text-violet-600 bg-violet-50" },
           { label: "Primary Market", value: primaryState ? `${primaryState.state} — ${primaryPct}%` : "—", sub: STATE_NAMES[primaryState?.state ?? ""] ?? "", icon: MapPin, color: "text-emerald-600 bg-emerald-50" },
-          { label: "Cities Covered", value: citiesCount, sub: "Top 25 cities shown", icon: Globe, color: "text-amber-600 bg-amber-50" },
+          { label: "Cities Covered", value: citiesCount, sub: "Top 25 cities overall", icon: Globe, color: "text-amber-600 bg-amber-50" },
         ].map(kpi => (
           <Card key={kpi.label}>
             <CardContent className="p-4 flex items-start gap-3">
@@ -4072,15 +4098,18 @@ function GeographyReport({ selectedPractice }: { selectedPractice: string }) {
         ))}
       </div>
 
-      {/* Map + Cities side by side */}
+      {/* Map + State list side by side */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
         {/* Choropleth Map */}
         <Card className="lg:col-span-3">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-semibold text-slate-700 flex items-center gap-2">
-              <Map className="w-4 h-4 text-blue-500" />
-              Patient Distribution by State
-            </CardTitle>
+            <div className="flex items-center justify-between">
+              <CardTitle className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+                <Map className="w-4 h-4 text-blue-500" />
+                Patient Distribution by State
+              </CardTitle>
+              <span className="text-xs text-slate-400 italic">Click a state to filter cities</span>
+            </div>
           </CardHeader>
           <CardContent className="p-2 relative">
             <div className="relative w-full" style={{ height: 320 }}>
@@ -4096,25 +4125,29 @@ function GeographyReport({ selectedPractice }: { selectedPractice: string }) {
                         const stateCode = FIPS_TO_STATE[fips];
                         const stateData = stateCode ? stateMap[stateCode] : undefined;
                         const count = stateData?.count ?? 0;
-                        const fill = count > 0 ? colorScale(count) : "#f1f5f9";
+                        const isSelected = selectedState === stateCode;
+                        const dimmed = selectedState && !isSelected;
+                        const baseFill = count > 0 ? colorScale(count) : "#f1f5f9";
+                        const fill = isSelected ? colorScale(count) : (dimmed ? "#e2e8f0" : baseFill);
                         return (
                           <Geography
                             key={geo.rsmKey}
                             geography={geo}
                             fill={fill}
-                            stroke="#ffffff"
-                            strokeWidth={0.5}
+                            stroke={isSelected ? "#f59e0b" : "#ffffff"}
+                            strokeWidth={isSelected ? 2 : 0.5}
                             style={{
                               default: { outline: "none" },
-                              hover: { outline: "none", fill: count > 0 ? colorScale(Math.min(count * 1.15, maxCount)) : "#e2e8f0", cursor: "pointer" },
+                              hover: { outline: "none", fill: count > 0 ? colorScale(Math.min(count * 1.2, maxCount)) : "#e2e8f0", cursor: count > 0 ? "pointer" : "default" },
                               pressed: { outline: "none" },
                             }}
+                            onClick={() => handleStateClick(stateCode, count > 0)}
                             onMouseEnter={(evt: React.MouseEvent) => {
                               if (stateCode) {
                                 setHoveredState({
                                   state: stateCode,
                                   name: STATE_NAMES[stateCode] ?? stateCode,
-                                  count: stateData?.count ?? 0,
+                                  count,
                                   highRisk: stateData?.highRisk ?? 0,
                                   mediumRisk: stateData?.mediumRisk ?? 0,
                                   lowRisk: stateData?.lowRisk ?? 0,
@@ -4145,6 +4178,7 @@ function GeographyReport({ selectedPractice }: { selectedPractice: string }) {
                     <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-400 inline-block" /><span className="text-slate-300">Medium: {hoveredState.mediumRisk}</span></div>
                     <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" /><span className="text-slate-300">Low: {hoveredState.lowRisk}</span></div>
                   </div>
+                  <div className="mt-2 pt-1.5 border-t border-slate-600 text-slate-400 text-xs">Click to filter cities ↓</div>
                 </div>
               )}
             </div>
@@ -4162,7 +4196,7 @@ function GeographyReport({ selectedPractice }: { selectedPractice: string }) {
           </CardContent>
         </Card>
 
-        {/* State Breakdown Table */}
+        {/* State Breakdown List */}
         <Card className="lg:col-span-2">
           <CardHeader className="pb-2">
             <CardTitle className="text-sm font-semibold text-slate-700 flex items-center gap-2">
@@ -4174,10 +4208,20 @@ function GeographyReport({ selectedPractice }: { selectedPractice: string }) {
             <div className="divide-y divide-slate-100 max-h-[320px] overflow-y-auto">
               {(geoData?.byState ?? []).map(row => {
                 const pct = geoData && geoData.totalMapped > 0 ? (row.count / geoData.totalMapped) * 100 : 0;
+                const isSelected = selectedState === row.state;
+                const dimmed = selectedState && !isSelected;
                 return (
-                  <div key={row.state} className="flex items-center gap-3 px-4 py-2.5 hover:bg-slate-50">
+                  <div
+                    key={row.state}
+                    onClick={() => handleStateClick(row.state, true)}
+                    className={`flex items-center gap-3 px-4 py-2.5 cursor-pointer transition-colors ${
+                      isSelected ? "bg-amber-50 border-l-2 border-amber-400" : dimmed ? "opacity-40 hover:opacity-70 hover:bg-slate-50" : "hover:bg-slate-50"
+                    }`}
+                  >
                     <div className="w-8 text-center">
-                      <span className="text-xs font-bold text-slate-600 bg-slate-100 rounded px-1.5 py-0.5">{row.state}</span>
+                      <span className={`text-xs font-bold rounded px-1.5 py-0.5 ${isSelected ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-600"}`}>
+                        {row.state}
+                      </span>
                     </div>
                     <div className="flex-1">
                       <div className="flex justify-between items-center mb-1">
@@ -4185,7 +4229,7 @@ function GeographyReport({ selectedPractice }: { selectedPractice: string }) {
                         <span className="text-xs font-semibold text-slate-700">{row.count.toLocaleString()}</span>
                       </div>
                       <div className="w-full bg-slate-100 rounded-full h-1.5">
-                        <div className="h-1.5 rounded-full bg-blue-500" style={{ width: `${Math.min(pct, 100)}%` }} />
+                        <div className={`h-1.5 rounded-full ${isSelected ? "bg-amber-400" : "bg-blue-500"}`} style={{ width: `${Math.min(pct, 100)}%` }} />
                       </div>
                     </div>
                     <div className="text-xs text-slate-400 w-9 text-right">{pct.toFixed(1)}%</div>
@@ -4200,60 +4244,84 @@ function GeographyReport({ selectedPractice }: { selectedPractice: string }) {
         </Card>
       </div>
 
-      {/* Top Cities Table */}
+      {/* Cities Table — filtered when a state is selected */}
       <Card>
         <CardHeader className="pb-2">
-          <CardTitle className="text-sm font-semibold text-slate-700 flex items-center gap-2">
-            <MapPin className="w-4 h-4 text-blue-500" />
-            Top Cities by Patient Volume
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="bg-slate-50 text-xs text-slate-500 uppercase tracking-wide">
-                  <th className="text-left px-4 py-2.5 font-medium">#</th>
-                  <th className="text-left px-4 py-2.5 font-medium">City</th>
-                  <th className="text-left px-4 py-2.5 font-medium">State</th>
-                  <th className="text-right px-4 py-2.5 font-medium">Patients</th>
-                  <th className="text-right px-4 py-2.5 font-medium hidden md:table-cell">High Risk</th>
-                  <th className="text-right px-4 py-2.5 font-medium hidden md:table-cell">Medium Risk</th>
-                  <th className="px-4 py-2.5 font-medium hidden lg:table-cell">Distribution</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {(geoData?.topCities ?? []).map((city, idx) => {
-                  const allMax = Math.max(...(geoData?.topCities ?? []).map(c => c.count), 1);
-                  const barW = (city.count / allMax) * 100;
-                  return (
-                    <tr key={`${city.city}-${city.state}`} className="hover:bg-slate-50">
-                      <td className="px-4 py-2.5 text-slate-400 text-xs w-8">{idx + 1}</td>
-                      <td className="px-4 py-2.5 font-medium text-slate-700">{city.city}</td>
-                      <td className="px-4 py-2.5">
-                        <span className="text-xs font-semibold text-slate-500 bg-slate-100 rounded px-1.5 py-0.5">{city.state}</span>
-                      </td>
-                      <td className="px-4 py-2.5 text-right font-semibold text-slate-700">{city.count.toLocaleString()}</td>
-                      <td className="px-4 py-2.5 text-right hidden md:table-cell">
-                        <span className="text-red-600 font-medium">{city.highRisk}</span>
-                      </td>
-                      <td className="px-4 py-2.5 text-right hidden md:table-cell">
-                        <span className="text-amber-600 font-medium">{city.mediumRisk}</span>
-                      </td>
-                      <td className="px-4 py-2.5 hidden lg:table-cell">
-                        <div className="w-full bg-slate-100 rounded-full h-2">
-                          <div className="h-2 rounded-full bg-blue-400" style={{ width: `${barW}%` }} />
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            {(geoData?.topCities ?? []).length === 0 && (
-              <div className="py-8 text-center text-slate-400 text-sm">No city data available</div>
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+              <MapPin className="w-4 h-4 text-blue-500" />
+              {selectedState
+                ? `Cities in ${STATE_NAMES[selectedState] ?? selectedState}`
+                : "Top Cities by Patient Volume"}
+            </CardTitle>
+            {selectedState && (
+              <button
+                onClick={() => setSelectedState(null)}
+                className="flex items-center gap-1.5 text-xs bg-amber-100 text-amber-700 hover:bg-amber-200 rounded-full px-3 py-1 font-medium transition-colors"
+              >
+                <span className="font-bold">{selectedState}</span>
+                <X className="w-3 h-3" />
+                <span>Clear filter</span>
+              </button>
             )}
           </div>
+        </CardHeader>
+        <CardContent className="p-0">
+          {selectedState && stateCitiesLoading ? (
+            <div className="flex items-center justify-center py-10">
+              <Loader2 className="w-5 h-5 animate-spin text-blue-400 mr-2" />
+              <span className="text-sm text-slate-400">Loading cities for {STATE_NAMES[selectedState] ?? selectedState}...</span>
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="bg-slate-50 text-xs text-slate-500 uppercase tracking-wide">
+                    <th className="text-left px-4 py-2.5 font-medium">#</th>
+                    <th className="text-left px-4 py-2.5 font-medium">City</th>
+                    {!selectedState && <th className="text-left px-4 py-2.5 font-medium">State</th>}
+                    <th className="text-right px-4 py-2.5 font-medium">Patients</th>
+                    <th className="text-right px-4 py-2.5 font-medium hidden md:table-cell">High Risk</th>
+                    <th className="text-right px-4 py-2.5 font-medium hidden md:table-cell">Medium Risk</th>
+                    <th className="px-4 py-2.5 font-medium hidden lg:table-cell">Distribution</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {displayedCities.map((city, idx) => {
+                    const barW = (city.count / displayMax) * 100;
+                    return (
+                      <tr key={`${city.city}-${city.state}-${idx}`} className="hover:bg-slate-50">
+                        <td className="px-4 py-2.5 text-slate-400 text-xs w-8">{idx + 1}</td>
+                        <td className="px-4 py-2.5 font-medium text-slate-700">{city.city}</td>
+                        {!selectedState && (
+                          <td className="px-4 py-2.5">
+                            <span className="text-xs font-semibold text-slate-500 bg-slate-100 rounded px-1.5 py-0.5">{city.state}</span>
+                          </td>
+                        )}
+                        <td className="px-4 py-2.5 text-right font-semibold text-slate-700">{city.count.toLocaleString()}</td>
+                        <td className="px-4 py-2.5 text-right hidden md:table-cell">
+                          <span className="text-red-600 font-medium">{city.highRisk}</span>
+                        </td>
+                        <td className="px-4 py-2.5 text-right hidden md:table-cell">
+                          <span className="text-amber-600 font-medium">{city.mediumRisk}</span>
+                        </td>
+                        <td className="px-4 py-2.5 hidden lg:table-cell">
+                          <div className="w-full bg-slate-100 rounded-full h-2">
+                            <div className="h-2 rounded-full bg-blue-400" style={{ width: `${barW}%` }} />
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {displayedCities.length === 0 && (
+                <div className="py-8 text-center text-slate-400 text-sm">
+                  {selectedState ? `No city data found for ${STATE_NAMES[selectedState] ?? selectedState}` : "No city data available"}
+                </div>
+              )}
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>
