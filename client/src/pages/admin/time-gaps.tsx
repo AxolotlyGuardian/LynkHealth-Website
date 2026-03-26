@@ -189,6 +189,7 @@ export default function TimeGapsPage({ practices, onNavigateToPatient, effective
   const [programFilter, setProgramFilter] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [urgencyFilter, setUrgencyFilter] = useState<string>("all");
+  const [careManagerFilter, setCareManagerFilter] = useState<string>("all");
   const [showComplete, setShowComplete] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>("gap");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
@@ -223,6 +224,14 @@ export default function TimeGapsPage({ practices, onNavigateToPatient, effective
 
   const rows = data?.data ?? [];
 
+  const careManagers = useMemo(() => {
+    const names = new Set<string>();
+    for (const r of rows) {
+      if (r.careManagerName) names.add(r.careManagerName);
+    }
+    return Array.from(names).sort();
+  }, [rows]);
+
   const filtered = useMemo(() => {
     let out = [...rows];
 
@@ -240,6 +249,10 @@ export default function TimeGapsPage({ practices, onNavigateToPatient, effective
 
     if (urgencyFilter !== "all") {
       out = out.filter((r) => getUrgency(r) === urgencyFilter);
+    }
+
+    if (careManagerFilter !== "all") {
+      out = out.filter((r) => (r.careManagerName || "") === careManagerFilter);
     }
 
     out.sort((a, b) => {
@@ -261,7 +274,7 @@ export default function TimeGapsPage({ practices, onNavigateToPatient, effective
     });
 
     return out;
-  }, [rows, showComplete, search, urgencyFilter, sortKey, sortDir]);
+  }, [rows, showComplete, search, urgencyFilter, careManagerFilter, sortKey, sortDir]);
 
   const stats = useMemo(() => {
     const active = rows.filter((r) => !r.isComplete && r.minutesToNextTier !== null);
@@ -473,6 +486,17 @@ export default function TimeGapsPage({ practices, onNavigateToPatient, effective
             <SelectItem value="warning">≤15 min (Warning)</SelectItem>
             <SelectItem value="caution">≤30 min (Caution)</SelectItem>
             <SelectItem value="comfortable">30+ min</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={careManagerFilter} onValueChange={setCareManagerFilter}>
+          <SelectTrigger className="h-8 w-44 text-xs">
+            <SelectValue placeholder="All Care Managers" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Care Managers</SelectItem>
+            {careManagers.map((name) => (
+              <SelectItem key={name} value={name}>{name}</SelectItem>
+            ))}
           </SelectContent>
         </Select>
         <Button
