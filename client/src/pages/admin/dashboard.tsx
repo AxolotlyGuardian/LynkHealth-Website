@@ -37,7 +37,7 @@ import {
   HeartPulse,
 } from "lucide-react";
 import type { ProgramSnapshot, Practice, ContactInquiry, RevenueSnapshot, RevenueByCode, CptBillingCode } from "@shared/schema";
-import { ComposableMap, Geographies, Geography, ZoomableGroup } from "react-simple-maps";
+import { ComposableMap, Geographies, Geography, ZoomableGroup, Marker } from "react-simple-maps";
 import { DollarSign, TrendingUp, Receipt, Pencil, Check, Trash2, Plus, ChevronDown, ChevronUp, Download, BarChart3, FileCheck, Eye, Clock, CircleCheck, CircleX, Users, Upload, FileSpreadsheet, ArrowUpDown, AlertTriangle, UserCog, Info, Settings, Flag, CalendarDays, Phone, PlusCircle, Star, Hospital, ShieldAlert, Timer, UserCheck, TrendingDown, Globe, MapPin, Map } from "lucide-react";
 import UserManagement from "@/pages/clinical/users";
 import { ClinicProfileDetail } from "@/pages/clinical/clinic-profile";
@@ -4002,10 +4002,107 @@ const STATE_NAMES: Record<string, string> = {
   VA:"Virginia", WA:"Washington", WV:"West Virginia", WI:"Wisconsin", WY:"Wyoming",
 };
 
+const COUNTIES_GEO_URL = "https://cdn.jsdelivr.net/npm/us-atlas@3/counties-10m.json";
+
+const STATE_FIPS: Record<string, string> = {
+  AL:"01", AK:"02", AZ:"04", AR:"05", CA:"06", CO:"08", CT:"09", DE:"10",
+  DC:"11", FL:"12", GA:"13", HI:"15", ID:"16", IL:"17", IN:"18", IA:"19",
+  KS:"20", KY:"21", LA:"22", ME:"23", MD:"24", MA:"25", MI:"26", MN:"27",
+  MS:"28", MO:"29", MT:"30", NE:"31", NV:"32", NH:"33", NJ:"34", NM:"35",
+  NY:"36", NC:"37", ND:"38", OH:"39", OK:"40", OR:"41", PA:"42", RI:"44",
+  SC:"45", SD:"46", TN:"47", TX:"48", UT:"49", VT:"50", VA:"51",
+  WA:"53", WV:"54", WI:"55", WY:"56",
+};
+
+const STATE_MAP_CONFIG: Record<string, { center: [number, number]; scale: number }> = {
+  AL: { center: [-86.79, 32.79], scale: 5000 }, AK: { center: [-153.0, 64.2], scale: 800 },
+  AZ: { center: [-111.09, 34.05], scale: 3500 }, AR: { center: [-92.37, 34.97], scale: 5000 },
+  CA: { center: [-119.68, 37.17], scale: 2000 }, CO: { center: [-105.55, 39.11], scale: 3500 },
+  CT: { center: [-72.72, 41.60], scale: 12000 }, DE: { center: [-75.50, 38.99], scale: 14000 },
+  FL: { center: [-81.52, 27.99], scale: 3500 }, GA: { center: [-83.44, 32.64], scale: 4500 },
+  HI: { center: [-155.5, 20.3], scale: 2500 }, ID: { center: [-114.48, 44.24], scale: 3000 },
+  IL: { center: [-89.20, 40.35], scale: 4000 }, IN: { center: [-86.13, 40.27], scale: 5000 },
+  IA: { center: [-93.21, 42.01], scale: 4500 }, KS: { center: [-98.38, 38.53], scale: 4000 },
+  KY: { center: [-84.86, 37.67], scale: 4500 }, LA: { center: [-91.96, 31.07], scale: 5000 },
+  ME: { center: [-69.24, 44.69], scale: 5000 }, MD: { center: [-76.80, 38.97], scale: 7000 },
+  MA: { center: [-71.53, 42.41], scale: 8000 }, MI: { center: [-84.54, 44.18], scale: 3500 },
+  MN: { center: [-93.90, 46.39], scale: 3500 }, MS: { center: [-89.68, 32.75], scale: 5500 },
+  MO: { center: [-92.56, 38.46], scale: 4500 }, MT: { center: [-110.45, 46.88], scale: 2500 },
+  NE: { center: [-99.90, 41.49], scale: 4000 }, NV: { center: [-116.42, 38.80], scale: 3000 },
+  NH: { center: [-71.57, 43.68], scale: 7000 }, NJ: { center: [-74.40, 40.06], scale: 8000 },
+  NM: { center: [-106.24, 34.52], scale: 3500 }, NY: { center: [-75.54, 43.00], scale: 4500 },
+  NC: { center: [-79.38, 35.63], scale: 5000 }, ND: { center: [-100.47, 47.53], scale: 4000 },
+  OH: { center: [-82.91, 40.37], scale: 5500 }, OK: { center: [-97.53, 35.57], scale: 4500 },
+  OR: { center: [-120.55, 44.57], scale: 3500 }, PA: { center: [-77.19, 41.20], scale: 5500 },
+  RI: { center: [-71.51, 41.68], scale: 15000 }, SC: { center: [-80.94, 33.86], scale: 5500 },
+  SD: { center: [-100.22, 44.44], scale: 4000 }, TN: { center: [-86.35, 35.86], scale: 5000 },
+  TX: { center: [-99.34, 31.05], scale: 2000 }, UT: { center: [-111.09, 39.32], scale: 3500 },
+  VT: { center: [-72.71, 44.05], scale: 7000 }, VA: { center: [-78.66, 37.43], scale: 5000 },
+  WA: { center: [-120.74, 47.50], scale: 4000 }, WV: { center: [-80.95, 38.49], scale: 6000 },
+  WI: { center: [-89.62, 44.50], scale: 4500 }, WY: { center: [-107.55, 43.00], scale: 3500 },
+};
+
+const CITY_COORDS: Record<string, [number, number]> = {
+  "Jackson-MS": [-90.1848, 32.2988], "Madison-MS": [-90.1151, 32.4609],
+  "Canton-MS": [-90.0379, 32.6126], "Brandon-MS": [-89.9845, 32.2729],
+  "Ridgeland-MS": [-90.1373, 32.4279], "Greenville-MS": [-91.0623, 33.4099],
+  "Tylertown-MS": [-90.1401, 31.1104], "Bay Springs-MS": [-89.2895, 31.9779],
+  "Byram-MS": [-90.2579, 32.2143], "Terry-MS": [-90.2940, 32.0887],
+  "Clinton-MS": [-90.3218, 32.3412], "Florence-MS": [-89.9929, 32.1537],
+  "Raymond-MS": [-90.4290, 32.2582], "Vicksburg-MS": [-90.8779, 32.3526],
+  "Hattiesburg-MS": [-89.2903, 31.3271], "Laurel-MS": [-89.1306, 31.6941],
+  "Gulfport-MS": [-89.0928, 30.3674], "Biloxi-MS": [-88.8853, 30.3960],
+  "Meridian-MS": [-88.7037, 32.3643], "Natchez-MS": [-91.4032, 31.5604],
+  "Corinth-MS": [-88.5223, 34.9343], "Tupelo-MS": [-88.7029, 34.2576],
+  "Columbus-MS": [-88.4273, 33.4957], "Starkville-MS": [-88.8184, 33.4504],
+  "Greenwood-MS": [-90.1793, 33.5162], "Pearl-MS": [-89.9926, 32.2743],
+  "Richland-MS": [-90.1618, 32.2265], "Flowood-MS": [-90.1382, 32.3304],
+  "Petal-MS": [-89.2581, 31.3463], "Ocean Springs-MS": [-88.8275, 30.4115],
+  "Gautier-MS": [-88.6606, 30.3793], "Pascagoula-MS": [-88.5562, 30.3657],
+  "Long Beach-MS": [-89.1534, 30.3510], "Horn Lake-MS": [-90.0348, 34.9548],
+  "Hernando-MS": [-89.9929, 34.8240], "Southaven-MS": [-89.9787, 34.9890],
+  "Olive Branch-MS": [-89.8281, 34.9618], "Grenada-MS": [-89.8087, 33.7698],
+  "Clarksdale-MS": [-90.5718, 34.2001], "Cleveland-MS": [-90.7246, 33.7454],
+  "Mccomb-MS": [-90.4540, 31.2438], "Columbia-MS": [-89.8350, 31.2524],
+  "Brookhaven-MS": [-90.4415, 31.5793], "Poplarville-MS": [-89.5318, 30.8404],
+  "Wiggins-MS": [-89.1370, 30.8582], "Ellisville-MS": [-89.1987, 31.5971],
+  "Picayune-MS": [-89.6818, 30.5257], "Louin-MS": [-89.3079, 32.0487],
+  "Raleigh-MS": [-89.5237, 32.0318], "Waynesboro-MS": [-88.6464, 31.6749],
+  "Louisville-MS": [-89.0554, 33.1240], "Philadelphia-MS": [-89.1168, 32.7693],
+  "Kosciusko-MS": [-89.5884, 33.0579], "Yazoo City-MS": [-90.4076, 32.8551],
+  "D'iberville-MS": [-88.8984, 30.4363], "Little Rock-AR": [-92.2896, 34.7465],
+  "Fort Smith-AR": [-94.3988, 35.3859], "Dallas-TX": [-96.7970, 32.7767],
+  "Houston-TX": [-95.3698, 29.7604], "Miami-FL": [-80.1918, 25.7617],
+  "Phoenix-AZ": [-112.0740, 33.4484], "Tucson-AZ": [-110.9265, 32.2226],
+};
+
+const CITY_COUNTY_FIPS: Record<string, string> = {
+  "Jackson-MS": "28049", "Madison-MS": "28089", "Canton-MS": "28089",
+  "Brandon-MS": "28121", "Ridgeland-MS": "28089", "Greenville-MS": "28151",
+  "Tylertown-MS": "28147", "Bay Springs-MS": "28061", "Byram-MS": "28049",
+  "Terry-MS": "28049", "Clinton-MS": "28049", "Florence-MS": "28121",
+  "Raymond-MS": "28049", "Vicksburg-MS": "28149", "Hattiesburg-MS": "28035",
+  "Laurel-MS": "28067", "Gulfport-MS": "28047", "Biloxi-MS": "28047",
+  "Meridian-MS": "28075", "Natchez-MS": "28001", "Corinth-MS": "28003",
+  "Tupelo-MS": "28081", "Columbus-MS": "28087", "Starkville-MS": "28105",
+  "Greenwood-MS": "28083", "Pearl-MS": "28121", "Richland-MS": "28121",
+  "Flowood-MS": "28121", "Petal-MS": "28035", "Ocean Springs-MS": "28059",
+  "Gautier-MS": "28059", "Pascagoula-MS": "28059", "Long Beach-MS": "28047",
+  "Horn Lake-MS": "28033", "Hernando-MS": "28033", "Southaven-MS": "28033",
+  "Olive Branch-MS": "28033", "Grenada-MS": "28043", "Clarksdale-MS": "28027",
+  "Cleveland-MS": "28011", "Mccomb-MS": "28113", "Columbia-MS": "28091",
+  "Brookhaven-MS": "28085", "Poplarville-MS": "28109", "Wiggins-MS": "28131",
+  "Ellisville-MS": "28067", "Picayune-MS": "28109", "Louin-MS": "28061",
+  "Raleigh-MS": "28127", "Waynesboro-MS": "28153", "Louisville-MS": "28119",
+  "Philadelphia-MS": "28103", "Kosciusko-MS": "28007", "Yazoo City-MS": "28163",
+  "D'iberville-MS": "28047",
+};
+
 function GeographyReport({ selectedPractice }: { selectedPractice: string }) {
   const [hoveredState, setHoveredState] = useState<{ state: string; name: string; count: number; highRisk: number; mediumRisk: number; lowRisk: number } | null>(null);
   const [tooltipPos, setTooltipPos] = useState({ x: 0, y: 0 });
   const [selectedState, setSelectedState] = useState<string | null>(null);
+  const [hoveredCity, setHoveredCity] = useState<{ city: string; count: number; highRisk: number; mediumRisk: number; x: number; y: number } | null>(null);
 
   const practiceParam = selectedPractice !== "all" ? `?practiceId=${selectedPractice}` : "";
 
@@ -4100,99 +4197,232 @@ function GeographyReport({ selectedPractice }: { selectedPractice: string }) {
 
       {/* Map + State list side by side */}
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-        {/* Choropleth Map */}
+        {/* Map card — switches between US choropleth and state drill-down */}
         <Card className="lg:col-span-3">
           <CardHeader className="pb-2">
             <div className="flex items-center justify-between">
               <CardTitle className="text-sm font-semibold text-slate-700 flex items-center gap-2">
-                <Map className="w-4 h-4 text-blue-500" />
-                Patient Distribution by State
+                {selectedState ? (
+                  <button
+                    onClick={() => setSelectedState(null)}
+                    className="flex items-center gap-1.5 text-blue-500 hover:text-blue-700 transition-colors"
+                    title="Back to US view"
+                  >
+                    <Map className="w-4 h-4" />
+                    <span className="text-xs font-medium">← All States</span>
+                  </button>
+                ) : (
+                  <>
+                    <Map className="w-4 h-4 text-blue-500" />
+                    <span>Patient Distribution by State</span>
+                  </>
+                )}
+                {selectedState && (
+                  <span className="text-slate-700 font-semibold ml-1">
+                    {STATE_NAMES[selectedState] ?? selectedState} — Counties &amp; Cities
+                  </span>
+                )}
               </CardTitle>
-              <span className="text-xs text-slate-400 italic">Click a state to filter cities</span>
+              <span className="text-xs text-slate-400 italic">
+                {selectedState ? "Hover cities for details" : "Click a state to zoom in"}
+              </span>
             </div>
           </CardHeader>
           <CardContent className="p-2 relative">
-            <div className="relative w-full" style={{ height: 320 }}>
-              <ComposableMap
-                projection="geoAlbersUsa"
-                style={{ width: "100%", height: "100%" }}
-              >
-                <ZoomableGroup zoom={1} center={[-96, 38]}>
-                  <Geographies geography={US_GEO_URL}>
-                    {({ geographies }: { geographies: any[] }) =>
-                      geographies.map((geo: any) => {
-                        const fips = String(geo.id).padStart(2, "0");
-                        const stateCode = FIPS_TO_STATE[fips];
-                        const stateData = stateCode ? stateMap[stateCode] : undefined;
-                        const count = stateData?.count ?? 0;
-                        const isSelected = selectedState === stateCode;
-                        const dimmed = selectedState && !isSelected;
-                        const baseFill = count > 0 ? colorScale(count) : "#f1f5f9";
-                        const fill = isSelected ? colorScale(count) : (dimmed ? "#e2e8f0" : baseFill);
-                        return (
-                          <Geography
-                            key={geo.rsmKey}
-                            geography={geo}
-                            fill={fill}
-                            stroke={isSelected ? "#f59e0b" : "#ffffff"}
-                            strokeWidth={isSelected ? 2 : 0.5}
-                            style={{
-                              default: { outline: "none" },
-                              hover: { outline: "none", fill: count > 0 ? colorScale(Math.min(count * 1.2, maxCount)) : "#e2e8f0", cursor: count > 0 ? "pointer" : "default" },
-                              pressed: { outline: "none" },
-                            }}
-                            onClick={() => handleStateClick(stateCode, count > 0)}
-                            onMouseEnter={(evt: React.MouseEvent) => {
-                              if (stateCode) {
-                                setHoveredState({
-                                  state: stateCode,
-                                  name: STATE_NAMES[stateCode] ?? stateCode,
-                                  count,
-                                  highRisk: stateData?.highRisk ?? 0,
-                                  mediumRisk: stateData?.mediumRisk ?? 0,
-                                  lowRisk: stateData?.lowRisk ?? 0,
-                                });
-                                const rect = (evt.currentTarget as HTMLElement).closest("div")?.getBoundingClientRect();
-                                setTooltipPos({ x: evt.clientX - (rect?.left ?? 0), y: evt.clientY - (rect?.top ?? 0) });
-                              }
-                            }}
-                            onMouseLeave={() => setHoveredState(null)}
-                          />
-                        );
-                      })
-                    }
-                  </Geographies>
-                </ZoomableGroup>
-              </ComposableMap>
-
-              {/* Tooltip */}
-              {hoveredState && hoveredState.count > 0 && (
-                <div
-                  className="absolute pointer-events-none z-20 bg-slate-800 text-white text-xs rounded-lg p-3 shadow-xl min-w-[160px]"
-                  style={{ left: tooltipPos.x + 12, top: Math.max(8, tooltipPos.y - 80) }}
-                >
-                  <div className="font-semibold text-sm mb-1">{hoveredState.name}</div>
-                  <div className="text-slate-200">{hoveredState.count.toLocaleString()} patients</div>
-                  <div className="mt-1.5 space-y-0.5">
-                    <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-red-400 inline-block" /><span className="text-slate-300">High: {hoveredState.highRisk}</span></div>
-                    <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-400 inline-block" /><span className="text-slate-300">Medium: {hoveredState.mediumRisk}</span></div>
-                    <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" /><span className="text-slate-300">Low: {hoveredState.lowRisk}</span></div>
-                  </div>
-                  <div className="mt-2 pt-1.5 border-t border-slate-600 text-slate-400 text-xs">Click to filter cities ↓</div>
+            {!selectedState ? (
+              /* ── US Choropleth View ── */
+              <>
+                <div className="relative w-full" style={{ height: 320 }}>
+                  <ComposableMap projection="geoAlbersUsa" style={{ width: "100%", height: "100%" }}>
+                    <ZoomableGroup zoom={1} center={[-96, 38]}>
+                      <Geographies geography={US_GEO_URL}>
+                        {({ geographies }: { geographies: any[] }) =>
+                          geographies.map((geo: any) => {
+                            const fips = String(geo.id).padStart(2, "0");
+                            const stateCode = FIPS_TO_STATE[fips];
+                            const stateData = stateCode ? stateMap[stateCode] : undefined;
+                            const count = stateData?.count ?? 0;
+                            const baseFill = count > 0 ? colorScale(count) : "#f1f5f9";
+                            return (
+                              <Geography
+                                key={geo.rsmKey}
+                                geography={geo}
+                                fill={baseFill}
+                                stroke="#ffffff"
+                                strokeWidth={0.5}
+                                style={{
+                                  default: { outline: "none" },
+                                  hover: { outline: "none", fill: count > 0 ? colorScale(Math.min(count * 1.2, maxCount)) : "#e2e8f0", cursor: count > 0 ? "pointer" : "default" },
+                                  pressed: { outline: "none" },
+                                }}
+                                onClick={() => handleStateClick(stateCode, count > 0)}
+                                onMouseEnter={(evt: React.MouseEvent) => {
+                                  if (stateCode) {
+                                    setHoveredState({ state: stateCode, name: STATE_NAMES[stateCode] ?? stateCode, count, highRisk: stateData?.highRisk ?? 0, mediumRisk: stateData?.mediumRisk ?? 0, lowRisk: stateData?.lowRisk ?? 0 });
+                                    const rect = (evt.currentTarget as HTMLElement).closest("div")?.getBoundingClientRect();
+                                    setTooltipPos({ x: evt.clientX - (rect?.left ?? 0), y: evt.clientY - (rect?.top ?? 0) });
+                                  }
+                                }}
+                                onMouseLeave={() => setHoveredState(null)}
+                              />
+                            );
+                          })
+                        }
+                      </Geographies>
+                    </ZoomableGroup>
+                  </ComposableMap>
+                  {hoveredState && hoveredState.count > 0 && (
+                    <div className="absolute pointer-events-none z-20 bg-slate-800 text-white text-xs rounded-lg p-3 shadow-xl min-w-[160px]"
+                      style={{ left: tooltipPos.x + 12, top: Math.max(8, tooltipPos.y - 80) }}>
+                      <div className="font-semibold text-sm mb-1">{hoveredState.name}</div>
+                      <div className="text-slate-200">{hoveredState.count.toLocaleString()} patients</div>
+                      <div className="mt-1.5 space-y-0.5">
+                        <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-red-400 inline-block" /><span className="text-slate-300">High: {hoveredState.highRisk}</span></div>
+                        <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-400 inline-block" /><span className="text-slate-300">Medium: {hoveredState.mediumRisk}</span></div>
+                        <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-emerald-400 inline-block" /><span className="text-slate-300">Low: {hoveredState.lowRisk}</span></div>
+                      </div>
+                      <div className="mt-2 pt-1.5 border-t border-slate-600 text-slate-400 text-xs">Click to zoom in ↓</div>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-
-            {/* Color legend */}
-            <div className="flex items-center gap-2 px-2 pb-1 justify-end">
-              <span className="text-xs text-slate-400">Fewer</span>
-              <div className="flex h-3 w-28 rounded overflow-hidden">
-                {[0.05, 0.2, 0.4, 0.6, 0.8, 1].map(t => (
-                  <div key={t} className="flex-1" style={{ background: colorScale(t * maxCount) }} />
-                ))}
-              </div>
-              <span className="text-xs text-slate-400">More</span>
-            </div>
+                <div className="flex items-center gap-2 px-2 pb-1 justify-end">
+                  <span className="text-xs text-slate-400">Fewer</span>
+                  <div className="flex h-3 w-28 rounded overflow-hidden">
+                    {[0.05, 0.2, 0.4, 0.6, 0.8, 1].map(t => (
+                      <div key={t} className="flex-1" style={{ background: colorScale(t * maxCount) }} />
+                    ))}
+                  </div>
+                  <span className="text-xs text-slate-400">More</span>
+                </div>
+              </>
+            ) : (
+              /* ── State Drill-Down View: county choropleth + city bubbles ── */
+              (() => {
+                const stateFips = STATE_FIPS[selectedState] ?? "";
+                const mapCfg = STATE_MAP_CONFIG[selectedState] ?? { center: [-96, 38] as [number, number], scale: 1000 };
+                const cities = stateCitiesData?.cities ?? [];
+                const countyPatients: Record<string, { count: number; highRisk: number; mediumRisk: number }> = {};
+                cities.forEach(c => {
+                  const fips = CITY_COUNTY_FIPS[`${c.city}-${c.state}`];
+                  if (fips) {
+                    if (!countyPatients[fips]) countyPatients[fips] = { count: 0, highRisk: 0, mediumRisk: 0 };
+                    countyPatients[fips].count += c.count;
+                    countyPatients[fips].highRisk += c.highRisk;
+                    countyPatients[fips].mediumRisk += c.mediumRisk;
+                  }
+                });
+                const maxCounty = Math.max(...Object.values(countyPatients).map(v => v.count), 1);
+                const countyColorScale = (cnt: number): string => {
+                  const t = Math.min(cnt / maxCounty, 1);
+                  const r = Math.round(219 + (29 - 219) * t);
+                  const g = Math.round(190 + (78 - 190) * t);
+                  const b = Math.round(254 + (216 - 254) * t);
+                  return `rgb(${r},${g},${b})`;
+                };
+                const maxCity = Math.max(...cities.map(c => c.count), 1);
+                return (
+                  <>
+                    {stateCitiesLoading ? (
+                      <div className="flex items-center justify-center" style={{ height: 320 }}>
+                        <Loader2 className="w-6 h-6 animate-spin text-blue-400 mr-2" />
+                        <span className="text-sm text-slate-400">Loading county data...</span>
+                      </div>
+                    ) : (
+                      <div className="relative w-full" style={{ height: 340 }}>
+                        <ComposableMap
+                          projection="geoMercator"
+                          projectionConfig={{ center: mapCfg.center, scale: mapCfg.scale }}
+                          style={{ width: "100%", height: "100%" }}
+                        >
+                          {/* County choropleth */}
+                          <Geographies geography={COUNTIES_GEO_URL}>
+                            {({ geographies }: { geographies: any[] }) =>
+                              geographies
+                                .filter((geo: any) => String(geo.id).padStart(5, "0").startsWith(stateFips))
+                                .map((geo: any) => {
+                                  const cFips = String(geo.id).padStart(5, "0");
+                                  const cData = countyPatients[cFips];
+                                  const cCount = cData?.count ?? 0;
+                                  const fill = cCount > 0 ? countyColorScale(cCount) : "#e8f0fe";
+                                  return (
+                                    <Geography
+                                      key={geo.rsmKey}
+                                      geography={geo}
+                                      fill={fill}
+                                      stroke="#93c5fd"
+                                      strokeWidth={0.5}
+                                      style={{
+                                        default: { outline: "none" },
+                                        hover: { outline: "none", fill: cCount > 0 ? countyColorScale(Math.min(cCount * 1.2, maxCounty)) : "#dbeafe" },
+                                        pressed: { outline: "none" },
+                                      }}
+                                    />
+                                  );
+                                })
+                            }
+                          </Geographies>
+                          {/* City bubble markers */}
+                          {cities.map(city => {
+                            const coordKey = `${city.city}-${city.state}`;
+                            const coords = CITY_COORDS[coordKey];
+                            if (!coords) return null;
+                            const r = 4 + (city.count / maxCity) * 20;
+                            const riskRatio = city.count > 0 ? city.highRisk / city.count : 0;
+                            const fill = riskRatio > 0.3 ? "rgba(239,68,68,0.80)" : riskRatio > 0.15 ? "rgba(245,158,11,0.80)" : "rgba(59,130,246,0.80)";
+                            return (
+                              <Marker key={coordKey} coordinates={coords}>
+                                <circle
+                                  r={r}
+                                  fill={fill}
+                                  stroke="#ffffff"
+                                  strokeWidth={1.5}
+                                  style={{ cursor: "pointer" }}
+                                  onMouseEnter={(evt: React.MouseEvent<SVGCircleElement>) => {
+                                    const rect = (evt.currentTarget as SVGCircleElement).closest("div")?.getBoundingClientRect();
+                                    setHoveredCity({ city: city.city, count: city.count, highRisk: city.highRisk, mediumRisk: city.mediumRisk, x: evt.clientX - (rect?.left ?? 0), y: evt.clientY - (rect?.top ?? 0) });
+                                  }}
+                                  onMouseLeave={() => setHoveredCity(null)}
+                                />
+                              </Marker>
+                            );
+                          })}
+                        </ComposableMap>
+                        {/* City hover tooltip */}
+                        {hoveredCity && (
+                          <div className="absolute pointer-events-none z-20 bg-slate-800 text-white text-xs rounded-lg p-3 shadow-xl min-w-[150px]"
+                            style={{ left: hoveredCity.x + 12, top: Math.max(8, hoveredCity.y - 90) }}>
+                            <div className="font-semibold text-sm mb-1">{hoveredCity.city}</div>
+                            <div className="text-slate-200">{hoveredCity.count.toLocaleString()} patients</div>
+                            <div className="mt-1.5 space-y-0.5">
+                              <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-red-400 inline-block" /><span className="text-slate-300">High: {hoveredCity.highRisk}</span></div>
+                              <div className="flex items-center gap-1.5"><span className="w-2 h-2 rounded-full bg-amber-400 inline-block" /><span className="text-slate-300">Med: {hoveredCity.mediumRisk}</span></div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {/* Legend */}
+                    <div className="flex items-center justify-between px-2 pb-1">
+                      <div className="flex items-center gap-3 text-xs text-slate-400">
+                        <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-blue-500 inline-block opacity-80" /> Low risk</span>
+                        <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-amber-400 inline-block opacity-80" /> Med risk</span>
+                        <span className="flex items-center gap-1"><span className="w-3 h-3 rounded-full bg-red-500 inline-block opacity-80" /> High risk</span>
+                        <span className="text-slate-300">• Circle size = patient volume</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs text-slate-400">County: Fewer</span>
+                        <div className="flex h-3 w-20 rounded overflow-hidden">
+                          {[0.1, 0.3, 0.6, 0.8, 1].map(t => (
+                            <div key={t} className="flex-1" style={{ background: countyColorScale(t * maxCounty) }} />
+                          ))}
+                        </div>
+                        <span className="text-xs text-slate-400">More</span>
+                      </div>
+                    </div>
+                  </>
+                );
+              })()
+            )}
           </CardContent>
         </Card>
 
@@ -4205,7 +4435,7 @@ function GeographyReport({ selectedPractice }: { selectedPractice: string }) {
             </CardTitle>
           </CardHeader>
           <CardContent className="p-0">
-            <div className="divide-y divide-slate-100 max-h-[320px] overflow-y-auto">
+            <div className="divide-y divide-slate-100 max-h-[380px] overflow-y-auto">
               {(geoData?.byState ?? []).map(row => {
                 const pct = geoData && geoData.totalMapped > 0 ? (row.count / geoData.totalMapped) * 100 : 0;
                 const isSelected = selectedState === row.state;
