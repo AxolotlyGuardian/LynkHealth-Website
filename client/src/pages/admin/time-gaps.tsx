@@ -28,6 +28,8 @@ interface TimeGapRow {
   isComplete: boolean;
   currentBilledValueCents: number;
   nextTierValueCents: number | null;
+  currentLynkRevenueCents: number;
+  nextTierLynkRevenueCents: number | null;
 }
 
 function formatDollars(cents: number) {
@@ -264,6 +266,10 @@ export default function TimeGapsPage({ practices, onNavigateToPatient }: TimeGap
     const atRiskCents = active
       .filter((r) => (r.minutesToNextTier ?? 999) <= 15 && r.nextTierValueCents)
       .reduce((s, r) => s + (r.nextTierValueCents || 0), 0);
+    const totalLynkRevenueCents = rows.reduce((s, r) => s + (r.currentLynkRevenueCents || 0), 0);
+    const atRiskLynkCents = active
+      .filter((r) => (r.minutesToNextTier ?? 999) <= 15 && r.nextTierLynkRevenueCents)
+      .reduce((s, r) => s + (r.nextTierLynkRevenueCents || 0), 0);
     return {
       total: rows.length,
       critical: active.filter((r) => (r.minutesToNextTier ?? 999) <= 5).length,
@@ -272,6 +278,8 @@ export default function TimeGapsPage({ practices, onNavigateToPatient }: TimeGap
       uniquePatients: new Set(rows.map((r) => r.patientId)).size,
       totalBilledCents,
       atRiskCents,
+      totalLynkRevenueCents,
+      atRiskLynkCents,
     };
   }, [rows]);
 
@@ -389,24 +397,30 @@ export default function TimeGapsPage({ practices, onNavigateToPatient }: TimeGap
               <CardContent className="p-3">
                 <div className="flex items-center gap-2">
                   <DollarSign className="h-4 w-4 text-violet-500" />
-                  <span className="text-xs text-violet-600">Billed Value</span>
+                  <span className="text-xs text-violet-600">Current Tier Value</span>
                 </div>
-                <p className="text-xl font-bold text-violet-700 mt-1 tabular-nums">
+                <p className="text-lg font-bold text-violet-700 mt-1 tabular-nums">
                   {formatDollars(stats.totalBilledCents)}
                 </p>
-                <p className="text-xs text-violet-400">at current tiers</p>
+                <p className="text-xs text-violet-500 font-semibold tabular-nums">
+                  Lynk: {formatDollars(stats.totalLynkRevenueCents)}
+                </p>
+                <p className="text-xs text-violet-400">Medicare · Lynk revenue</p>
               </CardContent>
             </Card>
             <Card className="bg-rose-50 border-rose-200 shadow-sm">
               <CardContent className="p-3">
                 <div className="flex items-center gap-2">
                   <TrendingDown className="h-4 w-4 text-rose-500" />
-                  <span className="text-xs text-rose-600">At-Risk Revenue</span>
+                  <span className="text-xs text-rose-600">At-Risk (≤15 min)</span>
                 </div>
-                <p className="text-xl font-bold text-rose-700 mt-1 tabular-nums">
+                <p className="text-lg font-bold text-rose-700 mt-1 tabular-nums">
                   {formatDollars(stats.atRiskCents)}
                 </p>
-                <p className="text-xs text-rose-400">within 15 min of next tier</p>
+                <p className="text-xs text-rose-500 font-semibold tabular-nums">
+                  Lynk: {formatDollars(stats.atRiskLynkCents)}
+                </p>
+                <p className="text-xs text-rose-400">Medicare · Lynk at risk</p>
               </CardContent>
             </Card>
           </>
@@ -522,8 +536,9 @@ export default function TimeGapsPage({ practices, onNavigateToPatient }: TimeGap
                     </th>
                     <th className="text-left px-3 py-2.5 hidden lg:table-cell">Care Manager</th>
                     {showBilling && (
-                      <th className="text-right px-3 py-2.5 hidden xl:table-cell text-xs font-medium text-violet-600">
-                        Billed · Next Tier
+                      <th className="text-right px-3 py-2.5 hidden xl:table-cell">
+                        <div className="text-xs font-medium text-violet-600">Medicare / Lynk</div>
+                        <div className="text-[10px] text-slate-400 font-normal">current · +next tier</div>
                       </th>
                     )}
                     <th className="px-3 py-2.5" />
@@ -633,15 +648,26 @@ export default function TimeGapsPage({ practices, onNavigateToPatient }: TimeGap
                         {/* Billing Value (admin only) */}
                         {showBilling && (
                           <td className="px-3 py-3 hidden xl:table-cell text-right">
+                            {/* Medicare claim value */}
                             <div className="text-xs font-semibold text-violet-700 tabular-nums">
                               {row.currentBilledValueCents > 0 ? formatDollars(row.currentBilledValueCents) : "—"}
                             </div>
-                            {!row.isComplete && row.nextTierValueCents ? (
-                              <div className="text-xs text-rose-500 tabular-nums mt-0.5">
-                                +{formatDollars(row.nextTierValueCents)}
+                            {/* Lynk revenue */}
+                            {row.currentLynkRevenueCents > 0 && (
+                              <div className="text-xs text-emerald-600 font-medium tabular-nums">
+                                Lynk: {formatDollars(row.currentLynkRevenueCents)}
+                              </div>
+                            )}
+                            {/* Next tier values */}
+                            {!row.isComplete && (row.nextTierValueCents || row.nextTierLynkRevenueCents) ? (
+                              <div className="text-xs text-rose-400 tabular-nums mt-0.5 border-t border-slate-100 pt-0.5">
+                                {row.nextTierValueCents ? `+${formatDollars(row.nextTierValueCents)}` : ""}
+                                {row.nextTierLynkRevenueCents ? (
+                                  <span className="text-rose-500 ml-1">/ +{formatDollars(row.nextTierLynkRevenueCents)}</span>
+                                ) : null}
                               </div>
                             ) : row.isComplete ? (
-                              <div className="text-xs text-emerald-500 mt-0.5">Complete</div>
+                              <div className="text-xs text-emerald-500 mt-0.5">✓ Max tier</div>
                             ) : null}
                           </td>
                         )}

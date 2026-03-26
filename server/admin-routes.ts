@@ -3291,13 +3291,31 @@ export async function registerAdminRoutes(app: Express) {
       const { CMS_BILLING_RULES } = await import("@shared/cms-billing-rules");
       const { decryptField } = await import("./encryption");
 
-      // Load CPT rates for billing value calculations
+      // Load CPT claim rates (Medicare)
       const cptRateRows = await db.execute(sql`
         SELECT code, rate_cents FROM cpt_billing_codes WHERE effective_year = 2026 AND is_active = 1
       `);
       const cptRates: Record<string, number> = {};
       for (const r of cptRateRows.rows as any[]) {
         cptRates[r.code] = Number(r.rate_cents);
+      }
+
+      // Load Lynk invoice rates (practice-specific overrides + defaults where practice_id IS NULL)
+      const invoiceRateRows = await db.execute(sql`
+        SELECT cpt_code, invoice_rate_cents, practice_id
+        FROM invoice_rates WHERE effective_year = 2026
+      `);
+      // Build lookup: "practiceId:code" for practice-specific, "default:code" for NULL practice
+      const invoiceRates: Record<string, number> = {};
+      for (const r of invoiceRateRows.rows as any[]) {
+        const key = r.practice_id != null ? `${r.practice_id}:${r.cpt_code}` : `default:${r.cpt_code}`;
+        invoiceRates[key] = Number(r.invoice_rate_cents);
+      }
+      function getLynkRate(practiceId: number, code: string): number | null {
+        const specific = invoiceRates[`${practiceId}:${code}`];
+        if (specific !== undefined) return specific;
+        const def = invoiceRates[`default:${code}`];
+        return def !== undefined ? def : null;
       }
 
       // Determine month range
@@ -3408,16 +3426,21 @@ export async function registerAdminRoutes(app: Express) {
           if (hit) currentTierCode = hit.code;
         }
 
-        // Billing value: sum rates for all thresholds reached
+        // Billing value: sum rates for all thresholds reached (Medicare claim rates)
         let currentBilledValueCents = 0;
+        let currentLynkRevenueCents = 0;
+        const pId = Number(row.practiceId);
         for (const t of thresholds) {
-          if (t.minutes <= minutes && cptRates[t.code] !== undefined) {
-            currentBilledValueCents += cptRates[t.code];
+          if (t.minutes <= minutes) {
+            if (cptRates[t.code] !== undefined) currentBilledValueCents += cptRates[t.code];
+            const lr = getLynkRate(pId, t.code);
+            if (lr !== null) currentLynkRevenueCents += lr;
           }
         }
         const nextTierValueCents = nextTierCode && cptRates[nextTierCode] !== undefined
           ? cptRates[nextTierCode]
           : null;
+        const nextTierLynkRevenueCents = nextTierCode ? getLynkRate(pId, nextTierCode) : null;
 
         let firstName = "";
         let lastName = "";
@@ -3441,6 +3464,8 @@ export async function registerAdminRoutes(app: Express) {
           isComplete,
           currentBilledValueCents,
           nextTierValueCents,
+          currentLynkRevenueCents,
+          nextTierLynkRevenueCents,
         };
       });
 
