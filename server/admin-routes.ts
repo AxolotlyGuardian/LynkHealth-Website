@@ -1273,13 +1273,28 @@ export async function registerAdminRoutes(app: Express) {
       const search = req.query.search as string | undefined;
       const status = req.query.status as string | undefined;
       const unenrolledReason = req.query.unenrolledReason as string | undefined;
+      const department = req.query.department as string | undefined;
       const page = req.query.page ? parseInt(req.query.page as string) : 1;
       const limit = req.query.limit ? parseInt(req.query.limit as string) : 25;
-      const result = await storage.listPatients(practiceId, search, page, limit, status, unenrolledReason);
+      const result = await storage.listPatients(practiceId, search, page, limit, status, unenrolledReason, undefined, department);
       res.json({ success: true, ...result });
     } catch (error: any) {
       console.error("Error fetching practice patients:", error);
       res.status(500).json({ success: false, message: "Failed to fetch patients" });
+    }
+  });
+
+  app.get("/api/admin/practices/:id/locations", adminAuth, requirePermission(Permission.VIEW_PRACTICES), async (req, res) => {
+    try {
+      const practiceId = parseInt(req.params.id);
+      const rows = await db.execute(sql`
+        SELECT DISTINCT location FROM patients
+        WHERE practice_id = ${practiceId} AND location IS NOT NULL AND location <> ''
+        ORDER BY location
+      `);
+      res.json({ success: true, locations: rows.rows.map((r: any) => r.location) });
+    } catch (error: any) {
+      res.status(500).json({ success: false, message: "Failed to fetch locations" });
     }
   });
 

@@ -66,12 +66,24 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
   const [page, setPage] = useState(1);
   const [statusTab, setStatusTab] = useState<string>("all");
   const [unenrolledReasonFilter, setUnenrolledReasonFilter] = useState<string | null>(null);
+  const [selectedDept, setSelectedDept] = useState<string | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [showReassign, setShowReassign] = useState(false);
   const [reassignName, setReassignName] = useState("");
   const [reassigning, setReassigning] = useState(false);
   const queryClient = useQueryClient();
   const limit = 20;
+
+  const { data: locationsData } = useQuery({
+    queryKey: ["/api/admin/practices", practiceId, "locations"],
+    queryFn: async () => {
+      if (!practiceId) return null;
+      const res = await adminFetch(`/api/admin/practices/${practiceId}/locations`);
+      return res.json();
+    },
+    enabled: !!practiceId,
+  });
+  const locations: string[] = locationsData?.locations || [];
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -82,13 +94,14 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
   }, [searchTerm]);
 
   const { data, isLoading } = useQuery({
-    queryKey: ["/api/admin/practices", practiceId, "patients", debouncedSearch, page, statusTab, unenrolledReasonFilter],
+    queryKey: ["/api/admin/practices", practiceId, "patients", debouncedSearch, page, statusTab, unenrolledReasonFilter, selectedDept],
     queryFn: async () => {
       if (!practiceId) return null;
       const params = new URLSearchParams({ page: String(page), limit: String(limit) });
       if (statusTab && statusTab !== "all") params.set("status", statusTab);
       if (debouncedSearch) params.set("search", debouncedSearch);
       if (statusTab === "unenrolled" && unenrolledReasonFilter) params.set("unenrolledReason", unenrolledReasonFilter);
+      if (selectedDept) params.set("department", selectedDept);
       const res = await adminFetch(`/api/admin/practices/${practiceId}/patients?${params}`);
       return res.json();
     },
@@ -233,6 +246,31 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
                 {r.label}
               </button>
             ))}
+          </div>
+        )}
+        {locations.length > 0 && (
+          <div className="mt-2">
+            <div className="flex items-center gap-1 mb-1">
+              <MapPin className="w-3 h-3 text-slate-400" />
+              <span className="text-[11px] font-medium text-slate-500 uppercase tracking-wide">Location</span>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                onClick={() => { setSelectedDept(null); setPage(1); }}
+                className={`px-2.5 py-1 text-xs font-medium rounded-full transition-colors ${!selectedDept ? "bg-blue-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
+              >
+                All Locations
+              </button>
+              {locations.map(loc => (
+                <button
+                  key={loc}
+                  onClick={() => { setSelectedDept(selectedDept === loc ? null : loc); setPage(1); }}
+                  className={`px-2.5 py-1 text-xs font-medium rounded-full transition-colors ${selectedDept === loc ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
+                >
+                  {loc}
+                </button>
+              ))}
+            </div>
           </div>
         )}
         <div className="relative mt-2">

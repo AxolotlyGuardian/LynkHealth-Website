@@ -55,7 +55,7 @@ export interface IStorage {
   deleteCptBillingCode(id: number): Promise<void>;
 
   // Patients
-  listPatients(practiceId?: number, search?: string, page?: number, limit?: number, status?: string, unenrolledReason?: string, holdReason?: string): Promise<{ patients: Patient[]; total: number; statusCounts: Record<string, number> }>;
+  listPatients(practiceId?: number, search?: string, page?: number, limit?: number, status?: string, unenrolledReason?: string, holdReason?: string, department?: string): Promise<{ patients: Patient[]; total: number; statusCounts: Record<string, number> }>;
   getPatient(id: number): Promise<Patient | undefined>;
   createPatient(patient: InsertPatient): Promise<Patient>;
   updatePatient(id: number, updates: Partial<InsertPatient>): Promise<Patient | undefined>;
@@ -930,7 +930,7 @@ export class DatabaseStorage implements IStorage {
   // Patients
   // ============================================================
 
-  async listPatients(practiceId?: number, search?: string, page: number = 1, limit: number = 25, status?: string, unenrolledReason?: string, holdReason?: string): Promise<{ patients: Patient[]; total: number; statusCounts: Record<string, number> }> {
+  async listPatients(practiceId?: number, search?: string, page: number = 1, limit: number = 25, status?: string, unenrolledReason?: string, holdReason?: string, department?: string): Promise<{ patients: Patient[]; total: number; statusCounts: Record<string, number> }> {
     const conditions = [];
     if (practiceId) conditions.push(eq(patients.practiceId, practiceId));
     const NOT_ENROLLED_STATUSES = ["eligible", "declined", "considering", "revoked", "failed_contact"];
@@ -944,6 +944,7 @@ export class DatabaseStorage implements IStorage {
     }
     if (unenrolledReason) conditions.push(eq(patients.unenrolledReason, unenrolledReason));
     if (holdReason) conditions.push(eq(patients.holdReason, holdReason));
+    if (department) conditions.push(eq(patients.location, department));
     if (search) {
       if (isEncryptionConfigured()) {
         conditions.push(
