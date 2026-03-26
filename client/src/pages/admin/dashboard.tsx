@@ -5514,13 +5514,12 @@ function CareManagerPerformanceReport({ selectedMonth, selectedPractice }: { sel
           <p className="text-xs text-slate-400 mt-0.5">Each row shows both dimensions side-by-side. A manager may score high on one but need coaching on the other.</p>
         </CardHeader>
         <CardContent className="px-4 pb-4 space-y-3">
-          {[...cms].sort((a, b) => (b.populationHealth?.score ?? 0) - (a.populationHealth?.score ?? 0)).map((cm) => {
+          {[...cms].filter(cm => cm.name !== "Unassigned").sort((a, b) => (b.populationHealth?.score ?? 0) - (a.populationHealth?.score ?? 0)).map((cm) => {
             const ph = cm.populationHealth?.score ?? 0;
             return (
               <div key={cm.name} className="space-y-1">
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-medium text-slate-700 w-44 shrink-0 truncate">{cm.name}</span>
-                  <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${scoreBg(ph)}`}>{ph}</span>
                 </div>
                 <div className="flex items-center gap-2 pl-46">
                   <span className="text-[10px] text-slate-400 w-20 shrink-0">Health</span>
