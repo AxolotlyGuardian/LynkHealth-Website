@@ -1296,6 +1296,15 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
     enabled: !!id,
   });
 
+  const invalidatePopulationHealth = () => {
+    queryClient.invalidateQueries({
+      predicate: (query) => {
+        const key = query.queryKey[0];
+        return typeof key === "string" && key.startsWith("/api/admin/population-health");
+      },
+    });
+  };
+
   const computeRiskMut = useMutation({
     mutationFn: async () => {
       const res = await adminFetch(`/api/clinical/patients/${id}/compute-risk`, { method: "POST" });
@@ -1304,6 +1313,7 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id] });
+      invalidatePopulationHealth();
       toast({ title: `Risk score updated: ${data.riskScore}/10 (${data.riskLevel})` });
     },
     onError: (e: Error) => toast({ title: "Error computing risk", description: e.message, variant: "destructive" }),
@@ -1317,6 +1327,7 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['/api/clinical/patients', id] });
+      invalidatePopulationHealth();
       toast({ title: `Engagement score updated: ${data.engagementScore}/10` });
     },
     onError: (e: Error) => toast({ title: "Error computing engagement", description: e.message, variant: "destructive" }),
