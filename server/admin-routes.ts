@@ -707,41 +707,83 @@ export async function registerAdminRoutes(app: Express) {
 
       // Compute live minute-bucket counts from tc_staff_time_logs so KPI cards
       // always reflect the current data even after individual patient syncs.
-      const liveBucketResult = await db.execute(sql`
-        SELECT
-          practice_id                                                                   AS "practiceId",
-          program_type                                                                  AS "programType",
-          COUNT(DISTINCT CASE WHEN total >= 1  AND total <= 4   THEN patient_tc_id END)::int AS "mins1to4",
-          COUNT(DISTINCT CASE WHEN total >= 1  AND total <= 9   THEN patient_tc_id END)::int AS "mins1to9",
-          COUNT(DISTINCT CASE WHEN total >= 1  AND total <= 29  THEN patient_tc_id END)::int AS "mins1to29",
-          COUNT(DISTINCT CASE WHEN total >= 5  AND total <= 9   THEN patient_tc_id END)::int AS "mins5to9",
-          COUNT(DISTINCT CASE WHEN total >= 10 AND total <= 14  THEN patient_tc_id END)::int AS "mins10to14",
-          COUNT(DISTINCT CASE WHEN total >= 10 AND total <= 19  THEN patient_tc_id END)::int AS "mins10to19",
-          COUNT(DISTINCT CASE WHEN total >= 15 AND total <= 19  THEN patient_tc_id END)::int AS "mins15to19",
-          COUNT(DISTINCT CASE WHEN total >= 20 AND total <= 39  THEN patient_tc_id END)::int AS "mins20to39",
-          COUNT(DISTINCT CASE WHEN total >= 20               THEN patient_tc_id END)::int AS "mins20Plus",
-          COUNT(DISTINCT CASE WHEN total >= 30 AND total <= 59  THEN patient_tc_id END)::int AS "mins30to59",
-          COUNT(DISTINCT CASE WHEN total >= 40 AND total <= 59  THEN patient_tc_id END)::int AS "mins40to59",
-          COUNT(DISTINCT CASE WHEN total >= 40               THEN patient_tc_id END)::int AS "mins40Plus",
-          COUNT(DISTINCT CASE WHEN total >= 60               THEN patient_tc_id END)::int AS "mins60Plus",
-          COUNT(DISTINCT CASE WHEN total = 0                THEN patient_tc_id END)::int AS "mins0"
-        FROM (
-          SELECT patient_tc_id, practice_id, program_type, SUM(minutes)::int AS total
-          FROM tc_staff_time_logs
-          WHERE month = ${month} AND year = ${year}
-          GROUP BY patient_tc_id, practice_id, program_type
-        ) t
-        GROUP BY practice_id, program_type
-      `);
-      // Build a lookup keyed by "practiceId|programType" for fast merging
+      const [liveBucketResult, liveZeroMinsResult, liveNotEnrolledResult] = await Promise.all([
+        db.execute(sql`
+          SELECT
+            practice_id                                                                   AS "practiceId",
+            program_type                                                                  AS "programType",
+            COUNT(DISTINCT CASE WHEN total >= 1  AND total <= 4   THEN patient_tc_id END)::int AS "mins1to4",
+            COUNT(DISTINCT CASE WHEN total >= 1  AND total <= 9   THEN patient_tc_id END)::int AS "mins1to9",
+            COUNT(DISTINCT CASE WHEN total >= 1  AND total <= 29  THEN patient_tc_id END)::int AS "mins1to29",
+            COUNT(DISTINCT CASE WHEN total >= 5  AND total <= 9   THEN patient_tc_id END)::int AS "mins5to9",
+            COUNT(DISTINCT CASE WHEN total >= 10 AND total <= 14  THEN patient_tc_id END)::int AS "mins10to14",
+            COUNT(DISTINCT CASE WHEN total >= 10 AND total <= 19  THEN patient_tc_id END)::int AS "mins10to19",
+            COUNT(DISTINCT CASE WHEN total >= 15 AND total <= 19  THEN patient_tc_id END)::int AS "mins15to19",
+            COUNT(DISTINCT CASE WHEN total >= 20 AND total <= 39  THEN patient_tc_id END)::int AS "mins20to39",
+            COUNT(DISTINCT CASE WHEN total >= 20               THEN patient_tc_id END)::int AS "mins20Plus",
+            COUNT(DISTINCT CASE WHEN total >= 30 AND total <= 59  THEN patient_tc_id END)::int AS "mins30to59",
+            COUNT(DISTINCT CASE WHEN total >= 40 AND total <= 59  THEN patient_tc_id END)::int AS "mins40to59",
+            COUNT(DISTINCT CASE WHEN total >= 40               THEN patient_tc_id END)::int AS "mins40Plus",
+            COUNT(DISTINCT CASE WHEN total >= 60               THEN patient_tc_id END)::int AS "mins60Plus"
+          FROM (
+            SELECT patient_tc_id, practice_id, program_type, SUM(minutes)::int AS total
+            FROM tc_staff_time_logs
+            WHERE month = ${month} AND year = ${year}
+            GROUP BY patient_tc_id, practice_id, program_type
+          ) t
+          GROUP BY practice_id, program_type
+        `),
+        // mins0: enrolled patients who have NO time logged this month (or 0 total)
+        // This correctly captures patients missing from tc_staff_time_logs entirely.
+        db.execute(sql`
+          SELECT
+            pe.practice_id::int AS "practiceId",
+            pe.program_type     AS "programType",
+            COUNT(DISTINCT pe.patient_id)::int AS "mins0"
+          FROM program_enrollments pe
+          JOIN patients p ON p.id = pe.patient_id
+          LEFT JOIN (
+            SELECT patient_tc_id, program_type, SUM(minutes)::int AS total
+            FROM tc_staff_time_logs
+            WHERE month = ${month} AND year = ${year}
+            GROUP BY patient_tc_id, program_type
+            HAVING SUM(minutes) > 0
+          ) t ON t.patient_tc_id = p.thoroughcare_id AND t.program_type = pe.program_type
+          WHERE pe.status = 'enrolled'
+            AND pe.enrolled_at <= ${lastDayIso}::timestamptz
+            AND (pe.inactive_at IS NULL OR pe.inactive_at > ${lastDayIso}::timestamptz)
+            AND t.patient_tc_id IS NULL
+          GROUP BY pe.practice_id, pe.program_type
+        `),
+        // notEnrolled: patients flagged as eligible (identified but not yet enrolled)
+        db.execute(sql`
+          SELECT practice_id::int AS "practiceId", COUNT(*)::int AS "notEnrolled"
+          FROM patients
+          WHERE status = 'eligible'
+          GROUP BY practice_id
+        `),
+      ]);
+
+      // Build lookups keyed by "practiceId|programType" for fast merging
       const liveBucketMap = new Map<string, Record<string, number>>();
       for (const row of liveBucketResult.rows as any[]) {
         liveBucketMap.set(`${row.practiceId}|${row.programType}`, row);
       }
+      const liveZeroMinsMap = new Map<string, number>();
+      for (const row of liveZeroMinsResult.rows as any[]) {
+        liveZeroMinsMap.set(`${row.practiceId}|${row.programType}`, row.mins0);
+      }
+      const liveNotEnrolledMap = new Map<number, number>();
+      for (const row of liveNotEnrolledResult.rows as any[]) {
+        liveNotEnrolledMap.set(row.practiceId, row.notEnrolled);
+      }
+
       // Merge live bucket counts into the snapshot objects, overriding stale values
       const snapshotsWithLive = snapshots.map((s: any) => {
         const live = liveBucketMap.get(`${s.practiceId}|${s.programType}`);
-        if (!live) return s;
+        const mins0 = liveZeroMinsMap.get(`${s.practiceId}|${s.programType}`) ?? 0;
+        const notEnrolled = liveNotEnrolledMap.get(s.practiceId) ?? 0;
+        if (!live) return { ...s, mins0, notEnrolled };
         return {
           ...s,
           mins1to4:   live.mins1to4,
@@ -757,7 +799,8 @@ export async function registerAdminRoutes(app: Express) {
           mins40to59: live.mins40to59,
           mins40Plus: live.mins40Plus,
           mins60Plus: live.mins60Plus,
-          mins0:      live.mins0,
+          mins0,
+          notEnrolled,
         };
       });
 
