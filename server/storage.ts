@@ -1012,6 +1012,7 @@ export class DatabaseStorage implements IStorage {
 
     const baseConditions = [];
     if (practiceId) baseConditions.push(eq(patients.practiceId, practiceId));
+    if (department) baseConditions.push(eq(patients.location, department));
     if (search) {
       if (isEncryptionConfigured()) {
         baseConditions.push(or(eq(patients.firstNameHash, hashForSearch(search)), eq(patients.lastNameHash, hashForSearch(search)), ilike(patients.mrn, `%${search}%`))!);
