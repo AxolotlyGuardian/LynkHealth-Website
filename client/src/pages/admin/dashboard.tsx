@@ -564,40 +564,6 @@ function DrilldownModal({ target, onClose, onOpenAdminChart }: { target: Drilldo
   );
 }
 
-function KpiCard({
-  label,
-  value,
-  prevValue,
-  color = "text-blue-600",
-  onClick,
-}: {
-  label: string;
-  value: number;
-  prevValue?: number;
-  color?: string;
-  onClick?: () => void;
-}) {
-  const diff = prevValue !== undefined ? value - prevValue : null;
-  const up = diff !== null && diff >= 0;
-  return (
-    <div
-      className={`bg-white border border-slate-200 rounded-lg p-4 flex flex-col gap-1 shadow-sm ${onClick ? "cursor-pointer hover:shadow-md transition-shadow" : ""}`}
-      onClick={onClick}
-    >
-      <p className={`text-3xl font-bold ${color}`}>{value.toLocaleString()}</p>
-      {diff !== null && (
-        <div className="flex items-center gap-1">
-          <span className={`text-sm font-semibold ${up ? "text-green-600" : "text-red-500"}`}>
-            {up ? "▲" : "▼"} {Math.abs(diff).toLocaleString()}
-          </span>
-          <span className="text-xs text-slate-400">Last Month</span>
-        </div>
-      )}
-      <p className="text-xs text-slate-500 font-medium">{label}</p>
-    </div>
-  );
-}
-
 function ProgramCard({ title, icon: Icon, programType, snapshots, color, dynamicEnrollments, filteredPracticeIds, onDrilldown }: {
   title: string;
   icon: any;
@@ -6430,8 +6396,6 @@ export default function AdminDashboard() {
   const [activeTab, setActiveTab] = useState("dashboard");
   const [snapshots, setSnapshots] = useState<ProgramSnapshot[]>([]);
   const [dynamicEnrollments, setDynamicEnrollments] = useState<DynEnrollment[]>([]);
-  const [prevDynamicEnrollments, setPrevDynamicEnrollments] = useState<DynEnrollment[]>([]);
-  const [lastSyncTime, setLastSyncTime] = useState<string | null>(null);
   const [practices, setPractices] = useState<Practice[]>([]);
   const [inquiries, setInquiries] = useState<{
     contactInquiries: ContactInquiry[];
@@ -6513,8 +6477,6 @@ export default function AdminDashboard() {
       if (dashData.success) {
         setSnapshots(dashData.snapshots);
         setDynamicEnrollments(dashData.dynamicEnrollments || []);
-        setPrevDynamicEnrollments(dashData.prevDynamicEnrollments || []);
-        setLastSyncTime(dashData.lastSyncTime || null);
         setPractices(dashData.practices);
         setDepartmentsByPractice(dashData.departmentsByPractice || {});
         const lynk = (dashData.practices as Practice[]).find((p: Practice) => p.name.toLowerCase() === "lynk healthcare");
@@ -7318,103 +7280,46 @@ export default function AdminDashboard() {
                       setDrilldownTarget({ programType, programLabel, metric, metricLabel, month: currentMonth, year: currentYear, practiceIds: practiceIdsStr });
                     };
 
-                    const prevDynCount = (programType: string) =>
-                      prevDynamicEnrollments
-                        .filter(d => d.programType === programType && filteredPracticeIds.has(d.practiceId))
-                        .reduce((s, d) => s + (d.enrolled || 0), 0);
-
-                    const totalActivePatients = ["CCM","PCM","RPM","BHI","APCM","RTM","CCO","CCCM","AWV"]
-                      .reduce((max, pt) => Math.max(max, dynCount(pt)), 0);
-                    const prevTotalActivePatients = ["CCM","PCM","RPM","BHI","APCM","RTM","CCO","CCCM","AWV"]
-                      .reduce((max, pt) => Math.max(max, prevDynCount(pt)), 0);
-
-                    const refreshLabel = lastSyncTime
-                      ? (() => {
-                          const d = new Date(lastSyncTime);
-                          return d.toLocaleDateString("en-US", { month: "2-digit", day: "2-digit", year: "numeric" }) +
-                            " " + d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }) + " EST";
-                        })()
-                      : "—";
-
                     return (
                       <>
-                        <div className="rounded-md bg-blue-700 text-white px-4 py-2.5 mb-5 flex items-center justify-between">
-                          <span className="font-semibold text-sm tracking-wide">Analytics Dashboard</span>
-                          <span className="text-xs opacity-90">Data refreshed: {refreshLabel}</span>
-                        </div>
-
-                        <p className="text-xs font-semibold uppercase tracking-widest text-slate-400 mb-3">Current Patient Status</p>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-3">
-                          <KpiCard
-                            label="Active Patients"
-                            value={totalActivePatients}
-                            prevValue={prevTotalActivePatients}
-                            color="text-blue-600"
-                          />
-                          <KpiCard
-                            label="CCM Active Patients"
-                            value={dynCount("CCM")}
-                            prevValue={prevDynCount("CCM")}
-                            color="text-green-600"
-                            onClick={() => openDrilldown("CCM", "Chronic Care Management", "enrolled", "Patients Enrolled")}
-                          />
-                          <KpiCard
-                            label="RPM Active Patients"
-                            value={dynCount("RPM")}
-                            prevValue={prevDynCount("RPM")}
-                            color="text-teal-600"
-                            onClick={() => openDrilldown("RPM", "Remote Patient Monitoring", "enrolled", "Patients Enrolled")}
-                          />
-                          <KpiCard
-                            label="BHI Active Patients"
-                            value={dynCount("BHI")}
-                            prevValue={prevDynCount("BHI")}
-                            color="text-purple-600"
-                            onClick={() => openDrilldown("BHI", "Behavioral Health Integration", "enrolled", "Patients Enrolled")}
-                          />
-                          <KpiCard
-                            label="PCM Active Patients"
-                            value={dynCount("PCM")}
-                            prevValue={prevDynCount("PCM")}
-                            color="text-indigo-600"
-                            onClick={() => openDrilldown("PCM", "Principal Care Management", "enrolled", "Patients Enrolled")}
-                          />
-                        </div>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mb-6">
-                          <KpiCard
-                            label="AWVs Completed"
-                            value={dynCount("AWV")}
-                            prevValue={prevDynCount("AWV")}
-                            color="text-blue-600"
-                          />
-                          <KpiCard
-                            label="APCM Active"
-                            value={dynCount("APCM")}
-                            prevValue={prevDynCount("APCM")}
-                            color="text-blue-600"
-                            onClick={() => openDrilldown("APCM", "Advanced Primary Care Mgmt", "enrolled", "Patients Enrolled")}
-                          />
-                          <KpiCard
-                            label="RTM Active"
-                            value={dynCount("RTM")}
-                            prevValue={prevDynCount("RTM")}
-                            color="text-orange-600"
-                            onClick={() => openDrilldown("RTM", "Remote Therapeutic Monitoring", "enrolled", "Patients Enrolled")}
-                          />
-                          <KpiCard
-                            label="CCO Active"
-                            value={dynCount("CCO")}
-                            prevValue={prevDynCount("CCO")}
-                            color="text-amber-600"
-                            onClick={() => openDrilldown("CCO", "Chronic Care Optimization", "enrolled", "Patients Enrolled")}
-                          />
-                          <KpiCard
-                            label="CCCM Active"
-                            value={dynCount("CCCM")}
-                            prevValue={prevDynCount("CCCM")}
-                            color="text-rose-600"
-                            onClick={() => openDrilldown("CCCM", "Complex Chronic Care Mgmt", "enrolled", "Patients Enrolled")}
-                          />
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                          <Card>
+                            <CardContent className="p-4 text-center">
+                              <p className="text-2xl font-bold text-blue-600">
+                                {selectedPracticeId === "all"
+                                  ? practices.filter(p => p.id !== lynkPracticeId && p.status === "active").length + (lynkPracticeId && departmentsByPractice[lynkPracticeId] ? departmentsByPractice[lynkPracticeId].length : 0)
+                                  : selectedDepartment !== "all" ? selectedDepartment
+                                  : selectedName}
+                              </p>
+                              <p className="text-xs text-slate-500 mt-1">
+                                {selectedPracticeId === "all" ? "Partner Practices" : "Practice"}
+                              </p>
+                            </CardContent>
+                          </Card>
+                          <Card className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => openDrilldown("CCM", "Chronic Care Management", "enrolled", "Patients Enrolled")}>
+                            <CardContent className="p-4 text-center">
+                              <p className="text-2xl font-bold text-green-600 hover:underline">
+                                {dynCount("CCM").toLocaleString()}
+                              </p>
+                              <p className="text-xs text-slate-500 mt-1">CCM Enrolled</p>
+                            </CardContent>
+                          </Card>
+                          <Card className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => openDrilldown("BHI", "Behavioral Health Integration", "enrolled", "Patients Enrolled")}>
+                            <CardContent className="p-4 text-center">
+                              <p className="text-2xl font-bold text-purple-600 hover:underline">
+                                {dynCount("BHI").toLocaleString()}
+                              </p>
+                              <p className="text-xs text-slate-500 mt-1">BHI Enrolled</p>
+                            </CardContent>
+                          </Card>
+                          <Card className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => openDrilldown("RPM", "Remote Patient Monitoring", "enrolled", "Patients Enrolled")}>
+                            <CardContent className="p-4 text-center">
+                              <p className="text-2xl font-bold text-teal-600 hover:underline">
+                                {dynCount("RPM").toLocaleString()}
+                              </p>
+                              <p className="text-xs text-slate-500 mt-1">RPM Enrolled</p>
+                            </CardContent>
+                          </Card>
                         </div>
 
                         <ProgramCard title="Chronic Care Management" icon={Heart} programType="CCM" snapshots={filtered} color="text-red-500" dynamicEnrollments={dynamicEnrollments} filteredPracticeIds={filteredPracticeIds} onDrilldown={(metric, label) => openDrilldown("CCM", "Chronic Care Management", metric, label)} />

@@ -774,38 +774,23 @@ export async function registerAdminRoutes(app: Express) {
       const mIdx = MONTH_IDX[month] ?? now.getMonth();
       const lastDay = new Date(year, mIdx + 1, 0, 23, 59, 59, 999);
       const lastDayIso = lastDay.toISOString();
-
-      const prevMIdx = mIdx === 0 ? 11 : mIdx - 1;
-      const prevYear = mIdx === 0 ? year - 1 : year;
-      const prevLastDay = new Date(prevYear, prevMIdx + 1, 0, 23, 59, 59, 999);
-      const prevLastDayIso = prevLastDay.toISOString();
-
-      const enrollQuery = (dateIso: string) => db.execute(sql`
+      const enrollResult = await db.execute(sql`
         SELECT
           practice_id::int  AS "practiceId",
           program_type      AS "programType",
           COUNT(DISTINCT CASE WHEN status = 'enrolled'
-            AND enrolled_at <= ${dateIso}::timestamptz
-            AND (inactive_at IS NULL OR inactive_at > ${dateIso}::timestamptz)
+            AND enrolled_at <= ${lastDayIso}::timestamptz
+            AND (inactive_at IS NULL OR inactive_at > ${lastDayIso}::timestamptz)
             THEN patient_id END)::int AS enrolled,
           COUNT(DISTINCT CASE WHEN status = 'inactive'
-            AND enrolled_at <= ${dateIso}::timestamptz
+            AND enrolled_at <= ${lastDayIso}::timestamptz
             THEN patient_id END)::int AS inactive
         FROM program_enrollments
         GROUP BY practice_id, program_type
       `);
-
-      const [enrollResult, prevEnrollResult, lastSyncResult] = await Promise.all([
-        enrollQuery(lastDayIso),
-        enrollQuery(prevLastDayIso),
-        db.execute(sql`SELECT completed_at FROM tc_sync_log WHERE status = 'completed' ORDER BY completed_at DESC LIMIT 1`),
-      ]);
-
       const dynamicEnrollments = enrollResult.rows as { practiceId: number; programType: string; enrolled: number; inactive: number }[];
-      const prevDynamicEnrollments = prevEnrollResult.rows as { practiceId: number; programType: string; enrolled: number; inactive: number }[];
-      const lastSyncTime = (lastSyncResult.rows[0] as any)?.completed_at ?? null;
 
-      res.json({ success: true, snapshots: snapshotsWithLive, practices: practicesList, departmentsByPractice, inquiries, month, year, revenue: revenueData, revenueByCode: revenueByCodeData, codeDescriptions, dynamicEnrollments, prevDynamicEnrollments, lastSyncTime });
+      res.json({ success: true, snapshots: snapshotsWithLive, practices: practicesList, departmentsByPractice, inquiries, month, year, revenue: revenueData, revenueByCode: revenueByCodeData, codeDescriptions, dynamicEnrollments });
     } catch (error) {
       console.error("Dashboard error:", error);
       res.status(500).json({ success: false, message: "Failed to load dashboard" });
