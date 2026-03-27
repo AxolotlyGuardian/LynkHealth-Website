@@ -1630,6 +1630,85 @@ function LocationsTab({ practiceId }: { practiceId: number }) {
   const [editing, setEditing] = useState<PracticeLocation | null>(null);
   const [form, setForm] = useState({ ...EMPTY_LOC });
 
+  // ── NPI Enrichment ────────────────────────────────────
+  const [enrichingLoc, setEnrichingLoc] = useState<PracticeLocation | null>(null);
+  const [enrichQuery, setEnrichQuery] = useState("");
+  const [enrichSearching, setEnrichSearching] = useState(false);
+  const [enrichResults, setEnrichResults] = useState<any[]>([]);
+  const [enrichSearched, setEnrichSearched] = useState(false);
+  const [enrichSelected, setEnrichSelected] = useState<any | null>(null);
+  const [overwriteAll, setOverwriteAll] = useState(false);
+  const [applyingEnrich, setApplyingEnrich] = useState(false);
+
+  const openEnrich = async (loc: PracticeLocation) => {
+    setEnrichingLoc(loc);
+    setEnrichResults([]); setEnrichSearched(false); setEnrichSelected(null); setOverwriteAll(false);
+    const autoQuery = loc.npi || loc.name;
+    setEnrichQuery(autoQuery);
+    setEnrichSearching(true);
+    try {
+      const params = new URLSearchParams({ q: autoQuery });
+      const r = await adminFetch(`/api/admin/npi-lookup?${params}`);
+      const d = await r.json();
+      const results = d.results || [];
+      setEnrichResults(results);
+      if (results.length === 1) setEnrichSelected(results[0]);
+    } catch { /* ignore */ }
+    setEnrichSearching(false); setEnrichSearched(true);
+  };
+
+  const handleEnrichSearch = async () => {
+    if (!enrichQuery.trim()) return;
+    setEnrichSearching(true); setEnrichSearched(false); setEnrichSelected(null);
+    try {
+      const r = await adminFetch(`/api/admin/npi-lookup?q=${encodeURIComponent(enrichQuery.trim())}`);
+      const d = await r.json();
+      setEnrichResults(d.results || []);
+    } catch { toast({ title: "NPI search failed", variant: "destructive" }); }
+    setEnrichSearching(false); setEnrichSearched(true);
+  };
+
+  const applyEnrich = async () => {
+    if (!enrichSelected || !enrichingLoc) return;
+    setApplyingEnrich(true);
+    const fields = [
+      { key: "npi",     npiVal: enrichSelected.npi },
+      { key: "phone",   npiVal: enrichSelected.phone },
+      { key: "address", npiVal: enrichSelected.address },
+      { key: "city",    npiVal: enrichSelected.city },
+      { key: "state",   npiVal: enrichSelected.state },
+      { key: "zipCode", npiVal: enrichSelected.zipCode },
+    ];
+    const merged: Record<string, string> = {};
+    for (const f of fields) {
+      if (!f.npiVal) continue;
+      const current = (enrichingLoc as any)[f.key];
+      if (overwriteAll || !current) merged[f.key] = f.npiVal;
+    }
+    try {
+      const r = await adminFetch(`/api/admin/practice-locations/${enrichingLoc.id}`, {
+        method: "PUT", body: JSON.stringify(merged),
+      });
+      if (!r.ok) throw new Error("Save failed");
+      invalidate();
+      toast({ title: "Location enriched", description: `${Object.keys(merged).length} field(s) updated from NPI Registry.` });
+      setEnrichingLoc(null);
+    } catch (e: any) {
+      toast({ title: "Failed to apply NPI data", description: e.message, variant: "destructive" });
+    }
+    setApplyingEnrich(false);
+  };
+
+  const enrichNpiFields = enrichSelected ? [
+    { key: "npi",     label: "NPI",     npiVal: enrichSelected.npi,     currentVal: enrichingLoc?.npi },
+    { key: "phone",   label: "Phone",   npiVal: enrichSelected.phone,   currentVal: enrichingLoc?.phone },
+    { key: "address", label: "Address", npiVal: enrichSelected.address, currentVal: enrichingLoc?.address },
+    { key: "city",    label: "City",    npiVal: enrichSelected.city,    currentVal: enrichingLoc?.city },
+    { key: "state",   label: "State",   npiVal: enrichSelected.state,   currentVal: enrichingLoc?.state },
+    { key: "zipCode", label: "ZIP",     npiVal: enrichSelected.zipCode, currentVal: enrichingLoc?.zipCode },
+  ].filter(f => f.npiVal) : [];
+  const enrichHasChanges = enrichNpiFields.some(f => overwriteAll ? f.npiVal : !(f.currentVal));
+
   const { data, isLoading } = useQuery<{ locations: PracticeLocation[] }>({
     queryKey: ["/api/admin/practices", practiceId, "practice-locations"],
     queryFn: async () => {
@@ -1732,6 +1811,13 @@ function LocationsTab({ practiceId }: { practiceId: number }) {
                 </div>
                 {isAdmin && (
                   <div className="flex gap-1 flex-shrink-0">
+                    <Button
+                      variant="ghost" size="sm"
+                      className="h-7 px-2 text-xs text-blue-600 hover:text-blue-800 hover:bg-blue-50"
+                      onClick={() => openEnrich(loc)}
+                    >
+                      <Wand2 className="h-3.5 w-3.5 mr-1" /> Enrich
+                    </Button>
                     <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => openEdit(loc)}>
                       <Edit3 className="h-3.5 w-3.5" />
                     </Button>
@@ -1790,6 +1876,95 @@ function LocationsTab({ practiceId }: { practiceId: number }) {
           ))}
         </div>
       )}
+
+      {/* NPI Enrich Dialog */}
+      <Dialog open={!!enrichingLoc} onOpenChange={open => { if (!open) setEnrichingLoc(null); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Wand2 className="w-4 h-4 text-blue-600" /> Enrich from NPI Registry
+            </DialogTitle>
+          </DialogHeader>
+          {enrichingLoc && (
+            <p className="text-xs text-slate-500 -mt-1">Enriching: <span className="font-medium text-slate-700">{enrichingLoc.name}</span></p>
+          )}
+
+          <div className="flex gap-2">
+            <Input
+              placeholder="Location name or 10-digit NPI"
+              value={enrichQuery}
+              onChange={e => setEnrichQuery(e.target.value)}
+              onKeyDown={e => e.key === "Enter" && handleEnrichSearch()}
+            />
+            <Button variant="outline" size="sm" onClick={handleEnrichSearch} disabled={enrichSearching || !enrichQuery.trim()}>
+              {enrichSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+            </Button>
+          </div>
+
+          {enrichSearching && <p className="text-sm text-slate-400 text-center py-4">Searching NPI Registry…</p>}
+
+          {!enrichSearching && enrichSearched && !enrichSelected && (
+            enrichResults.length === 0 ? (
+              <p className="text-sm text-slate-500 text-center py-4">No matches found.</p>
+            ) : (
+              <div className="space-y-2 max-h-56 overflow-y-auto">
+                {enrichResults.map((r: any) => (
+                  <button key={r.npi} onClick={() => setEnrichSelected(r)}
+                    className="w-full text-left p-3 border rounded-lg hover:bg-blue-50 hover:border-blue-300 transition-colors">
+                    <p className="font-medium text-sm">{r.name}</p>
+                    <p className="text-xs text-slate-500">{[r.address, r.city, r.state, r.zipCode].filter(Boolean).join(", ")}</p>
+                    <p className="text-xs text-slate-400 font-mono">NPI {r.npi}{r.specialty ? ` · ${r.specialty}` : ""}</p>
+                  </button>
+                ))}
+              </div>
+            )
+          )}
+
+          {enrichSelected && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium">{enrichSelected.name}</p>
+                  <p className="text-xs text-slate-400 font-mono">NPI {enrichSelected.npi}</p>
+                </div>
+                <Button variant="ghost" size="sm" className="text-xs" onClick={() => setEnrichSelected(null)}>← Change</Button>
+              </div>
+              <div className="border rounded-lg overflow-hidden text-sm">
+                <div className="grid grid-cols-3 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-500 border-b">
+                  <span>Field</span><span>Current</span><span>NPI Registry</span>
+                </div>
+                {enrichNpiFields.map(f => {
+                  const willUpdate = overwriteAll ? true : !f.currentVal;
+                  return (
+                    <div key={f.key} className={`grid grid-cols-3 px-3 py-2 border-b last:border-0 ${willUpdate ? "bg-green-50" : "bg-white"}`}>
+                      <span className="text-xs font-medium text-slate-600">{f.label}</span>
+                      <span className="text-xs text-slate-400 truncate font-mono">{f.currentVal || <em className="not-italic text-slate-300">empty</em>}</span>
+                      <span className={`text-xs truncate font-mono ${willUpdate ? "text-green-700 font-medium" : "text-slate-400 line-through"}`}>{f.npiVal}</span>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="flex items-center gap-2">
+                <input type="checkbox" id="loc-overwrite" checked={overwriteAll} onChange={e => setOverwriteAll(e.target.checked)} className="rounded" />
+                <label htmlFor="loc-overwrite" className="text-xs text-slate-600 cursor-pointer">Overwrite existing fields too</label>
+              </div>
+              {!enrichHasChanges && (
+                <p className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded px-3 py-2">
+                  All fields already have values. Enable "overwrite" to update them.
+                </p>
+              )}
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEnrichingLoc(null)}>Cancel</Button>
+            <Button onClick={applyEnrich} disabled={!enrichSelected || !enrichHasChanges || applyingEnrich}>
+              {applyingEnrich ? <Loader2 className="w-3.5 h-3.5 animate-spin mr-1.5" /> : <Check className="w-3.5 h-3.5 mr-1.5" />}
+              Apply
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Add / Edit Dialog */}
       <Dialog open={showDialog} onOpenChange={open => { setShowDialog(open); if (!open) { setEditing(null); setForm({ ...EMPTY_LOC }); } }}>
