@@ -629,6 +629,7 @@ function ProgramCard({ title, icon: Icon, programType, snapshots, color, dynamic
       case "CCM":
         return [
           { label: "Patients Enrolled", value: totals.patientsEnrolled, highlight: true, metric: "enrolled" },
+          { label: "Active Patients", value: totals.patientsEnrolled - totals.mins0, color: "text-blue-600" },
           { label: "60+ Mins", value: totals.mins60Plus, color: "text-green-600", metric: "mins60Plus" },
           { label: "40-59 Mins", value: totals.mins40to59, color: "text-green-600", metric: "mins40to59" },
           { label: "20-39 Mins", value: totals.mins20to39, color: "text-yellow-600", metric: "mins20to39" },
@@ -641,6 +642,7 @@ function ProgramCard({ title, icon: Icon, programType, snapshots, color, dynamic
       case "PCM":
         return [
           { label: "Patients Enrolled", value: totals.patientsEnrolled, highlight: true, metric: "enrolled" },
+          { label: "Active Patients", value: totals.patientsEnrolled - totals.mins0, color: "text-blue-600" },
           { label: "60+ Mins", value: totals.mins60Plus, color: "text-green-600", metric: "mins60Plus" },
           { label: "30-59 Mins", value: totals.mins30to59, color: "text-yellow-600", metric: "mins30to59" },
           { label: "1-29 Mins", value: totals.mins1to29, color: "text-orange-500", metric: "mins1to29" },
@@ -660,6 +662,7 @@ function ProgramCard({ title, icon: Icon, programType, snapshots, color, dynamic
       case "BHI":
         return [
           { label: "Patients Enrolled", value: totals.patientsEnrolled, highlight: true, metric: "enrolled" },
+          { label: "Active Patients", value: totals.patientsEnrolled - totals.mins0, color: "text-blue-600" },
           { label: "20+ Mins", value: totals.mins20Plus, color: "text-green-600", metric: "mins20Plus" },
           { label: "15-19 Mins", value: totals.mins15to19, color: "text-green-600", metric: "mins15to19" },
           { label: "10-14 Mins", value: totals.mins10to14, color: "text-yellow-600", metric: "mins10to14" },
@@ -672,6 +675,7 @@ function ProgramCard({ title, icon: Icon, programType, snapshots, color, dynamic
       case "RPM":
         return [
           { label: "Patients Enrolled", value: totals.patientsEnrolled, highlight: true, metric: "enrolled" },
+          { label: "Active Patients", value: totals.patientsEnrolled - totals.mins0, color: "text-blue-600" },
           { label: "With Devices", value: totals.patientsWithDevices },
           { label: "Taking Readings", value: totals.patientsTakingReadings },
           { label: "Qualified Device", value: totals.qualifiedSuppliedDevice },
@@ -686,6 +690,7 @@ function ProgramCard({ title, icon: Icon, programType, snapshots, color, dynamic
       case "RTM":
         return [
           { label: "Patients Enrolled", value: totals.patientsEnrolled, highlight: true, metric: "enrolled" },
+          { label: "Active Patients", value: totals.patientsEnrolled - totals.mins0, color: "text-blue-600" },
           { label: "40+ Mins", value: totals.mins40Plus, color: "text-green-600", metric: "mins40Plus" },
           { label: "20-39 Mins", value: totals.mins20to39, color: "text-yellow-600", metric: "mins20to39" },
           { label: "10-19 Mins", value: totals.mins10to19, color: "text-orange-500", metric: "mins10to19" },
@@ -696,6 +701,7 @@ function ProgramCard({ title, icon: Icon, programType, snapshots, color, dynamic
       case "APCM":
         return [
           { label: "Patients Enrolled", value: totals.patientsEnrolled, highlight: true, metric: "enrolled" },
+          { label: "Active Patients", value: totals.patientsEnrolled - totals.mins0, color: "text-blue-600" },
           { label: "60+ Mins", value: totals.mins60Plus, color: "text-green-600", metric: "mins60Plus" },
           { label: "40-59 Mins", value: totals.mins40to59, color: "text-green-600", metric: "mins40to59" },
           { label: "20-39 Mins", value: totals.mins20to39, color: "text-yellow-600", metric: "mins20to39" },
