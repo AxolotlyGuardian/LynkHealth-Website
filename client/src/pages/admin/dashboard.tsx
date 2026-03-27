@@ -6063,12 +6063,24 @@ const SECTION_ORDER = ["admin", "care_team", "outreach_intake"];
 type TeamContact = { id: number; name: string; email?: string | null; phone?: string | null; title?: string | null; section: string; sortOrder?: number | null; isActive?: boolean | null };
 type ClinicContact = { id: number; clinicName: string; phone?: string | null; teamMembers?: string | null; sortOrder?: number | null };
 
-function ContactCard({ contact, isSuperAdmin, onEdit, onDelete }: { contact: TeamContact; isSuperAdmin: boolean; onEdit: (c: TeamContact) => void; onDelete: (id: number) => void }) {
+function ContactCard({ contact, isSuperAdmin, onEdit, onDelete, accountStatus }: { contact: TeamContact; isSuperAdmin: boolean; onEdit: (c: TeamContact) => void; onDelete: (id: number) => void; accountStatus?: "active" | "inactive" | null }) {
   const meta = SECTION_META[contact.section] || SECTION_META.care_team;
   return (
     <div className="bg-white rounded-lg border border-slate-200 p-3 flex gap-3 items-start hover:border-slate-300 transition-colors group">
-      <div className={`w-9 h-9 rounded-full flex items-center justify-center text-sm font-semibold flex-shrink-0 ${meta.badge}`}>
-        {contact.name.split(" ").slice(0, 2).map(w => w[0]).join("")}
+      <div className="relative flex-shrink-0">
+        <div className={`w-9 h-9 rounded-full flex items-center justify-center text-sm font-semibold ${meta.badge}`}>
+          {contact.name.split(" ").slice(0, 2).map(w => w[0]).join("")}
+        </div>
+        {accountStatus === "active" && (
+          <div title="Has active platform account" className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-green-500 border-2 border-white flex items-center justify-center">
+            <Shield className="w-1.5 h-1.5 text-white" />
+          </div>
+        )}
+        {accountStatus === "inactive" && (
+          <div title="Platform account inactive" className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-slate-300 border-2 border-white flex items-center justify-center">
+            <Shield className="w-1.5 h-1.5 text-white" />
+          </div>
+        )}
       </div>
       <div className="flex-1 min-w-0">
         <div className="font-medium text-sm text-slate-800 truncate">{contact.name}</div>
@@ -6110,6 +6122,19 @@ function TeamDirectory({ effectiveRole }: { effectiveRole: string }) {
     queryKey: ["/api/admin/directory/clinics"],
     queryFn: async () => { const r = await adminFetch("/api/admin/directory/clinics"); return r.json(); },
   });
+
+  const { data: platformUsers = [] } = useQuery<{ id: number; email: string; name: string; status?: string }[]>({
+    queryKey: ["/api/admin/users"],
+    queryFn: async () => { const r = await adminFetch("/api/admin/users"); return r.json(); },
+  });
+
+  // Build email → account status lookup (case-insensitive)
+  const accountStatusByEmail = new Map<string, "active" | "inactive">();
+  for (const u of platformUsers) {
+    if (u.email) {
+      accountStatusByEmail.set(u.email.toLowerCase(), u.status === "inactive" ? "inactive" : "active");
+    }
+  }
 
   const deleteMember = useMutation({
     mutationFn: async (id: number) => { await adminFetch(`/api/admin/directory/team/${id}`, { method: "DELETE" }); },
@@ -6229,6 +6254,28 @@ function TeamDirectory({ effectiveRole }: { effectiveRole: string }) {
 
   return (
     <div className="space-y-6 pb-8">
+      {/* Legend */}
+      {platformUsers.length > 0 && (
+        <div className="flex items-center gap-4 text-[11px] text-slate-500 px-1">
+          <span className="font-medium text-slate-600">Platform account:</span>
+          <span className="flex items-center gap-1.5">
+            <span className="w-3.5 h-3.5 rounded-full bg-green-500 border-2 border-white inline-flex items-center justify-center flex-shrink-0">
+              <Shield className="w-1.5 h-1.5 text-white" />
+            </span>
+            Active
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="w-3.5 h-3.5 rounded-full bg-slate-300 border-2 border-white inline-flex items-center justify-center flex-shrink-0">
+              <Shield className="w-1.5 h-1.5 text-white" />
+            </span>
+            Inactive
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="w-9 h-9 rounded-full bg-slate-100 inline-flex items-center justify-center flex-shrink-0 text-xs text-slate-400">—</span>
+            No account
+          </span>
+        </div>
+      )}
       {/* Staff sections */}
       {SECTION_ORDER.map(section => {
         const meta = SECTION_META[section];
@@ -6265,6 +6312,7 @@ function TeamDirectory({ effectiveRole }: { effectiveRole: string }) {
                       isSuperAdmin={isSuperAdmin}
                       onEdit={setEditingContact}
                       onDelete={id => { if (confirm(`Remove ${c.name} from the directory?`)) deleteMember.mutate(id); }}
+                      accountStatus={c.email ? (accountStatusByEmail.get(c.email.toLowerCase()) ?? null) : null}
                     />
                   ))}
                 </div>
