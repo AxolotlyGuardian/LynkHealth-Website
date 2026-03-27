@@ -1027,7 +1027,41 @@ export class DatabaseStorage implements IStorage {
       statusCounts[row.status] = Number(row.count);
     }
 
-    return { patients: result.map(r => this.decryptPatient(r)), total, statusCounts };
+    // Resolve placeholder care manager names ("General CM", "Inactive CM") using
+    // the actual CCM care team participant stored in tc_care_teams.
+    const PLACEHOLDERS = ["General CM", "Inactive CM"];
+    const decrypted = result.map(r => this.decryptPatient(r));
+    const placeholderIds = decrypted.filter(p => p.careManagerName && PLACEHOLDERS.includes(p.careManagerName)).map(p => p.id);
+
+    if (placeholderIds.length > 0) {
+      const careTeamRows = await db
+        .select({ patientId: tcCareTeams.patientId, participants: tcCareTeams.participants })
+        .from(tcCareTeams)
+        .where(and(
+          inArray(tcCareTeams.patientId, placeholderIds),
+          eq(tcCareTeams.category, "ccm")
+        ));
+
+      const actualCmByPatient = new Map<number, string>();
+      for (const row of careTeamRows) {
+        if (!row.patientId || actualCmByPatient.has(row.patientId)) continue;
+        try {
+          const parts: { role: string; name: string }[] = typeof row.participants === "string"
+            ? JSON.parse(row.participants)
+            : (row.participants as any) || [];
+          const cm = parts.find(p => p.role === "care_manager" && !PLACEHOLDERS.includes(p.name));
+          if (cm) actualCmByPatient.set(row.patientId, cm.name);
+        } catch { /* ignore parse errors */ }
+      }
+
+      for (const p of decrypted) {
+        if (p.careManagerName && PLACEHOLDERS.includes(p.careManagerName) && actualCmByPatient.has(p.id)) {
+          p.careManagerName = actualCmByPatient.get(p.id)!;
+        }
+      }
+    }
+
+    return { patients: decrypted, total, statusCounts };
   }
 
   async getPatient(id: number): Promise<Patient | undefined> {
