@@ -705,6 +705,11 @@ export async function registerAdminRoutes(app: Express) {
         departmentsByPractice[Number(key)].sort();
       }
 
+      const MONTH_IDX: Record<string, number> = { JAN:0,FEB:1,MAR:2,APR:3,MAY:4,JUN:5,JUL:6,AUG:7,SEP:8,OCT:9,NOV:10,DEC:11 };
+      const mIdx = MONTH_IDX[month] ?? now.getMonth();
+      const lastDay = new Date(year, mIdx + 1, 0, 23, 59, 59, 999);
+      const lastDayIso = lastDay.toISOString();
+
       // Compute live minute-bucket counts from tc_staff_time_logs so KPI cards
       // always reflect the current data even after individual patient syncs.
       const [liveBucketResult, liveZeroMinsResult, liveNotEnrolledResult] = await Promise.all([
@@ -813,10 +818,6 @@ export async function registerAdminRoutes(app: Express) {
         codeDescriptions[bc.code] = desc;
       }
 
-      const MONTH_IDX: Record<string, number> = { JAN:0,FEB:1,MAR:2,APR:3,MAY:4,JUN:5,JUL:6,AUG:7,SEP:8,OCT:9,NOV:10,DEC:11 };
-      const mIdx = MONTH_IDX[month] ?? now.getMonth();
-      const lastDay = new Date(year, mIdx + 1, 0, 23, 59, 59, 999);
-      const lastDayIso = lastDay.toISOString();
       const enrollResult = await db.execute(sql`
         SELECT
           practice_id::int  AS "practiceId",
