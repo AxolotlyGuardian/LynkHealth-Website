@@ -38,7 +38,7 @@ import {
 } from "lucide-react";
 import type { ProgramSnapshot, Practice, ContactInquiry, RevenueSnapshot, RevenueByCode, CptBillingCode } from "@shared/schema";
 import { ComposableMap, Geographies, Geography, ZoomableGroup, Marker } from "react-simple-maps";
-import { DollarSign, TrendingUp, Receipt, Pencil, Check, Trash2, Plus, ChevronDown, ChevronUp, Download, BarChart3, FileCheck, Eye, Clock, CircleCheck, CircleX, Users, Upload, FileSpreadsheet, ArrowUpDown, AlertTriangle, UserCog, Info, Settings, Flag, CalendarDays, Phone, PlusCircle, Star, Hospital, ShieldAlert, Timer, UserCheck, TrendingDown, Globe, MapPin, Map as MapIcon } from "lucide-react";
+import { DollarSign, TrendingUp, Receipt, Pencil, Check, Trash2, Plus, ChevronDown, ChevronUp, Download, BarChart3, FileCheck, Eye, Clock, CircleCheck, CircleX, Users, Upload, FileSpreadsheet, ArrowUpDown, AlertTriangle, UserCog, Info, Settings, Flag, CalendarDays, Phone, PlusCircle, Star, Hospital, ShieldAlert, Timer, UserCheck, TrendingDown, Globe, MapPin, Map as MapIcon, BookUser } from "lucide-react";
 import UserManagement from "@/pages/clinical/users";
 import { ClinicProfileDetail } from "@/pages/clinical/clinic-profile";
 import ClinicalAdminReports from "@/pages/clinical/admin-reports";
@@ -6052,6 +6052,295 @@ function PhoneSetupAdmin({ practiceId }: { practiceId?: number } = {}) {
   );
 }
 
+// ─── Team Directory ───────────────────────────────────────────────────────────
+const SECTION_META: Record<string, { label: string; color: string; badge: string }> = {
+  admin:           { label: "Administrative Team",    color: "bg-violet-50 border-violet-200", badge: "bg-violet-100 text-violet-700" },
+  care_team:       { label: "Care Team",              color: "bg-blue-50 border-blue-200",     badge: "bg-blue-100 text-blue-700" },
+  outreach_intake: { label: "Outreach / Intake Team", color: "bg-emerald-50 border-emerald-200", badge: "bg-emerald-100 text-emerald-700" },
+};
+const SECTION_ORDER = ["admin", "care_team", "outreach_intake"];
+
+type TeamContact = { id: number; name: string; email?: string | null; phone?: string | null; title?: string | null; section: string; sortOrder?: number | null; isActive?: boolean | null };
+type ClinicContact = { id: number; clinicName: string; phone?: string | null; teamMembers?: string | null; sortOrder?: number | null };
+
+function ContactCard({ contact, isSuperAdmin, onEdit, onDelete }: { contact: TeamContact; isSuperAdmin: boolean; onEdit: (c: TeamContact) => void; onDelete: (id: number) => void }) {
+  const meta = SECTION_META[contact.section] || SECTION_META.care_team;
+  return (
+    <div className="bg-white rounded-lg border border-slate-200 p-3 flex gap-3 items-start hover:border-slate-300 transition-colors group">
+      <div className={`w-9 h-9 rounded-full flex items-center justify-center text-sm font-semibold flex-shrink-0 ${meta.badge}`}>
+        {contact.name.split(" ").slice(0, 2).map(w => w[0]).join("")}
+      </div>
+      <div className="flex-1 min-w-0">
+        <div className="font-medium text-sm text-slate-800 truncate">{contact.name}</div>
+        {contact.title && <div className="text-[11px] text-slate-500 truncate">{contact.title}</div>}
+        {contact.phone && (
+          <a href={`tel:${contact.phone}`} className="text-[11px] text-blue-600 hover:underline flex items-center gap-1 mt-0.5">
+            <Phone className="w-2.5 h-2.5" />{contact.phone}
+          </a>
+        )}
+        {contact.email && (
+          <a href={`mailto:${contact.email}`} className="text-[11px] text-slate-400 hover:text-slate-600 hover:underline truncate block mt-0.5">{contact.email}</a>
+        )}
+      </div>
+      {isSuperAdmin && (
+        <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
+          <button onClick={() => onEdit(contact)} className="p-1 rounded hover:bg-slate-100 text-slate-400 hover:text-slate-600"><Pencil className="w-3 h-3" /></button>
+          <button onClick={() => onDelete(contact.id)} className="p-1 rounded hover:bg-red-50 text-slate-400 hover:text-red-500"><Trash2 className="w-3 h-3" /></button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TeamDirectory({ effectiveRole }: { effectiveRole: string }) {
+  const isSuperAdmin = effectiveRole === "super_admin";
+  const queryClient = useQueryClient();
+  const [editingContact, setEditingContact] = useState<TeamContact | null>(null);
+  const [editingClinic, setEditingClinic] = useState<ClinicContact | null>(null);
+  const [showAddContact, setShowAddContact] = useState(false);
+  const [showAddClinic, setShowAddClinic] = useState(false);
+  const [newSection, setNewSection] = useState("care_team");
+
+  const { data: teamData = [], isLoading: teamLoading } = useQuery<TeamContact[]>({
+    queryKey: ["/api/admin/directory/team"],
+    queryFn: async () => { const r = await adminFetch("/api/admin/directory/team"); return r.json(); },
+  });
+
+  const { data: clinicData = [], isLoading: clinicLoading } = useQuery<ClinicContact[]>({
+    queryKey: ["/api/admin/directory/clinics"],
+    queryFn: async () => { const r = await adminFetch("/api/admin/directory/clinics"); return r.json(); },
+  });
+
+  const deleteMember = useMutation({
+    mutationFn: async (id: number) => { await adminFetch(`/api/admin/directory/team/${id}`, { method: "DELETE" }); },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/admin/directory/team"] }),
+  });
+
+  const deleteClinic = useMutation({
+    mutationFn: async (id: number) => { await adminFetch(`/api/admin/directory/clinics/${id}`, { method: "DELETE" }); },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/admin/directory/clinics"] }),
+  });
+
+  const saveContact = useMutation({
+    mutationFn: async (data: Partial<TeamContact> & { id?: number }) => {
+      const { id, ...body } = data;
+      const url = id ? `/api/admin/directory/team/${id}` : "/api/admin/directory/team";
+      const method = id ? "PATCH" : "POST";
+      const r = await adminFetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      return r.json();
+    },
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["/api/admin/directory/team"] }); setEditingContact(null); setShowAddContact(false); },
+  });
+
+  const saveClinic = useMutation({
+    mutationFn: async (data: Partial<ClinicContact> & { id?: number }) => {
+      const { id, ...body } = data;
+      const url = id ? `/api/admin/directory/clinics/${id}` : "/api/admin/directory/clinics";
+      const method = id ? "PATCH" : "POST";
+      const r = await adminFetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      return r.json();
+    },
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["/api/admin/directory/clinics"] }); setEditingClinic(null); setShowAddClinic(false); },
+  });
+
+  const bySection = SECTION_ORDER.reduce<Record<string, TeamContact[]>>((acc, s) => {
+    acc[s] = teamData.filter(c => c.section === s).sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99));
+    return acc;
+  }, {});
+
+  const ContactFormDialog = ({ contact, onClose }: { contact: TeamContact | null; onClose: () => void }) => {
+    const isNew = !contact?.id;
+    const [form, setForm] = useState({ name: contact?.name || "", email: contact?.email || "", phone: contact?.phone || "", title: contact?.title || "", section: contact?.section || newSection });
+    return (
+      <Dialog open onOpenChange={onClose}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>{isNew ? "Add Team Member" : "Edit Team Member"}</DialogTitle></DialogHeader>
+          <div className="space-y-3 py-2">
+            <div>
+              <label className="text-xs font-medium text-slate-600 mb-1 block">Name *</label>
+              <Input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} placeholder="Full name (e.g. Jane Doe, LPN)" className="h-8 text-sm" />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-600 mb-1 block">Title</label>
+              <Input value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder="Care Manager" className="h-8 text-sm" />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-600 mb-1 block">Phone</label>
+              <Input value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} placeholder="601-555-1234" className="h-8 text-sm" />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-600 mb-1 block">Email</label>
+              <Input value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} placeholder="name@lynkhealthcare.com" className="h-8 text-sm" />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-600 mb-1 block">Team</label>
+              <Select value={form.section} onValueChange={v => setForm(f => ({ ...f, section: v }))}>
+                <SelectTrigger className="h-8 text-sm"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="admin">Administrative Team</SelectItem>
+                  <SelectItem value="care_team">Care Team</SelectItem>
+                  <SelectItem value="outreach_intake">Outreach / Intake Team</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
+            <Button size="sm" className="bg-blue-600 hover:bg-blue-700 text-white" disabled={!form.name.trim() || saveContact.isPending} onClick={() => saveContact.mutate({ ...form, id: contact?.id })}>
+              {saveContact.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : isNew ? "Add" : "Save"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    );
+  };
+
+  const ClinicFormDialog = ({ clinic, onClose }: { clinic: ClinicContact | null; onClose: () => void }) => {
+    const isNew = !clinic?.id;
+    const [form, setForm] = useState({ clinicName: clinic?.clinicName || "", phone: clinic?.phone || "", teamMembers: clinic?.teamMembers || "" });
+    return (
+      <Dialog open onOpenChange={onClose}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>{isNew ? "Add Clinic" : "Edit Clinic"}</DialogTitle></DialogHeader>
+          <div className="space-y-3 py-2">
+            <div>
+              <label className="text-xs font-medium text-slate-600 mb-1 block">Clinic Name *</label>
+              <Input value={form.clinicName} onChange={e => setForm(f => ({ ...f, clinicName: e.target.value }))} placeholder="Clinic name" className="h-8 text-sm" />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-600 mb-1 block">Phone Number</label>
+              <Input value={form.phone} onChange={e => setForm(f => ({ ...f, phone: e.target.value }))} placeholder="601-555-1234" className="h-8 text-sm" />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-600 mb-1 block">Care Team</label>
+              <Input value={form.teamMembers} onChange={e => setForm(f => ({ ...f, teamMembers: e.target.value }))} placeholder="KCarey, AWalley" className="h-8 text-sm" />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={onClose}>Cancel</Button>
+            <Button size="sm" className="bg-blue-600 hover:bg-blue-700 text-white" disabled={!form.clinicName.trim() || saveClinic.isPending} onClick={() => saveClinic.mutate({ ...form, id: clinic?.id })}>
+              {saveClinic.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : isNew ? "Add" : "Save"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    );
+  };
+
+  return (
+    <div className="space-y-6 pb-8">
+      {/* Staff sections */}
+      {SECTION_ORDER.map(section => {
+        const meta = SECTION_META[section];
+        const members = bySection[section] || [];
+        return (
+          <Card key={section} className={`border ${meta.color}`}>
+            <CardHeader className="pb-3 pt-4 px-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Users className="w-4 h-4 text-slate-500" />
+                  <CardTitle className="text-sm font-semibold text-slate-700">{meta.label}</CardTitle>
+                  <Badge className={`text-[10px] ${meta.badge}`}>{members.length}</Badge>
+                </div>
+                {isSuperAdmin && (
+                  <Button size="sm" variant="ghost" className="h-7 text-xs gap-1 text-slate-500 hover:text-blue-600" onClick={() => { setNewSection(section); setShowAddContact(true); }}>
+                    <PlusCircle className="w-3 h-3" /> Add
+                  </Button>
+                )}
+              </div>
+            </CardHeader>
+            <CardContent className="px-4 pb-4">
+              {teamLoading ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
+                  {[1,2,3].map(i => <div key={i} className="h-20 bg-white/60 rounded-lg animate-pulse border border-slate-100" />)}
+                </div>
+              ) : members.length === 0 ? (
+                <p className="text-xs text-slate-400 italic">No members yet.</p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
+                  {members.map(c => (
+                    <ContactCard
+                      key={c.id}
+                      contact={c}
+                      isSuperAdmin={isSuperAdmin}
+                      onEdit={setEditingContact}
+                      onDelete={id => { if (confirm(`Remove ${c.name} from the directory?`)) deleteMember.mutate(id); }}
+                    />
+                  ))}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        );
+      })}
+
+      {/* Clinic contacts */}
+      <Card className="border border-amber-200 bg-amber-50">
+        <CardHeader className="pb-3 pt-4 px-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Hospital className="w-4 h-4 text-amber-600" />
+              <CardTitle className="text-sm font-semibold text-slate-700">Clinic Phone Directory</CardTitle>
+              <Badge className="text-[10px] bg-amber-100 text-amber-700">{clinicData.length}</Badge>
+            </div>
+            {isSuperAdmin && (
+              <Button size="sm" variant="ghost" className="h-7 text-xs gap-1 text-slate-500 hover:text-blue-600" onClick={() => setShowAddClinic(true)}>
+                <PlusCircle className="w-3 h-3" /> Add Clinic
+              </Button>
+            )}
+          </div>
+        </CardHeader>
+        <CardContent className="px-4 pb-4">
+          {clinicLoading ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
+              {[1,2,3,4].map(i => <div key={i} className="h-16 bg-white/60 rounded-lg animate-pulse border border-amber-100" />)}
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2">
+              {clinicData.map(c => (
+                <div key={c.id} className="bg-white rounded-lg border border-amber-100 p-3 flex gap-3 items-start hover:border-amber-200 transition-colors group">
+                  <div className="w-8 h-8 rounded-full bg-amber-100 flex items-center justify-center flex-shrink-0">
+                    <Hospital className="w-4 h-4 text-amber-600" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="font-medium text-sm text-slate-800 truncate">{c.clinicName}</div>
+                    {c.phone && (
+                      <a href={`tel:${c.phone}`} className="text-[11px] text-blue-600 hover:underline flex items-center gap-1 mt-0.5">
+                        <Phone className="w-2.5 h-2.5" />{c.phone}
+                      </a>
+                    )}
+                    {c.teamMembers && <div className="text-[11px] text-slate-400 mt-0.5 truncate">Team: {c.teamMembers}</div>}
+                  </div>
+                  {isSuperAdmin && (
+                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity flex-shrink-0">
+                      <button onClick={() => setEditingClinic(c)} className="p-1 rounded hover:bg-slate-100 text-slate-400 hover:text-slate-600"><Pencil className="w-3 h-3" /></button>
+                      <button onClick={() => { if (confirm(`Remove ${c.clinicName}?`)) deleteClinic.mutate(c.id); }} className="p-1 rounded hover:bg-red-50 text-slate-400 hover:text-red-500"><Trash2 className="w-3 h-3" /></button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Dialogs */}
+      {(showAddContact || editingContact) && (
+        <ContactFormDialog
+          contact={editingContact ?? (showAddContact ? { id: 0, name: "", section: newSection } as TeamContact : null)}
+          onClose={() => { setEditingContact(null); setShowAddContact(false); }}
+        />
+      )}
+      {(showAddClinic || editingClinic) && (
+        <ClinicFormDialog
+          clinic={editingClinic ?? (showAddClinic ? { id: 0, clinicName: "" } as ClinicContact : null)}
+          onClose={() => { setEditingClinic(null); setShowAddClinic(false); }}
+        />
+      )}
+    </div>
+  );
+}
+
 export default function AdminDashboard() {
   const [, setLocation] = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -6472,6 +6761,7 @@ export default function AdminDashboard() {
     { id: "users",           label: "User Mgmt",       icon: UserCog,         roles: ["super_admin"] },
     { id: "audit",           label: "Audit Trail",     icon: Shield,          roles: ["super_admin"] },
     { id: "admin-reports",   label: "Admin Reports",   icon: ShieldAlert,     roles: ["super_admin", "admin"] },
+    { id: "directory",       label: "Team Directory",  icon: BookUser,        roles: ["super_admin", "admin", "care_coordinator", "enrollment_specialist", "billing_specialist"] },
   ];
 
   const sidebarItems = allSidebarItems.filter(item =>
@@ -6594,6 +6884,7 @@ export default function AdminDashboard() {
               {activeTab === "users" && "User Management"}
               {activeTab === "audit" && "Audit Trail"}
               {activeTab === "admin-reports" && "Admin Reports"}
+              {activeTab === "directory" && "Team Directory"}
             </h1>
           </div>
           {activeTab === "dashboard" && (
@@ -7167,6 +7458,8 @@ export default function AdminDashboard() {
               {activeTab === "audit" && <AuditTrailViewer />}
 
               {activeTab === "admin-reports" && <ClinicalAdminReports />}
+
+              {activeTab === "directory" && <TeamDirectory effectiveRole={effectiveRole} />}
 
               {activeTab === "calendar" && <AdminCalendar practices={practices} />}
 

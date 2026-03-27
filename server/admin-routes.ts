@@ -3,7 +3,7 @@ import type { Express, Request, Response, NextFunction } from "express";
 import rateLimit from "express-rate-limit";
 import { encryptField } from "./encryption";
 import { storage } from "./storage";
-import { adminLoginSchema, changePasswordSchema, adminPasswordSchema, cptBillingCodes, staffRoleOverrides, tcStaffTimeLogs, programSnapshots, practices, patients, eraUploads, eraLineItems, adminUsers, transcripts, soapNotes, tcCareTeams, tcAppointments, tcClinicalImpressions, tcDocumentReferences, tcPatientFlags, tcRiskAssessments, tcClaims, tcCarePlanNotes, patientFlagDefinitions, patientFlagAssignments, FLAG_COLORS, rpmThresholdConfigs, rpmThresholdAlerts, patientVitals, patientImmunizations, patientLabResults, patientScreenings, patientCareTeamMembers, programEnrollments } from "@shared/schema";
+import { adminLoginSchema, changePasswordSchema, adminPasswordSchema, cptBillingCodes, staffRoleOverrides, tcStaffTimeLogs, programSnapshots, practices, patients, eraUploads, eraLineItems, adminUsers, transcripts, soapNotes, tcCareTeams, tcAppointments, tcClinicalImpressions, tcDocumentReferences, tcPatientFlags, tcRiskAssessments, tcClaims, tcCarePlanNotes, patientFlagDefinitions, patientFlagAssignments, FLAG_COLORS, rpmThresholdConfigs, rpmThresholdAlerts, patientVitals, patientImmunizations, patientLabResults, patientScreenings, patientCareTeamMembers, programEnrollments, teamContacts, clinicContacts, insertTeamContactSchema, insertClinicContactSchema } from "@shared/schema";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { z } from "zod";
@@ -4845,6 +4845,155 @@ export async function registerAdminRoutes(app: Express) {
     }
   });
 
+  // ─── Team Directory ──────────────────────────────────────────────────────
+  app.get("/api/admin/directory/team", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const rows = await db.select().from(teamContacts).orderBy(teamContacts.section, teamContacts.sortOrder, teamContacts.name);
+      res.json(rows);
+    } catch (e) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/admin/directory/team", adminAuth, async (req: Request, res: Response) => {
+    const user = (req as any).adminUser;
+    if (user?.role !== "super_admin") return res.status(403).json({ message: "Super admin only" });
+    try {
+      const parsed = insertTeamContactSchema.parse(req.body);
+      const [row] = await db.insert(teamContacts).values(parsed).returning();
+      res.json(row);
+    } catch (e: any) {
+      res.status(400).json({ message: e.message || "Invalid data" });
+    }
+  });
+
+  app.patch("/api/admin/directory/team/:id", adminAuth, async (req: Request, res: Response) => {
+    const user = (req as any).adminUser;
+    if (user?.role !== "super_admin") return res.status(403).json({ message: "Super admin only" });
+    const id = parseInt(req.params.id);
+    if (isNaN(id)) return res.status(400).json({ message: "Invalid id" });
+    try {
+      const parsed = insertTeamContactSchema.partial().parse(req.body);
+      const [row] = await db.update(teamContacts).set(parsed).where(eq(teamContacts.id, id)).returning();
+      if (!row) return res.status(404).json({ message: "Not found" });
+      res.json(row);
+    } catch (e: any) {
+      res.status(400).json({ message: e.message || "Invalid data" });
+    }
+  });
+
+  app.delete("/api/admin/directory/team/:id", adminAuth, async (req: Request, res: Response) => {
+    const user = (req as any).adminUser;
+    if (user?.role !== "super_admin") return res.status(403).json({ message: "Super admin only" });
+    const id = parseInt(req.params.id);
+    if (isNaN(id)) return res.status(400).json({ message: "Invalid id" });
+    await db.delete(teamContacts).where(eq(teamContacts.id, id));
+    res.json({ ok: true });
+  });
+
+  app.get("/api/admin/directory/clinics", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const rows = await db.select().from(clinicContacts).orderBy(clinicContacts.sortOrder, clinicContacts.clinicName);
+      res.json(rows);
+    } catch (e) {
+      res.status(500).json({ message: "Internal server error" });
+    }
+  });
+
+  app.post("/api/admin/directory/clinics", adminAuth, async (req: Request, res: Response) => {
+    const user = (req as any).adminUser;
+    if (user?.role !== "super_admin") return res.status(403).json({ message: "Super admin only" });
+    try {
+      const parsed = insertClinicContactSchema.parse(req.body);
+      const [row] = await db.insert(clinicContacts).values(parsed).returning();
+      res.json(row);
+    } catch (e: any) {
+      res.status(400).json({ message: e.message || "Invalid data" });
+    }
+  });
+
+  app.patch("/api/admin/directory/clinics/:id", adminAuth, async (req: Request, res: Response) => {
+    const user = (req as any).adminUser;
+    if (user?.role !== "super_admin") return res.status(403).json({ message: "Super admin only" });
+    const id = parseInt(req.params.id);
+    if (isNaN(id)) return res.status(400).json({ message: "Invalid id" });
+    try {
+      const parsed = insertClinicContactSchema.partial().parse(req.body);
+      const [row] = await db.update(clinicContacts).set(parsed).where(eq(clinicContacts.id, id)).returning();
+      if (!row) return res.status(404).json({ message: "Not found" });
+      res.json(row);
+    } catch (e: any) {
+      res.status(400).json({ message: e.message || "Invalid data" });
+    }
+  });
+
+  app.delete("/api/admin/directory/clinics/:id", adminAuth, async (req: Request, res: Response) => {
+    const user = (req as any).adminUser;
+    if (user?.role !== "super_admin") return res.status(403).json({ message: "Super admin only" });
+    const id = parseInt(req.params.id);
+    if (isNaN(id)) return res.status(400).json({ message: "Invalid id" });
+    await db.delete(clinicContacts).where(eq(clinicContacts.id, id));
+    res.json({ ok: true });
+  });
+
+}
+
+export async function seedTeamDirectory() {
+  const existing = await db.select({ id: teamContacts.id }).from(teamContacts).limit(1);
+  if (existing.length > 0) return;
+
+  const staff: (typeof teamContacts.$inferInsert)[] = [
+    // Administrative Team
+    { name: "Tracy Rhinewalt", email: "tracy.rhinewalt@lynkhealth.com", phone: "601-594-1024", title: "Chief Nursing Officer", section: "admin", sortOrder: 1 },
+    { name: "April Hall", email: "April.hall@lynkhealthcare.com", phone: "601-479-1569", title: "Clinical Supervisor", section: "admin", sortOrder: 2 },
+    // Care Team
+    { name: "Jodi Cutchin, PT", email: "jodi.cutchin@lynkhealthcare.com", phone: "842-544-3400", title: "Care Manager", section: "care_team", sortOrder: 1 },
+    { name: "Lauren McDonnieal, LPN", email: "lauren.mcdonnieal@lynkhealthcare.com", phone: "601-666-9622", title: "Care Manager", section: "care_team", sortOrder: 2 },
+    { name: "Erica Ates, LPN", email: "erica.ates@lynkhealthcare.com", phone: "601-382-0581", title: "Care Manager", section: "care_team", sortOrder: 3 },
+    { name: "Kayla Carey, LPN", email: "kayla.carey@lynkhealthcare.com", phone: "601-780-2422", title: "Care Manager", section: "care_team", sortOrder: 4 },
+    { name: "Christina Sapp, LPN", email: "christina.sapp1@lynkhealthcare.com", phone: "352-457-7758", title: "Care Manager", section: "care_team", sortOrder: 5 },
+    { name: "Leslie Hester, RN", email: "leslie.hester@lyinkhealthcare.com", phone: "601-896-1031", title: "Care Manager", section: "care_team", sortOrder: 6 },
+    { name: "Jenny Watts, PT", email: "jenny.watts@lynkhealthcare.com", phone: "601-720-2017", title: "PRN Dept CM", section: "care_team", sortOrder: 7 },
+    { name: "Alison Sorey, LPN", email: "alison.sorey@lynkhealthcare.com", phone: "601-670-5743", title: "Care Manager", section: "care_team", sortOrder: 8 },
+    { name: "Brandy Dearman, MA", email: "brandy.dearman@lynkhealthcare.com", phone: "601-480-7794", title: "Care Manager", section: "care_team", sortOrder: 9 },
+    { name: "Ashley Walley, LPN (PRN)", email: "ashley.walley@lynkhealthcare.com", phone: "769-226-2811", title: "Care Manager", section: "care_team", sortOrder: 10 },
+    { name: "Megan Moore, LPN", email: "megan.moore@lynkhealthcare.com", phone: "601-382-4842", title: "Care Manager", section: "care_team", sortOrder: 11 },
+    { name: "Amanda Guy, LPN (PRN)", email: "amanda.guy@lynkhealthcare.com", phone: "601-770-1912", title: "Care Manager", section: "care_team", sortOrder: 12 },
+    { name: "Isabella Walters, LPN (PRN)", email: "isabella.walters@lynkhealthcare.com", phone: "301-670-0567", title: "Care Manager", section: "care_team", sortOrder: 13 },
+    { name: "Ashton Turman, RN (PRN)", email: "ashton.turman@lynkhealthcare.com", phone: "601-262-8088", title: "Care Manager", section: "care_team", sortOrder: 14 },
+    { name: "Amanda Fitzgerald, RN (PRN)", email: "amanda.fitzgerald@lynkhealthcare.com", phone: "601-319-9744", title: "Care Manager", section: "care_team", sortOrder: 15 },
+    { name: "Leslie Lane, PT", email: "leslie.lane@lynkhealthcare.com", phone: "601-344-8171", title: "Registered Dietician & Nutritionist", section: "care_team", sortOrder: 16 },
+    // Outreach / Intake Team
+    { name: "Haley Robertson", email: "haley.robertson@lynkhealthcare.com", phone: "662-574-1036", title: "Enrollment Team Leader", section: "outreach_intake", sortOrder: 1 },
+    { name: "Hope Ishee", email: "hope.ishee@lynkhealthcare.com", phone: "205-578-9198", title: "Intake Specialist", section: "outreach_intake", sortOrder: 2 },
+    { name: "Lisa Adams", email: "lisa.adams@lynkhealthcare.com", phone: "601-573-8206", title: "Intake Specialist", section: "outreach_intake", sortOrder: 3 },
+    { name: "Amy Moon", email: "amy.moon@lynkhealthcare.com", phone: "769-257-1551", title: "Administrative Assistant", section: "outreach_intake", sortOrder: 4 },
+    { name: "Misty Smith", email: "misty.smith@lynkhealthcare.com", phone: "815-712-7802", title: "CCM Enrollment Specialist", section: "outreach_intake", sortOrder: 5 },
+    { name: "Tonie Fernandez, RMA", email: "tonie.fernandez@lynkhealthcare.com", phone: "601-320-4204", title: "Patient Engagement Specialist", section: "outreach_intake", sortOrder: 6 },
+    { name: "Mackenzie Craft", email: "mackenzie.craft@lynkhealthcare.com", phone: "601-493-5961", title: "CCM Enrollment Specialist", section: "outreach_intake", sortOrder: 7 },
+  ];
+  await db.insert(teamContacts).values(staff);
+
+  const existingClinics = await db.select({ id: clinicContacts.id }).from(clinicContacts).limit(1);
+  if (existingClinics.length > 0) return;
+
+  const clinics: (typeof clinicContacts.$inferInsert)[] = [
+    { clinicName: "Jasper", phone: "601-864-1283", teamMembers: "KCarey", sortOrder: 1 },
+    { clinicName: "Greenville", phone: "662-499-5383", teamMembers: "KCarey, AWalley", sortOrder: 2 },
+    { clinicName: "Metabolic Medicine", phone: "601-654-6453", teamMembers: "EAtes, JCutchin", sortOrder: 3 },
+    { clinicName: "New South", phone: "601-674-9377", teamMembers: "BDearman", sortOrder: 4 },
+    { clinicName: "Blackwell Family Medicine", phone: "601-891-5358", teamMembers: "JCutchin", sortOrder: 5 },
+    { clinicName: "IMS", phone: "601-800-0985", teamMembers: "ASorey", sortOrder: 6 },
+    { clinicName: "TurnerCare", phone: "601-258-9769", teamMembers: "CSapp", sortOrder: 7 },
+    { clinicName: "MEA", phone: "601-751-8576", teamMembers: "MMoore, LMcDonnieal", sortOrder: 8 },
+    { clinicName: "Geriatric Connections", phone: "601-643-9878", teamMembers: "JCutchin", sortOrder: 9 },
+    { clinicName: "Administrative Team", phone: "601-539-4214", teamMembers: "Will, Dennis, Tracy, April", sortOrder: 10 },
+    { clinicName: "Care Management Team (After Hours)", phone: "601-685-3417", teamMembers: "AHall", sortOrder: 11 },
+    { clinicName: "TCM Team", phone: "601-800-0821", teamMembers: "TRhinewalt", sortOrder: 12 },
+  ];
+  await db.insert(clinicContacts).values(clinics);
+
+  console.log("[Directory] Team directory seeded");
 }
 
 export async function seedBillingCodes() {

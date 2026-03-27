@@ -6,7 +6,7 @@ import { z } from "zod";
 // @ts-ignore - No type definitions available for this package
 import mailchimp from "@mailchimp/mailchimp_marketing";
 import sgMail from "@sendgrid/mail";
-import { registerAdminRoutes, seedAdminUsers, seedBillingCodes } from "./admin-routes";
+import { registerAdminRoutes, seedAdminUsers, seedBillingCodes, seedTeamDirectory } from "./admin-routes";
 import { registerClinicalRoutes } from "./clinical-routes";
 import { registerPortalRoutes } from "./portal-routes";
 import { registerReportsRoutes } from "./reports-routes";
@@ -317,6 +317,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   registerMessagingRoutes(app);
   await seedAdminUsers();
   await seedBillingCodes();
+  await seedTeamDirectory();
 
   const httpServer = createServer(app);
   return httpServer;

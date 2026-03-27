@@ -2831,3 +2831,31 @@ export const insertCsvImportLogSchema = createInsertSchema(csvImportLogs).omit({
 export type InsertCsvImportLog = z.infer<typeof insertCsvImportLogSchema>;
 export type CsvImportLog = typeof csvImportLogs.$inferSelect;
 
+// ─── Team Directory ──────────────────────────────────────────────────────────
+export const teamContacts = pgTable("team_contacts", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email"),
+  phone: text("phone"),
+  title: text("title"),
+  section: text("section").notNull(), // "admin" | "care_team" | "outreach_intake"
+  sortOrder: integer("sort_order").default(0),
+  isActive: boolean("is_active").default(true),
+});
+
+export const insertTeamContactSchema = createInsertSchema(teamContacts).omit({ id: true });
+export type InsertTeamContact = z.infer<typeof insertTeamContactSchema>;
+export type TeamContact = typeof teamContacts.$inferSelect;
+
+export const clinicContacts = pgTable("clinic_contacts", {
+  id: serial("id").primaryKey(),
+  clinicName: text("clinic_name").notNull(),
+  phone: text("phone"),
+  teamMembers: text("team_members"),
+  sortOrder: integer("sort_order").default(0),
+});
+
+export const insertClinicContactSchema = createInsertSchema(clinicContacts).omit({ id: true });
+export type InsertClinicContact = z.infer<typeof insertClinicContactSchema>;
+export type ClinicContact = typeof clinicContacts.$inferSelect;
+
