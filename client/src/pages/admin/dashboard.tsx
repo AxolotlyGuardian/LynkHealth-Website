@@ -6867,7 +6867,7 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        <nav className="flex-1 p-2 space-y-1">
+        <nav className="flex-1 p-2 space-y-1 overflow-y-auto">
           {sidebarItems.map((item) => (
             <button
               key={item.id}
