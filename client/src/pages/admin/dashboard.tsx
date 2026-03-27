@@ -618,10 +618,26 @@ function ProgramCard({ title, icon: Icon, programType, snapshots, color, dynamic
 
   if (dynamicEnrollments) {
     const dynRows = dynamicEnrollments.filter(
-      d => d.programType === programType && (!filteredPracticeIds || filteredPracticeIds.has(d.practiceId))
+      (d: any) => d.programType === programType && (!filteredPracticeIds || filteredPracticeIds.has(d.practiceId))
     );
-    totals.patientsEnrolled = dynRows.reduce((s, d) => s + (d.enrolled || 0), 0);
-    totals.inactive = dynRows.reduce((s, d) => s + (d.inactive || 0), 0);
+    const sum = (field: string) => dynRows.reduce((s: number, d: any) => s + (d[field] || 0), 0);
+    totals.patientsEnrolled = sum("enrolled");
+    totals.inactive        = sum("inactive");
+    totals.mins0           = sum("mins0");
+    totals.notEnrolled     = sum("notEnrolled");
+    totals.mins60Plus      = sum("mins60Plus");
+    totals.mins40Plus      = sum("mins40Plus");
+    totals.mins40to59      = sum("mins40to59");
+    totals.mins30to59      = sum("mins30to59");
+    totals.mins20to39      = sum("mins20to39");
+    totals.mins20Plus      = sum("mins20Plus");
+    totals.mins15to19      = sum("mins15to19");
+    totals.mins10to19      = sum("mins10to19");
+    totals.mins10to14      = sum("mins10to14");
+    totals.mins5to9        = sum("mins5to9");
+    totals.mins1to9        = sum("mins1to9");
+    totals.mins1to4        = sum("mins1to4");
+    totals.mins1to29       = sum("mins1to29");
   }
 
   const getColumns = () => {

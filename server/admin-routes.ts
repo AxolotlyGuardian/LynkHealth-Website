@@ -832,7 +832,33 @@ export async function registerAdminRoutes(app: Express) {
         FROM program_enrollments
         GROUP BY practice_id, program_type
       `);
-      const dynamicEnrollments = enrollResult.rows as { practiceId: number; programType: string; enrolled: number; inactive: number }[];
+      // Enrich dynamicEnrollments with live bucket counts and mins0 so the frontend
+      // can override ALL bucket totals from a single per-practice-per-program source,
+      // bypassing the snapshot-row multiplication bug.
+      const dynamicEnrollments = (enrollResult.rows as any[]).map(row => {
+        const key = `${row.practiceId}|${row.programType}`;
+        const live = liveBucketMap.get(key) || {};
+        const mins0 = liveZeroMinsMap.get(key) ?? 0;
+        const notEnrolled = liveNotEnrolledMap.get(row.practiceId) ?? 0;
+        return {
+          ...row,
+          mins0,
+          notEnrolled,
+          mins60Plus:  live.mins60Plus  ?? 0,
+          mins40Plus:  live.mins40Plus  ?? 0,
+          mins40to59:  live.mins40to59  ?? 0,
+          mins30to59:  live.mins30to59  ?? 0,
+          mins20to39:  live.mins20to39  ?? 0,
+          mins20Plus:  live.mins20Plus  ?? 0,
+          mins15to19:  live.mins15to19  ?? 0,
+          mins10to19:  live.mins10to19  ?? 0,
+          mins10to14:  live.mins10to14  ?? 0,
+          mins5to9:    live.mins5to9    ?? 0,
+          mins1to9:    live.mins1to9    ?? 0,
+          mins1to4:    live.mins1to4    ?? 0,
+          mins1to29:   live.mins1to29   ?? 0,
+        };
+      });
 
       res.json({ success: true, snapshots: snapshotsWithLive, practices: practicesList, departmentsByPractice, inquiries, month, year, revenue: revenueData, revenueByCode: revenueByCodeData, codeDescriptions, dynamicEnrollments });
     } catch (error) {
