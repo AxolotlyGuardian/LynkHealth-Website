@@ -309,6 +309,31 @@ export const insertPracticeSchema = createInsertSchema(practices).omit({
 export type InsertPractice = z.infer<typeof insertPracticeSchema>;
 export type Practice = typeof practices.$inferSelect;
 
+export const practiceLocations = pgTable("practice_locations", {
+  id: serial("id").primaryKey(),
+  practiceId: integer("practice_id").notNull(),
+  name: text("name").notNull(),
+  npi: text("npi"),
+  address: text("address"),
+  city: text("city"),
+  state: text("state"),
+  zipCode: text("zip_code"),
+  phone: text("phone"),
+  fax: text("fax"),
+  primaryContact: text("primary_contact"),
+  notes: text("notes"),
+  isActive: boolean("is_active").default(true).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertPracticeLocationSchema = createInsertSchema(practiceLocations).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type InsertPracticeLocation = z.infer<typeof insertPracticeLocationSchema>;
+export type PracticeLocation = typeof practiceLocations.$inferSelect;
+
 export const tcSyncLog = pgTable("tc_sync_log", {
   id: serial("id").primaryKey(),
   syncType: text("sync_type").notNull(),

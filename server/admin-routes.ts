@@ -3,7 +3,7 @@ import type { Express, Request, Response, NextFunction } from "express";
 import rateLimit from "express-rate-limit";
 import { encryptField } from "./encryption";
 import { storage } from "./storage";
-import { adminLoginSchema, changePasswordSchema, adminPasswordSchema, cptBillingCodes, staffRoleOverrides, tcStaffTimeLogs, programSnapshots, practices, patients, eraUploads, eraLineItems, adminUsers, transcripts, soapNotes, tcCareTeams, tcAppointments, tcClinicalImpressions, tcDocumentReferences, tcPatientFlags, tcRiskAssessments, tcClaims, tcCarePlanNotes, patientFlagDefinitions, patientFlagAssignments, FLAG_COLORS, rpmThresholdConfigs, rpmThresholdAlerts, patientVitals, patientImmunizations, patientLabResults, patientScreenings, patientCareTeamMembers, programEnrollments, teamContacts, clinicContacts, insertTeamContactSchema, insertClinicContactSchema } from "@shared/schema";
+import { adminLoginSchema, changePasswordSchema, adminPasswordSchema, cptBillingCodes, staffRoleOverrides, tcStaffTimeLogs, programSnapshots, practices, patients, eraUploads, eraLineItems, adminUsers, transcripts, soapNotes, tcCareTeams, tcAppointments, tcClinicalImpressions, tcDocumentReferences, tcPatientFlags, tcRiskAssessments, tcClaims, tcCarePlanNotes, patientFlagDefinitions, patientFlagAssignments, FLAG_COLORS, rpmThresholdConfigs, rpmThresholdAlerts, patientVitals, patientImmunizations, patientLabResults, patientScreenings, patientCareTeamMembers, programEnrollments, teamContacts, clinicContacts, insertTeamContactSchema, insertClinicContactSchema, practiceLocations, insertPracticeLocationSchema } from "@shared/schema";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 import { z } from "zod";
@@ -1295,6 +1295,53 @@ export async function registerAdminRoutes(app: Express) {
       res.json({ success: true, locations: rows.rows.map((r: any) => r.location) });
     } catch (error: any) {
       res.status(500).json({ success: false, message: "Failed to fetch locations" });
+    }
+  });
+
+  // ── Practice Locations (structured NPI/address records) ──────────────────
+  app.get("/api/admin/practices/:id/practice-locations", adminAuth, requirePermission(Permission.VIEW_PRACTICES), async (req, res) => {
+    try {
+      const practiceId = parseInt(req.params.id);
+      const rows = await db.select().from(practiceLocations)
+        .where(eq(practiceLocations.practiceId, practiceId))
+        .orderBy(practiceLocations.name);
+      res.json({ success: true, locations: rows });
+    } catch (error: any) {
+      res.status(500).json({ success: false, message: "Failed to fetch practice locations" });
+    }
+  });
+
+  app.post("/api/admin/practices/:id/practice-locations", adminAuth, requirePermission(Permission.MANAGE_PRACTICES), async (req, res) => {
+    try {
+      const practiceId = parseInt(req.params.id);
+      const parsed = insertPracticeLocationSchema.safeParse({ ...req.body, practiceId });
+      if (!parsed.success) return res.status(400).json({ success: false, message: "Invalid data", errors: parsed.error.errors });
+      const [row] = await db.insert(practiceLocations).values(parsed.data).returning();
+      res.json({ success: true, location: row });
+    } catch (error: any) {
+      res.status(500).json({ success: false, message: "Failed to create practice location" });
+    }
+  });
+
+  app.put("/api/admin/practice-locations/:locationId", adminAuth, requirePermission(Permission.MANAGE_PRACTICES), async (req, res) => {
+    try {
+      const locationId = parseInt(req.params.locationId);
+      const { id: _id, createdAt: _ca, practiceId: _pid, ...updates } = req.body;
+      const [row] = await db.update(practiceLocations).set(updates).where(eq(practiceLocations.id, locationId)).returning();
+      if (!row) return res.status(404).json({ success: false, message: "Location not found" });
+      res.json({ success: true, location: row });
+    } catch (error: any) {
+      res.status(500).json({ success: false, message: "Failed to update practice location" });
+    }
+  });
+
+  app.delete("/api/admin/practice-locations/:locationId", adminAuth, requirePermission(Permission.MANAGE_PRACTICES), async (req, res) => {
+    try {
+      const locationId = parseInt(req.params.locationId);
+      await db.delete(practiceLocations).where(eq(practiceLocations.id, locationId));
+      res.json({ success: true });
+    } catch (error: any) {
+      res.status(500).json({ success: false, message: "Failed to delete practice location" });
     }
   });
 

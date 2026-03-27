@@ -7,7 +7,7 @@ import { useLocation, useParams } from "wouter";
 import {
   Building2, Users, Activity, Shield, Target, Plus, Edit3, Trash2, Save,
   X, ChevronDown, ChevronUp, ToggleLeft, ToggleRight, Clock, AlertTriangle,
-  ArrowLeft, Check, Info, Search, Loader2, Wand2
+  ArrowLeft, Check, Info, Search, Loader2, Wand2, MapPin
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -1597,15 +1597,285 @@ function CareGapsTab({ practiceId }: { practiceId: number }) {
 }
 
 // ─────────────────────────────────────────────────────
+// Locations Tab
+// ─────────────────────────────────────────────────────
+type PracticeLocation = {
+  id: number;
+  practiceId: number;
+  name: string;
+  npi: string | null;
+  address: string | null;
+  city: string | null;
+  state: string | null;
+  zipCode: string | null;
+  phone: string | null;
+  fax: string | null;
+  primaryContact: string | null;
+  notes: string | null;
+  isActive: boolean;
+  createdAt: string;
+};
+
+const EMPTY_LOC: Omit<PracticeLocation, "id" | "practiceId" | "createdAt"> = {
+  name: "", npi: "", address: "", city: "", state: "", zipCode: "",
+  phone: "", fax: "", primaryContact: "", notes: "", isActive: true,
+};
+
+function LocationsTab({ practiceId }: { practiceId: number }) {
+  const { toast } = useToast();
+  const user = getAdminUser();
+  const isAdmin = ["admin", "super_admin", "practice_admin"].includes(user?.role ?? "");
+
+  const [showDialog, setShowDialog] = useState(false);
+  const [editing, setEditing] = useState<PracticeLocation | null>(null);
+  const [form, setForm] = useState({ ...EMPTY_LOC });
+
+  const { data, isLoading } = useQuery<{ locations: PracticeLocation[] }>({
+    queryKey: ["/api/admin/practices", practiceId, "practice-locations"],
+    queryFn: async () => {
+      const r = await adminFetch(`/api/admin/practices/${practiceId}/practice-locations`);
+      if (!r.ok) throw new Error("Failed to load locations");
+      return r.json();
+    },
+  });
+
+  const invalidate = () =>
+    queryClient.invalidateQueries({ queryKey: ["/api/admin/practices", practiceId, "practice-locations"] });
+
+  const saveMutation = useMutation({
+    mutationFn: async (loc: typeof form) => {
+      const url = editing
+        ? `/api/admin/practice-locations/${editing.id}`
+        : `/api/admin/practices/${practiceId}/practice-locations`;
+      const r = await adminFetch(url, {
+        method: editing ? "PUT" : "POST",
+        body: JSON.stringify(loc),
+      });
+      if (!r.ok) throw new Error("Failed to save location");
+      return r.json();
+    },
+    onSuccess: () => {
+      invalidate();
+      setShowDialog(false);
+      setEditing(null);
+      setForm({ ...EMPTY_LOC });
+      toast({ title: editing ? "Location updated" : "Location added" });
+    },
+    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: number) => {
+      const r = await adminFetch(`/api/admin/practice-locations/${id}`, { method: "DELETE" });
+      if (!r.ok) throw new Error("Failed to delete location");
+      return r.json();
+    },
+    onSuccess: () => { invalidate(); toast({ title: "Location removed" }); },
+    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+  });
+
+  function openAdd() {
+    setEditing(null);
+    setForm({ ...EMPTY_LOC });
+    setShowDialog(true);
+  }
+
+  function openEdit(loc: PracticeLocation) {
+    setEditing(loc);
+    setForm({
+      name: loc.name, npi: loc.npi ?? "", address: loc.address ?? "",
+      city: loc.city ?? "", state: loc.state ?? "", zipCode: loc.zipCode ?? "",
+      phone: loc.phone ?? "", fax: loc.fax ?? "",
+      primaryContact: loc.primaryContact ?? "", notes: loc.notes ?? "",
+      isActive: loc.isActive,
+    });
+    setShowDialog(true);
+  }
+
+  const fld = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
+    setForm(f => ({ ...f, [k]: e.target.value }));
+
+  const locations = data?.locations ?? [];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <p className="text-sm text-slate-500">
+          Individual physical sites for this practice — each may have its own location NPI, address, and contact info.
+        </p>
+        {isAdmin && (
+          <Button size="sm" onClick={openAdd}>
+            <Plus className="h-4 w-4 mr-2" /> Add Location
+          </Button>
+        )}
+      </div>
+
+      {isLoading ? (
+        <div className="space-y-3">{[1, 2].map(i => <Skeleton key={i} className="h-32 w-full" />)}</div>
+      ) : locations.length === 0 ? (
+        <div className="text-center py-14 text-slate-400">
+          <MapPin className="h-10 w-10 mx-auto mb-2 opacity-40" />
+          <p className="font-medium">No locations added yet</p>
+          <p className="text-xs mt-1">Add individual sites with their own NPI and address details</p>
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {locations.map(loc => (
+            <div key={loc.id} className="border rounded-xl p-4 bg-white shadow-sm space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <MapPin className="h-4 w-4 text-blue-600 flex-shrink-0" />
+                  <span className="font-semibold text-slate-900 truncate">{loc.name}</span>
+                  {!loc.isActive && (
+                    <Badge variant="secondary" className="text-xs flex-shrink-0">Inactive</Badge>
+                  )}
+                </div>
+                {isAdmin && (
+                  <div className="flex gap-1 flex-shrink-0">
+                    <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => openEdit(loc)}>
+                      <Edit3 className="h-3.5 w-3.5" />
+                    </Button>
+                    <Button
+                      variant="ghost" size="sm"
+                      className="h-7 w-7 p-0 text-red-500 hover:text-red-700 hover:bg-red-50"
+                      onClick={() => { if (confirm(`Remove ${loc.name}?`)) deleteMutation.mutate(loc.id); }}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
+                {loc.npi && (
+                  <div className="col-span-2">
+                    <span className="text-xs font-medium text-slate-400 uppercase tracking-wide">NPI</span>
+                    <p className="text-slate-800 font-mono">{loc.npi}</p>
+                  </div>
+                )}
+                {(loc.address || loc.city) && (
+                  <div className="col-span-2">
+                    <span className="text-xs font-medium text-slate-400 uppercase tracking-wide">Address</span>
+                    <p className="text-slate-700">
+                      {[loc.address, loc.city, loc.state, loc.zipCode].filter(Boolean).join(", ")}
+                    </p>
+                  </div>
+                )}
+                {loc.phone && (
+                  <div>
+                    <span className="text-xs font-medium text-slate-400 uppercase tracking-wide">Phone</span>
+                    <p className="text-slate-700">{loc.phone}</p>
+                  </div>
+                )}
+                {loc.fax && (
+                  <div>
+                    <span className="text-xs font-medium text-slate-400 uppercase tracking-wide">Fax</span>
+                    <p className="text-slate-700">{loc.fax}</p>
+                  </div>
+                )}
+                {loc.primaryContact && (
+                  <div className="col-span-2">
+                    <span className="text-xs font-medium text-slate-400 uppercase tracking-wide">Primary Contact</span>
+                    <p className="text-slate-700">{loc.primaryContact}</p>
+                  </div>
+                )}
+                {loc.notes && (
+                  <div className="col-span-2">
+                    <span className="text-xs font-medium text-slate-400 uppercase tracking-wide">Notes</span>
+                    <p className="text-slate-600 text-xs">{loc.notes}</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Add / Edit Dialog */}
+      <Dialog open={showDialog} onOpenChange={open => { setShowDialog(open); if (!open) { setEditing(null); setForm({ ...EMPTY_LOC }); } }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>{editing ? "Edit Location" : "Add Location"}</DialogTitle>
+          </DialogHeader>
+          <div className="grid grid-cols-2 gap-4 py-2">
+            <div className="col-span-2 space-y-1">
+              <Label>Location Name *</Label>
+              <Input placeholder="e.g. MEA Ridgeland" value={form.name} onChange={fld("name")} />
+            </div>
+            <div className="col-span-2 space-y-1">
+              <Label>Location NPI</Label>
+              <Input placeholder="10-digit NPI" value={form.npi ?? ""} onChange={fld("npi")} />
+            </div>
+            <div className="col-span-2 space-y-1">
+              <Label>Street Address</Label>
+              <Input placeholder="308 Corporate Dr" value={form.address ?? ""} onChange={fld("address")} />
+            </div>
+            <div className="space-y-1">
+              <Label>City</Label>
+              <Input placeholder="Ridgeland" value={form.city ?? ""} onChange={fld("city")} />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <Label>State</Label>
+                <Input placeholder="MS" maxLength={2} value={form.state ?? ""} onChange={fld("state")} />
+              </div>
+              <div className="space-y-1">
+                <Label>ZIP</Label>
+                <Input placeholder="39157" value={form.zipCode ?? ""} onChange={fld("zipCode")} />
+              </div>
+            </div>
+            <div className="space-y-1">
+              <Label>Phone</Label>
+              <Input placeholder="601-000-0000" value={form.phone ?? ""} onChange={fld("phone")} />
+            </div>
+            <div className="space-y-1">
+              <Label>Fax</Label>
+              <Input placeholder="601-000-0001" value={form.fax ?? ""} onChange={fld("fax")} />
+            </div>
+            <div className="col-span-2 space-y-1">
+              <Label>Primary Contact</Label>
+              <Input placeholder="Name or role" value={form.primaryContact ?? ""} onChange={fld("primaryContact")} />
+            </div>
+            <div className="col-span-2 space-y-1">
+              <Label>Notes</Label>
+              <Textarea placeholder="Any additional details…" rows={2} value={form.notes ?? ""} onChange={fld("notes")} />
+            </div>
+            <div className="col-span-2 flex items-center gap-3">
+              <Switch
+                checked={form.isActive}
+                onCheckedChange={v => setForm(f => ({ ...f, isActive: v }))}
+              />
+              <Label>{form.isActive ? "Active" : "Inactive"}</Label>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowDialog(false)}>Cancel</Button>
+            <Button
+              onClick={() => saveMutation.mutate(form)}
+              disabled={!form.name.trim() || saveMutation.isPending}
+            >
+              {saveMutation.isPending ? "Saving…" : editing ? "Save Changes" : "Add Location"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────
 // Main Clinic Profile Page
 // ─────────────────────────────────────────────────────
 export function ClinicProfileDetail({ practiceId }: { practiceId: number }) {
   const [tab, setTab] = useState("info");
   return (
     <Tabs value={tab} onValueChange={setTab}>
-      <TabsList className="grid grid-cols-5 w-full max-w-2xl">
+      <TabsList className="grid grid-cols-6 w-full max-w-3xl">
         <TabsTrigger value="info" className="flex items-center gap-1.5">
           <Building2 className="h-3.5 w-3.5" /> Info
+        </TabsTrigger>
+        <TabsTrigger value="locations" className="flex items-center gap-1.5">
+          <MapPin className="h-3.5 w-3.5" /> Locations
         </TabsTrigger>
         <TabsTrigger value="providers" className="flex items-center gap-1.5">
           <Users className="h-3.5 w-3.5" /> Providers
@@ -1625,6 +1895,12 @@ export function ClinicProfileDetail({ practiceId }: { practiceId: number }) {
         <Card>
           <CardHeader><CardTitle className="text-base flex items-center gap-2"><Building2 className="h-4 w-4 text-blue-600" /> Clinic Information</CardTitle></CardHeader>
           <CardContent><CoreInfoTab practiceId={practiceId} /></CardContent>
+        </Card>
+      </TabsContent>
+      <TabsContent value="locations" className="mt-4">
+        <Card>
+          <CardHeader><CardTitle className="text-base flex items-center gap-2"><MapPin className="h-4 w-4 text-blue-600" /> Practice Locations</CardTitle></CardHeader>
+          <CardContent><LocationsTab practiceId={practiceId} /></CardContent>
         </Card>
       </TabsContent>
       <TabsContent value="providers" className="mt-4">
@@ -1711,9 +1987,12 @@ export default function ClinicProfilePage() {
       </div>
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="grid grid-cols-5 w-full max-w-2xl">
+        <TabsList className="grid grid-cols-6 w-full max-w-3xl">
           <TabsTrigger value="info" className="flex items-center gap-1.5">
             <Building2 className="h-3.5 w-3.5" /> Info
+          </TabsTrigger>
+          <TabsTrigger value="locations" className="flex items-center gap-1.5">
+            <MapPin className="h-3.5 w-3.5" /> Locations
           </TabsTrigger>
           <TabsTrigger value="providers" className="flex items-center gap-1.5">
             <Users className="h-3.5 w-3.5" /> Providers
@@ -1739,6 +2018,19 @@ export default function ClinicProfilePage() {
             </CardHeader>
             <CardContent>
               <CoreInfoTab practiceId={selectedPractice.id} />
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="locations" className="mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <MapPin className="h-4 w-4 text-blue-600" /> Practice Locations
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <LocationsTab practiceId={selectedPractice.id} />
             </CardContent>
           </Card>
         </TabsContent>
