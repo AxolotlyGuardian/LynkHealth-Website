@@ -950,6 +950,35 @@ export async function registerAdminRoutes(app: Express) {
           LIMIT 500
         `);
         rows = result.rows as any[];
+      } else if (metric === "mins0") {
+        // 0-mins drilldown: enrolled patients with NO time logs this month.
+        // Must be driven from program_enrollments (not time_logs) because these
+        // patients have no entries in tc_staff_time_logs at all.
+        const result = await db.execute(sql`
+          SELECT p.id, p.first_name AS "firstName", p.last_name AS "lastName",
+                 p.date_of_birth AS "dateOfBirth", p.mrn, p.status AS "patientStatus",
+                 pe.practice_id AS "practiceId", pr.name AS "practiceName",
+                 pe.enrolled_at AS "enrolledAt",
+                 0 AS "totalMins"
+          FROM program_enrollments pe
+          JOIN patients p ON p.id = pe.patient_id
+          JOIN practices pr ON pr.id = pe.practice_id
+          LEFT JOIN (
+            SELECT patient_tc_id, program_type, SUM(minutes)::int AS total
+            FROM tc_staff_time_logs
+            WHERE month = ${mo} AND year = ${yr}
+            GROUP BY patient_tc_id, program_type
+            HAVING SUM(minutes) > 0
+          ) t ON t.patient_tc_id = p.thoroughcare_id AND t.program_type = pe.program_type
+          WHERE pe.status = 'enrolled'
+            AND pe.program_type = ${programType}
+            AND pe.enrolled_at <= ${lastDayIso}::timestamptz
+            AND (pe.inactive_at IS NULL OR pe.inactive_at > ${lastDayIso}::timestamptz)
+            AND ${practiceFilter}
+            AND t.patient_tc_id IS NULL
+          ORDER BY p.last_name, p.first_name
+        `);
+        rows = result.rows as any[];
       } else if (METRIC_RANGES[metric]) {
         const range = METRIC_RANGES[metric]!;
         // Drive from tc_staff_time_logs (same source as the snapshot bucket counts)
