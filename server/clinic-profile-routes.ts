@@ -137,14 +137,30 @@ export function registerClinicProfileRoutes(app: Express) {
       notes: z.string().optional().nullable(),
       name: z.string().optional(),
       npi: z.string().optional().nullable(),
+      // Practice-level classification
+      practiceType: z.string().optional().nullable(),
+      defaultPlaceOfService: z.string().optional().nullable(),
+      // Worklist & program configuration (clinic_profiles fields)
+      worklistColumnConfig: z.record(z.boolean()).optional().nullable(),
+      patientMandatoryFields: z.array(z.string()).optional().nullable(),
+      ccmMaxCodes99439: z.number().int().min(0).max(99).optional().nullable(),
+      ccmMaxCodes99489: z.number().int().min(0).max(99).optional().nullable(),
+      ccmMaxCodes99437: z.number().int().min(0).max(99).optional().nullable(),
+      syncCareTeam: z.boolean().optional(),
+      adminOnlyTeamReassignment: z.boolean().optional(),
+      requireIcd10s: z.boolean().optional(),
+      allowVideoVisits: z.boolean().optional(),
+      showLoggedBy: z.boolean().optional(),
     });
 
     const body = schema.parse(req.body);
-    const { name, npi, ...profileFields } = body;
+    const { name, npi, practiceType, defaultPlaceOfService, ...profileFields } = body;
 
     const practiceUpdates: Record<string, any> = {};
     if (name) practiceUpdates.name = name;
     if (npi) practiceUpdates.npi = npi;
+    if (practiceType !== undefined) practiceUpdates.practiceType = practiceType;
+    if (defaultPlaceOfService !== undefined) practiceUpdates.defaultPlaceOfService = defaultPlaceOfService;
     if (Object.keys(practiceUpdates).length > 0) {
       await db.update(practices).set(practiceUpdates).where(eq(practices.id, practiceId));
     }

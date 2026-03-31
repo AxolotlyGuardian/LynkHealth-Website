@@ -23,6 +23,8 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue
 } from "@/components/ui/select";
+import { PRACTICE_TYPES, PLACES_OF_SERVICE, WORKLIST_COLUMN_DEFAULTS, PATIENT_MANDATORY_FIELD_OPTIONS } from "@shared/schema";
+import type { WorklistColumnConfig } from "@shared/schema";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow
 } from "@/components/ui/table";
@@ -35,6 +37,9 @@ interface Practice {
   id: number;
   name: string;
   status: string;
+  npi?: string | null;
+  practiceType?: string | null;
+  defaultPlaceOfService?: string | null;
 }
 
 interface ClinicProfile {
@@ -50,6 +55,16 @@ interface ClinicProfile {
   billingContact?: string | null;
   primaryContact?: string | null;
   notes?: string | null;
+  worklistColumnConfig?: WorklistColumnConfig | null;
+  patientMandatoryFields?: string[] | null;
+  ccmMaxCodes99439?: number | null;
+  ccmMaxCodes99489?: number | null;
+  ccmMaxCodes99437?: number | null;
+  syncCareTeam?: boolean | null;
+  adminOnlyTeamReassignment?: boolean | null;
+  requireIcd10s?: boolean | null;
+  allowVideoVisits?: boolean | null;
+  showLoggedBy?: boolean | null;
 }
 
 interface ClinicProvider {
@@ -313,6 +328,8 @@ function CoreInfoTab({ practiceId }: { practiceId: number }) {
       billingContact: p?.billingContact ?? "",
       primaryContact: p?.primaryContact ?? "",
       notes: p?.notes ?? "",
+      practiceType: pr?.practiceType ?? "",
+      defaultPlaceOfService: pr?.defaultPlaceOfService ?? "",
     });
     setEditing(true);
   };
@@ -370,6 +387,37 @@ function CoreInfoTab({ practiceId }: { practiceId: number }) {
           <div>
             <Label>ZIP Code</Label>
             <Input value={form.zipCode ?? ""} onChange={(e) => setForm({ ...form, zipCode: e.target.value })} />
+          </div>
+          <div>
+            <Label>Practice Type</Label>
+            <Select
+              value={form.practiceType || "none"}
+              onValueChange={(v) => setForm({ ...form, practiceType: v === "none" ? "" : v })}
+            >
+              <SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">— Not set —</SelectItem>
+                {PRACTICE_TYPES.map((t) => (
+                  <SelectItem key={t} value={t}>{t}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-[10px] text-slate-400 mt-1">FFS = Fee-for-Service, RHC = Rural Health Clinic, FQHC = Federally Qualified, NM = Non-Medicaid</p>
+          </div>
+          <div>
+            <Label>Default Place of Service</Label>
+            <Select
+              value={form.defaultPlaceOfService || "none"}
+              onValueChange={(v) => setForm({ ...form, defaultPlaceOfService: v === "none" ? "" : v })}
+            >
+              <SelectTrigger><SelectValue placeholder="Select POS" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">— Not set —</SelectItem>
+                {PLACES_OF_SERVICE.map((pos) => (
+                  <SelectItem key={pos} value={pos}>{pos}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
           <div>
             <Label>EHR System</Label>
@@ -525,6 +573,8 @@ function CoreInfoTab({ practiceId }: { practiceId: number }) {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-4">
         <InfoRow label="Clinic Name" value={pr?.name} />
         <InfoRow label="NPI" value={pr?.npi} />
+        <InfoRow label="Practice Type" value={pr?.practiceType} />
+        <InfoRow label="Default Place of Service" value={pr?.defaultPlaceOfService} />
         <InfoRow label="Phone" value={p?.phone} />
         <InfoRow label="Primary Contact" value={p?.primaryContact} />
         <InfoRow label="Address" value={[p?.address, p?.city, p?.state, p?.zipCode].filter(Boolean).join(", ")} />
@@ -547,6 +597,237 @@ function InfoRow({ label, value }: { label: string; value?: string | null }) {
     <div>
       <p className="text-xs font-medium text-slate-500 uppercase tracking-wide mb-0.5">{label}</p>
       <p className="text-sm text-slate-800">{value || <span className="text-slate-400 italic">Not set</span>}</p>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────
+// Worklist Settings Tab
+// ─────────────────────────────────────────────────────
+const COLUMN_LABELS: Record<keyof typeof WORKLIST_COLUMN_DEFAULTS, string> = {
+  callStatus: "Call Status (icon)",
+  daysSinceLastSuccessful: "Days Since Last Successful Contact",
+  daysSinceLastAttempt: "Days Since Last Attempt",
+  totalCallAttemptsMonth: "Total Call Attempts (Month)",
+  unsuccessfulStreak: "Unsuccessful Call Streak",
+  followUpDate: "Next Follow-up Date",
+  language: "Patient Language",
+  provider: "Provider",
+  careManager: "Care Manager",
+  primaryProvider: "Primary Provider",
+  department: "Department",
+  riskScore: "Risk Score",
+  coverage: "Insurance Coverage",
+  lastPcpVisit: "Last PCP Visit",
+};
+
+const MANDATORY_FIELD_LABELS: Record<string, string> = {
+  address: "Address",
+  careManagerId: "Care Manager",
+  city: "City",
+  departmentId: "Department",
+  ehrId: "EHR ID",
+  email: "Email",
+  homePhone: "Home Phone",
+  language: "Language",
+  mobilePhone: "Mobile Phone",
+  physicianId: "Physician",
+  placeOfService: "Place of Service",
+  preferredPhone: "Preferred Phone",
+  state: "State",
+  workPhone: "Work Phone",
+  zip: "ZIP Code",
+  riskLevel: "Risk Level",
+};
+
+function WorklistSettingsTab({ practiceId }: { practiceId: number }) {
+  const { toast } = useToast();
+  const user = getAdminUser();
+  const isAdmin = ["admin", "super_admin", "practice_admin"].includes(user?.role ?? "");
+
+  const { data, isLoading } = useQuery<{ practice: Practice; profile: ClinicProfile | null }>({
+    queryKey: ["/api/clinical/clinic-profile", practiceId],
+    queryFn: async () => {
+      const r = await adminFetch(`/api/clinical/clinic-profile/${practiceId}`);
+      if (!r.ok) throw new Error("Failed to load clinic profile");
+      return r.json();
+    },
+  });
+
+  const [cols, setCols] = useState<Record<string, boolean>>({});
+  const [mandatoryFields, setMandatoryFields] = useState<string[]>([]);
+  const [ccm439, setCcm439] = useState(2);
+  const [ccm489, setCcm489] = useState(99);
+  const [ccm437, setCcm437] = useState(99);
+  const [syncCareTeam, setSyncCareTeam] = useState(false);
+  const [adminOnlyTeam, setAdminOnlyTeam] = useState(false);
+  const [requireIcd10s, setRequireIcd10s] = useState(false);
+  const [allowVideo, setAllowVideo] = useState(false);
+  const [showLoggedBy, setShowLoggedBy] = useState(false);
+
+  useEffect(() => {
+    if (!data) return;
+    const p = data.profile;
+    const merged = { ...WORKLIST_COLUMN_DEFAULTS, ...(p?.worklistColumnConfig ?? {}) };
+    setCols(merged as Record<string, boolean>);
+    setMandatoryFields(p?.patientMandatoryFields ?? []);
+    setCcm439(p?.ccmMaxCodes99439 ?? 2);
+    setCcm489(p?.ccmMaxCodes99489 ?? 99);
+    setCcm437(p?.ccmMaxCodes99437 ?? 99);
+    setSyncCareTeam(p?.syncCareTeam ?? false);
+    setAdminOnlyTeam(p?.adminOnlyTeamReassignment ?? false);
+    setRequireIcd10s(p?.requireIcd10s ?? false);
+    setAllowVideo(p?.allowVideoVisits ?? false);
+    setShowLoggedBy(p?.showLoggedBy ?? false);
+  }, [data]);
+
+  const saveMutation = useMutation({
+    mutationFn: async () => {
+      const r = await adminFetch(`/api/clinical/clinic-profile/${practiceId}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          worklistColumnConfig: cols,
+          patientMandatoryFields: mandatoryFields,
+          ccmMaxCodes99439: ccm439,
+          ccmMaxCodes99489: ccm489,
+          ccmMaxCodes99437: ccm437,
+          syncCareTeam,
+          adminOnlyTeamReassignment: adminOnlyTeam,
+          requireIcd10s,
+          allowVideoVisits: allowVideo,
+          showLoggedBy,
+        }),
+      });
+      if (!r.ok) throw new Error("Failed to save");
+      return r.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/clinical/clinic-profile", practiceId] });
+      toast({ title: "Worklist settings saved" });
+    },
+    onError: (e: Error) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+  });
+
+  const toggleMandatory = (field: string) => {
+    setMandatoryFields(prev =>
+      prev.includes(field) ? prev.filter(f => f !== field) : [...prev, field]
+    );
+  };
+
+  if (isLoading) return <div className="space-y-3">{[1,2,3].map(i => <Skeleton key={i} className="h-10 w-full" />)}</div>;
+
+  return (
+    <div className="space-y-6">
+      {/* Worklist Columns */}
+      <div>
+        <h3 className="text-sm font-semibold text-slate-700 mb-3 flex items-center gap-2">
+          <Activity className="h-4 w-4 text-blue-500" /> Visible Worklist Columns
+        </h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {(Object.keys(WORKLIST_COLUMN_DEFAULTS) as Array<keyof typeof WORKLIST_COLUMN_DEFAULTS>).map((col) => (
+            <div key={col} className="flex items-center justify-between p-2.5 rounded-lg border bg-slate-50">
+              <span className="text-sm text-slate-700">{COLUMN_LABELS[col]}</span>
+              <Switch
+                checked={!!cols[col]}
+                onCheckedChange={(v) => setCols(prev => ({ ...prev, [col]: v }))}
+                disabled={!isAdmin}
+              />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <Separator />
+
+      {/* CCM Code Limits */}
+      <div>
+        <h3 className="text-sm font-semibold text-slate-700 mb-3 flex items-center gap-2">
+          <Shield className="h-4 w-4 text-blue-500" /> CCM Billing Code Limits (per month)
+        </h3>
+        <div className="grid grid-cols-3 gap-4">
+          <div>
+            <Label className="text-xs">Max 99439 codes</Label>
+            <Input type="number" min={0} max={99} value={ccm439}
+              onChange={e => setCcm439(parseInt(e.target.value) || 0)} disabled={!isAdmin} />
+            <p className="text-[10px] text-slate-400 mt-1">Default: 2</p>
+          </div>
+          <div>
+            <Label className="text-xs">Max 99489 codes</Label>
+            <Input type="number" min={0} max={99} value={ccm489}
+              onChange={e => setCcm489(parseInt(e.target.value) || 0)} disabled={!isAdmin} />
+            <p className="text-[10px] text-slate-400 mt-1">Default: unlimited</p>
+          </div>
+          <div>
+            <Label className="text-xs">Max 99437 codes</Label>
+            <Input type="number" min={0} max={99} value={ccm437}
+              onChange={e => setCcm437(parseInt(e.target.value) || 0)} disabled={!isAdmin} />
+            <p className="text-[10px] text-slate-400 mt-1">Default: unlimited</p>
+          </div>
+        </div>
+      </div>
+
+      <Separator />
+
+      {/* Program Behavior */}
+      <div>
+        <h3 className="text-sm font-semibold text-slate-700 mb-3 flex items-center gap-2">
+          <ToggleRight className="h-4 w-4 text-blue-500" /> Program Behavior
+        </h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {[
+            { label: "Sync Care Team", desc: "Auto-sync care team from EHR", val: syncCareTeam, set: setSyncCareTeam },
+            { label: "Admin-Only Team Reassignment", desc: "Only admins can reassign care team members", val: adminOnlyTeam, set: setAdminOnlyTeam },
+            { label: "Require ICD-10 Codes", desc: "ICD-10 codes required before billing", val: requireIcd10s, set: setRequireIcd10s },
+            { label: "Allow Video Visits", desc: "Enable telehealth video visits for this practice", val: allowVideo, set: setAllowVideo },
+            { label: "Show Logged By", desc: "Show care manager name in time log entries", val: showLoggedBy, set: setShowLoggedBy },
+          ].map(({ label, desc, val, set }) => (
+            <div key={label} className="flex items-center justify-between p-3 rounded-lg border bg-slate-50">
+              <div>
+                <p className="text-sm font-medium text-slate-700">{label}</p>
+                <p className="text-[10px] text-slate-400">{desc}</p>
+              </div>
+              <Switch checked={val} onCheckedChange={set} disabled={!isAdmin} />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <Separator />
+
+      {/* Patient Mandatory Fields */}
+      <div>
+        <h3 className="text-sm font-semibold text-slate-700 mb-3 flex items-center gap-2">
+          <AlertTriangle className="h-4 w-4 text-amber-500" /> Patient Required Fields
+        </h3>
+        <p className="text-xs text-slate-500 mb-3">These fields will be required when creating or editing patients for this practice.</p>
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+          {PATIENT_MANDATORY_FIELD_OPTIONS.map((field) => (
+            <button
+              key={field}
+              type="button"
+              disabled={!isAdmin}
+              onClick={() => toggleMandatory(field)}
+              className={`text-left px-3 py-2 rounded-lg border text-sm transition-colors ${
+                mandatoryFields.includes(field)
+                  ? "border-blue-500 bg-blue-50 text-blue-700 font-medium"
+                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              {MANDATORY_FIELD_LABELS[field] ?? field}
+              {mandatoryFields.includes(field) && <span className="ml-1 text-blue-400">✓</span>}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {isAdmin && (
+        <div className="flex justify-end pt-2">
+          <Button onClick={() => saveMutation.mutate()} disabled={saveMutation.isPending}>
+            <Save className="h-4 w-4 mr-2" />
+            {saveMutation.isPending ? "Saving..." : "Save Settings"}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
@@ -2045,7 +2326,7 @@ export function ClinicProfileDetail({ practiceId }: { practiceId: number }) {
   const [tab, setTab] = useState("info");
   return (
     <Tabs value={tab} onValueChange={setTab}>
-      <TabsList className="grid grid-cols-6 w-full max-w-3xl">
+      <TabsList className="grid grid-cols-7 w-full max-w-4xl">
         <TabsTrigger value="info" className="flex items-center gap-1.5">
           <Building2 className="h-3.5 w-3.5" /> Info
         </TabsTrigger>
@@ -2063,6 +2344,9 @@ export function ClinicProfileDetail({ practiceId }: { practiceId: number }) {
         </TabsTrigger>
         <TabsTrigger value="care-gaps" className="flex items-center gap-1.5">
           <Target className="h-3.5 w-3.5" /> Care Gaps
+        </TabsTrigger>
+        <TabsTrigger value="worklist-settings" className="flex items-center gap-1.5">
+          <ToggleRight className="h-3.5 w-3.5" /> Settings
         </TabsTrigger>
       </TabsList>
       <Separator className="mt-2" />
@@ -2100,6 +2384,12 @@ export function ClinicProfileDetail({ practiceId }: { practiceId: number }) {
         <Card>
           <CardHeader><CardTitle className="text-base flex items-center gap-2"><Target className="h-4 w-4 text-blue-600" /> Care Gap Priorities</CardTitle></CardHeader>
           <CardContent><CareGapsTab practiceId={practiceId} /></CardContent>
+        </Card>
+      </TabsContent>
+      <TabsContent value="worklist-settings" className="mt-4">
+        <Card>
+          <CardHeader><CardTitle className="text-base flex items-center gap-2"><ToggleRight className="h-4 w-4 text-blue-600" /> Worklist & Program Settings</CardTitle></CardHeader>
+          <CardContent><WorklistSettingsTab practiceId={practiceId} /></CardContent>
         </Card>
       </TabsContent>
     </Tabs>
@@ -2162,7 +2452,7 @@ export default function ClinicProfilePage() {
       </div>
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList className="grid grid-cols-6 w-full max-w-3xl">
+        <TabsList className="grid grid-cols-7 w-full max-w-4xl">
           <TabsTrigger value="info" className="flex items-center gap-1.5">
             <Building2 className="h-3.5 w-3.5" /> Info
           </TabsTrigger>
@@ -2180,6 +2470,9 @@ export default function ClinicProfilePage() {
           </TabsTrigger>
           <TabsTrigger value="care-gaps" className="flex items-center gap-1.5">
             <Target className="h-3.5 w-3.5" /> Care Gaps
+          </TabsTrigger>
+          <TabsTrigger value="worklist-settings" className="flex items-center gap-1.5">
+            <ToggleRight className="h-3.5 w-3.5" /> Settings
           </TabsTrigger>
         </TabsList>
         <Separator className="mt-2" />
@@ -2258,6 +2551,19 @@ export default function ClinicProfilePage() {
             </CardHeader>
             <CardContent>
               <CareGapsTab practiceId={selectedPractice.id} />
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="worklist-settings" className="mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2">
+                <ToggleRight className="h-4 w-4 text-blue-600" /> Worklist & Program Settings
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <WorklistSettingsTab practiceId={selectedPractice.id} />
             </CardContent>
           </Card>
         </TabsContent>

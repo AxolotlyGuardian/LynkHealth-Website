@@ -79,6 +79,8 @@ import {
   messageLogs,
   csvImportLogs,
   insertCsvImportLogSchema,
+  clinicProfiles,
+  WORKLIST_COLUMN_DEFAULTS,
 } from "@shared/schema";
 import type { VitalType } from "@shared/schema";
 import { z } from "zod";
@@ -795,6 +797,15 @@ export function registerClinicalRoutes(app: Express) {
       const search = req.query.search as string | undefined;
       const completionFilter = req.query.completion as string | undefined;
 
+      // Fetch clinic profile for column config
+      const [profileRow] = practiceId
+        ? await db.select().from(clinicProfiles).where(eq(clinicProfiles.practiceId, practiceId))
+        : [undefined];
+      const columnConfig = {
+        ...WORKLIST_COLUMN_DEFAULTS,
+        ...(profileRow?.worklistColumnConfig ?? {}),
+      };
+
       const allEnrollments = await storage.getEnrollments(undefined, practiceId);
       let filtered = allEnrollments.filter((e: any) => e.status === status);
       if (programType) filtered = filtered.filter((e: any) => e.programType === programType);
@@ -833,7 +844,105 @@ export function registerClinicalRoutes(app: Express) {
       const offset = (page - 1) * limit;
       const paged = items.slice(offset, offset + limit);
 
-      res.json({ worklist: paged, total, completeCount, incompleteCount });
+      // ── Call engagement enrichment (batch) ──────────────────────
+      const pagedPatientIds = paged.map((item: any) => item.patient.id);
+      const now = new Date();
+      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+
+      let callEngagementMap: Record<number, {
+        daysSinceLastSuccessful: number | null;
+        daysSinceLastAttempt: number | null;
+        totalCallAttemptsMonth: number;
+        unsuccessfulStreak: number;
+        lastCallOutcome: string | null;
+      }> = {};
+
+      let followUpMap: Record<number, string | null> = {};
+
+      if (pagedPatientIds.length > 0) {
+        // Fetch all call attempts for paged patients
+        const attempts = await db
+          .select()
+          .from(callAttempts)
+          .where(inArray(callAttempts.patientId, pagedPatientIds))
+          .orderBy(desc(callAttempts.attemptedAt));
+
+        // Group by patientId
+        const byPatient: Record<number, typeof attempts> = {};
+        for (const a of attempts) {
+          if (!byPatient[a.patientId]) byPatient[a.patientId] = [];
+          byPatient[a.patientId].push(a);
+        }
+
+        for (const pid of pagedPatientIds) {
+          const patAttempts = byPatient[pid] ?? [];
+          const monthAttempts = patAttempts.filter(
+            a => new Date(a.attemptedAt) >= monthStart
+          );
+          const lastAttempt = patAttempts[0] ?? null;
+          const lastSuccessful = patAttempts.find(a => a.outcome === "reached") ?? null;
+
+          const daysDiff = (d: Date | string | null) =>
+            d ? Math.floor((now.getTime() - new Date(d).getTime()) / 86400000) : null;
+
+          // Compute unsuccessful streak: count consecutive non-reached from most recent
+          let streak = 0;
+          for (const a of patAttempts) {
+            if (a.outcome === "reached") break;
+            streak++;
+          }
+
+          callEngagementMap[pid] = {
+            daysSinceLastSuccessful: daysDiff(lastSuccessful?.attemptedAt ?? null),
+            daysSinceLastAttempt: daysDiff(lastAttempt?.attemptedAt ?? null),
+            totalCallAttemptsMonth: monthAttempts.length,
+            unsuccessfulStreak: streak,
+            lastCallOutcome: lastAttempt?.outcome ?? null,
+          };
+        }
+
+        // Fetch next follow-up dates for paged patients (status=scheduled, future dates)
+        const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const followups = await db
+          .select()
+          .from(scheduledFollowups)
+          .where(
+            and(
+              inArray(scheduledFollowups.patientId, pagedPatientIds),
+              gte(scheduledFollowups.scheduledDate, todayStart),
+              eq(scheduledFollowups.status, "scheduled")
+            )
+          )
+          .orderBy(scheduledFollowups.scheduledDate);
+
+        const followupsByPatient: Record<number, string | null> = {};
+        for (const f of followups) {
+          if (!followupsByPatient[f.patientId]) {
+            followupsByPatient[f.patientId] = f.scheduledDate instanceof Date
+              ? f.scheduledDate.toISOString()
+              : String(f.scheduledDate);
+          }
+        }
+        followUpMap = followupsByPatient;
+      }
+
+      // Merge engagement data into paged items
+      const enriched = paged.map((item: any) => {
+        const eng = callEngagementMap[item.patient.id] ?? {
+          daysSinceLastSuccessful: null,
+          daysSinceLastAttempt: null,
+          totalCallAttemptsMonth: 0,
+          unsuccessfulStreak: 0,
+          lastCallOutcome: null,
+        };
+        return {
+          ...item,
+          callEngagement: eng,
+          nextFollowUpDate: followUpMap[item.patient.id] ?? null,
+        };
+      });
+
+      res.json({ worklist: enriched, total, completeCount, incompleteCount, columnConfig });
     } catch (error) {
       console.error("Worklist error:", error);
       res.status(500).json({ error: "Failed to get worklist" });

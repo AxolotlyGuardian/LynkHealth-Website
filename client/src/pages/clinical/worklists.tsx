@@ -2,13 +2,19 @@ import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useRoute } from "wouter";
 import { adminFetch } from "@/lib/admin-auth";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Search, Users, Clock, ChevronLeft, ChevronRight, Filter, CheckCircle2, AlertCircle, Phone, CalendarCheck } from "lucide-react";
+import {
+  Search, Users, Clock, ChevronLeft, ChevronRight, Filter,
+  CheckCircle2, AlertCircle, Phone, CalendarCheck, PhoneOff,
+  PhoneMissed, PhoneCall, Calendar
+} from "lucide-react";
+import { WORKLIST_COLUMN_DEFAULTS } from "@shared/schema";
+import type { WorklistColumnConfig } from "@shared/schema";
 
 // TCM episode day helpers
 function tcmEpisodeDay(enrolledAt: string): number {
@@ -58,6 +64,39 @@ function TcmCountdownCell({ enrolledAt, lastContactDate }: { enrolledAt: string;
   );
 }
 
+function CallStatusCell({ outcome, streak }: { outcome: string | null; streak: number }) {
+  if (!outcome) return <span className="text-xs text-slate-300">—</span>;
+  const configs: Record<string, { icon: any; color: string; label: string }> = {
+    reached: { icon: PhoneCall, color: "text-green-600", label: "Reached" },
+    no_answer: { icon: PhoneMissed, color: "text-amber-500", label: "No Answer" },
+    voicemail: { icon: PhoneOff, color: "text-slate-400", label: "Voicemail" },
+    busy: { icon: PhoneOff, color: "text-orange-500", label: "Busy" },
+    wrong_number: { icon: PhoneOff, color: "text-red-400", label: "Wrong #" },
+    disconnected: { icon: PhoneOff, color: "text-red-600", label: "Disconnected" },
+    other: { icon: Phone, color: "text-slate-400", label: "Other" },
+  };
+  const cfg = configs[outcome] ?? configs.other;
+  const Icon = cfg.icon;
+  return (
+    <div className="flex flex-col items-center gap-0.5">
+      <div className={`flex items-center gap-1 ${cfg.color}`}>
+        <Icon className="w-3.5 h-3.5" />
+        <span className="text-[10px] font-medium">{cfg.label}</span>
+      </div>
+      {streak > 1 && outcome !== "reached" && (
+        <span className="text-[9px] text-red-500 font-medium">{streak}× missed</span>
+      )}
+    </div>
+  );
+}
+
+function DaysBadge({ days, thresholds }: { days: number | null; thresholds: [number, number] }) {
+  if (days === null) return <span className="text-xs text-slate-300">—</span>;
+  const [warn, danger] = thresholds;
+  const color = days >= danger ? "text-red-600 font-semibold" : days >= warn ? "text-amber-600" : "text-green-600";
+  return <span className={`text-xs font-mono ${color}`}>{days}d</span>;
+}
+
 const PROGRAMS = [
   { value: "all", label: "All Programs" },
   { value: "CCM", label: "Chronic Care Management" },
@@ -71,6 +110,14 @@ const PROGRAMS = [
 ];
 
 const MONTHLY_THRESHOLD = 20;
+
+interface CallEngagement {
+  daysSinceLastSuccessful: number | null;
+  daysSinceLastAttempt: number | null;
+  totalCallAttemptsMonth: number;
+  unsuccessfulStreak: number;
+  lastCallOutcome: string | null;
+}
 
 interface WorklistItem {
   enrollment: {
@@ -94,6 +141,8 @@ interface WorklistItem {
     phone: string;
     careManagerName?: string;
   };
+  callEngagement?: CallEngagement;
+  nextFollowUpDate?: string | null;
 }
 
 export default function Worklists() {
@@ -112,7 +161,13 @@ export default function Worklists() {
 
   useEffect(() => { setPage(1); }, [programFilter, statusFilter, debouncedSearch, completionFilter]);
 
-  const { data, isLoading } = useQuery<{ worklist: WorklistItem[]; total: number; completeCount: number; incompleteCount: number }>({
+  const { data, isLoading } = useQuery<{
+    worklist: WorklistItem[];
+    total: number;
+    completeCount: number;
+    incompleteCount: number;
+    columnConfig?: WorklistColumnConfig;
+  }>({
     queryKey: ["/api/clinical/worklists", programFilter, statusFilter, page, debouncedSearch, completionFilter],
     queryFn: async () => {
       const p = new URLSearchParams({ page: String(page), limit: "25", status: statusFilter });
@@ -129,6 +184,14 @@ export default function Worklists() {
   const totalPages = Math.ceil(total / 25);
   const completeCount = data?.completeCount || 0;
   const incompleteCount = data?.incompleteCount || 0;
+
+  // Merge server config with defaults
+  const cols: WorklistColumnConfig = {
+    ...WORKLIST_COLUMN_DEFAULTS,
+    ...(data?.columnConfig ?? {}),
+  };
+
+  const show = (key: keyof WorklistColumnConfig) => !!cols[key];
 
   const getMinuteBadge = (minutes?: number) => {
     if (minutes === undefined || minutes === null) return <Badge variant="outline" className="text-xs">0 min</Badge>;
@@ -253,87 +316,148 @@ export default function Worklists() {
           ) : worklist.length === 0 ? (
             <div className="p-8 text-center text-slate-500">No enrolled patients found matching your filters.</div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Patient</TableHead>
-                  <TableHead>MRN</TableHead>
-                  <TableHead>Program</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Risk Level</TableHead>
-                  <TableHead>Engagement</TableHead>
-                  <TableHead>Minutes (Month)</TableHead>
-                  <TableHead>Completion</TableHead>
-                  <TableHead>Last Contact</TableHead>
-                  <TableHead>Enrolled</TableHead>
-                  {programFilter === "TCM" && <TableHead>TCM Timeline</TableHead>}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {worklist.map((item) => (
-                  <TableRow
-                    key={item.enrollment.id}
-                    className={`hover:bg-slate-50 ${
-                      (item.enrollment.minutesThisMonth || 0) >= MONTHLY_THRESHOLD
-                        ? "bg-green-50/30"
-                        : ""
-                    }`}
-                  >
-                    <TableCell>
-                      <Link href={`/clinical/patients/${item.patient.id}`}>
-                        <span className="text-blue-600 hover:underline cursor-pointer font-medium">
-                          {item.patient.lastName}, {item.patient.firstName}
-                        </span>
-                      </Link>
-                      {item.patient.phone && <div className="text-xs text-slate-400">{item.patient.phone}</div>}
-                      {item.patient.careManagerName && (
-                        <div className="text-[10px] text-slate-400">CM: {item.patient.careManagerName}</div>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-slate-600 font-mono text-sm">{item.patient.mrn || "—"}</TableCell>
-                    <TableCell><Badge variant="outline">{item.enrollment.programType}</Badge></TableCell>
-                    <TableCell>{getStatusBadge(item.enrollment.status)}</TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-1.5">
-                        {getRiskBadge(item.patient.riskLevel)}
-                        {item.patient.riskScore != null && (
-                          <span className="text-[10px] font-mono text-slate-400">{item.patient.riskScore}/10</span>
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      {item.patient.engagementScore != null ? (
-                        <div className="flex items-center gap-1">
-                          <div className={`w-2 h-2 rounded-full ${
-                            item.patient.engagementScore >= 7 ? "bg-green-500" :
-                            item.patient.engagementScore >= 4 ? "bg-amber-400" : "bg-red-400"
-                          }`} />
-                          <span className="text-xs font-mono">{item.patient.engagementScore}/10</span>
-                        </div>
-                      ) : (
-                        <span className="text-xs text-slate-300">—</span>
-                      )}
-                    </TableCell>
-                    <TableCell>{getMinuteBadge(item.enrollment.minutesThisMonth)}</TableCell>
-                    <TableCell>{getCompletionBadge(item.enrollment.minutesThisMonth)}</TableCell>
-                    <TableCell className="text-sm text-slate-500">
-                      {item.enrollment.lastContactDate ? new Date(item.enrollment.lastContactDate).toLocaleDateString() : "—"}
-                    </TableCell>
-                    <TableCell className="text-sm text-slate-500">
-                      {new Date(item.enrollment.enrolledAt).toLocaleDateString()}
-                    </TableCell>
-                    {programFilter === "TCM" && (
-                      <TableCell>
-                        <TcmCountdownCell
-                          enrolledAt={item.enrollment.enrolledAt}
-                          lastContactDate={item.enrollment.lastContactDate}
-                        />
-                      </TableCell>
-                    )}
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Patient</TableHead>
+                    <TableHead>MRN</TableHead>
+                    <TableHead>Program</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Risk Level</TableHead>
+                    {show("riskScore") && <TableHead>Risk Score</TableHead>}
+                    <TableHead>Engagement</TableHead>
+                    <TableHead>Minutes (Month)</TableHead>
+                    <TableHead>Completion</TableHead>
+                    <TableHead>Last Contact</TableHead>
+                    {show("callStatus") && <TableHead>Call Status</TableHead>}
+                    {show("daysSinceLastSuccessful") && <TableHead className="whitespace-nowrap">Last Success</TableHead>}
+                    {show("daysSinceLastAttempt") && <TableHead className="whitespace-nowrap">Last Attempt</TableHead>}
+                    {show("totalCallAttemptsMonth") && <TableHead className="whitespace-nowrap">Calls (Mo)</TableHead>}
+                    {show("unsuccessfulStreak") && <TableHead className="whitespace-nowrap">Streak</TableHead>}
+                    {show("followUpDate") && <TableHead className="whitespace-nowrap">Follow-up</TableHead>}
+                    <TableHead>Enrolled</TableHead>
+                    {programFilter === "TCM" && <TableHead>TCM Timeline</TableHead>}
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {worklist.map((item) => {
+                    const eng = item.callEngagement;
+                    return (
+                      <TableRow
+                        key={item.enrollment.id}
+                        className={`hover:bg-slate-50 ${
+                          (item.enrollment.minutesThisMonth || 0) >= MONTHLY_THRESHOLD
+                            ? "bg-green-50/30"
+                            : ""
+                        }`}
+                      >
+                        <TableCell>
+                          <Link href={`/clinical/patients/${item.patient.id}`}>
+                            <span className="text-blue-600 hover:underline cursor-pointer font-medium">
+                              {item.patient.lastName}, {item.patient.firstName}
+                            </span>
+                          </Link>
+                          {item.patient.phone && <div className="text-xs text-slate-400">{item.patient.phone}</div>}
+                          {item.patient.careManagerName && (
+                            <div className="text-[10px] text-slate-400">CM: {item.patient.careManagerName}</div>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-slate-600 font-mono text-sm">{item.patient.mrn || "—"}</TableCell>
+                        <TableCell><Badge variant="outline">{item.enrollment.programType}</Badge></TableCell>
+                        <TableCell>{getStatusBadge(item.enrollment.status)}</TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-1.5">
+                            {getRiskBadge(item.patient.riskLevel)}
+                          </div>
+                        </TableCell>
+                        {show("riskScore") && (
+                          <TableCell>
+                            {item.patient.riskScore != null ? (
+                              <span className="text-xs font-mono text-slate-600">{item.patient.riskScore}/10</span>
+                            ) : <span className="text-xs text-slate-300">—</span>}
+                          </TableCell>
+                        )}
+                        <TableCell>
+                          {item.patient.engagementScore != null ? (
+                            <div className="flex items-center gap-1">
+                              <div className={`w-2 h-2 rounded-full ${
+                                item.patient.engagementScore >= 7 ? "bg-green-500" :
+                                item.patient.engagementScore >= 4 ? "bg-amber-400" : "bg-red-400"
+                              }`} />
+                              <span className="text-xs font-mono">{item.patient.engagementScore}/10</span>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-slate-300">—</span>
+                          )}
+                        </TableCell>
+                        <TableCell>{getMinuteBadge(item.enrollment.minutesThisMonth)}</TableCell>
+                        <TableCell>{getCompletionBadge(item.enrollment.minutesThisMonth)}</TableCell>
+                        <TableCell className="text-sm text-slate-500">
+                          {item.enrollment.lastContactDate ? new Date(item.enrollment.lastContactDate).toLocaleDateString() : "—"}
+                        </TableCell>
+                        {show("callStatus") && (
+                          <TableCell>
+                            <CallStatusCell
+                              outcome={eng?.lastCallOutcome ?? null}
+                              streak={eng?.unsuccessfulStreak ?? 0}
+                            />
+                          </TableCell>
+                        )}
+                        {show("daysSinceLastSuccessful") && (
+                          <TableCell>
+                            <DaysBadge days={eng?.daysSinceLastSuccessful ?? null} thresholds={[14, 30]} />
+                          </TableCell>
+                        )}
+                        {show("daysSinceLastAttempt") && (
+                          <TableCell>
+                            <DaysBadge days={eng?.daysSinceLastAttempt ?? null} thresholds={[7, 14]} />
+                          </TableCell>
+                        )}
+                        {show("totalCallAttemptsMonth") && (
+                          <TableCell>
+                            {eng && eng.totalCallAttemptsMonth > 0 ? (
+                              <span className="text-xs font-mono text-slate-700">{eng.totalCallAttemptsMonth}</span>
+                            ) : <span className="text-xs text-slate-300">0</span>}
+                          </TableCell>
+                        )}
+                        {show("unsuccessfulStreak") && (
+                          <TableCell>
+                            {eng && eng.unsuccessfulStreak > 0 ? (
+                              <span className={`text-xs font-mono font-medium ${
+                                eng.unsuccessfulStreak >= 3 ? "text-red-600" :
+                                eng.unsuccessfulStreak >= 2 ? "text-amber-600" : "text-slate-600"
+                              }`}>{eng.unsuccessfulStreak}</span>
+                            ) : <span className="text-xs text-green-600">—</span>}
+                          </TableCell>
+                        )}
+                        {show("followUpDate") && (
+                          <TableCell>
+                            {item.nextFollowUpDate ? (
+                              <div className="flex items-center gap-1 text-blue-600">
+                                <Calendar className="w-3 h-3" />
+                                <span className="text-xs">{new Date(item.nextFollowUpDate).toLocaleDateString()}</span>
+                              </div>
+                            ) : <span className="text-xs text-slate-300">—</span>}
+                          </TableCell>
+                        )}
+                        <TableCell className="text-sm text-slate-500">
+                          {new Date(item.enrollment.enrolledAt).toLocaleDateString()}
+                        </TableCell>
+                        {programFilter === "TCM" && (
+                          <TableCell>
+                            <TcmCountdownCell
+                              enrolledAt={item.enrollment.enrolledAt}
+                              lastContactDate={item.enrollment.lastContactDate}
+                            />
+                          </TableCell>
+                        )}
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
           )}
         </CardContent>
       </Card>

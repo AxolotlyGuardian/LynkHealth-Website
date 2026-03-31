@@ -27,6 +27,12 @@ Key features include:
     - **Care Gap Closure Dashboard**: Tracks MIPS measure closure rates.
     - **Monthly Billing CSV Export**: For program and time-based CPT codes.
     - **Outreach Rules Engine**: Automates outreach task generation based on patient engagement, contact history, and risk levels.
+    - **Practice Type & Place of Service**: `practices` table stores `practiceType` (FFS/RHC/FQHC/NM) and `defaultPlaceOfService`; editable in Clinic Profile → Info tab.
+    - **Configurable Worklist Columns**: Per-practice `worklistColumnConfig` (jsonb) on `clinic_profiles`; managed in Clinic Profile → Settings tab. Controls visibility of call engagement columns, provider, department, risk score, coverage, etc.
+    - **Call Engagement Columns**: Worklist enriched with `daysSinceLastSuccessful`, `daysSinceLastAttempt`, `totalCallAttemptsMonth`, `unsuccessfulStreak`, `lastCallOutcome` from `call_attempts` table, plus `nextFollowUpDate` from `scheduled_followups`.
+    - **CCM Code Limits per Practice**: `ccmMaxCodes99439` (default 2), `ccmMaxCodes99489`, `ccmMaxCodes99437` on `clinic_profiles`.
+    - **Program Behavior Toggles**: `syncCareTeam`, `adminOnlyTeamReassignment`, `requireIcd10s`, `allowVideoVisits`, `showLoggedBy` booleans on `clinic_profiles`.
+    - **Patient Mandatory Fields**: `patientMandatoryFields` (jsonb string[]) on `clinic_profiles` configuring which patient fields are required per practice.
 - **Twilio Communications Hub**: Integrates SMS messaging with inbound/outbound capabilities, conversation threads, unread counts, and a Communications Hub page for both SMS and voice calls (click-to-call, call history, post-call logging).
 - **AI Documentation**: SOAP note generation via Claude AI on encounter review panels, with AI follow-up suggestions and time log auto-creation.
 - **Care Team Messaging**: Internal messaging system with team notes, handoffs, alerts, and follow-ups.

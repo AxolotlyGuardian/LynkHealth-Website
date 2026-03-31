@@ -284,6 +284,17 @@ export const auditLogs = pgTable("audit_logs", {
 
 export type AuditLog = typeof auditLogs.$inferSelect;
 
+export const PRACTICE_TYPES = ["FFS", "RHC", "FQHC", "NM"] as const;
+export type PracticeType = typeof PRACTICE_TYPES[number];
+
+export const PLACES_OF_SERVICE = [
+  "Office", "Home", "Assisted Living Facility", "Walk-in Retail Health Clinic",
+  "Urgent Care Facility", "Skilled Nursing Facility", "Nursing Facility",
+  "Hospice", "Independent Clinic", "Federally Qualified Health Center",
+  "Public Health Clinic", "Rural Health Clinic", "Telehealth", "Other",
+] as const;
+export type PlaceOfService = typeof PLACES_OF_SERVICE[number];
+
 export const practices = pgTable("practices", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
@@ -298,6 +309,8 @@ export const practices = pgTable("practices", {
   billingMode: text("billing_mode").notNull().default("allowable_claim_rate"),
   claimRateTier: integer("claim_rate_tier").notNull().default(60),
   athenaPracticeId: text("athena_practice_id"),
+  practiceType: text("practice_type"),
+  defaultPlaceOfService: text("default_place_of_service"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -2451,6 +2464,31 @@ export type ProviderType = typeof PROVIDER_TYPES[number];
 export const CARE_GAP_PRIORITIES = ["primary", "secondary", "not_applicable"] as const;
 export type CareGapPriority = typeof CARE_GAP_PRIORITIES[number];
 
+export const PATIENT_MANDATORY_FIELD_OPTIONS = [
+  "address", "careManagerId", "city", "departmentId", "ehrId", "email",
+  "homePhone", "language", "mobilePhone", "physicianId", "placeOfService",
+  "preferredPhone", "state", "workPhone", "zip", "riskLevel",
+] as const;
+
+export const WORKLIST_COLUMN_DEFAULTS = {
+  callStatus: true,
+  daysSinceLastSuccessful: true,
+  daysSinceLastAttempt: false,
+  totalCallAttemptsMonth: true,
+  unsuccessfulStreak: true,
+  followUpDate: true,
+  language: false,
+  provider: true,
+  careManager: true,
+  primaryProvider: false,
+  department: true,
+  riskScore: true,
+  coverage: false,
+  lastPcpVisit: false,
+} as const;
+
+export type WorklistColumnConfig = Partial<typeof WORKLIST_COLUMN_DEFAULTS>;
+
 export const clinicProfiles = pgTable("clinic_profiles", {
   id: serial("id").primaryKey(),
   practiceId: integer("practice_id").notNull().unique(),
@@ -2464,6 +2502,17 @@ export const clinicProfiles = pgTable("clinic_profiles", {
   billingContact: text("billing_contact"),
   primaryContact: text("primary_contact"),
   notes: text("notes"),
+  // Worklist & program configuration
+  worklistColumnConfig: jsonb("worklist_column_config").$type<WorklistColumnConfig>(),
+  patientMandatoryFields: jsonb("patient_mandatory_fields").$type<string[]>(),
+  ccmMaxCodes99439: integer("ccm_max_codes_99439").default(2),
+  ccmMaxCodes99489: integer("ccm_max_codes_99489").default(99),
+  ccmMaxCodes99437: integer("ccm_max_codes_99437").default(99),
+  syncCareTeam: boolean("sync_care_team").default(false),
+  adminOnlyTeamReassignment: boolean("admin_only_team_reassignment").default(false),
+  requireIcd10s: boolean("require_icd10s").default(false),
+  allowVideoVisits: boolean("allow_video_visits").default(false),
+  showLoggedBy: boolean("show_logged_by").default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
