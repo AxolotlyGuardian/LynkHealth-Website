@@ -459,6 +459,7 @@ function DrilldownModal({ target, onClose, onOpenAdminChart }: { target: Drilldo
       case "mins": aVal = a.totalMins ?? 0; bVal = b.totalMins ?? 0; break;
       case "inactive": aVal = a.inactiveAt || ""; bVal = b.inactiveAt || ""; break;
       case "prnSince": aVal = a.prnSince || ""; bVal = b.prnSince || ""; break;
+      case "enrolledAt": aVal = a.enrolledAt || ""; bVal = b.enrolledAt || ""; break;
       default: aVal = ""; bVal = "";
     }
     if (aVal < bVal) return sortDir === "asc" ? -1 : 1;
@@ -544,6 +545,11 @@ function DrilldownModal({ target, onClose, onOpenAdminChart }: { target: Drilldo
                   <th className={`text-left ${thClass}`} onClick={() => toggleSort("practice")}>
                     Practice <SortIcon col="practice" />
                   </th>
+                  {(isZeroMins || target.metric === "enrolled") && (
+                    <th className={`text-left ${thClass}`} onClick={() => toggleSort("enrolledAt")}>
+                      Enrolled <SortIcon col="enrolledAt" />
+                    </th>
+                  )}
                   {isMinMetric && !isZeroMins && (
                     <th className={`text-right ${thClass}`} onClick={() => toggleSort("mins")}>
                       Mins This Month <SortIcon col="mins" />
@@ -580,6 +586,11 @@ function DrilldownModal({ target, onClose, onOpenAdminChart }: { target: Drilldo
                     <td className="py-2 px-3 text-slate-600">{p.dateOfBirth || "—"}</td>
                     <td className="py-2 px-3 text-slate-600">{p.mrn || "—"}</td>
                     <td className="py-2 px-3 text-slate-500 text-xs">{p.practiceName}</td>
+                    {(isZeroMins || target.metric === "enrolled") && (
+                      <td className="py-2 px-3 text-slate-500 text-xs whitespace-nowrap">
+                        {p.enrolledAt ? new Date(p.enrolledAt).toLocaleDateString() : "—"}
+                      </td>
+                    )}
                     {isMinMetric && !isZeroMins && (
                       <td className="py-2 px-3 text-right font-medium">
                         <span className={p.totalMins >= 20 ? "text-green-600" : p.totalMins > 0 ? "text-orange-500" : "text-red-500"}>
