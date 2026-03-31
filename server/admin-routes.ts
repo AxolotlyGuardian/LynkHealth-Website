@@ -985,7 +985,11 @@ export async function registerAdminRoutes(app: Express) {
                  p.date_of_birth AS "dateOfBirth", p.mrn, p.status AS "patientStatus",
                  pe.practice_id AS "practiceId", pr.name AS "practiceName",
                  pe.enrolled_at AS "enrolledAt",
-                 0 AS "totalMins"
+                 0 AS "totalMins",
+                 COALESCE(ps.is_prn, false) AS "isPrn",
+                 ps.prn_reason AS "prnReason",
+                 ps.prn_since AS "prnSince",
+                 ps.last_contact_date AS "lastContactDate"
           FROM program_enrollments pe
           JOIN patients p ON p.id = pe.patient_id
           JOIN practices pr ON pr.id = pe.practice_id
@@ -996,6 +1000,7 @@ export async function registerAdminRoutes(app: Express) {
             GROUP BY patient_tc_id, program_type
             HAVING SUM(minutes) > 0
           ) t ON t.patient_tc_id = p.thoroughcare_id AND t.program_type = pe.program_type
+          LEFT JOIN prn_patient_status ps ON ps.patient_tc_id = p.thoroughcare_id
           WHERE pe.status = 'enrolled'
             AND pe.program_type = ${programType}
             AND pe.enrolled_at <= ${lastDayIso}::timestamptz

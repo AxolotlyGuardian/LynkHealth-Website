@@ -392,6 +392,7 @@ function DrilldownModal({ target, onClose, onOpenAdminChart }: { target: Drilldo
   const [search, setSearch] = useState("");
   const [sortCol, setSortCol] = useState<string>("name");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+  const [prnTab, setPrnTab] = useState<"needs_contact" | "prn">("needs_contact");
 
   const MONTH_NAMES_LOCAL: Record<string, string> = {
     JAN: "January", FEB: "February", MAR: "March", APR: "April",
@@ -434,14 +435,19 @@ function DrilldownModal({ target, onClose, onOpenAdminChart }: { target: Drilldo
 
   const thClass = "py-2 px-3 font-medium text-slate-600 cursor-pointer select-none hover:text-slate-900 whitespace-nowrap";
 
+  const isZeroMins = target.metric === "mins0";
+  const prnPatients = isZeroMins ? allPatients.filter(p => p.isPrn) : [];
+  const needsContactPatients = isZeroMins ? allPatients.filter(p => !p.isPrn) : allPatients;
+  const tabSource = isZeroMins ? (prnTab === "prn" ? prnPatients : needsContactPatients) : allPatients;
+
   const filtered = search.trim()
-    ? allPatients.filter(p => {
+    ? tabSource.filter(p => {
         const q = search.toLowerCase();
         return (`${p.firstName} ${p.lastName}`).toLowerCase().includes(q)
           || (p.mrn || "").toLowerCase().includes(q)
           || (p.practiceName || "").toLowerCase().includes(q);
       })
-    : allPatients;
+    : tabSource;
 
   const sorted = [...filtered].sort((a, b) => {
     let aVal: any, bVal: any;
@@ -452,6 +458,7 @@ function DrilldownModal({ target, onClose, onOpenAdminChart }: { target: Drilldo
       case "practice": aVal = (a.practiceName || "").toLowerCase(); bVal = (b.practiceName || "").toLowerCase(); break;
       case "mins": aVal = a.totalMins ?? 0; bVal = b.totalMins ?? 0; break;
       case "inactive": aVal = a.inactiveAt || ""; bVal = b.inactiveAt || ""; break;
+      case "prnSince": aVal = a.prnSince || ""; bVal = b.prnSince || ""; break;
       default: aVal = ""; bVal = "";
     }
     if (aVal < bVal) return sortDir === "asc" ? -1 : 1;
@@ -473,7 +480,29 @@ function DrilldownModal({ target, onClose, onOpenAdminChart }: { target: Drilldo
             Patient list for {target.programLabel} {target.metricLabel} in {MONTH_NAMES_LOCAL[target.month]} {target.year}
           </DialogDescription>
         </DialogHeader>
-        <div className="flex items-center gap-2 mb-3">
+        {isZeroMins && !isLoading && (
+          <div className="flex border-b mb-1">
+            <button
+              onClick={() => { setPrnTab("needs_contact"); setSearch(""); }}
+              className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${prnTab === "needs_contact" ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500 hover:text-slate-700"}`}
+            >
+              Needs Contact
+              <span className={`ml-1.5 text-xs px-1.5 py-0.5 rounded-full ${prnTab === "needs_contact" ? "bg-blue-100 text-blue-700" : "bg-slate-100 text-slate-600"}`}>
+                {needsContactPatients.length}
+              </span>
+            </button>
+            <button
+              onClick={() => { setPrnTab("prn"); setSearch(""); }}
+              className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${prnTab === "prn" ? "border-amber-600 text-amber-700" : "border-transparent text-slate-500 hover:text-slate-700"}`}
+            >
+              PRN
+              <span className={`ml-1.5 text-xs px-1.5 py-0.5 rounded-full ${prnTab === "prn" ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-600"}`}>
+                {prnPatients.length}
+              </span>
+            </button>
+          </div>
+        )}
+        <div className="flex items-center gap-2 mb-3 mt-2">
           <div className="relative flex-1">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
             <Input
@@ -515,10 +544,20 @@ function DrilldownModal({ target, onClose, onOpenAdminChart }: { target: Drilldo
                   <th className={`text-left ${thClass}`} onClick={() => toggleSort("practice")}>
                     Practice <SortIcon col="practice" />
                   </th>
-                  {isMinMetric && (
+                  {isMinMetric && !isZeroMins && (
                     <th className={`text-right ${thClass}`} onClick={() => toggleSort("mins")}>
                       Mins This Month <SortIcon col="mins" />
                     </th>
+                  )}
+                  {isZeroMins && prnTab === "prn" && (
+                    <>
+                      <th className={`text-left ${thClass}`} onClick={() => toggleSort("prnSince")}>
+                        PRN Since <SortIcon col="prnSince" />
+                      </th>
+                      <th className={`text-left ${thClass}`}>
+                        Reason
+                      </th>
+                    </>
                   )}
                   {target.metric === "inactive" && (
                     <th className={`text-left ${thClass}`} onClick={() => toggleSort("inactive")}>
@@ -541,12 +580,22 @@ function DrilldownModal({ target, onClose, onOpenAdminChart }: { target: Drilldo
                     <td className="py-2 px-3 text-slate-600">{p.dateOfBirth || "—"}</td>
                     <td className="py-2 px-3 text-slate-600">{p.mrn || "—"}</td>
                     <td className="py-2 px-3 text-slate-500 text-xs">{p.practiceName}</td>
-                    {isMinMetric && (
+                    {isMinMetric && !isZeroMins && (
                       <td className="py-2 px-3 text-right font-medium">
                         <span className={p.totalMins >= 20 ? "text-green-600" : p.totalMins > 0 ? "text-orange-500" : "text-red-500"}>
                           {p.totalMins}
                         </span>
                       </td>
+                    )}
+                    {isZeroMins && prnTab === "prn" && (
+                      <>
+                        <td className="py-2 px-3 text-slate-500 text-xs whitespace-nowrap">
+                          {p.prnSince ? new Date(p.prnSince).toLocaleDateString() : "—"}
+                        </td>
+                        <td className="py-2 px-3 text-slate-500 text-xs max-w-[200px] truncate" title={p.prnReason || ""}>
+                          {p.prnReason || "—"}
+                        </td>
+                      </>
                     )}
                     {target.metric === "inactive" && (
                       <td className="py-2 px-3 text-slate-500 text-xs">
