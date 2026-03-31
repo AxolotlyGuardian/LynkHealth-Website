@@ -1,0 +1,347 @@
+Super Admin Section	Setting Name	Setting Description	Notes
+Practice	Customer	Links the Practice record to the appropriate Customer record	
+	Name	The text that populates in the top left corner of the practice's ThoroughCare screen	
+	Subdomain	An additional name that Super Admin users can search the practice under	
+	Practice Type	"Defines how CMS classifies the practice and its reimbursement requirements. Options include:
+
+- FFS: Fee for Service
+- RHC: Rural Health Clinic
+- FQHC: Federally Qualified Health Center
+- NM: Non-Medicare"	
+	Place of Service	"Determines what populates by default in the Patient Info > POS dropdown field if a patient record is created without an option being manually selected. Options include:
+
+- Office
+- Home
+- Assisted Living Facility
+- Walk-in Retail Health Clinic
+- Urgent Care Facility
+- Skilled Nursing Facility
+- Nursing Facility
+- Hospice
+- Independent Clinic
+- Federally Qualified Health Center
+- Public Health Clinic
+- Rural Health Clinic
+- Other Place of Service
+- Telehealth"	
+	City	The name of the city the practice is located in	
+	State	The name of the state the practice is located in	
+	Zip	The zip code number that the practice is located in	
+	Phone Number	The practice's phone number on record - does not display in ThoroughCare	
+	CCM Phone	The phone number displayed in ThoroughCare	
+			
+Patient Mandatory Fields	Patient Mandatory Fields	"Determines which Patient Info fields are required for all patients. Options include:
+
+- Address
+- Care Manager Id
+- City
+- Department Id
+- EHR ID
+- Email
+- Home Phone
+- Language ID
+- Mobile Phone
+- Physician ID
+- POS
+- Preferred Phone
+- State
+- Work Phone
+- Zip
+- Risk Level ID"	
+			
+Products	CCM	"Chronic Care Management: Medicare initiative that reimburses healthcare providers for delivering coordinated, non-face-to-face care to patients with 2 or more chronic conditions.
+
+Enables the CCM program option, the CCM Dashboard, the CCM Worklist, and associated CPT codes"	Dependent on Contract
+	PCM	"Principal Care Management: Medicare initiative that reimburses healthcare providers for delivering coordinated, non-face-to-face care to patients with 1 chronic condition.
+
+Enables the PCM program option, the automated PCM Patient Flag, the PCM Dashboard, the PCM Worklist, PCM-verbiage during CCM enrollment, and associated CPT codes
+
+*CCM required to enable PCM"	
+	ACP	"Advance Care Planning: Medicare initiative that reimburses healthcare providers for counseling patients about their healthcare preferences and end-of-life decisions. 
+
+Enables access to Honor My Decisions through the Wellness tab and associated CPT codes"	
+	AWV	"Annual Wellness Visit: Provides eligible beneficiaries with a yearly comprehensive preventive visit to assess their health status, risk factors, and need for screenings or vaccinations. 
+
+Enables the AWV program option, the Wellness tab, the AWV Dashboard, the AWV Worklist, and associated CPT codes
+
+*Cannot be enabled at the same time as HRA"	
+	HRA	"Health Risk Assessment: A tool used to assess and help identify health risks and guide the development of personalized preventive care plans to improve long-term health outcomes.
+
+Enables the HRA program option, the standalone Health Risk Assessment through the Assessments tab, and the HRA Worklist
+
+*Cannot be enabled at the same time as AWV"	
+	APCM	"Advanced Primary Care Management: CMS initiative that reimburses healthcare providers for value-based care focused on providing comprehensive, patient-centered care through coordinated services.
+
+Enables the APCM program option, the APCM Consent patient flag, the QMB patient flag, and associated CPT codes"	
+	AH	Accountable Health: A healthcare delivery and payment system that emphasizes value-based care focused on coordinating care across different providers.	
+	PAM	Patient Activation Measure: A tool used to assess a patient's knowledge, skills, and confidence in managing their own healthcare.	
+	BHI	"Behavioral Health Integration: CMS initiative that integrates behavioral health services into primary care settings to improve the overall management of mental health and substance use disorders. 
+
+Enables the BHI program option, the BHI Dashboard, the BHI Worklist, and associated CPT codes"	
+	UEF	Unified Evaluation Framework: A tool used to assess and measure the performance of healthcare programs or initiatives.	
+	TCM	"Transitional Care Management: Medicare initiative that reimburses healthcare providers for coordinating care for patients transitioning from a hospital stay to home or another care setting.
+
+Enables the TCM program option, the TCM Dashboard, the TCM Worklist, and associated CPT codes"	
+	CCO	"Care Coordination: Custom ThoroughCare program that is often used to manage patients who do not qualify for other programs and/or as a placeholder for other programs that ThoroughCare does not offer (ex. the GUIDE program).
+
+Enables the CCO Care Management program, the CCO Dashboard, and the CCO Worklist"	
+	RPM	"Remote Patient Monitoring: CMS initiative that reimburses healthcare providers for using technology to monitor patients' health data remotely.
+
+Enables the RPM program option, the RPM Dashboard, and the RPM Worklist"	
+			
+EHR Info	EHR	This field indicates the connection for clinical data. Whichever EHR is connected in this field is the source for patient data imports as well as care plan/report exports.	Dependent on EHR integration
+	Billing	This field indicates the connection for billing and claims submission. Whichever EHR is connected in this field will be the source for claims from ThoroughCare. While this can be different than the Clinical EHR, it's important to note that many EHRs validate claims that are dropped in their system. For example, if patient EHR IDs are different between the Clinical EHR and Billing EHR, it's possible the Billing EHR will reject the claims because they do not have the EHR ID for that patient. 	
+			
+"EHR Options
+
+*Setting Statuses are dependent on there being an EHR integration present"	Import Patients	Enables candidacy report from Athena	Only Applicable if integrated
+	Flag Patient Chart		
+	Push Vitals	Allows vitals taken from RPM Devices to flow back to the patient's EHR chart. This only works for Athena, Veradigm, and Medent. 	
+	Auto Patient Update	When turned on, this functionality will mimic the "Update from EHR" button whenever the patient is accessed. 	
+	Veradigm PM Legacy Mapping	In some unique cases of Veradigm, patient EHR IDs will not match patient PM (billing software) IDs. This practice option should only be enabled if it's identified that a Veradigm (Allscripts Professional) practice with both the EHR and PM solutions have this unique, legacy EHR mapping.	
+	Minimum Age	Related to the candidacy report; patients must match this criteria to be imported in bulk.	
+	Default Care Manager	Related to the candidacy report;	
+	Custom Flag Message	Related to the candidacy report;	
+	Import from Departments	Related to the candidacy report;	
+	Minimum Number of Chronic Conditions required for Import: Chronic Condition	Related to the candidacy report; 	
+	Years since appointment for importing: CCM	Related to the candidacy report; the value that is populated here will be an optional criteria when running the candidacy report. 	
+	Years since appointment for importing: AWV	Related to the candidacy report; the value that is populated here will be an optional criteria when running the candidacy report. 	
+	EHR Submit Claims	This section will contain a checkbox for each enabled program. When selected, claims for that program will have the "Submit" button so they can be submitted to the EHR, as opposed to the "Mark as Submitted" button.	
+	Default Department to Assign ALL imported patients	Selecting a department from this dropdown will force all patients who are imported from the EHR to be assigned to the default department, regardless of their department in the EHR.	
+	Athena Upload Documents As	This practice option only displays when Athena is selected as the EHR. The practice option determines the status of care plans/reports when they are uploaded to Athena: open or closed. If the documents are uploaded in an 'open' status, they often trigger notifications to users in Athena, which can be cumbersome for large practices uploading hundreds of care plans every month.	
+			
+"Configurable Columns/Options
+
+*Section is hidden until 1 or more Product options are selected"	Maximum Reading Overdue Notifications	"The highest number of notifications that can be sent to a patient when showing as overdue for a reading.
+
+Default Value = 2"	
+	CCM Additional Codes Limit for 99439	"The maximum number of 99439 codes that can be added to a monthly CCM claim. 
+
+Default Value = 2, Maximum Value = 2"	
+	CCM Additional Codes Limit for 99489	"The maximum number of 99489 codes that can be added to a monthly CCM claim
+
+Default Value = 99"	
+	CCM Additional Codes Limit for 99437	"The maximum number of 99437 codes that can be added to a monthly CCM claim. 
+
+Default Value = 99"	
+	Time to Send Notification After Call Conclusion	"In the event that a call remains unlogged after its start time, this option determines the number of minutes after the scheduled start the system should wait before sending a notification.
+
+Default Value = 99
+
+Best Practice - Users should have a significant grace period so that they have time to meet, document, and log the call before the notification gets sent out"	
+			
+"RPM Submit Claims Minimums
+
+*Section is hidden until 1 or more Product options are selected"	Readings	"Unknown
+
+Default Value = 1"	
+	Days with Reading	"Minimum number of UNIQUE days with readings required to generate a 99454 claim for an enabled measurement
+
+Default Value = 16"	
+	Min Readings for 99453	The minimum number of device readings needed to generate a 99453 claim	
+	Min Readings for G0511	Minimum number of Unique days with readings for G0511 claims to generate based on readings	
+	Days with an Incomplete Assessment	In the event an assessment is started but not yet finalized, this option determines the number of days before the Incomplete Assessment Reminders user notification is sent to the user who started the assessment	
+			
+"CCM Worklist
+
+*Section is hidden unless the CCM Product option is selected
+
+* Settings also control the PCM Worklist options if the PCM product is selected"	Language	Includes the 'Language' column in the CCM Worklist (and PCM Worklist). Column populates the language entered in the Patient Info 'Language' field.	
+	Provider	Includes the 'Provider' column in the CCM Worklist (and PCM Worklist). Column populates the Provider name listed in the Care Management > CCM screen, under Program Specifics.	
+	Phone Number	Includes the 'Phone Number' column in the CCM Worklist (and PCM Worklist). Column populates the phone number entered in the Patient Info's Home, Mobile, or Work field, based on the Patient Info 'Preferred Phone' field.	
+	Care Manager	Includes the 'Care Manager' column in the CCM Worklist (and PCM Worklist). Column populates the Care Manager name listed in the Care Management > CCM screen, under Program Specifics.	
+	Primary Care Manager	Includes the 'Primary Care Manager' column in the CCM Worklist (and PCM Worklist). Column populates the Care Manager name listed in the Patient Info > Primary Care Manager field.	
+	Primary Provider	Includes the 'Primary Provider' column in the CCM Worklist (and PCM Worklist). Column populates the Provider name listed in the Patient Info > Primary Physician field.	
+	Department	Includes the 'Department' column in the CCM Worklist (and PCM Worklist). Column populates the department entered in the Patient Info 'Department' field.	
+	Coverage	Included "Insurance Coverage" column in the CCM worklist. This column populates the percentage amount that is covered by the patient’s insurance. Defining insurance coverage percentage can be done under the "Insurance coverages" managment setting > "add coverage" > complete "add insurance coverage" modal 	
+	Follow Up Date	Includes the "Follow up Date" colum in the CCM worklist. The columns populates the date of the next scheduled follow up call with the patient. (The date will appear in the past if the follow up call has not been completed) An N/A indicates that no follow up call has been scheduled.  	
+	Risk Score	Includes the "RAF" column on the worklist. The column populates the Risk Adjustment Factor, which can be entered in the ‘Create Patient’ modal when creating a new patient, or may be entered or edited in the ‘Patient Info’ tab on the patient landing page	
+	Call Status	Includes the "Call Status" column on the worklist. The column diplays a color phone icon. The color displayed indicates the outcome of the last call. 	
+	Risk Level	Includes the "Risk Level" column on the worklist. The column displays the patient's assigned risk level . If no risk level is present the ‘add/modify’ icon is shown so users can select and add. 	
+	Mass Flagging	This includes the bulk action "Modify Flags" on the worklist. 	
+	Days Since Last Successful Contact	This includes the "Last Successful Call" column on the worklist. The column populates the amount of time since the last successful call. An "N/A" indicates there has not been a successful call. Users can hover over the date to see the exact date and time of the last successful call. This column does not reset monthly 	
+	Days Since Last Contact Attempt	This includes the "Last Call attempt" column on the worklist. The Column populates the date of the last documented call attempt regardless of the outcome. This column does not reset monthly 	
+	Total Count of Call Attempts	This includes the "Call Attempts" column on the worklist. The column populates the total number of call attempts made this month regardless of outcome. This column resets monthly 	
+	Last PCP Visit	This includes the "Last PCP Visit" section on the patient chart within the patient info banner as well as a "Last PCP Visit" column on the worklist. The column populates the time since the last primary care provider visit. If N/A is diplayed on the worklist, a ‘Last PCP Visit’ date has not been entered. A date can be entered via a patient landing page in the patient info banner. 	
+	Billing Provider	Practices with an EHR integration have the option to add a 'Billing Provider'. When utilized, this column can also be populated to display that information.	Dependent on EHR integration
+	Unsuccessful Call Attempts	This includes the "Unsuccessful Call Attempts" column on the worklist. The column populates the number of consecutive unsuccessful calls documented. This column resets to 0 once a successful call is documented.	
+			
+"BHI Worklist 
+
+*Section is hidden unless the BHI Product option is selected
+"	Language	Includes the 'Language' column in the CCM Worklist (and PCM Worklist). Column populates the language entered in the Patient Info 'Language' field.	
+	Provider	Includes the 'Provider' column in the CCM Worklist (and PCM Worklist). Column populates the Provider name listed in the Care Management > CCM screen, under Program Specifics.	
+	Care Manager	Includes the 'Care Manager' column in the CCM Worklist (and PCM Worklist). Column populates the Care Manager name listed in the Care Management > CCM screen, under Program Specifics.	
+	Department	Includes the 'Department' column in the CCM Worklist (and PCM Worklist). Column populates the department entered in the Patient Info 'Department' field.	
+	Coverage	Included "Insurance Coverage" column in the CCM worklist. This column populates the percentage amount that is covered by the patient’s insurance. Defining insurance coverage percentage can be done under the "Insurance coverages" managment setting > "add coverage" > complete "add insurance coverage" modal 	
+	Follow Up Date	Includes the "Follow up Date" colum in the CCM worklist. The columns populates the date of the next scheduled follow up call with the patient. (The date will appear in the past if the follow up call has not been completed) An N/A indicates that no follow up call has been scheduled.  	
+	Risk Score	Includes the "RAF" column on the worklist. The column populates the Risk Adjustment Factor, which can be entered in the ‘Create Patient’ modal when creating a new patient, or may be entered or edited in the ‘Patient Info’ tab on the patient landing page	
+	Call Status	Includes the "Call Status" column on the worklist. The column diplays a color phone icon. The color displayed indicates the outcome of the last call. 	
+	Risk Level	Includes the "Risk Level" column on the worklist. The column displays the patient's assigned risk level . If no risk level is present the ‘add/modify’ icon is shown so users can select and add. 	
+	Mass Flagging	This includes the bulk action "Modify Flags" on the worklist. 	
+	Days Since Last Successful Contact	This includes the "Last Successful Call" column on the worklist. The column populates the amount of time since the last successful call. An "N/A" indicates there has not been a successful call. Users can hover over the date to see the exact date and time of the last successful call. This column does not reset monthly 	
+	Days Since Last Contact Attempt	This includes the "Last Call attempt" column on the worklist. The Column populates the date of the last documented call attempt regardless of the outcome. This column does not reset monthly 	
+	Total Count of Call Attempts	This includes the "Call Attempts" column on the worklist. The column populates the total number of call attempts made this month regardless of outcome. This column resets monthly 	
+	Unsuccessful Call Attempts	This includes the "Unsuccessful Call Attempts" column on the worklist. The column populates the number of consecutive unsuccessful calls documented. This column resets to 0 once a successful call is documented.	
+			
+"AWV Worklist
+
+*Section is hidden unless the AWV Product option is selected
+"	Language	Includes the 'Language' column in the AWV Worklist. Column populates the language entered in the Patient Info 'Language' field.	
+	Care Manager	Includes the "Care Manager" column in the worklist. The column populates with the user listed as the AWV clinical reviewer	
+	Provider	Includes the "Physican" column in the worklist. The column populates with the user listed as the AWV provider reviewer	
+	Department	Includes the 'Department' column in the AWV Worklist. Column populates the department entered in the Patient Info 'Department' field.	
+	Coverage	Included "Insurance Coverage" column in the AWV worklist. This column populates the percentage amount that is covered by the patient’s insurance. Defining insurance coverage percentage can be done under the "Insurance coverages" managment setting > "add coverage" > complete "add insurance coverage" modal 	
+	Enroll Date	This includes the "Enroll Date" column on the worklist. This populates if a medicare enrollment date has been added via the patient's wellness tab. If one has not been added the column on the AWV worklist will display "unknown"	
+	Risk Level	Includes the "Risk Level" column on the worklist. The column displays the patient's assigned risk level . If no risk level is present the ‘add/modify’ icon is shown so users can select and add. 	
+	Mass Flagging	This includes the "Modify Flags" bulk action on the worklist. 	
+	Skip Vision Test on IPPE Exam	This allows users to bypass the vision test portion of an IPPE "Office Tests" workflow bubble	
+			
+"CCO Worklist
+
+*Section is hidden unless the CCO Product option is selected
+"	Program Name	Ability to select a different name that displays for the CCM worklist	
+	Allow CCM	Allows a user to enroll a patient in both CCO and CCM programs. When disabled, if a user attempts to enroll a patient while they are already enrolled in the other program, the user will receive a modal asking if they would like to unenroll the patient from the first program and continue enrolling them in the second program.	
+	Call Status	Includes the "Call Status" column on the worklist. The column diplays a color phone icon. The color displayed indicates the outcome of the last call. 	
+	Risk Level	Includes the "Risk Level" column on the worklist. The column displays the patient's assigned risk level . If no risk level is present the ‘add/modify’ icon is shown so users can select and add. 	
+	Phone Number	Includes the 'Phone Number' column in the CCO Worklist. Column populates the phone number entered in the Patient Info's Home, Mobile, or Work field, based on the Patient Info 'Preferred Phone' field.	
+	Language	Includes the 'Language' column in the CCO Worklist. Column populates the language entered in the Patient Info 'Language' field.	
+	Department	Includes the 'Department' column in the CCO Worklist. Column populates the department entered in the Patient Info 'Department' field.	
+	Coverage	Included "Insurance Coverage" column in the CCO worklist. This column populates the percentage amount that is covered by the patient’s insurance. Defining insurance coverage percentage can be done under the "Insurance coverages" managment setting > "add coverage" > complete "add insurance coverage" modal 	
+	Care Manager	Includes the 'Care Manager' column in the CCO Worklist. Column populates the Care Manager name listed in the Care Management > CCO screen, under Program Specifics.	
+	Provider	Includes the 'Provider' column in the CCO Worklist. Column populates the Provider name listed in the Care Management > CCO screen, under Program Specifics.	
+	Primary Care Manager	Includes the 'Primary Care Manager' column in the CCO Worklist. Column populates the Care Manager name listed in the Patient Info > Primary Care Manager field.	
+	Primary Provider	Includes the 'Primary Provider' column in the CCO Worklist. Column populates the Provider name listed in the Patient Info > Primary Physician field.	
+	Follow Up Date	Includes the "Follow up Date" colum in the CCO worklist. The columns populates the date of the next scheduled follow up call with the patient. (The date will appear in the past if the follow up call has not been completed) An N/A indicates that no follow up call has been scheduled.  	
+	Mass Flagging	This includes the bulk action "Modify Flags" on the worklist. 	
+	Days Since Last Successful Contact	This includes the "Last Successful Call" column on the worklist. The column populates the amount of time since the last successful call. An "N/A" indicates there has not been a successful call. Users can hover over the date to see the exact date and time of the last successful call. This column does not reset monthly 	
+	Days Since Last Contact Attempt	This includes the "Last Call attempt" column on the worklist. The Column populates the date of the last documented call attempt regardless of the outcome. This column does not reset monthly 	
+	Total Count of Call Attempts	This includes the "Call Attempts" column on the worklist. The column populates the total number of call attempts made this month regardless of outcome. This column resets monthly 	
+	Unsuccessful Call Attempts	This includes the "Unsuccessful Call Attempts" column on the worklist. The column populates the number of consecutive unsuccessful calls documented. This column resets to 0 once a successful call is documented.	
+			
+"TCM Worklist
+
+*Section is hidden unless the TCM Product option is selected
+"	Don't Require Discharge Summary	Disables the requirement to upload the Discharge Summary within the Review Discharge Info section of a patient's TCM.	
+	Don't Require ICD10 Diagnosis	Disables the requirement to enter an ICD-10 Code in the diagnoses at discharge section of the Review Discharge Info section on the patient's TCM page.	
+	Risk Level	Includes the "Risk Level" column on the worklist. The column displays the patient's assigned risk level . If no risk level is present the ‘add/modify’ icon is shown so users can select and add. 	
+	Department	Includes the 'Department' column in the TCM Worklist. Column populates the department entered in the Patient Info 'Department' field.	
+	Mass Flagging	This includes the bulk action "Modify Flags" on the worklist. 	
+	Coverage	Included "Insurance Coverage" column in the TCM worklist. This column populates the percentage amount that is covered by the patient’s insurance. Defining insurance coverage percentage can be done under the "Insurance coverages" managment setting > "add coverage" > complete "add insurance coverage" modal 	
+	Primary Care Manager	Includes the 'Care Manager' column in the TCM Worklist. Column populates the Care Manager name listed in the Patient Info > Primary Care Manager field.	
+	Primary Physician	Includes the 'Provider' column in the TCM Worklist. Column populates the Provider name listed in the Patient Info > Primary Physician field.	
+	Call Status	Includes the "Call Status" column on the worklist. The column diplays a color phone icon. The color displayed indicates the outcome of the last call. 	
+	Days Since Last Successful Contact	This includes the "Last Successful Call" column on the worklist. The column populates the amount of time since the last successful call. An "N/A" indicates there has not been a successful call. Users can hover over the date to see the exact date and time of the last successful call. This column does not reset monthly 	
+	Days Since Last Contact Attempt	This includes the "Last Call attempt" column on the worklist. The Column populates the date of the last documented call attempt regardless of the outcome. This column does not reset monthly 	
+	Total Count of Call Attempts	This includes the "Call Attempts" column on the worklist. The column populates the total number of call attempts made this month regardless of outcome. This column resets monthly 	
+	Admission Date	This includes the "Admission Date" column on the worklist. The column populates the patient's admission date. 	
+	Discharged From	This includes the "Discharged From" column on the worklist. The column populates the patient's location from where they were discharged. 	
+	Discharged To	This includes the "Discharged To" column on the worklist. The column populates the patient's community location that they were discharged to. 	
+			
+"HRA Worklist
+
+*Section is hidden unless the HRA Product option is selected
+"	Risk Level	Includes the "Risk Level" column on the worklist. The column displays the patient's assigned risk level . If no risk level is present the ‘add/modify’ icon is shown so users can select and add. 	
+	Mass Flagging	This includes the bulk action "Modify Flags" on the worklist. 	
+	Coverage	Included "Insurance Coverage" column in the HRA worklist. This column populates the percentage amount that is covered by the patient’s insurance. Defining insurance coverage percentage can be done under the "Insurance coverages" managment setting > "add coverage" > complete "add insurance coverage" modal 	
+	Primary Care Provider		
+	Primary Physician	Includes the 'Primary Provider' column in the CCO Worklist. Column populates the Provider name listed in the Patient Info > Primary Physician field.	
+			
+"RPM Worklist
+(Controlled by the RPM Product option)"	Language	Includes the 'Language' column in the RPM Worklist. Column populates the language entered in the Patient Info 'Language' field.	
+	Physician	Includes the "Physican" column  in the RPM worklist. Column populates the Provider name listed in the Care Management > RPM screen, under Program Specifics.	
+	Care Manager	Includes the "Care Manager" column in the RPM worklist. Column populates the CM name listed in the Care Management > RPM screen, under Program Specifics.	
+	Department	Includes the 'Department' column in the RPM Worklist. Column populates the department entered in the Patient Info 'Department' field.	
+	Coverage	Included "Insurance Coverage" column in the RPM worklist. This column populates the percentage amount that is covered by the patient’s insurance. Defining insurance coverage percentage can be done under the "Insurance coverages" managment setting > "add coverage" > complete "add insurance coverage" modal 	
+	Follow Up Date	Includes the "Follow up Date" colum in the worklist. The columns populates the date of the next scheduled follow up call with the patient. (The date will appear in the past if the follow up call has not been completed) An N/A indicates that no follow up call has been scheduled.  	
+	Flags	Includes the "Flags" column on the worklist. The column displays flags assigned to the patient. If there is no flag present, the ‘add/modify flag’ icon is shown so users can select and add.  	
+	Call Status	Includes the "Call Status" column on the worklist. The column diplays a color phone icon. The color displayed indicates the outcome of the last call. 	
+	Risk Level	Includes the "Risk Level" column on the worklist. The column displays the patient's assigned risk level . If no risk level is present the ‘add/modify’ icon is shown so users can select and add. 	
+	Mass Flagging	This includes the bulk action "Modify Flags" on the worklist. 	
+	Days Since Last Successful Contact	This includes the "Last Successful Call" column on the worklist. The column populates the amount of time since the last successful call. An "N/A" indicates there has not been a successful call. Users can hover over the date to see the exact date and time of the last successful call. This column does not reset monthly 	
+	Days Since Last Contact Attempt	This includes the "Last Call attempt" column on the worklist. The Column populates the date of the last documented call attempt regardless of the outcome. This column does not reset monthly 	
+	Total Count of Call Attempts	This includes the "Call Attempts" column on the worklist. The column populates the total number of call attempts made this month regardless of outcome. This column resets monthly 	
+	Unsuccessful Call Attempts	This includes the "Unsuccessful Call Attempts" column on the worklist. The column populates the number of consecutive unsuccessful calls documented. This column resets to 0 once a successful call is documented.	
+			
+Billing & Claims Worklist	Days Since Last Successful Contact	This includes the "Last Successful Call" column on the Billing and Claims worklist. The column populates the amount of time since the last successful call. An "N/A" indicates there has never been a successful call. Users can hover over the date to see the exact date and time of the last successful call. This column does not reset monthly.	
+			
+Upcharge Practice Options	Device Readings Queue	"This enables the Device Readings Queue icon in the TC toolbar and captures real time data related to Medium and High Priority electronic device readings.
+
+This option should be enabled for all RPM customers."	Enable if RPM Client
+	Color Coded Outcome	"This option adds a required 'Outcome' dropdown field for each reading populated to the Device Readings Queue where users can select a Green, Yellow, or Red outcome status. It also adds an 'Outcome' column to all applicable enabled measurements cards in the patient chart > Patient Vitals.
+
+This option is only displayed after selecting the above 'Device Readings Queue' option.
+
+This option was customized specifically for Higi. This is not a workflow we expect other customers to follow."	
+	CCM Consent for Electronic Communication		
+	New Care Plan	Always Enabled	
+	Gaps in Care Automation	When enabled, automatically adds 'Suggested' problems for patients based off of assessment responses.	
+	Assessment Automations	Only turned on for QA purposes	
+	Allow Patient Documents	Displays the 'Documents' tab in records and allows users to upload documents pertaining to the patient.	
+	Skilljar Oauth	This enables the TC Training Courses	
+	Non Admins Assign Calls	Allows non-administrative users to schedule calls and assign to other users/Care Managers to those calls	
+	Last Appointment	Shown in the OLD UI - replaced by Follow Up Date	
+	Show Time Logged By	Displays the 'Logged By' column in the Care Management tab > Time Logs tab tables	
+	Require Icd10s	Validates that the required number of ICD10 codes haved been added to a claim. If not the claim is placed in the Missing Info status until the ICD10s are entered.	
+	Icd10s on CP Report	Displays associated ICD10 codes next to patient conditions on their Care Plan Summary Reports, under the 'Problem List' & 'Patient Conditions' sections	
+	Provider CCM Report	This is not enabled for new UI - this is old UI - in daily report - minutes logged by and minutes performed by	
+	Provider Sign Off	Enables the Provider Review and Sign-Off Initial Care Plan workflow bubble, enables the Bulk Provider Sign-off on program worklists, and addes the Provider Sign Off card in the Provider Review tab.	Need clarification on what/if any limitations this causes if provider does not sign off
+	Monthly Provider Sign Off	Enables the Ongoing Monthly Workflow - Monthly Provider Sign Off workflow bubble. Allows for additional provider signatures. 	
+	Initial Care Plan Sign Off Required	This option enables the step of 'Provider Review and Sign-Off Initial Care Plan' in the Initial Monthly Workflow checklists for CCM, BHI, RPM and CCO programs.	
+	Daily CCM Claims By Created At	Unused	
+	Uses Insurances	There should be an insurance option listed on the Add/Edit Patient modal, and display in the Patient Info	
+	Use Ability API	When enabled, adds the 'Check Eligibility' function to the AWV tab	
+	Payer AWV Eligibility Lookup	N/A	
+	Show Tcid	Displays the TCID in the reports in the worklist. This setting may be required for some practices.	
+	Time Zone	Documented times will be based off of the timezone the logged in user is currently residing in instead of using the Time Zone associated with the practice in Super Admin. 	
+	Reconcile Diagnosis	When enabled, analyzes imported ICD10 codes that do not exist in TC and attempts to select a code that does exist in TC that closely aligns with its diagnosis	
+	Allow AWV Override	Populates the 'Override AWV Recommendation' button in the AWV tab and allows an AWV exam to be started without performing 	For AWV only
+	Allow Video	Enables the practice for video calls. When selected, a default 'Video' option will populate as an Interaction Type when scheduling calls/visits and enable the 'Video Calls' button in the Create/Edit Patient Info modal.	
+	Binah Integration	Video-based monitoring solution	
+	Vital Snap Integration	N/a	
+	Device Tracking	Displays the 'Devices' tab in patient charts - Only applicable for practices enabled for RPM	For RPM only
+	Sync Care Team	When enabled, automatically populates the Primary CM/Provider entered in the Patient Info into each applicable program-specific CM/Provider field instead of having to manually select those fields.	
+	Admin Only Team Reassignment	Disables the 'Reassign Care Team' bulk action on the CCM/PCM/BHI/RPM/CCO worklists for non-admin users.	
+	Provider Summary at Top of Report		
+	Monthly Summary on Care Plan Report	Enables the "Monthly Summary" option on the Select Report Details modal. Selecting monthly summary will include a monthly summary of the patient's goals with their status, medications, problems note summary and a summary of their enabled metrics including first and last reading values along with the average of the readings.  	
+	Qlik Integration	Enables Qlik	
+	Batch Notifications	Unused or Does not work - Do not enable at this time	
+	Restrict Non Physicians Sign Off		
+	Restrict Billing and Claims		
+	Allow AWV via Telehealth		For AWV only
+	Ganey Customer Survey	N/A	
+	Supervisor Configuration		
+	Patient Custom Fields		
+	Select Department When Uploaded		
+	Customer Name in AWV Report		For AWV only
+	Show Department on Report		
+	Tenovi Device Ordering	Enables the option to order Tenovi Devices by selecting "Order a Device" from the patient's Devices tab.	
+	Smart Meter Device Ordering	Enables the option to order Smart Meter Devices by selecting "Order a Device" from the patient's Devices tab.	
+	CSV Report	Includes a 'CSV' function on each program worklist that will export the list to a CSV file. Located next to default 'PDF' function.	
+	Honor My Decision	Enables Honor My Decision to complete advance care planning in the AWV, and in the ACP tab within the Wellness tab. 	
+	Healthwise Coach	Enables Healthwise Coach for the practice. Enables the option to select Health Education under the Licenses section when editing users in the Users section of Management in the hamburger menu.	
+	Care Plan Report User		
+	Two Way Text Messaging	Turns on the 'Messages' module, if the Portal Messaging setting is not already enabled, and enables the 'Text Messaging' button listed in the Patient Info modal. 	
+	Portal Messaging	Turns on the 'Messages' module, if the Two Way Text Messaging setting is not already enabled, and enables the messaging functionality available in the Patient Portal.	
+	Zus Health	Enables Zus Health integration, which sends clinical data in and out of ThoroughCare, such as hospitalization information. When enabled, 'Discharge Opportunites' will display in TC for patients with an active admission in practices enabled for TCM.	
+	Custom Care Plan Items	"Adds a 'Create' option when searching for Care Plan Goals, Barriers, and Interventions and allows users to add Care Plan items that do not exist within TC.
+
+Note: This setting should only be enabled by specific request. ThoroughCare does not recommend this workflow."	
+			
+Disclaimers	Care Plan Report Disclaimer	Any text entered in this field will automatically populate under the Management > Customer > Practice (Edit) > Disclaimers tab, and therefore, populate on that practice's Care Plan Reports.  	
+	HRA Report Disclaimer	Any text entered in this field will automatically populate under the Management > Customer > Practice (Edit) > Disclaimers tab, and therefore, automatically populate on that practice's Health Risk Assessments.	
+			
+Billing Options	Provider Time Billing	This option populates the 'Show Provider Time' checkbox on the PCM and CCM dashboards. This will separate the patient count on the dashboard to show a new table that displays the number of patients in time logging catagories dependent on logged Provider time.	Consider if providers in system
+	PCM Billing	This option used to control PCM Patient Flag and billing, but is obsolete now that we have the 'PCM ' product option.	
+	Bill CCM 60 Complex	This option generates the Complex CCM billing code 99487 once 60 minutes of billable time is logged for all CCM patients. Every 30 minutes of logged billable time past 60 minutes will generate the Complex CCM add on code 99489.	
+	Bill CCM 90 Complex	This option generates the Complex CCM billing codes 99487 and 99489 once 90 minutes of billable time is logged for all CCM patients. Every 30 minutes of logged billable time past 90 minutes will generate the Complex CCM add on code 99489.	
+	Bill for HRSN	This option enables practices to generate claim code G0136 when a standalone HRSN assessment is finalized, or when the HRSN portion of the HRA within the IAWV or Subsequent AWV is completed. 	
+	Custom CCM Claim Modifier		
+	Allow Custom Claim Quantity	Allows users to adjust a claim's quantity directly through the claim	
+	TCM 30 Day Hold	This option disables the ability to mark TCM claims as submitted until the 30 day mark is met. Patients will not appear in the Finished Claim Hold category on the TCM dashboard or worklist until 30 days from the discharge date has passed.	
+	G0511 RPM Reading Claim Generation	Allows G0511 claims to be created based on the days with readings similar to 99454. Uses setting "Min Readings for G0511"	
+	RPM Interactive Communication	This option creates a requirement to have a successful RPM call documented in order to generate billing claims for RPM code 99457. Billing claims for the RPM CPT code 99457 will be restricted from being 'Marked as Submitted' unless a user has logged a successful RPM call with the patient.	
+			
+Time Zone	Time Zone	Indicates what time zone the practice is located in	
+			
+Status	Status	Indicates if the practice is currently in an Active, Inactive, Evaluating, or Training state.	
