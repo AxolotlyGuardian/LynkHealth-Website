@@ -1543,10 +1543,10 @@ export function registerClinicalRoutes(app: Express) {
     if (practiceId) {
       return snapshots.filter(s => s.practiceId === practiceId && !s.department);
     }
-    return snapshots.filter(s => {
-      if (lynkId && s.practiceId === lynkId) return !!s.department;
-      return !s.department;
-    });
+    // For "All Practices": use the empty-department rows for every practice — these are
+    // the per-practice aggregates stored by the revenue sync. The old Lynk-special-case
+    // (department rows) is no longer correct since 2026 sync stores Lynk at practice level.
+    return snapshots.filter(s => !s.department);
   };
 
   const filterProgramSnapshots = (snapshots: any[], practiceId?: number, department?: string, lynkId?: number) => {

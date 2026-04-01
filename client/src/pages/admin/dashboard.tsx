@@ -4842,15 +4842,18 @@ function RevenueReport({ selectedMonth, currentYear, selectedPractice, selectedD
 
   const formatRevenue = (cents: number) => `$${(cents / 100).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 
-  const chartData = revenueTrends.map((r, i) => ({
+  const rawChartData = revenueTrends.map((r, i) => ({
     label: `${r.month} '${String(r.year).slice(2)}`,
     revenue: Math.round(r.totalRevenue / 100),
     claims: r.totalClaims,
     enrolled: enrollmentTrends[i]?.enrolled || 0,
     inactive: enrollmentTrends[i]?.inactive || 0,
   }));
+  // Trim trailing months with no revenue data (sync hasn't run yet)
+  const lastWithRevenue = rawChartData.reduce((last, r, i) => r.revenue > 0 ? i : last, -1);
+  const chartData = lastWithRevenue >= 0 ? rawChartData.slice(0, lastWithRevenue + 1) : rawChartData;
 
-  const programChartData = revenueByProgram.map((r) => ({
+  const rawProgramChartData = revenueByProgram.map((r) => ({
     label: `${r.month} '${String(r.year).slice(2)}`,
     CCM: Math.round((r.CCM || 0) / 100),
     RPM: Math.round((r.RPM || 0) / 100),
@@ -4859,6 +4862,9 @@ function RevenueReport({ selectedMonth, currentYear, selectedPractice, selectedD
     RTM: Math.round((r.RTM || 0) / 100),
     APCM: Math.round((r.APCM || 0) / 100),
   }));
+  const lastProgWithRevenue = rawProgramChartData.reduce((last, r, i) =>
+    (r.CCM + r.RPM + r.BHI + r.PCM + r.RTM + r.APCM) > 0 ? i : last, -1);
+  const programChartData = lastProgWithRevenue >= 0 ? rawProgramChartData.slice(0, lastProgWithRevenue + 1) : rawProgramChartData;
 
   const totalRevenue = revenueTrends.reduce((s, r) => s + r.totalRevenue, 0);
   const totalClaims = revenueTrends.reduce((s, r) => s + r.totalClaims, 0);
