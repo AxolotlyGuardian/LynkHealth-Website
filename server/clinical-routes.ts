@@ -6004,7 +6004,8 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
 
   app.get("/api/clinical/population-health-clinical", ...clinicalAuth, async (req, res) => {
     try {
-      const practiceId = getRequestPracticeId(req);
+      const sessionPracticeId = getRequestPracticeId(req);
+      const allPracticeAccess = (req as any).allPracticeAccess && !sessionPracticeId;
 
       // Supported query filters
       const careManagerIdParam = req.query.careManagerId ? parseInt(req.query.careManagerId as string) : null;
@@ -6012,6 +6013,11 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
       const dateFromParam = req.query.dateFrom as string | undefined;
       const dateToParam = req.query.dateTo as string | undefined;
       const locationParam = req.query.location as string | undefined;
+      // Admin context: filter by a specific practice from the dropdown
+      const practiceIdFilterParam = req.query.practiceIdFilter ? parseInt(req.query.practiceIdFilter as string) : null;
+
+      // Effective practiceId: admin-selected practice overrides session practice
+      const practiceId = practiceIdFilterParam || sessionPracticeId;
 
       // If filtering by programType, collect only patientIds enrolled in that program
       let programPatientIds: Set<number> | null = null;
@@ -6028,8 +6034,21 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
         locationParam && locationParam !== "all" ? locationParam : undefined
       );
 
-      // Collect distinct locations for the filter dropdown
-      const allLocations = [...new Set(allActivePatients.map(p => p.location).filter(Boolean))].sort();
+      // Build dropdown options:
+      // - Admin with all-practice access → always return the full practices list for the dropdown
+      //   (so the dropdown stays populated even when a specific practice is selected)
+      // - Single-practice context → list distinct department/location values
+      let allLocations: string[] = [];
+      let availablePractices: { id: number; name: string }[] = [];
+      if (allPracticeAccess) {
+        const allPracticeRows = await storage.getPractices();
+        availablePractices = allPracticeRows
+          .filter(p => p.id !== 5) // exclude demo practice
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .map(p => ({ id: p.id, name: p.name }));
+      } else {
+        allLocations = [...new Set(allActivePatients.map(p => p.location).filter(Boolean))].sort() as string[];
+      }
 
       // Apply additional in-memory filters (care manager, program)
       const activePatients = allActivePatients.filter(p => {
@@ -6131,7 +6150,7 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
 
       // Polypharmacy count (9+ meds) — consistently scoped to the filtered patient set
       const allPolypharmacy = await storage.getPatientsWithPolypharmacy(practiceId, 9);
-      const hasActiveFilters = careManagerIdParam != null || programPatientIds != null || (locationParam && locationParam !== "all");
+      const hasActiveFilters = careManagerIdParam != null || programPatientIds != null || (locationParam && locationParam !== "all") || practiceIdFilterParam != null;
       const polypharmacyCount = hasActiveFilters
         ? allPolypharmacy.filter(pp => filteredPatientIds.has(pp.patientId)).length
         : allPolypharmacy.length;
@@ -6150,6 +6169,7 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
         worsening,
         totalWithTrend: improving + stable + worsening,
         availableLocations: allLocations,
+        availablePractices,
       });
     } catch (error) {
       console.error("Population health clinical error:", error);

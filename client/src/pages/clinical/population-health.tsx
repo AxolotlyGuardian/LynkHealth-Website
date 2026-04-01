@@ -65,6 +65,7 @@ interface ClinicalOutcomeData {
   worsening: number;
   totalWithTrend: number;
   availableLocations: string[];
+  availablePractices?: { id: number; name: string }[];
 }
 
 interface AdminUser {
@@ -149,11 +150,21 @@ export default function PopulationHealth({
     },
   });
 
+  // Determine if the location filter is a practice-level filter (admin all-practice context)
+  // vs a department-level filter (single-practice context)
+  const usePracticeFilter = (clinicalData?.availablePractices?.length ?? 0) > 0;
+
   // Build clinical outcomes query params
   const clinicalParams = new URLSearchParams();
   if (filterProgram !== "all") clinicalParams.set("programType", filterProgram);
   if (filterCareManager !== "all") clinicalParams.set("careManagerId", filterCareManager);
-  if (filterLocation !== "all") clinicalParams.set("location", filterLocation);
+  if (filterLocation !== "all") {
+    if (usePracticeFilter) {
+      clinicalParams.set("practiceIdFilter", filterLocation);
+    } else {
+      clinicalParams.set("location", filterLocation);
+    }
+  }
   if (filterDateFrom) clinicalParams.set("dateFrom", filterDateFrom);
   if (filterDateTo) clinicalParams.set("dateTo", filterDateTo);
   const clinicalApiUrl = `/api/clinical/population-health-clinical${clinicalParams.toString() ? "?" + clinicalParams.toString() : ""}`;
@@ -202,7 +213,9 @@ export default function PopulationHealth({
   const filteredRiskPatients = data.topRiskPatients.filter(p => {
     if (filterProgram !== "all" && !p.programTypes.includes(filterProgram)) return false;
     if (filterCareManager !== "all" && String(p.careManagerId) !== filterCareManager) return false;
-    if (filterLocation !== "all" && p.location !== filterLocation) return false;
+    // In practice-filter mode filterLocation is a practice ID — the API already scopes the data;
+    // skip the in-memory location string comparison to avoid incorrect exclusions
+    if (!usePracticeFilter && filterLocation !== "all" && p.location !== filterLocation) return false;
     return true;
   });
 
@@ -263,9 +276,14 @@ export default function PopulationHealth({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Clinics</SelectItem>
-                  {(clinicalData?.availableLocations ?? []).map(loc => (
-                    <SelectItem key={loc} value={loc}>{loc}</SelectItem>
-                  ))}
+                  {usePracticeFilter
+                    ? (clinicalData?.availablePractices ?? []).map(p => (
+                        <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>
+                      ))
+                    : (clinicalData?.availableLocations ?? []).map(loc => (
+                        <SelectItem key={loc} value={loc}>{loc}</SelectItem>
+                      ))
+                  }
                 </SelectContent>
               </Select>
             </div>
