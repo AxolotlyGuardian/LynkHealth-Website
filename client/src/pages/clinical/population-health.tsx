@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { adminFetch } from "@/lib/admin-auth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -130,6 +130,8 @@ export default function PopulationHealth({
   const [filterLocation, setFilterLocation] = useState<string>("all");
   const [filterDateFrom, setFilterDateFrom] = useState<string>("");
   const [filterDateTo, setFilterDateTo] = useState<string>("");
+  // True once we learn from the API that we're in all-practice (admin) context
+  const [usePracticeFilter, setUsePracticeFilter] = useState(false);
 
   const hasFilters = filterProgram !== "all" || filterCareManager !== "all" || filterLocation !== "all" || filterDateFrom || filterDateTo;
 
@@ -150,10 +152,6 @@ export default function PopulationHealth({
     },
   });
 
-  // Determine if the location filter is a practice-level filter (admin all-practice context)
-  // vs a department-level filter (single-practice context)
-  const usePracticeFilter = (clinicalData?.availablePractices?.length ?? 0) > 0;
-
   // Build clinical outcomes query params
   const clinicalParams = new URLSearchParams();
   if (filterProgram !== "all") clinicalParams.set("programType", filterProgram);
@@ -170,13 +168,20 @@ export default function PopulationHealth({
   const clinicalApiUrl = `/api/clinical/population-health-clinical${clinicalParams.toString() ? "?" + clinicalParams.toString() : ""}`;
 
   const { data: clinicalData, isLoading: clinicalLoading } = useQuery<ClinicalOutcomeData>({
-    queryKey: ["/api/clinical/population-health-clinical", filterProgram, filterCareManager, filterLocation, filterDateFrom, filterDateTo],
+    queryKey: ["/api/clinical/population-health-clinical", filterProgram, filterCareManager, filterLocation, filterDateFrom, filterDateTo, usePracticeFilter],
     queryFn: async () => {
       const res = await adminFetch(clinicalApiUrl);
       if (!res.ok) throw new Error(await res.text());
       return res.json();
     },
   });
+
+  // Once we receive availablePractices from the API, switch to practice-filter mode
+  useEffect(() => {
+    if ((clinicalData?.availablePractices?.length ?? 0) > 0) {
+      setUsePracticeFilter(true);
+    }
+  }, [clinicalData]);
 
   // Load care managers for filter dropdown (/api/clinical/users returns a raw array)
   const { data: allUsers = [] } = useQuery<AdminUser[]>({
