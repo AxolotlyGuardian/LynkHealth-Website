@@ -1,0 +1,80 @@
+CLINICAL PLATFORM
+Dashboard (/clinical/dashboard)
+KPI Cards: My Active Patients (count), My Enrollments (count), My Pending Tasks (count), Minutes This Month (vs. 1,200 min goal + progress bar)
+Enrollment Breakdown: Total Patients, Avg Programs per Patient, by Program (CCM, RPM, BHI, PCM, TCM, AWV) — count + % of total
+My Tasks: Title, Priority (High/Normal/Low), Due Date, Status
+Upcoming Schedule: Event Title, Type (Call/Visit/Review/Follow-up), Start Time, End Time
+Patient List (/clinical/patients)
+Columns: Patient Name + Phone + Care Manager, MRN, Program badge, Status + reason, Risk Level + score, Engagement score, Minutes this month (color-coded), Completion status, Last Contact date, Enrolled date
+TCM Column (conditional): Episode Day, 2-day contact status, 7-day countdown
+Filters: Search by name/MRN, Program Type, Status, Completion Status
+Patient Chart (/clinical/patients/:id)
+Header strip: Avatar, Name, Age, Gender, DOB, MRN, Risk Level, Condition count, Medication count, Program count, Consent Status
+
+Tab	Data Points
+Overview	Phone, Email, Emergency Contact Name + Phone, Address, DOB, Gender, MRN, Primary Provider, Risk Level, Risk Score, Engagement Score, Consent Status, Clinical Notes
+Conditions	ICD-10 Code, Description, Status, Onset Date, Primary flag
+Medications	Drug Name, Dosage, Frequency, Route, Status, Prescriber
+Vitals	Date/Time, BP (Systolic/Diastolic), Heart Rate, Temp, O2 Sat, Weight, BMI, Glucose
+Care Plan	Goals, Interventions, Barriers, Plan Expiration Date
+Procedures	Code, Description, Date
+Immunizations	Vaccine Type, Date, Lot Number, Site
+Lab Results	Test Name, Value, Units, Reference Range, Date
+Screenings	Tool (PHQ-9, GAD-7), Score, Interpretation
+Referrals	Specialty, Provider, Status, Referral Date
+RPM	Device Type, Reading History, Alert Thresholds
+Worklists (/clinical/worklists)
+Same columns as Patient List, filtered by program (CCM, PCM, BHI, etc.)
+Additional focus: Minutes Logged vs. 20-min monthly threshold
+Calls (/clinical/calls)
+Stats Row: Total Calls, Reached count, Total Duration, Reach Rate (%)
+Call Log: Patient Name, Date & Time, Contact Type (Patient/Caregiver/Provider/Pharmacy), Program, Duration, Outcome (Reached/No Answer/Voicemail/Callback Requested), Notes
+Schedule (/clinical/schedule)
+Views: Week (7-day grid), Month (calendar grid)
+Event Fields: Title, Type (Call/Follow-up/Assessment/PTO/Clinic Day/etc.), Start & End Time, Duration, Patient Name + MRN + Phone + Clinic, Source (Local or ThoroughCare sync), Status (Scheduled/Completed/Cancelled/Locked)
+Analytics (/clinical/analytics)
+Overview Tab
+
+KPIs: Total Patients (Active/Total), Avg Risk Score, Avg Engagement Score, Churn Risk count
+Care Quality: Consent Rate, SDOH Screening Rate, Goal Completion Rate
+Charts: Status Distribution (pie), Program Mix (bar), Risk Distribution (bar), Care Time Trend (line)
+Staff Table: Name, Minutes Logged, Session Count, Tasks Completed, Efficiency (%)
+Billing Report Tab
+
+Summary: Total Billable Patients, Projected Revenue, MoM Revenue Change (%), Prev Month Revenue
+CPT Table: Code, Description, Program, Patient Count, Projected Revenue, MoM Change
+Patient Detail: Name, MRN, Programs, Minutes Logged, CPT Code, Projected Revenue
+ADMIN
+Admin Dashboard (/admin/dashboard)
+Patient Roster Table: Patient Name, DOB, Gender, MRN, Care Manager, Source (AthenaOne/ThoroughCare/Manual)
+Status Tabs: All, Active, Not Enrolled, Patient Hold, Inactive (with reasons: Financial, Not Interested, Graduated, etc.)
+Filters: Location/Department dropdown, Search by name or MRN
+Sync Logs: ThoroughCare / AthenaOne integration status
+Admin Reports (/admin/reports)
+
+Section	Data Points
+Revenue Summary	Gross Collections, MoM Change ($+%), Practice Share, YTD Revenue, 6-month trend chart (CCM/RPM/BHI/Other), CPT Breakdown table, Denial count + rate, Upcoming Opportunity $
+Enrollment Pipeline	Total Active, Total Eligible Not Enrolled, Conversion Rate, Revenue Gap, Enrollment by Program table, Funnel chart (Eligible → Consent → Active)
+RPM Compliance	On Track / At Risk / Non-Compliant counts, Revenue At Risk $, Billing Month Progress, At-Risk patient table (Name, Days Transmitted, Projected Days, Status, Revenue at Risk)
+Clinical Outcomes	Avg Risk Score, High Risk Patient count/%, Goal Attainment %, Hypertension Control % (BP < 140/90), Diabetes Management count, Risk Distribution bar
+PATIENT PORTAL
+Portal Login (/portal/login)
+Medical Record Number (MRN)
+Date of Birth
+Portal Dashboard (/portal/dashboard)
+Header: Patient Name, Welcome message
+Cards: Care Time This Month (minutes vs. goal + progress bar), Active Programs + status, Goals Progress (Active vs. Achieved)
+Care Goals: Goal Description, Target Date, Status (Active/In Progress/Met/Ongoing)
+Messages: Author Name, Timestamp, Message Content, Pinned status
+Recent Activity: Date, Program Type, Activity Type, Duration (minutes)
+AUTH / LOGIN PAGES
+Admin Login
+Email, Password
+(If password change required) New Password, Confirm Password — with requirements: 12+ chars, upper, lower, number, special character
+MFA Setup
+QR Code (for authenticator app), 6-digit verification code, Backup codes (8-character)
+MFA Verify
+"Signing in as" email display, 6-digit TOTP input, Backup code alternative input
+Password Reset
+Forgot Password: Email input
+Reset Password: New Password, Confirm Password, Requirements checklist

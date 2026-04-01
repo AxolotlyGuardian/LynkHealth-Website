@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+
+<html lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Vitalis Patient Portal - Elena Rodriguez</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@200;300;400;500;600;700;800&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            colors: {
+              "primary-container": "#0070eb",
+              "inverse-on-surface": "#eff1f3",
+              "inverse-primary": "#adc6ff",
+              "surface": "#f7f9fb",
+              "tertiary-container": "#c64f00",
+              "secondary-container": "#6063ee",
+              "on-surface-variant": "#414755",
+              "on-tertiary": "#ffffff",
+              "on-tertiary-fixed": "#351000",
+              "surface-container": "#eceef0",
+              "on-secondary-fixed-variant": "#2f2ebe",
+              "tertiary": "#9e3d00",
+              "on-tertiary-container": "#fffbff",
+              "outline-variant": "#c1c6d7",
+              "surface-container-high": "#e6e8ea",
+              "inverse-surface": "#2d3133",
+              "primary-fixed": "#d8e2ff",
+              "on-primary": "#ffffff",
+              "secondary-fixed-dim": "#c0c1ff",
+              "surface-container-lowest": "#ffffff",
+              "secondary-fixed": "#e1e0ff",
+              "on-primary-container": "#fefcff",
+              "on-primary-fixed-variant": "#004493",
+              "on-background": "#191c1e",
+              "surface-variant": "#e0e3e5",
+              "error-container": "#ffdad6",
+              "outline": "#717786",
+              "on-primary-fixed": "#001a41",
+              "surface-tint": "#005bc1",
+              "primary-fixed-dim": "#adc6ff",
+              "secondary": "#4648d4",
+              "on-secondary-fixed": "#07006c",
+              "on-error-container": "#93000a",
+              "surface-container-low": "#f2f4f6",
+              "on-tertiary-fixed-variant": "#7c2e00",
+              "error": "#ba1a1a",
+              "surface-container-highest": "#e0e3e5",
+              "on-error": "#ffffff",
+              "primary": "#0058bc",
+              "on-secondary-container": "#fffbff",
+              "tertiary-fixed": "#ffdbcc",
+              "surface-dim": "#d8dadc",
+              "tertiary-fixed-dim": "#ffb595",
+              "on-surface": "#191c1e",
+              "surface-bright": "#f7f9fb",
+              "background": "#f7f9fb",
+              "on-secondary": "#ffffff"
+            },
+            fontFamily: {
+              "headline": ["Manrope"],
+              "body": ["Manrope"],
+              "label": ["Manrope"]
+            },
+            borderRadius: {"DEFAULT": "1rem", "lg": "2rem", "xl": "3rem", "full": "9999px"},
+          },
+        },
+      }
+    </script>
+<style>
+      body { font-family: 'Manrope', sans-serif; }
+      .material-symbols-outlined {
+        font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      }
+      .glass-card {
+        background: rgba(255, 255, 255, 0.7);
+        backdrop-filter: blur(20px);
+        box-shadow: 0 4px 30px rgba(0, 0, 0, 0.05);
+        border: 1px solid rgba(255, 255, 255, 0.4);
+      }
+      .inner-glow {
+        box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.4);
+      }
+    </style>
+</head>
+<body class="bg-surface text-on-surface selection:bg-primary/20">
+<!-- TopNavBar -->
+<nav class="fixed top-0 w-full z-50 bg-white/70 backdrop-blur-xl flex justify-between items-center px-8 h-16 w-full shadow-[0_4px_30px_rgba(0,0,0,0.05)]">
+<div class="flex items-center gap-8">
+<span class="text-xl font-bold tracking-tighter text-blue-700">Vitalis</span>
+<div class="hidden md:flex gap-6 items-center">
+<a class="text-slate-500 hover:text-blue-500 transition-colors font-medium text-sm" href="#">Dashboard</a>
+<a class="text-blue-700 font-semibold border-b-2 border-blue-600 transition-colors text-sm" href="#">Patients</a>
+<a class="text-slate-500 hover:text-blue-500 transition-colors font-medium text-sm" href="#">Analytics</a>
+<a class="text-slate-500 hover:text-blue-500 transition-colors font-medium text-sm" href="#">Schedule</a>
+</div>
+</div>
+<div class="flex items-center gap-4">
+<button class="p-2 rounded-full hover:bg-slate-100/50 transition-all">
+<span class="material-symbols-outlined text-on-surface-variant">notifications</span>
+</button>
+<button class="p-2 rounded-full hover:bg-slate-100/50 transition-all">
+<span class="material-symbols-outlined text-on-surface-variant">settings</span>
+</button>
+<div class="h-8 w-8 rounded-full overflow-hidden ml-2 ring-2 ring-primary/10">
+<img class="w-full h-full object-cover" data-alt="Professional portrait of a female Chief Medical Officer in a clinical setting with soft natural lighting" src="https://lh3.googleusercontent.com/aida-public/AB6AXuC-sh-WJSw8-Uu2pO679Bmn01qkhQ6Tk4jGiCH6E7rr-EDW2dwMhUPhFM4T7ceTz--eISXI2wMh29b25LA4KVcl-VHPd9ud5T8Tc66eaZXkRhJxTiDJGIhmt2vuxbl81SmNL_yK4kFICqkU0rQMXm81gePmuRN92mzAaYdCnKc7oSacuqgE8SZybstx0wGv4iYSkktQQazkKmFepv6HcG_Z3jyZsvw8UTgrFdqvk5fnEGxJO7aEAYoqT2EeRgBVYBSdoaAi3n_KRddZ"/>
+</div>
+</div>
+</nav>
+<!-- SideNavBar -->
+<aside class="fixed left-0 top-0 h-full w-64 z-40 bg-slate-50/50 backdrop-blur-lg flex flex-col pt-20 pb-8 px-4 space-y-2 hidden lg:flex">
+<div class="px-4 mb-6">
+<h1 class="text-lg font-black text-slate-900">Vitalis Health</h1>
+<p class="text-xs text-on-surface-variant/70 uppercase tracking-widest font-bold">Clinical Portal</p>
+</div>
+<nav class="flex-1 space-y-1">
+<a class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-500 hover:bg-white/80 transition-all rounded-xl" href="#">
+<span class="material-symbols-outlined">dashboard</span>
+<span class="text-sm font-medium">Dashboard</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-3 bg-white text-blue-700 rounded-xl shadow-sm font-bold transition-all" href="#">
+<span class="material-symbols-outlined">group</span>
+<span class="text-sm">Patients</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-500 hover:bg-white/80 transition-all rounded-xl" href="#">
+<span class="material-symbols-outlined">insights</span>
+<span class="text-sm font-medium">Analytics</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-500 hover:bg-white/80 transition-all rounded-xl" href="#">
+<span class="material-symbols-outlined">biotech</span>
+<span class="text-sm font-medium">Labs</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-3 text-slate-500 hover:text-blue-500 hover:bg-white/80 transition-all rounded-xl" href="#">
+<span class="material-symbols-outlined">calendar_today</span>
+<span class="text-sm font-medium">Schedule</span>
+</a>
+</nav>
+<div class="mt-auto pt-6 space-y-1">
+<button class="w-full bg-gradient-to-br from-primary to-primary-container text-white rounded-xl py-3 px-4 flex items-center justify-center gap-2 font-bold shadow-lg shadow-primary/20 active:scale-95 transition-all mb-4">
+<span class="material-symbols-outlined text-sm">add</span>
+<span class="text-sm">New Patient Record</span>
+</button>
+<a class="flex items-center gap-3 px-4 py-2 text-slate-500 hover:text-blue-500 transition-all" href="#">
+<span class="material-symbols-outlined text-xl">help</span>
+<span class="text-sm font-medium">Support</span>
+</a>
+<a class="flex items-center gap-3 px-4 py-2 text-slate-500 hover:text-blue-500 transition-all" href="#">
+<span class="material-symbols-outlined text-xl">history</span>
+<span class="text-sm font-medium">Archive</span>
+</a>
+</div>
+</aside>
+<!-- Main Content Area -->
+<main class="lg:pl-64 pt-16 min-h-screen bg-surface">
+<div class="p-8 max-w-[1600px] mx-auto">
+<!-- Patient Header Strip -->
+<header class="glass-card inner-glow rounded-lg p-6 mb-8 flex flex-wrap items-center justify-between gap-6">
+<div class="flex items-center gap-6">
+<div class="relative">
+<img class="w-20 h-20 rounded-full object-cover ring-4 ring-white shadow-md" data-alt="Detailed portrait of an elderly Latina woman with a kind expression, wearing a soft cream sweater, cinematic soft lighting" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCPyqygslLBfukR8SqjBu8Xe5UyNVioe-T7AAuWiuuO4K1Gv3sS4UYjmtBz27EdV9dnKtjvJCZDS4XOl_znE6Yu_R2o4JTRA7Z6PVLoqhFJImKtVk-E8h6GXlNzJ8IeiI8gBfJeTb8lB7Sz05y-rUz34yoGJO5sk7lywc2JcYVg3T_Gn5UMXb2-Uo3Y53bZ0h4YOB1csqIczmbMvQj4pIHKH1uK7o974NdJB8ZYRGz8e0c-EQ6_mkONR_F6QyN9aa9_zuG-kJV_JkWC"/>
+<div class="absolute bottom-0 right-0 w-6 h-6 bg-green-500 border-4 border-white rounded-full"></div>
+</div>
+<div>
+<h2 class="text-2xl font-extrabold text-on-surface tracking-tight">Elena Rodriguez</h2>
+<div class="flex items-center gap-4 mt-1">
+<span class="text-on-surface-variant font-medium text-sm">Age: <span class="text-on-surface">68</span></span>
+<span class="w-1.5 h-1.5 rounded-full bg-outline-variant"></span>
+<span class="text-on-surface-variant font-medium text-sm">MRN: <span class="text-on-surface font-mono">#9283-X</span></span>
+</div>
+</div>
+</div>
+<div class="flex flex-wrap gap-4 items-center">
+<div class="px-6 py-2 bg-error-container/30 border border-error/10 rounded-full flex items-center gap-2">
+<span class="w-2.5 h-2.5 rounded-full bg-error animate-pulse"></span>
+<span class="text-error font-bold text-sm tracking-tight">High Risk Level</span>
+</div>
+<div class="flex gap-2">
+<button class="p-3 bg-surface-container-high rounded-full hover:bg-surface-variant transition-all text-primary">
+<span class="material-symbols-outlined">edit</span>
+</button>
+<button class="p-3 bg-surface-container-high rounded-full hover:bg-surface-variant transition-all text-primary">
+<span class="material-symbols-outlined">share</span>
+</button>
+<button class="bg-primary text-white px-6 py-3 rounded-full font-bold flex items-center gap-2 shadow-lg shadow-primary/10 active:scale-95 transition-all">
+<span class="material-symbols-outlined">medical_services</span>
+                            Start Consultation
+                        </button>
+</div>
+</div>
+</header>
+<div class="grid grid-cols-1 xl:grid-cols-12 gap-8">
+<!-- Left Content: Medical Data (8 cols) -->
+<div class="xl:col-span-8 space-y-8">
+<!-- Vitals Bento Grid -->
+<div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+<!-- Heart Rate -->
+<div class="glass-card p-6 rounded-lg relative overflow-hidden group">
+<div class="flex justify-between items-start mb-4">
+<span class="text-on-surface-variant font-bold text-xs uppercase tracking-widest">Heart Rate</span>
+<span class="material-symbols-outlined text-primary" data-weight="fill">favorite</span>
+</div>
+<div class="flex items-baseline gap-2">
+<span class="text-4xl font-black text-on-surface">78</span>
+<span class="text-on-surface-variant font-medium">bpm</span>
+</div>
+<div class="mt-4 flex items-center gap-2">
+<span class="text-green-600 text-xs font-bold flex items-center">
+<span class="material-symbols-outlined text-xs">trending_down</span> 2%
+                                </span>
+<span class="text-on-surface-variant/40 text-xs font-medium">from last check</span>
+</div>
+<div class="absolute bottom-0 left-0 w-full h-1 bg-primary/20"></div>
+</div>
+<!-- SPO2 -->
+<div class="glass-card p-6 rounded-lg relative overflow-hidden">
+<div class="flex justify-between items-start mb-4">
+<span class="text-on-surface-variant font-bold text-xs uppercase tracking-widest">SPO2</span>
+<span class="material-symbols-outlined text-secondary" data-weight="fill">air</span>
+</div>
+<div class="flex items-baseline gap-2">
+<span class="text-4xl font-black text-on-surface">98</span>
+<span class="text-on-surface-variant font-medium">%</span>
+</div>
+<div class="mt-4 flex items-center gap-2">
+<span class="text-green-600 text-xs font-bold flex items-center">
+<span class="material-symbols-outlined text-xs">check_circle</span> Stable
+                                </span>
+</div>
+<div class="absolute bottom-0 left-0 w-full h-1 bg-secondary/20"></div>
+</div>
+<!-- Respiration -->
+<div class="glass-card p-6 rounded-lg relative overflow-hidden">
+<div class="flex justify-between items-start mb-4">
+<span class="text-on-surface-variant font-bold text-xs uppercase tracking-widest">Respiration</span>
+<span class="material-symbols-outlined text-tertiary" data-weight="fill">vital_signs</span>
+</div>
+<div class="flex items-baseline gap-2">
+<span class="text-4xl font-black text-on-surface">16</span>
+<span class="text-on-surface-variant font-medium">rpm</span>
+</div>
+<div class="mt-4 flex items-center gap-2">
+<span class="text-on-surface-variant/60 text-xs font-medium">Within normal range</span>
+</div>
+<div class="absolute bottom-0 left-0 w-full h-1 bg-tertiary/20"></div>
+</div>
+</div>
+<!-- Active Medications Section -->
+<section>
+<div class="flex items-center justify-between mb-4 px-2">
+<h3 class="text-xl font-bold tracking-tight">Active Medications</h3>
+<button class="text-primary font-bold text-sm flex items-center gap-1 hover:underline">
+<span class="material-symbols-outlined text-sm">add</span> Add New
+                            </button>
+</div>
+<div class="space-y-3">
+<!-- Med 1 -->
+<div class="bg-white p-6 rounded-lg shadow-sm flex items-center justify-between group hover:shadow-md transition-all">
+<div class="flex items-center gap-5">
+<div class="w-12 h-12 bg-primary/10 rounded-full flex items-center justify-center text-primary">
+<span class="material-symbols-outlined">pill</span>
+</div>
+<div>
+<h4 class="font-bold text-on-surface">Lisinopril</h4>
+<p class="text-sm text-on-surface-variant">10mg Oral Tablet • Once Daily</p>
+</div>
+</div>
+<div class="text-right flex items-center gap-6">
+<div class="hidden md:block">
+<p class="text-xs font-bold text-on-surface-variant uppercase tracking-tighter">Last Refill</p>
+<p class="text-sm font-medium">Oct 12, 2023</p>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant/40 group-hover:text-primary transition-colors cursor-pointer">more_vert</span>
+</div>
+</div>
+<!-- Med 2 -->
+<div class="bg-white p-6 rounded-lg shadow-sm flex items-center justify-between group hover:shadow-md transition-all">
+<div class="flex items-center gap-5">
+<div class="w-12 h-12 bg-secondary/10 rounded-full flex items-center justify-center text-secondary">
+<span class="material-symbols-outlined">medication</span>
+</div>
+<div>
+<h4 class="font-bold text-on-surface">Metformin</h4>
+<p class="text-sm text-on-surface-variant">500mg ER Tablet • Twice Daily</p>
+</div>
+</div>
+<div class="text-right flex items-center gap-6">
+<div class="hidden md:block">
+<p class="text-xs font-bold text-on-surface-variant uppercase tracking-tighter">Last Refill</p>
+<p class="text-sm font-medium">Sep 28, 2023</p>
+</div>
+<span class="material-symbols-outlined text-on-surface-variant/40 group-hover:text-primary transition-colors cursor-pointer">more_vert</span>
+</div>
+</div>
+</div>
+</section>
+<!-- Care Plan Goals Section -->
+<section>
+<div class="flex items-center justify-between mb-4 px-2">
+<h3 class="text-xl font-bold tracking-tight">Care Plan Goals</h3>
+<span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-xs font-bold">2 Goals in Progress</span>
+</div>
+<div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+<!-- Goal 1 -->
+<div class="glass-card p-6 rounded-lg border-l-4 border-l-primary relative">
+<div class="flex justify-between items-center mb-4">
+<h4 class="font-bold text-on-surface">HbA1c Reduction</h4>
+<span class="text-xs font-bold bg-primary-container/10 text-primary px-2 py-1 rounded">Target: 6.5%</span>
+</div>
+<div class="relative w-full h-2 bg-surface-container-high rounded-full overflow-hidden mb-3">
+<div class="absolute left-0 top-0 h-full bg-primary rounded-full" style="width: 75%"></div>
+</div>
+<p class="text-sm text-on-surface-variant leading-relaxed">Current trend shows steady improvement. Patient is adhering to insulin regimen.</p>
+</div>
+<!-- Goal 2 -->
+<div class="glass-card p-6 rounded-lg border-l-4 border-l-secondary relative">
+<div class="flex justify-between items-center mb-4">
+<h4 class="font-bold text-on-surface">Weight Management</h4>
+<span class="text-xs font-bold bg-secondary-container/10 text-secondary px-2 py-1 rounded">Target: -10 lbs</span>
+</div>
+<div class="relative w-full h-2 bg-surface-container-high rounded-full overflow-hidden mb-3">
+<div class="absolute left-0 top-0 h-full bg-secondary rounded-full" style="width: 40%"></div>
+</div>
+<p class="text-sm text-on-surface-variant leading-relaxed">Activity levels increased by 15% this month. Focusing on low-sodium intake.</p>
+</div>
+</div>
+</section>
+<!-- Clinical Notes / Insights -->
+<section class="glass-card rounded-lg overflow-hidden">
+<div class="px-6 py-4 bg-surface-container-low flex justify-between items-center">
+<h3 class="font-bold text-on-surface flex items-center gap-2">
+<span class="material-symbols-outlined text-primary">description</span>
+                                Primary Diagnostic Summary
+                            </h3>
+<button class="text-primary text-sm font-bold">View History</button>
+</div>
+<div class="p-8">
+<div class="flex gap-6">
+<div class="w-1 bg-secondary-container rounded-full shrink-0"></div>
+<div class="space-y-4">
+<p class="text-on-surface leading-relaxed font-medium">
+                                        Patient presents with persistent Type 2 Diabetes symptoms. Recent lab results indicate elevated HbA1c, however, adherence to Metformin has improved over the last 30 days. No reported side effects from Lisinopril for hypertension management.
+                                    </p>
+<div class="flex flex-wrap gap-2">
+<span class="px-3 py-1 bg-surface-container-highest rounded-full text-xs font-bold text-on-surface-variant">Type 2 Diabetes</span>
+<span class="px-3 py-1 bg-surface-container-highest rounded-full text-xs font-bold text-on-surface-variant">Hypertension</span>
+<span class="px-3 py-1 bg-surface-container-highest rounded-full text-xs font-bold text-on-surface-variant">Chronic Kidney Disease Stage 2</span>
+</div>
+<div class="pt-4 flex items-center gap-3">
+<img class="w-8 h-8 rounded-full" data-alt="Portrait of a young male doctor with stethoscope, bright clinical background, soft focus" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDN-s5vEWCHDr0OPJHrFS0tZPPcj10VhKJ5Kdbzesog8O8hlXRof403BlU73PVmNJCwdNEF48rWlXsxWRJYp56LGVBq0Ic8mxpn9IIoJSfD3IrXIsnu8ssEapDi5FfbmD5rR3-iupc-Jidp-k9QPiP_fhsSQW_lHlnBDufh2f-yBF7JlgDmZB5JvVA69YRZAvkyWfapllIKY96GZRxgf0_b6ZU1k5dbCQYzPn4_uSRG2-ddWwYoYbtmELxIs3Po2EWpe4XeidV_72qQ"/>
+<div class="text-xs">
+<p class="font-bold text-on-surface">Dr. Julian Vance, MD</p>
+<p class="text-on-surface-variant">Endocrinology • Last updated 2 days ago</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+</section>
+</div>
+<!-- Right Content: Unified Clinical History (4 cols) -->
+<div class="xl:col-span-4">
+<div class="glass-card rounded-lg flex flex-col h-[calc(100vh-12rem)] sticky top-24">
+<div class="p-6 border-b border-surface-container-high shrink-0">
+<h3 class="text-xl font-extrabold tracking-tight flex items-center gap-2">
+<span class="material-symbols-outlined text-primary">history_edu</span>
+                                Clinical History
+                            </h3>
+<div class="mt-4 relative">
+<span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant/40 text-sm">search</span>
+<input class="w-full bg-surface-container-low border-none rounded-full py-2 pl-10 pr-4 text-sm focus:ring-2 focus:ring-primary/20 transition-all" placeholder="Search interactions..." type="text"/>
+</div>
+</div>
+<!-- Scrollable Feed -->
+<div class="flex-1 overflow-y-auto p-6 space-y-8 scroll-smooth">
+<!-- Day Divider -->
+<div class="relative flex justify-center items-center">
+<div class="absolute inset-0 flex items-center">
+<div class="w-full border-t border-surface-container-high"></div>
+</div>
+<span class="relative px-3 bg-white text-[10px] font-black uppercase tracking-widest text-on-surface-variant/50">Today</span>
+</div>
+<!-- Entry 1: Lab Result -->
+<div class="flex gap-4">
+<div class="shrink-0 w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-primary">
+<span class="material-symbols-outlined">lab_research</span>
+</div>
+<div class="space-y-2">
+<div class="flex items-center justify-between gap-2">
+<p class="text-sm font-bold text-on-surface">Lab Results Uploaded</p>
+<span class="text-[10px] font-medium text-on-surface-variant/60">10:42 AM</span>
+</div>
+<div class="bg-surface-container-low p-3 rounded-lg rounded-tl-none border border-white/50">
+<p class="text-xs text-on-surface-variant font-medium">Metabolic Panel results are now available. LDL cholesterol levels show a 5% decrease.</p>
+<button class="mt-2 text-primary text-[10px] font-bold flex items-center gap-1">
+<span class="material-symbols-outlined text-[12px]">download</span> Download PDF
+                                        </button>
+</div>
+</div>
+</div>
+<!-- Entry 2: Consultation -->
+<div class="flex gap-4">
+<div class="shrink-0 w-10 h-10 rounded-full bg-orange-100 flex items-center justify-center text-orange-600">
+<span class="material-symbols-outlined">video_call</span>
+</div>
+<div class="space-y-2">
+<div class="flex items-center justify-between gap-2">
+<p class="text-sm font-bold text-on-surface">Telehealth Session</p>
+<span class="text-[10px] font-medium text-on-surface-variant/60">Yesterday</span>
+</div>
+<div class="bg-surface-container-low p-3 rounded-lg rounded-tl-none border border-white/50">
+<p class="text-xs text-on-surface-variant font-medium leading-relaxed">
+                                            Follow-up with Dr. Aris. Discussed fatigue symptoms. Dosage adjustment for Lisinopril considered for next cycle.
+                                        </p>
+</div>
+</div>
+</div>
+<!-- Day Divider -->
+<div class="relative flex justify-center items-center">
+<div class="absolute inset-0 flex items-center">
+<div class="w-full border-t border-surface-container-high"></div>
+</div>
+<span class="relative px-3 bg-white text-[10px] font-black uppercase tracking-widest text-on-surface-variant/50">Oct 24</span>
+</div>
+<!-- Entry 3: Prescription -->
+<div class="flex gap-4">
+<div class="shrink-0 w-10 h-10 rounded-full bg-green-100 flex items-center justify-center text-green-600">
+<span class="material-symbols-outlined">medication</span>
+</div>
+<div class="space-y-2">
+<div class="flex items-center justify-between gap-2">
+<p class="text-sm font-bold text-on-surface">Prescription Refilled</p>
+<span class="text-[10px] font-medium text-on-surface-variant/60">Oct 24, 09:15 AM</span>
+</div>
+<div class="bg-surface-container-low p-3 rounded-lg rounded-tl-none border border-white/50">
+<p class="text-xs text-on-surface-variant font-medium">Metformin (500mg) refilled by HealthFirst Pharmacy.</p>
+</div>
+</div>
+</div>
+<!-- Entry 4: Nurse Note -->
+<div class="flex gap-4">
+<div class="shrink-0 w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-slate-600">
+<span class="material-symbols-outlined">edit_note</span>
+</div>
+<div class="space-y-2 flex-1">
+<div class="flex items-center justify-between gap-2">
+<p class="text-sm font-bold text-on-surface">Nursing Note</p>
+<span class="text-[10px] font-medium text-on-surface-variant/60">Oct 22, 02:30 PM</span>
+</div>
+<div class="bg-primary/5 p-3 rounded-lg rounded-tl-none border border-primary/10">
+<p class="text-xs text-primary font-medium leading-relaxed italic">
+                                            "Patient reported mild dizziness in the morning. Encouraged increased fluid intake and light walking."
+                                        </p>
+<p class="text-[10px] text-primary/60 font-bold mt-2">— Nurse Sarah K.</p>
+</div>
+</div>
+</div>
+</div>
+<!-- History Footer Input -->
+<div class="p-4 border-t border-surface-container-high bg-surface-container-low/30">
+<div class="flex items-center gap-3">
+<button class="p-2 text-on-surface-variant/60 hover:text-primary transition-colors">
+<span class="material-symbols-outlined">attach_file</span>
+</button>
+<input class="flex-1 bg-white border border-outline-variant/30 rounded-full px-4 py-2 text-sm focus:ring-2 focus:ring-primary/10 outline-none" placeholder="Add clinical note..." type="text"/>
+<button class="w-10 h-10 rounded-full bg-primary text-white flex items-center justify-center shadow-md active:scale-90 transition-all">
+<span class="material-symbols-outlined text-sm">send</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+</main>
+<!-- Bottom Nav for Mobile -->
+<nav class="md:hidden fixed bottom-0 left-0 w-full bg-white/90 backdrop-blur-xl border-t border-surface-container-high h-16 flex items-center justify-around px-4 z-50">
+<button class="flex flex-col items-center gap-1 text-on-surface-variant">
+<span class="material-symbols-outlined">dashboard</span>
+<span class="text-[10px] font-bold">Home</span>
+</button>
+<button class="flex flex-col items-center gap-1 text-primary">
+<span class="material-symbols-outlined">group</span>
+<span class="text-[10px] font-bold">Patients</span>
+</button>
+<button class="flex flex-col items-center gap-1 text-on-surface-variant">
+<span class="material-symbols-outlined">insights</span>
+<span class="text-[10px] font-bold">Analytics</span>
+</button>
+<button class="flex flex-col items-center gap-1 text-on-surface-variant">
+<span class="material-symbols-outlined">calendar_today</span>
+<span class="text-[10px] font-bold">Schedule</span>
+</button>
+</nav>
+</body></html>
