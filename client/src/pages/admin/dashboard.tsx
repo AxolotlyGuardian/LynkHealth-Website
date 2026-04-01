@@ -4907,31 +4907,58 @@ function RevenueReport({ selectedMonth, currentYear, selectedPractice, selectedD
   );
 }
 
-function StaffAndManagersTab({ selectedMonth, currentYear, selectedPractice, selectedDepartment }: { selectedMonth: string; currentYear: number; selectedPractice: string; selectedDepartment: string }) {
+function StaffAndManagersTab({ selectedMonth: parentMonth, currentYear, selectedPractice, selectedDepartment }: { selectedMonth: string; currentYear: number; selectedPractice: string; selectedDepartment: string }) {
   const [subTab, setSubTab] = useState<"productivity" | "care-managers">("productivity");
+  const [staffMonth, setStaffMonth] = useState(parentMonth);
+  const [staffYear, setStaffYear] = useState(currentYear);
+
+  const MONTHS_LIST = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+  const MONTH_DISPLAY: Record<string, string> = {
+    JAN:"January", FEB:"February", MAR:"March", APR:"April", MAY:"May", JUN:"June",
+    JUL:"July", AUG:"August", SEP:"September", OCT:"October", NOV:"November", DEC:"December",
+  };
+
   return (
     <div className="space-y-4">
-      <div className="flex gap-1 border-b border-slate-200">
-        {([
-          { id: "productivity" as const, label: "Staff Productivity", icon: Users },
-          { id: "care-managers" as const, label: "Care Manager Performance", icon: UserCheck },
-        ] as const).map(t => (
-          <button
-            key={t.id}
-            onClick={() => setSubTab(t.id)}
-            className={`flex items-center gap-1.5 px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
-              subTab === t.id
-                ? "border-blue-600 text-blue-600"
-                : "border-transparent text-slate-500 hover:text-slate-700"
-            }`}
+      <div className="flex items-center gap-2">
+        <div className="flex gap-1 border-b border-slate-200 flex-1">
+          {([
+            { id: "productivity" as const, label: "Staff Productivity", icon: Users },
+            { id: "care-managers" as const, label: "Care Manager Performance", icon: UserCheck },
+          ] as const).map(t => (
+            <button
+              key={t.id}
+              onClick={() => setSubTab(t.id)}
+              className={`flex items-center gap-1.5 px-4 py-2 text-sm font-medium border-b-2 -mb-px transition-colors ${
+                subTab === t.id
+                  ? "border-blue-600 text-blue-600"
+                  : "border-transparent text-slate-500 hover:text-slate-700"
+              }`}
+            >
+              <t.icon className="w-4 h-4" />
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <div className="flex gap-2 items-center pb-1">
+          <select
+            className="border rounded px-2.5 py-1.5 text-sm bg-white"
+            value={staffMonth}
+            onChange={(e) => setStaffMonth(e.target.value)}
           >
-            <t.icon className="w-4 h-4" />
-            {t.label}
-          </button>
-        ))}
+            {MONTHS_LIST.map(m => <option key={m} value={m}>{MONTH_DISPLAY[m]}</option>)}
+          </select>
+          <select
+            className="border rounded px-2.5 py-1.5 text-sm bg-white"
+            value={staffYear}
+            onChange={(e) => setStaffYear(parseInt(e.target.value))}
+          >
+            {[2024, 2025, 2026].map(y => <option key={y} value={y}>{y}</option>)}
+          </select>
+        </div>
       </div>
-      {subTab === "productivity" && <StaffProductivityReport selectedMonth={selectedMonth} currentYear={currentYear} selectedPractice={selectedPractice} selectedDepartment={selectedDepartment} />}
-      {subTab === "care-managers" && <CareManagerPerformanceReport selectedMonth={selectedMonth} selectedPractice={selectedPractice} />}
+      {subTab === "productivity" && <StaffProductivityReport selectedMonth={staffMonth} currentYear={staffYear} selectedPractice={selectedPractice} selectedDepartment={selectedDepartment} />}
+      {subTab === "care-managers" && <CareManagerPerformanceReport selectedMonth={staffMonth} selectedYear={staffYear} selectedPractice={selectedPractice} />}
     </div>
   );
 }
@@ -5572,25 +5599,31 @@ function TimeDistributionReport({ selectedMonth, currentYear, selectedPractice, 
   );
 }
 
-function CareManagerPerformanceReport({ selectedMonth, selectedPractice }: { selectedMonth: string; selectedPractice: string }) {
+function CareManagerPerformanceReport({ selectedMonth, selectedYear, selectedPractice }: { selectedMonth: string; selectedYear: number; selectedPractice: string }) {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [sortKey, setSortKey] = useState<string>("capturedLynkCents");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [expandedRow, setExpandedRow] = useState<string | null>(null);
 
+  const MONTH_ABBR_TO_NUM: Record<string, string> = {
+    JAN:"01", FEB:"02", MAR:"03", APR:"04", MAY:"05", JUN:"06",
+    JUL:"07", AUG:"08", SEP:"09", OCT:"10", NOV:"11", DEC:"12",
+  };
+
   useEffect(() => {
     const load = async () => {
       setLoading(true);
       try {
         const practiceParam = selectedPractice !== "all" ? `&practiceId=${selectedPractice}` : "";
-        const res = await adminFetch(`/api/admin/analytics/care-managers?month=${selectedMonth}${practiceParam}`);
+        const monthParam = `${selectedYear}-${MONTH_ABBR_TO_NUM[selectedMonth] ?? "01"}`;
+        const res = await adminFetch(`/api/admin/analytics/care-managers?month=${monthParam}${practiceParam}`);
         if (res.ok) setData(await res.json());
       } catch {}
       setLoading(false);
     };
     load();
-  }, [selectedMonth, selectedPractice]);
+  }, [selectedMonth, selectedYear, selectedPractice]);
 
   function getSortVal(cm: any, key: string) {
     if (key === "phScore") return cm.populationHealth?.score ?? 0;
