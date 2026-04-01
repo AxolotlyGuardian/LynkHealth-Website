@@ -18,7 +18,6 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import type { Patient, PatientCondition, PatientMedication, PatientAllergy, PatientVital, PatientInsurance, ProgramEnrollment, CarePlan, TimeLog, SdohAssessment, AcpRecord, SmartGoal, PatientScoreHistory, PatientCoa, PatientNeed } from "@shared/schema";
@@ -1283,11 +1282,174 @@ function TimeLogsTab({ id }: { id: string }) {
   );
 }
 
+// ─── Patient Notes Panel ──────────────────────────────────────────────────────
+
+function PatientNotesPanel({ id }: { id: string }) {
+  const { toast } = useToast();
+  const patientId = parseInt(id);
+  const [message, setMessage] = useState("");
+  const feedRef = useRef<HTMLDivElement>(null);
+
+  const { data: messages = [], isLoading } = useQuery<CareTeamMessage[]>({
+    queryKey: ["/api/clinical/patients", patientId, "messages"],
+    queryFn: () => adminFetch(`/api/clinical/patients/${patientId}/messages`).then(r => r.json()),
+  });
+
+  const postMutation = useMutation({
+    mutationFn: async () => {
+      const res = await adminFetch(`/api/clinical/patients/${patientId}/messages`, {
+        method: "POST",
+        body: JSON.stringify({ message: message.trim(), messageType: "note" }),
+      });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    },
+    onSuccess: () => {
+      setMessage("");
+      queryClient.invalidateQueries({ queryKey: ["/api/clinical/patients", patientId, "messages"] });
+      setTimeout(() => { if (feedRef.current) feedRef.current.scrollTop = feedRef.current.scrollHeight; }, 100);
+    },
+    onError: (err: Error) => toast({ title: "Failed to post note", description: err.message, variant: "destructive" }),
+  });
+
+  function formatNoteTime(dateStr: string) {
+    const d = new Date(dateStr);
+    const now = new Date();
+    const isToday = d.toDateString() === now.toDateString();
+    const isYesterday = new Date(now.getTime() - 86400000).toDateString() === d.toDateString();
+    if (isToday) return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+    if (isYesterday) return "Yesterday";
+    return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  }
+
+  function groupByDate(msgs: CareTeamMessage[]) {
+    const groups: { label: string; items: CareTeamMessage[] }[] = [];
+    let currentLabel = "";
+    for (const msg of [...msgs].reverse()) {
+      const d = new Date(msg.createdAt);
+      const now = new Date();
+      const isToday = d.toDateString() === now.toDateString();
+      const isYesterday = new Date(now.getTime() - 86400000).toDateString() === d.toDateString();
+      const label = isToday ? "Today" : isYesterday ? "Yesterday" : d.toLocaleDateString("en-US", { month: "long", day: "numeric" });
+      if (label !== currentLabel) {
+        groups.push({ label, items: [msg] });
+        currentLabel = label;
+      } else {
+        groups[groups.length - 1].items.push(msg);
+      }
+    }
+    return groups;
+  }
+
+  const noteTypeColors: Record<string, string> = {
+    consult_note: "bg-violet-100 text-violet-700",
+    care_team: "bg-blue-100 text-blue-700",
+    support_social: "bg-green-100 text-green-700",
+    handoff: "bg-teal-100 text-teal-700",
+    alert: "bg-red-100 text-red-700",
+    "follow-up": "bg-amber-100 text-amber-700",
+    note: "bg-slate-100 text-slate-700",
+  };
+
+  const noteTypeIcons: Record<string, typeof MessageSquare> = {
+    consult_note: UserCheck,
+    care_team: MessageSquare,
+    support_social: Heart,
+    alert: AlertTriangle,
+    "follow-up": Clock,
+    handoff: Send,
+    note: MessageSquare,
+  };
+
+  const grouped = groupByDate(messages);
+
+  return (
+    <div className="notes-panel">
+      {/* Panel Header */}
+      <div className="px-5 py-4 border-b border-white/30 shrink-0">
+        <h3 className="section-heading flex items-center gap-2 text-base">
+          <MessageSquare className="w-4.5 h-4.5 text-[#6063ee]" />Patient Notes
+        </h3>
+        <p className="text-xs text-[#414755] mt-0.5">Team communication feed</p>
+      </div>
+
+      {/* Scrollable Feed */}
+      <div ref={feedRef} className="flex-1 overflow-y-auto p-5 space-y-6 scroll-smooth">
+        {isLoading && <div className="text-center py-8 text-[#414755] text-sm">Loading notes…</div>}
+        {!isLoading && messages.length === 0 && (
+          <div className="text-center py-10 text-[#414755]/60 text-sm">
+            <MessageSquare className="w-8 h-8 mx-auto mb-2 opacity-30" />
+            No notes yet. Add the first note below.
+          </div>
+        )}
+        {grouped.map(({ label, items }) => (
+          <div key={label} className="space-y-4">
+            {/* Date divider */}
+            <div className="relative flex items-center justify-center">
+              <div className="absolute inset-0 flex items-center">
+                <div className="w-full border-t border-[#c1c6d7]/40" />
+              </div>
+              <span className="relative px-3 bg-white/60 text-[10px] font-black uppercase tracking-widest text-[#414755]/60 rounded-full">
+                {label}
+              </span>
+            </div>
+            {/* Note entries */}
+            {items.map(msg => {
+              const NoteIcon = noteTypeIcons[msg.messageType] ?? MessageSquare;
+              const colorClass = noteTypeColors[msg.messageType] ?? noteTypeColors.note;
+              return (
+                <div key={msg.id} className="flex gap-3">
+                  <div className={`shrink-0 w-8 h-8 rounded-full flex items-center justify-center ${colorClass}`}>
+                    <NoteIcon className="w-3.5 h-3.5" />
+                  </div>
+                  <div className="flex-1 min-w-0 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-xs font-bold text-[#191c1e]">{msg.authorName}</p>
+                      <span className="text-[10px] font-medium text-[#414755]/60 shrink-0">{formatNoteTime(msg.createdAt)}</span>
+                    </div>
+                    <div className="bg-[#f2f4f6]/80 p-2.5 rounded-xl rounded-tl-sm border border-white/50">
+                      <p className="text-xs text-[#414755] leading-relaxed">{msg.message}</p>
+                    </div>
+                    {msg.isPinned && (
+                      <div className="flex items-center gap-1 text-[10px] text-amber-600">
+                        <Pin className="w-2.5 h-2.5 fill-amber-500" />Pinned
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+
+      {/* Add Note Input */}
+      <div className="p-4 border-t border-white/30 bg-white/20 shrink-0">
+        <div className="flex items-center gap-2">
+          <input
+            className="flex-1 bg-white/70 border border-white/50 rounded-full px-4 py-2 text-sm text-[#191c1e] placeholder:text-[#414755]/50 focus:ring-2 focus:ring-[#6063ee]/20 focus:outline-none transition-all"
+            placeholder="Add note…"
+            value={message}
+            onChange={e => setMessage(e.target.value)}
+            onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && message.trim()) { e.preventDefault(); postMutation.mutate(); } }}
+          />
+          <button
+            className="w-9 h-9 rounded-full bg-gradient-to-br from-[#0058bc] to-[#0070eb] text-white flex items-center justify-center shadow-md shadow-blue-500/20 active:scale-90 transition-all disabled:opacity-50"
+            onClick={() => message.trim() && postMutation.mutate()}
+            disabled={!message.trim() || postMutation.isPending}
+          >
+            <Send className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function PatientChart({ patientId: propPatientId, onBack: propOnBack, canEditOverride }: { patientId?: number; onBack?: () => void; canEditOverride?: boolean } = {}) {
   const [, params] = useRoute("/clinical/patients/:id");
   const id = propPatientId ? String(propPatientId) : (params?.id || "");
   const { toast } = useToast();
-  const [activeTab, setActiveTab] = useState("overview");
 
   const { data: patient, isLoading } = useQuery<Patient>({
     queryKey: ['/api/clinical/patients', id],
@@ -1304,6 +1466,30 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
       const res = await adminFetch(`/api/clinical/patients/${id}/score-history`);
       return res.json();
     },
+    enabled: !!id,
+  });
+
+  const { data: conditionsList = [] } = useQuery<PatientCondition[]>({
+    queryKey: ['/api/clinical/patients', id, 'conditions'],
+    queryFn: async () => { const res = await adminFetch(`/api/clinical/patients/${id}/conditions`); return res.json(); },
+    enabled: !!id,
+  });
+
+  const { data: medicationsList = [] } = useQuery<PatientMedication[]>({
+    queryKey: ['/api/clinical/patients', id, 'medications'],
+    queryFn: async () => { const res = await adminFetch(`/api/clinical/patients/${id}/medications`); return res.json(); },
+    enabled: !!id,
+  });
+
+  const { data: enrollmentsList = [] } = useQuery<ProgramEnrollment[]>({
+    queryKey: ['/api/clinical/patients', id, 'enrollments'],
+    queryFn: async () => { const res = await adminFetch(`/api/clinical/patients/${id}/enrollments`); return res.json(); },
+    enabled: !!id,
+  });
+
+  const { data: vitalsList = [] } = useQuery<PatientVital[]>({
+    queryKey: ['/api/clinical/patients', id, 'vitals'],
+    queryFn: async () => { const res = await adminFetch(`/api/clinical/patients/${id}/vitals`); return res.json(); },
     enabled: !!id,
   });
 
@@ -1471,19 +1657,22 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
   if (isLoading) return <div className="p-6"><p>Loading...</p></div>;
   if (!patient) return <div className="p-6"><p>Patient not found.</p></div>;
 
+  const canEdit = canEditOverride !== undefined ? canEditOverride : (() => { const u = getAdminUser(); return u?.role === "super_admin" || u?.id === patient.assignedCareManagerId; })();
+
   return (
-    <div className="space-y-6">
-      {visibleAlerts.length > 0 && (
+    <div className="patient-chart-page space-y-4">
+      {/* ── Alert Banners ── */}
+      {(visibleAlerts.length > 0 || hasPendingCoa) && (
         <div className="space-y-2">
           {visibleAlerts.map((alert) => (
             <div
               key={alert.message}
-              className={`flex items-center gap-3 px-4 py-2.5 rounded-lg border text-sm ${
+              className={`flex items-center gap-3 px-4 py-2.5 rounded-2xl border text-sm ${
                 alert.severity === "critical"
-                  ? "bg-red-50 border-red-200 text-red-800"
+                  ? "bg-red-50/80 border-red-200/60 text-red-800"
                   : alert.severity === "info"
-                  ? "bg-blue-50 border-blue-200 text-blue-800"
-                  : "bg-amber-50 border-amber-200 text-amber-800"
+                  ? "bg-blue-50/80 border-blue-200/60 text-blue-800"
+                  : "bg-amber-50/80 border-amber-200/60 text-amber-800"
               }`}
             >
               {alert.severity === "info"
@@ -1491,11 +1680,6 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
                 : <AlertTriangle className={`w-4 h-4 shrink-0 ${alert.severity === "critical" ? "text-red-500" : "text-amber-500"}`} />
               }
               <span className="flex-1 font-medium">{alert.message}</span>
-              {alert.tab && (
-                <button onClick={() => setActiveTab(alert.tab!)} className="text-xs underline opacity-80 hover:opacity-100 shrink-0">
-                  View
-                </button>
-              )}
               <button
                 onClick={() => setDismissedAlerts(prev => new Set(prev).add(alert.message))}
                 className="text-slate-400 hover:text-slate-600"
@@ -1504,50 +1688,47 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
               </button>
             </div>
           ))}
+          {hasPendingCoa && (
+            <div className="flex items-center gap-3 px-4 py-2.5 rounded-2xl border bg-red-50/80 border-red-200/60 text-red-800 text-sm">
+              <AlertTriangle className="w-4 h-4 shrink-0 text-red-500" />
+              <span className="flex-1 font-medium">This patient has a Clinical Outcome Analysis requiring action.</span>
+            </div>
+          )}
         </div>
       )}
 
-      {/* ── COA Pending Action Alert Banner ── */}
-      {hasPendingCoa && (
-        <div className="flex items-center gap-3 px-4 py-2.5 rounded-lg border bg-red-50 border-red-200 text-red-800 text-sm">
-          <AlertTriangle className="w-4 h-4 shrink-0 text-red-500" />
-          <span className="flex-1 font-medium">This patient has a Clinical Outcome Analysis requiring action.</span>
-          <button onClick={() => setActiveTab("overview")} className="text-xs underline opacity-80 hover:opacity-100 shrink-0">
-            View COA
-          </button>
-        </div>
-      )}
-
-      {/* ── Patient Identity Card ── */}
-      <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div className="px-5 pt-3 pb-1">
+      {/* ── Glass Patient Header Strip ── */}
+      <div className="glass-card px-6 py-5">
+        <div className="mb-3">
           {propOnBack ? (
-            <Button variant="ghost" size="sm" className="-ml-2 text-slate-400 hover:text-slate-600 text-xs h-7" onClick={propOnBack}>
+            <Button variant="ghost" size="sm" className="-ml-2 text-[#414755] hover:text-[#191c1e] text-xs h-7" onClick={propOnBack}>
               <ArrowLeft className="w-3.5 h-3.5 mr-1" />Back to Patients
             </Button>
           ) : (
             <Link href="/clinical/patients">
-              <Button variant="ghost" size="sm" className="-ml-2 text-slate-400 hover:text-slate-600 text-xs h-7">
+              <Button variant="ghost" size="sm" className="-ml-2 text-[#414755] hover:text-[#191c1e] text-xs h-7">
                 <ArrowLeft className="w-3.5 h-3.5 mr-1" />Back to Patients
               </Button>
             </Link>
           )}
         </div>
-        <div className="px-5 pb-5 flex items-start gap-4">
+        <div className="flex items-start gap-5 flex-wrap">
           <PatientAvatar firstName={patient.firstName} lastName={patient.lastName} status={patient.status} />
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-2xl font-bold text-slate-900 leading-tight">{patient.lastName}, {patient.firstName}</h1>
+              <h1 className="text-2xl font-extrabold text-[#191c1e] leading-tight tracking-tight" style={{ fontFamily: 'Manrope, Inter, sans-serif', letterSpacing: '-0.02em' }}>
+                {patient.lastName}, {patient.firstName}
+              </h1>
               {patient.ehrSource === "athenaone" && (
-                <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-purple-100 text-purple-700 border border-purple-200">AthenaOne</span>
+                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-purple-100/80 text-purple-700">AthenaOne</span>
               )}
             </div>
-            <div className="flex flex-wrap gap-x-4 gap-y-0.5 mt-1.5 text-sm text-slate-500">
+            <div className="flex flex-wrap gap-x-5 gap-y-0.5 mt-1.5 text-sm text-[#414755]">
               {patient.dateOfBirth && (
                 <span>DOB: {patient.dateOfBirth}{calculateAge(patient.dateOfBirth) !== null ? ` · Age ${calculateAge(patient.dateOfBirth)}` : ""}</span>
               )}
               {patient.gender && <span className="capitalize">{patient.gender}</span>}
-              {patient.mrn && <span>MRN: {patient.mrn}</span>}
+              {patient.mrn && <span className="font-mono">MRN: {patient.mrn}</span>}
               {patient.primaryProviderName && <span>Provider: {patient.primaryProviderName}</span>}
               {patient.phone && (
                 <button
@@ -1560,33 +1741,48 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
                 </button>
               )}
             </div>
-            <div className="flex items-center gap-2 mt-3 flex-wrap">
-              <Badge
-                variant={patient.status === "active" ? "default" : "secondary"}
-                className="capitalize"
-              >
-                {patient.status}
-              </Badge>
+            <div className="flex items-center gap-2 mt-2.5 flex-wrap">
+              <Badge variant={patient.status === "active" ? "default" : "secondary"} className="capitalize rounded-full">{patient.status}</Badge>
               {getRiskBadge(patient.riskLevel)}
               {patient.riskScore != null && (
-                <span className="inline-flex items-center text-xs bg-slate-100 text-slate-600 px-2.5 py-0.5 rounded-full font-medium">
+                <span className="inline-flex items-center text-xs bg-slate-100/80 text-slate-600 px-3 py-0.5 rounded-full font-medium">
                   Risk {patient.riskScore}/10
                 </span>
               )}
               {patient.engagementScore != null && (
-                <span className={`inline-flex items-center text-xs px-2.5 py-0.5 rounded-full font-medium ${
-                  patient.engagementScore >= 7 ? "bg-emerald-100 text-emerald-700" :
-                  patient.engagementScore >= 4 ? "bg-amber-100 text-amber-700" :
-                  "bg-red-100 text-red-700"
+                <span className={`inline-flex items-center text-xs px-3 py-0.5 rounded-full font-medium ${
+                  patient.engagementScore >= 7 ? "bg-emerald-100/80 text-emerald-700" :
+                  patient.engagementScore >= 4 ? "bg-amber-100/80 text-amber-700" :
+                  "bg-red-100/80 text-red-700"
                 }`}>
                   Engagement {patient.engagementScore}/10
                 </span>
               )}
+              {patient.consentStatus && (
+                <span className="inline-flex items-center text-xs bg-violet-100/80 text-violet-700 px-3 py-0.5 rounded-full font-medium capitalize">
+                  Consent: {patient.consentStatus}
+                </span>
+              )}
+            </div>
+            {/* Summary stat pills */}
+            <div className="flex items-center gap-3 mt-3 flex-wrap">
+              <div className="flex items-center gap-1.5 bg-white/60 border border-white/50 rounded-full px-3 py-1 text-xs font-semibold text-[#191c1e]">
+                <Heart className="w-3 h-3 text-[#6063ee]" />
+                {conditionsList.length} Condition{conditionsList.length !== 1 ? "s" : ""}
+              </div>
+              <div className="flex items-center gap-1.5 bg-white/60 border border-white/50 rounded-full px-3 py-1 text-xs font-semibold text-[#191c1e]">
+                <Pill className="w-3 h-3 text-emerald-600" />
+                {medicationsList.length} Medication{medicationsList.length !== 1 ? "s" : ""}
+              </div>
+              <div className="flex items-center gap-1.5 bg-white/60 border border-white/50 rounded-full px-3 py-1 text-xs font-semibold text-[#191c1e]">
+                <ClipboardList className="w-3 h-3 text-amber-600" />
+                {enrollmentsList.filter(e => e.status === "enrolled").length} Active Program{enrollmentsList.filter(e => e.status === "enrolled").length !== 1 ? "s" : ""}
+              </div>
             </div>
             {scoreHistory.length >= 2 && (
               <div className="mt-3">
-                <p className="text-xs text-slate-400 mb-1 font-medium">Health Score Trend</p>
-                <ResponsiveContainer width="100%" height={72}>
+                <p className="text-xs text-[#414755] mb-1 font-medium">Health Score Trend</p>
+                <ResponsiveContainer width="100%" height={60}>
                   <LineChart data={scoreHistory.map(h => ({
                     label: new Date(h.computedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
                     risk: h.riskScore,
@@ -1594,10 +1790,7 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
                   }))} margin={{ top: 2, right: 4, left: -28, bottom: 0 }}>
                     <XAxis dataKey="label" tick={{ fontSize: 9, fill: "#94a3b8" }} tickLine={false} axisLine={false} interval="preserveStartEnd" />
                     <YAxis domain={[0, 10]} tick={{ fontSize: 9, fill: "#94a3b8" }} tickLine={false} axisLine={false} ticks={[0, 5, 10]} />
-                    <Tooltip
-                      contentStyle={{ fontSize: 11, padding: "4px 8px", borderRadius: 6 }}
-                      formatter={(val: any, name: string) => [`${val}/10`, name === "risk" ? "Risk" : "Engagement"]}
-                    />
+                    <Tooltip contentStyle={{ fontSize: 11, padding: "4px 8px", borderRadius: 6 }} formatter={(val: any, name: string) => [`${val}/10`, name === "risk" ? "Risk" : "Engagement"]} />
                     <Line type="monotone" dataKey="risk" stroke="#ef4444" strokeWidth={1.5} dot={false} connectNulls />
                     <Line type="monotone" dataKey="engagement" stroke="#10b981" strokeWidth={1.5} dot={false} connectNulls />
                   </LineChart>
@@ -1605,21 +1798,20 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
               </div>
             )}
           </div>
-          <div className="flex flex-col gap-2 shrink-0 pt-1">
+          <div className="flex flex-wrap gap-2 items-start shrink-0">
             <Button
               size="sm"
               onClick={() => setShowContactPanel(true)}
-              className="gap-1.5 text-xs h-8 bg-emerald-600 hover:bg-emerald-700 text-white"
+              className="gap-1.5 text-xs h-8 bg-gradient-to-br from-[#0058bc] to-[#0070eb] hover:opacity-90 text-white rounded-full shadow-md shadow-blue-500/20"
             >
-              <PhoneCall className="w-3.5 h-3.5" />
-              Contact
+              <PhoneCall className="w-3.5 h-3.5" />Contact Patient
             </Button>
             <Button
               size="sm"
               variant="outline"
               onClick={() => computeRiskMut.mutate()}
               disabled={computeRiskMut.isPending}
-              className="gap-1.5 text-xs h-8"
+              className="gap-1.5 text-xs h-8 rounded-full bg-white/60 border-white/50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${computeRiskMut.isPending ? "animate-spin" : ""}`} />
               {computeRiskMut.isPending ? "Computing…" : "Compute Risk"}
@@ -1627,19 +1819,9 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
             <Button
               size="sm"
               variant="outline"
-              onClick={() => computeEngagementMut.mutate()}
-              disabled={computeEngagementMut.isPending}
-              className="gap-1.5 text-xs h-8"
-            >
-              <Zap className="w-3.5 h-3.5" />
-              {computeEngagementMut.isPending ? "Computing…" : "Compute Engagement"}
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
               onClick={() => tcSyncMut.mutate()}
               disabled={tcSyncMut.isPending}
-              className="gap-1.5 text-xs h-8 border-blue-300 text-blue-600 hover:bg-blue-50 hover:text-blue-700"
+              className="gap-1.5 text-xs h-8 rounded-full border-blue-200/60 text-blue-600 bg-blue-50/60 hover:bg-blue-100/60"
             >
               <CloudDownload className={`w-3.5 h-3.5 ${tcSyncMut.isPending ? "animate-bounce" : ""}`} />
               {tcSyncMut.isPending ? "Syncing…" : "Sync from TC"}
@@ -1651,13 +1833,12 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
                   variant="outline"
                   onClick={() => prnEligibility?.eligible && setPrnConfirmOpen(true)}
                   disabled={!prnEligibility?.eligible}
-                  className={`gap-1.5 text-xs h-8 w-full ${prnEligibility?.eligible ? "border-red-300 text-red-600 hover:bg-red-50 hover:text-red-700" : "opacity-50 cursor-not-allowed"}`}
+                  className={`gap-1.5 text-xs h-8 rounded-full ${prnEligibility?.eligible ? "border-red-200/60 text-red-600 bg-red-50/60 hover:bg-red-100/60" : "opacity-50 cursor-not-allowed"}`}
                 >
-                  <PhoneOff className="w-3.5 h-3.5" />
-                  Mark PRN
+                  <PhoneOff className="w-3.5 h-3.5" />Mark PRN
                 </Button>
                 {!prnEligibility?.eligible && prnEligibility && (
-                  <div className="absolute right-0 top-full mt-1 z-50 bg-slate-800 text-white text-xs rounded-lg p-3 w-64 shadow-lg hidden group-hover:block">
+                  <div className="absolute right-0 top-full mt-1 z-50 bg-slate-800 text-white text-xs rounded-xl p-3 w-64 shadow-lg hidden group-hover:block">
                     <p className="font-semibold mb-2">PRN requirements not yet met:</p>
                     <ul className="space-y-1">
                       {Object.values(prnEligibility.requirements).map((req, i) => (
@@ -1678,8 +1859,8 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
         </div>
       </div>
 
-      {/* ── Internal Notes Banner Box ── */}
-      <div className="rounded-lg border border-amber-300 bg-amber-50 shadow-sm">
+      {/* ── Internal Notes Banner Box (preserved) ── */}
+      <div className="rounded-2xl border border-amber-200/70 bg-amber-50/80 shadow-sm">
         <div className="flex items-center justify-between px-4 py-2.5">
           <div className="flex items-center gap-2">
             <NotebookPen className="w-4 h-4 text-amber-600" />
@@ -1692,11 +1873,7 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
                 variant="ghost"
                 size="sm"
                 className="h-6 text-xs text-amber-700 hover:text-amber-900 gap-1 px-2"
-                onClick={() => {
-                  setBannerDraft(patient.chartBannerNotes || "");
-                  setBannerEditMode(true);
-                  setBannerCollapsed(false);
-                }}
+                onClick={() => { setBannerDraft(patient.chartBannerNotes || ""); setBannerEditMode(true); setBannerCollapsed(false); }}
               >
                 <Pencil className="w-3 h-3" />Edit
               </Button>
@@ -1716,7 +1893,7 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
             {bannerEditMode ? (
               <div className="space-y-2">
                 <textarea
-                  className="w-full text-sm text-amber-900 bg-white border border-amber-300 rounded p-2 resize-none focus:outline-none focus:ring-1 focus:ring-amber-400"
+                  className="w-full text-sm text-amber-900 bg-white border border-amber-300 rounded-xl p-2 resize-none focus:outline-none focus:ring-1 focus:ring-amber-400"
                   rows={3}
                   value={bannerDraft}
                   onChange={(e) => setBannerDraft(e.target.value)}
@@ -1724,31 +1901,17 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
                   autoFocus
                 />
                 <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    className="h-7 text-xs bg-amber-600 hover:bg-amber-700"
-                    onClick={() => bannerMutation.mutate(bannerDraft)}
-                    disabled={bannerMutation.isPending}
-                  >
+                  <Button size="sm" className="h-7 text-xs bg-amber-600 hover:bg-amber-700" onClick={() => bannerMutation.mutate(bannerDraft)} disabled={bannerMutation.isPending}>
                     <Save className="w-3 h-3 mr-1" />{bannerMutation.isPending ? "Saving..." : "Save"}
                   </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="h-7 text-xs"
-                    onClick={() => setBannerEditMode(false)}
-                  >
-                    Cancel
-                  </Button>
+                  <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setBannerEditMode(false)}>Cancel</Button>
                 </div>
               </div>
             ) : (
               patient.chartBannerNotes ? (
                 <p className="text-sm text-amber-900 whitespace-pre-wrap">{patient.chartBannerNotes}</p>
               ) : (
-                <p className="text-sm text-amber-500 italic">
-                  No internal notes. Click Edit to add notes visible only to care team.
-                </p>
+                <p className="text-sm text-amber-500 italic">No internal notes. Click Edit to add notes visible only to care team.</p>
               )
             )}
           </div>
@@ -1758,7 +1921,7 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
       {/* ── Communication Risk Alert Modal ── */}
       {commRisk?.isCommRisk && !commRiskDismissed && patient.status === "active" && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full p-6">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6">
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-full bg-orange-100 flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-5 h-5 text-orange-500" />
@@ -1768,23 +1931,14 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
                 <p className="text-sm text-slate-600 mt-1">
                   This patient has not been successfully reached since{" "}
                   <strong>{commRisk.lastSuccessfulContactDate ? new Date(commRisk.lastSuccessfulContactDate).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) : "unknown"}</strong>.
-                  {commRisk.daysSinceContact !== null && (
-                    <span> That is <strong>{commRisk.daysSinceContact} days</strong> without successful contact.</span>
-                  )}
+                  {commRisk.daysSinceContact !== null && <span> That is <strong>{commRisk.daysSinceContact} days</strong> without successful contact.</span>}
                 </p>
                 <p className="text-sm text-orange-600 font-medium mt-2">Communication risk.</p>
               </div>
             </div>
             <div className="flex justify-end mt-5">
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => commRiskDismissMut.mutate()}
-                disabled={commRiskDismissMut.isPending}
-                className="text-slate-600"
-              >
-                <X className="w-3.5 h-3.5 mr-1" />
-                Dismiss
+              <Button size="sm" variant="outline" onClick={() => commRiskDismissMut.mutate()} disabled={commRiskDismissMut.isPending} className="text-slate-600">
+                <X className="w-3.5 h-3.5 mr-1" />Dismiss
               </Button>
             </div>
           </div>
@@ -1794,7 +1948,7 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
       {/* ── PRN Confirmation Dialog ── */}
       {prnConfirmOpen && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setPrnConfirmOpen(false)}>
-          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full p-6" onClick={e => e.stopPropagation()}>
+          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6" onClick={e => e.stopPropagation()}>
             <div className="flex items-start gap-3">
               <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center shrink-0">
                 <PhoneOff className="w-5 h-5 text-red-500" />
@@ -1805,152 +1959,372 @@ export default function PatientChart({ patientId: propPatientId, onBack: propOnB
                   This will move <strong>{patient.firstName} {patient.lastName}</strong> to April's review queue with a full communication history summary. This cannot be self-reversed.
                 </p>
                 {prnEligibility && (
-                  <div className="mt-3 bg-slate-50 rounded-lg p-3 text-xs space-y-1">
+                  <div className="mt-3 bg-slate-50 rounded-xl p-3 text-xs space-y-1">
                     <p className="font-semibold text-slate-700">Communication summary:</p>
                     <p className="text-slate-600">{prnEligibility.totalAttempts} total call attempts</p>
-                    {prnEligibility.daysSinceContact !== null && (
-                      <p className="text-slate-600">{prnEligibility.daysSinceContact} days since last successful contact</p>
-                    )}
+                    {prnEligibility.daysSinceContact !== null && <p className="text-slate-600">{prnEligibility.daysSinceContact} days since last successful contact</p>}
                   </div>
                 )}
               </div>
             </div>
             <div className="flex justify-end gap-2 mt-5">
               <Button size="sm" variant="outline" onClick={() => setPrnConfirmOpen(false)}>Cancel</Button>
-              <Button
-                size="sm"
-                className="bg-red-600 hover:bg-red-700 text-white"
-                onClick={() => prnSubmitMut.mutate()}
-                disabled={prnSubmitMut.isPending}
-              >
-                <PhoneOff className="w-3.5 h-3.5 mr-1" />
-                {prnSubmitMut.isPending ? "Submitting…" : "Confirm — Mark PRN"}
+              <Button size="sm" className="bg-red-600 hover:bg-red-700 text-white" onClick={() => prnSubmitMut.mutate()} disabled={prnSubmitMut.isPending}>
+                <PhoneOff className="w-3.5 h-3.5 mr-1" />{prnSubmitMut.isPending ? "Submitting…" : "Confirm — Mark PRN"}
               </Button>
             </div>
           </div>
         </div>
       )}
 
-      <Tabs value={activeTab} onValueChange={setActiveTab}>
-        {/* Grouped tab navigation */}
-        <div className="rounded-lg border border-slate-200 bg-slate-50 p-2 space-y-1.5">
-          {/* Row 1: Clinical */}
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 w-16 shrink-0 text-right pr-1 leading-none">Clinical</span>
-            <div className="w-px h-4 bg-slate-300 shrink-0" />
-            <div className="grid grid-cols-8 flex-1 items-center">
-              {[
-                { value: "overview", label: "Overview", icon: FileText },
-                { value: "conditions", label: "Conditions", icon: Heart },
-                { value: "medications", label: "Medications", icon: Pill },
-                { value: "allergies", label: "Allergies", icon: AlertTriangle },
-                { value: "vitals", label: "Vitals", icon: Activity },
-                { value: "insurance", label: "Insurance", icon: Shield },
-                { value: "health-trends", label: "Trends", icon: TrendingUp },
-              ].map(({ value, label, icon: Icon }) => (
-                <button
-                  key={value}
-                  onClick={() => setActiveTab(value)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                    activeTab === value
-                      ? "bg-white text-slate-900 shadow-sm border border-slate-200"
-                      : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />{label}
-                </button>
-              ))}
-              <div />
+      {/* ── Main Two-Column Layout: Scrollable Content + Notes Panel ── */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+
+        {/* ── Left: Scrollable Content (8 cols) ── */}
+        <div className="xl:col-span-8 space-y-8">
+
+          {/* ═══ CLINICAL GROUP ═══ */}
+          <div className="space-y-6">
+            <div className="section-label flex items-center gap-2">
+              <Heart className="w-3.5 h-3.5 text-[#6063ee]" />Clinical
             </div>
+
+            {/* Overview / Demographics */}
+            <section id="section-overview">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="section-heading flex items-center gap-2">
+                  <FileText className="w-4.5 h-4.5 text-[#6063ee]" />Overview & Demographics
+                </h2>
+              </div>
+              <div className="glass-card-sm p-6">
+                <OverviewTab patient={patient} id={id} onCallPhone={() => setShowContactPanel(true)} canEdit={canEdit} />
+              </div>
+            </section>
+
+            {/* Vitals KPI Card Row */}
+            <section id="section-vitals">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="section-heading flex items-center gap-2">
+                  <Activity className="w-4.5 h-4.5 text-[#6063ee]" />Vitals
+                </h2>
+              </div>
+              {/* Latest KPI strip */}
+              {vitalsList.length > 0 && (() => {
+                const latestByType = (type: string) => {
+                  const matches = vitalsList.filter(v => v.vitalType === type);
+                  if (!matches.length) return null;
+                  return matches.sort((a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime())[0];
+                };
+                const bp = latestByType("blood_pressure");
+                const hr = latestByType("heart_rate");
+                const temp = latestByType("temperature");
+                const o2 = latestByType("oxygen_saturation");
+                const wt = latestByType("weight");
+                const bmi = latestByType("bmi");
+                const glucose = latestByType("glucose");
+                const kpis = [
+                  { label: "Blood Pressure", value: bp ? (bp.bpSystolic && bp.bpDiastolic ? `${bp.bpSystolic}/${bp.bpDiastolic}` : bp.value) : null, unit: "mmHg", icon: Activity, color: "text-[#6063ee]" },
+                  { label: "Heart Rate", value: hr?.value ?? null, unit: "bpm", icon: Heart, color: "text-red-500" },
+                  { label: "Temperature", value: temp?.value ?? null, unit: temp?.unit ?? "°F", icon: Zap, color: "text-amber-500" },
+                  { label: "O₂ Sat", value: o2?.value ?? null, unit: "%", icon: Activity, color: "text-blue-500" },
+                  { label: "Weight", value: wt?.value ?? null, unit: wt?.unit ?? "lbs", icon: Activity, color: "text-emerald-600" },
+                  { label: "BMI", value: bmi?.value ?? null, unit: "", icon: Activity, color: "text-slate-600" },
+                  { label: "Glucose", value: glucose?.value ?? null, unit: glucose?.unit ?? "mg/dL", icon: FlaskConical, color: "text-violet-600" },
+                ].filter(k => k.value !== null);
+                if (!kpis.length) return null;
+                return (
+                  <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-7 gap-3 mb-4">
+                    {kpis.map(kpi => (
+                      <div key={kpi.label} className="vital-card text-center">
+                        <p className={`text-[10px] font-bold uppercase tracking-wider mb-1 ${kpi.color}`}>{kpi.label}</p>
+                        <p className="text-lg font-extrabold text-[#191c1e] leading-none">{kpi.value}</p>
+                        {kpi.unit && <p className="text-[10px] text-[#414755] mt-0.5">{kpi.unit}</p>}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+              <div className="glass-card-sm p-6">
+                <VitalsTab id={id} />
+              </div>
+            </section>
+
+            {/* Conditions */}
+            <section id="section-conditions">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="section-heading flex items-center gap-2">
+                  <Heart className="w-4.5 h-4.5 text-[#6063ee]" />Conditions
+                </h2>
+              </div>
+              <div className="clinical-insight-card p-6">
+                <ConditionsTab id={id} />
+              </div>
+            </section>
+
+            {/* Medications */}
+            <section id="section-medications">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="section-heading flex items-center gap-2">
+                  <Pill className="w-4.5 h-4.5 text-[#6063ee]" />Medications
+                </h2>
+              </div>
+              <div className="glass-card-sm p-6">
+                <MedicationsTab id={id} />
+              </div>
+            </section>
+
+            {/* Allergies */}
+            <section id="section-allergies">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="section-heading flex items-center gap-2">
+                  <AlertTriangle className="w-4.5 h-4.5 text-[#6063ee]" />Allergies
+                </h2>
+              </div>
+              <div className="glass-card-sm p-6">
+                <AllergiesTab id={id} />
+              </div>
+            </section>
+
+            {/* Health Trends */}
+            <section id="section-trends">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="section-heading flex items-center gap-2">
+                  <TrendingUp className="w-4.5 h-4.5 text-[#6063ee]" />Health Trends
+                </h2>
+              </div>
+              <div className="glass-card-sm p-6">
+                <HealthTrendsTab id={id} />
+              </div>
+            </section>
+
+            {/* Insurance */}
+            <section id="section-insurance">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="section-heading flex items-center gap-2">
+                  <Shield className="w-4.5 h-4.5 text-[#6063ee]" />Insurance
+                </h2>
+              </div>
+              <div className="glass-card-sm p-6">
+                <InsuranceTab id={id} />
+              </div>
+            </section>
           </div>
-          {/* Row 2: Programs */}
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 w-16 shrink-0 text-right pr-1 leading-none">Programs</span>
-            <div className="w-px h-4 bg-slate-300 shrink-0" />
-            <div className="grid grid-cols-8 flex-1 items-center">
-              {[
-                { value: "enrollments", label: "Enrollments", icon: ClipboardList },
-                { value: "care-plans", label: "Care Plans", icon: FileText },
-                { value: "time-logs", label: "Time Logs", icon: Clock },
-                { value: "sdoh", label: "SDOH", icon: Home },
-                { value: "acp", label: "ACP", icon: ScrollText },
-                { value: "screenings", label: "Screenings", icon: Stethoscope },
-                { value: "team-notes", label: "Team Notes", icon: MessageSquare },
-                { value: "smart-goals", label: "SMART Goals", icon: Target },
-              ].map(({ value, label, icon: Icon }) => (
-                <button
-                  key={value}
-                  onClick={() => setActiveTab(value)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                    activeTab === value
-                      ? "bg-white text-slate-900 shadow-sm border border-slate-200"
-                      : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />{label}
-                </button>
-              ))}
+
+          {/* ═══ PROGRAMS GROUP ═══ */}
+          <div className="space-y-6">
+            <div className="section-label flex items-center gap-2">
+              <ClipboardList className="w-3.5 h-3.5 text-emerald-600" />Programs
             </div>
+
+            {/* Enrollments */}
+            <section id="section-enrollments">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="section-heading flex items-center gap-2">
+                  <ClipboardList className="w-4.5 h-4.5 text-emerald-600" />Enrollments
+                </h2>
+              </div>
+              <div className="glass-card-sm p-6">
+                <EnrollmentsTab id={id} patient={patient} />
+              </div>
+            </section>
+
+            {/* Care Plans */}
+            <section id="section-care-plans">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="section-heading flex items-center gap-2">
+                  <FileText className="w-4.5 h-4.5 text-emerald-600" />Care Plans
+                </h2>
+              </div>
+              <div className="clinical-insight-card p-6">
+                <CarePlansTab id={id} />
+              </div>
+            </section>
+
+            {/* SMART Goals */}
+            <section id="section-smart-goals">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="section-heading flex items-center gap-2">
+                  <Target className="w-4.5 h-4.5 text-emerald-600" />SMART Goals
+                </h2>
+              </div>
+              <div className="clinical-insight-card p-6">
+                <SmartGoalsTab id={id} />
+              </div>
+            </section>
+
+            {/* Time Logs */}
+            <section id="section-time-logs">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="section-heading flex items-center gap-2">
+                  <Clock className="w-4.5 h-4.5 text-emerald-600" />Time Logs
+                </h2>
+              </div>
+              <div className="glass-card-sm p-6">
+                <TimeLogsTab id={id} />
+              </div>
+            </section>
+
+            {/* SDOH */}
+            <section id="section-sdoh">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="section-heading flex items-center gap-2">
+                  <Home className="w-4.5 h-4.5 text-emerald-600" />SDOH Assessment
+                </h2>
+              </div>
+              <div className="glass-card-sm p-6">
+                <SDOHTab id={id} />
+              </div>
+            </section>
+
+            {/* ACP */}
+            <section id="section-acp">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="section-heading flex items-center gap-2">
+                  <ScrollText className="w-4.5 h-4.5 text-emerald-600" />Advance Care Planning
+                </h2>
+              </div>
+              <div className="glass-card-sm p-6">
+                <ACPTab id={id} />
+              </div>
+            </section>
+
+            {/* Screenings */}
+            <section id="section-screenings">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="section-heading flex items-center gap-2">
+                  <Stethoscope className="w-4.5 h-4.5 text-emerald-600" />Screenings
+                </h2>
+              </div>
+              <div className="glass-card-sm p-6">
+                <ScreeningsTab id={id} />
+              </div>
+            </section>
+
+            {/* COA + Needs Tracker */}
+            <section id="section-coa">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="section-heading flex items-center gap-2">
+                  <ClipboardCheckIcon className="w-4.5 h-4.5 text-emerald-600" />Clinical Outcome Analyses & Needs
+                </h2>
+              </div>
+              <div className="glass-card-sm p-6 space-y-6">
+                <COASection id={id} />
+                <NeedsTrackerSection id={id} />
+              </div>
+            </section>
+
+            {/* Team Notes */}
+            <section id="section-team-notes">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="section-heading flex items-center gap-2">
+                  <MessageSquare className="w-4.5 h-4.5 text-emerald-600" />Team Notes
+                </h2>
+              </div>
+              <div className="glass-card-sm p-6">
+                <TeamNotesTab id={id} />
+              </div>
+            </section>
+
+            {/* RPM */}
+            <section id="section-rpm">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="section-heading flex items-center gap-2">
+                  <Zap className="w-4.5 h-4.5 text-emerald-600" />RPM
+                </h2>
+              </div>
+              <div className="glass-card-sm p-6">
+                <RpmTab id={id} patient={patient} />
+              </div>
+            </section>
           </div>
-          {/* Row 3: Records */}
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400 w-16 shrink-0 text-right pr-1 leading-none">Records</span>
-            <div className="w-px h-4 bg-slate-300 shrink-0" />
-            <div className="grid grid-cols-8 flex-1 items-center">
-              {[
-                { value: "encounters", label: "Encounters", icon: Calendar },
-                { value: "procedures", label: "Procedures", icon: Scissors },
-                { value: "immunizations", label: "Immunizations", icon: Syringe },
-                { value: "labs", label: "Labs", icon: FlaskConical },
-                { value: "referrals", label: "Referrals", icon: Send },
-                { value: "rpm", label: "RPM", icon: Zap },
-                { value: "documents", label: "Documents", icon: FolderOpen },
-              ].map(({ value, label, icon: Icon }) => (
-                <button
-                  key={value}
-                  onClick={() => setActiveTab(value)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                    activeTab === value
-                      ? "bg-white text-slate-900 shadow-sm border border-slate-200"
-                      : "text-slate-600 hover:text-slate-900 hover:bg-white/60"
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />{label}
-                </button>
-              ))}
-              <div />
+
+          {/* ═══ RECORDS GROUP ═══ */}
+          <div className="space-y-6">
+            <div className="section-label flex items-center gap-2">
+              <FolderOpen className="w-3.5 h-3.5 text-amber-600" />Records
             </div>
+
+            {/* Encounters */}
+            <section id="section-encounters">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="section-heading flex items-center gap-2">
+                  <Calendar className="w-4.5 h-4.5 text-amber-600" />Encounters
+                </h2>
+              </div>
+              <div className="glass-card-sm p-6">
+                <EncountersTab id={id} />
+              </div>
+            </section>
+
+            {/* Procedures */}
+            <section id="section-procedures">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="section-heading flex items-center gap-2">
+                  <Scissors className="w-4.5 h-4.5 text-amber-600" />Procedures
+                </h2>
+              </div>
+              <div className="glass-card-sm p-6">
+                <ProceduresTab id={id} />
+              </div>
+            </section>
+
+            {/* Immunizations */}
+            <section id="section-immunizations">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="section-heading flex items-center gap-2">
+                  <Syringe className="w-4.5 h-4.5 text-amber-600" />Immunizations
+                </h2>
+              </div>
+              <div className="glass-card-sm p-6">
+                <ImmunizationsTab id={id} />
+              </div>
+            </section>
+
+            {/* Labs */}
+            <section id="section-labs">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="section-heading flex items-center gap-2">
+                  <FlaskConical className="w-4.5 h-4.5 text-amber-600" />Lab Results
+                </h2>
+              </div>
+              <div className="glass-card-sm p-6">
+                <LabResultsTab id={id} />
+              </div>
+            </section>
+
+            {/* Referrals */}
+            <section id="section-referrals">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="section-heading flex items-center gap-2">
+                  <Send className="w-4.5 h-4.5 text-amber-600" />Referrals
+                </h2>
+              </div>
+              <div className="glass-card-sm p-6">
+                <ReferralsTab id={id} />
+              </div>
+            </section>
+
+            {/* Documents */}
+            <section id="section-documents">
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="section-heading flex items-center gap-2">
+                  <FolderOpen className="w-4.5 h-4.5 text-amber-600" />Documents
+                </h2>
+              </div>
+              <div className="glass-card-sm p-6">
+                <DocumentsTab id={id} />
+              </div>
+            </section>
           </div>
+
         </div>
-        <TabsContent value="overview">
-          <div className="space-y-4">
-            <OverviewTab patient={patient} id={id} onCallPhone={() => setShowContactPanel(true)} canEdit={canEditOverride !== undefined ? canEditOverride : (() => { const u = getAdminUser(); return u?.role === "super_admin" || u?.id === patient.assignedCareManagerId; })()} />
-            <COASection id={id} />
-            <NeedsTrackerSection id={id} />
-          </div>
-        </TabsContent>
-        <TabsContent value="conditions"><ConditionsTab id={id} /></TabsContent>
-        <TabsContent value="medications"><MedicationsTab id={id} /></TabsContent>
-        <TabsContent value="allergies"><AllergiesTab id={id} /></TabsContent>
-        <TabsContent value="vitals"><VitalsTab id={id} /></TabsContent>
-        <TabsContent value="insurance"><InsuranceTab id={id} /></TabsContent>
-        <TabsContent value="procedures"><ProceduresTab id={id} /></TabsContent>
-        <TabsContent value="immunizations"><ImmunizationsTab id={id} /></TabsContent>
-        <TabsContent value="labs"><LabResultsTab id={id} /></TabsContent>
-        <TabsContent value="screenings"><ScreeningsTab id={id} /></TabsContent>
-        <TabsContent value="enrollments"><EnrollmentsTab id={id} patient={patient} /></TabsContent>
-        <TabsContent value="care-plans"><CarePlansTab id={id} /></TabsContent>
-        <TabsContent value="time-logs"><TimeLogsTab id={id} /></TabsContent>
-        <TabsContent value="sdoh"><SDOHTab id={id} /></TabsContent>
-        <TabsContent value="acp"><ACPTab id={id} /></TabsContent>
-        <TabsContent value="encounters"><EncountersTab id={id} /></TabsContent>
-        <TabsContent value="referrals"><ReferralsTab id={id} /></TabsContent>
-        <TabsContent value="rpm"><RpmTab id={id} patient={patient} /></TabsContent>
-        <TabsContent value="documents"><DocumentsTab id={id} /></TabsContent>
-        <TabsContent value="team-notes"><TeamNotesTab id={id} /></TabsContent>
-        <TabsContent value="smart-goals"><SmartGoalsTab id={id} /></TabsContent>
-        <TabsContent value="health-trends"><HealthTrendsTab id={id} /></TabsContent>
-      </Tabs>
+
+        {/* ── Right: Patient Notes Panel (4 cols) ── */}
+        <div className="xl:col-span-4">
+          <PatientNotesPanel id={id} />
+        </div>
+
+      </div>
 
       {/* ── Contact Panel (Call + SMS) ── */}
       {patient && (
