@@ -6931,6 +6931,7 @@ export default function AdminDashboard() {
     { id: "audit",           label: "Audit Trail",     icon: Shield,          roles: ["super_admin"] },
     { id: "admin-reports",   label: "Admin Reports",   icon: ShieldAlert,     roles: ["super_admin", "admin"] },
     { id: "directory",       label: "Team Directory",  icon: BookUser,        roles: ["super_admin", "admin", "care_coordinator", "enrollment_specialist", "billing_specialist"] },
+    { id: "sync",            label: "Data Sync",        icon: RefreshCw,       roles: ["super_admin"] },
   ];
 
   const sidebarItems = allSidebarItems.filter(item =>
@@ -7052,87 +7053,11 @@ export default function AdminDashboard() {
               {activeTab === "audit" && "Audit Trail"}
               {activeTab === "admin-reports" && "Admin Reports"}
               {activeTab === "directory" && "Team Directory"}
+              {activeTab === "sync" && "Data Sync"}
             </h1>
           </div>
           <div className="ml-auto flex items-center gap-2 flex-wrap">
             {activeTab === "dashboard" && (<>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleSync}
-                disabled={syncing}
-                className="gap-1.5 text-xs"
-              >
-                {syncing ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <RefreshCw className="w-3.5 h-3.5" />
-                )}
-                {syncing ? "Syncing..." : "Sync Month"}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleHistoricalSync}
-                disabled={syncing}
-                className="gap-1.5 text-xs"
-              >
-                {syncing ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <Activity className="w-3.5 h-3.5" />
-                )}
-                Sync 24 Months
-              </Button>
-              <div className="w-px h-5 bg-slate-200 mx-1" />
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleRevenueSync}
-                disabled={syncing}
-                className="gap-1.5 text-xs text-green-700 border-green-200 hover:bg-green-50"
-              >
-                {syncing ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <DollarSign className="w-3.5 h-3.5" />
-                )}
-                Sync Revenue
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={handleHistoricalRevenueSync}
-                disabled={syncing}
-                className="gap-1.5 text-xs text-green-700 border-green-200 hover:bg-green-50"
-              >
-                {syncing ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <TrendingUp className="w-3.5 h-3.5" />
-                )}
-                Revenue 24 Mo
-              </Button>
-              <div className="w-px h-5 bg-slate-200 mx-1" />
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => { setBulkSyncOpen(!bulkSyncOpen); if (!bulkSyncOpen) pollBulkStatus(); }}
-                className="gap-1.5 text-xs text-violet-700 border-violet-200 hover:bg-violet-50"
-              >
-                <Users className="w-3.5 h-3.5" />
-                Bulk Patient Sync
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => { setResyncAffectedOpen(!resyncAffectedOpen); if (!resyncAffectedOpen) pollResyncAffectedStatus(); }}
-                className="gap-1.5 text-xs text-amber-700 border-amber-200 hover:bg-amber-50"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                Re-sync Affected
-              </Button>
-              <div className="w-px h-5 bg-slate-200 mx-1" />
               <select
                 value={selectedPracticeId === "all" ? "all" : selectedDepartment !== "all" ? `dept:${selectedDepartment}` : String(selectedPracticeId)}
                 onChange={(e) => {
@@ -7206,42 +7131,7 @@ export default function AdminDashboard() {
             <>
               {activeTab === "dashboard" && (
                 <div className="space-y-4">
-                  {syncing && syncStatus && (
-                    <Card className="border-blue-200 bg-blue-50">
-                      <CardContent className="p-4">
-                        <div className="flex items-center gap-3 mb-2">
-                          <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
-                          <span className="text-sm font-medium text-blue-800">{syncStatus.step}</span>
-                        </div>
-                        <p className="text-xs text-blue-600 mb-2">{syncStatus.details}</p>
-                        <div className="w-full bg-blue-100 rounded-full h-2">
-                          <div
-                            className="bg-blue-600 h-2 rounded-full transition-all duration-500"
-                            style={{ width: `${syncStatus.progress}%` }}
-                          />
-                        </div>
-                      </CardContent>
-                    </Card>
-                  )}
-                  {!syncing && syncStatus?.status === "completed" && (
-                    <Card className="border-green-200 bg-green-50">
-                      <CardContent className="p-3 flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-green-600" />
-                        <span className="text-sm text-green-800">{syncStatus.details}</span>
-                        <Button variant="ghost" size="sm" className="ml-auto text-xs" onClick={() => setSyncStatus(null)}>Dismiss</Button>
-                      </CardContent>
-                    </Card>
-                  )}
-                  {!syncing && syncStatus?.status === "error" && (
-                    <Card className="border-red-200 bg-red-50">
-                      <CardContent className="p-3 flex items-center gap-2">
-                        <AlertCircle className="w-4 h-4 text-red-600" />
-                        <span className="text-sm text-red-800">{syncStatus.details}</span>
-                        <Button variant="ghost" size="sm" className="ml-auto text-xs" onClick={() => setSyncStatus(null)}>Dismiss</Button>
-                      </CardContent>
-                    </Card>
-                  )}
-                  {bulkSyncOpen && (
+                  {false && (
                     <Card className="border-violet-200 bg-violet-50/50">
                       <CardContent className="p-4">
                         <div className="flex items-center justify-between mb-3">
@@ -7316,7 +7206,7 @@ export default function AdminDashboard() {
                       </CardContent>
                     </Card>
                   )}
-                  {resyncAffectedOpen && (
+                  {false && (
                     <Card className="border-amber-200 bg-amber-50/50">
                       <CardContent className="p-4">
                         <div className="flex items-center justify-between mb-3">
@@ -7642,6 +7532,188 @@ export default function AdminDashboard() {
               {activeTab === "admin-reports" && <ClinicalAdminReports />}
 
               {activeTab === "directory" && <TeamDirectory effectiveRole={effectiveRole} />}
+
+              {activeTab === "sync" && (
+                <div className="max-w-4xl space-y-6">
+                  <div>
+                    <h2 className="text-2xl font-headline font-bold text-slate-800">Data Sync</h2>
+                    <p className="text-sm text-slate-500 mt-1">Run ThoroughCare and revenue synchronization jobs. Sync operations run in the background — you can navigate away while they complete.</p>
+                  </div>
+
+                  {/* TC Time Log Syncs */}
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">ThoroughCare Time Logs</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <Card className="ghost-border ambient-shadow">
+                        <CardContent className="p-5">
+                          <div className="flex items-start justify-between mb-3">
+                            <div>
+                              <p className="font-headline font-semibold text-slate-800">Sync Current Month</p>
+                              <p className="text-xs text-slate-500 mt-0.5">Pull time logs from ThoroughCare for {MONTH_NAMES[currentMonth]} {currentYear}.</p>
+                            </div>
+                            <RefreshCw className="w-5 h-5 text-blue-500 shrink-0 mt-0.5" />
+                          </div>
+                          {syncing && syncStatus && (
+                            <div className="mb-3">
+                              <div className="flex items-center gap-2 mb-1">
+                                <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-600" />
+                                <span className="text-xs text-blue-700">{syncStatus.step}</span>
+                              </div>
+                              <div className="w-full bg-blue-100 rounded-full h-1.5">
+                                <div className="bg-blue-600 h-1.5 rounded-full transition-all duration-500" style={{ width: `${syncStatus.progress}%` }} />
+                              </div>
+                            </div>
+                          )}
+                          {!syncing && syncStatus?.status === "completed" && (
+                            <div className="flex items-center gap-1.5 text-xs text-green-700 mb-3">
+                              <CheckCircle2 className="w-3.5 h-3.5" />{syncStatus.details}
+                              <button className="ml-auto text-slate-400 hover:text-slate-600" onClick={() => setSyncStatus(null)}>✕</button>
+                            </div>
+                          )}
+                          {!syncing && syncStatus?.status === "error" && (
+                            <div className="flex items-center gap-1.5 text-xs text-red-700 mb-3">
+                              <AlertCircle className="w-3.5 h-3.5" />{syncStatus.details}
+                              <button className="ml-auto text-slate-400 hover:text-slate-600" onClick={() => setSyncStatus(null)}>✕</button>
+                            </div>
+                          )}
+                          <Button size="sm" onClick={handleSync} disabled={syncing} className="gap-1.5 text-xs w-full justify-center bg-blue-600 hover:bg-blue-700 text-white rounded-full">
+                            {syncing ? <><Loader2 className="w-3.5 h-3.5 animate-spin" />Syncing...</> : <><RefreshCw className="w-3.5 h-3.5" />Sync {MONTH_NAMES[currentMonth]}</>}
+                          </Button>
+                        </CardContent>
+                      </Card>
+                      <Card className="ghost-border ambient-shadow">
+                        <CardContent className="p-5">
+                          <div className="flex items-start justify-between mb-3">
+                            <div>
+                              <p className="font-headline font-semibold text-slate-800">Sync 24 Months</p>
+                              <p className="text-xs text-slate-500 mt-0.5">Pull time logs for the last 24 months from ThoroughCare.</p>
+                            </div>
+                            <Activity className="w-5 h-5 text-blue-500 shrink-0 mt-0.5" />
+                          </div>
+                          <Button size="sm" onClick={handleHistoricalSync} disabled={syncing} className="gap-1.5 text-xs w-full justify-center bg-blue-600 hover:bg-blue-700 text-white rounded-full">
+                            {syncing ? <><Loader2 className="w-3.5 h-3.5 animate-spin" />Syncing...</> : <><Activity className="w-3.5 h-3.5" />Sync 24 Months</>}
+                          </Button>
+                        </CardContent>
+                      </Card>
+                    </div>
+                  </div>
+
+                  {/* Revenue Syncs */}
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Revenue Data</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <Card className="ghost-border ambient-shadow">
+                        <CardContent className="p-5">
+                          <div className="flex items-start justify-between mb-3">
+                            <div>
+                              <p className="font-headline font-semibold text-slate-800">Sync Revenue — Current Month</p>
+                              <p className="text-xs text-slate-500 mt-0.5">Pull revenue snapshots for {MONTH_NAMES[currentMonth]} {currentYear}.</p>
+                            </div>
+                            <DollarSign className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
+                          </div>
+                          <Button size="sm" onClick={handleRevenueSync} disabled={syncing} className="gap-1.5 text-xs w-full justify-center bg-emerald-600 hover:bg-emerald-700 text-white rounded-full">
+                            {syncing ? <><Loader2 className="w-3.5 h-3.5 animate-spin" />Syncing...</> : <><DollarSign className="w-3.5 h-3.5" />Sync Revenue</>}
+                          </Button>
+                        </CardContent>
+                      </Card>
+                      <Card className="ghost-border ambient-shadow">
+                        <CardContent className="p-5">
+                          <div className="flex items-start justify-between mb-3">
+                            <div>
+                              <p className="font-headline font-semibold text-slate-800">Sync Revenue — 24 Months</p>
+                              <p className="text-xs text-slate-500 mt-0.5">Pull revenue snapshots for the last 24 months.</p>
+                            </div>
+                            <TrendingUp className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
+                          </div>
+                          <Button size="sm" onClick={handleHistoricalRevenueSync} disabled={syncing} className="gap-1.5 text-xs w-full justify-center bg-emerald-600 hover:bg-emerald-700 text-white rounded-full">
+                            {syncing ? <><Loader2 className="w-3.5 h-3.5 animate-spin" />Syncing...</> : <><TrendingUp className="w-3.5 h-3.5" />Sync 24 Mo Revenue</>}
+                          </Button>
+                        </CardContent>
+                      </Card>
+                    </div>
+                  </div>
+
+                  {/* Patient Syncs */}
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Patient Data</p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <Card className="ghost-border ambient-shadow">
+                        <CardContent className="p-5">
+                          <div className="flex items-start justify-between mb-4">
+                            <div>
+                              <p className="font-headline font-semibold text-slate-800">Bulk Patient Sync</p>
+                              <p className="text-xs text-slate-500 mt-0.5">Sync full clinical data for all matched patients from ThoroughCare. Runs sequentially — may take several hours for large practices.</p>
+                            </div>
+                            <Users className="w-5 h-5 text-violet-500 shrink-0 mt-0.5" />
+                          </div>
+                          <div className="flex items-center gap-2 mb-3">
+                            <label className="text-xs font-medium text-slate-600">Practice:</label>
+                            <select className="text-xs border border-slate-200 rounded px-2 py-1 bg-white flex-1" value={bulkSyncPracticeId} onChange={(e) => setBulkSyncPracticeId(e.target.value)} disabled={bulkSyncStatus?.status === "running"}>
+                              <option value="all">All Practices</option>
+                              {practices.filter(p => p.status === "active").map(p => (<option key={p.id} value={String(p.id)}>{p.name}</option>))}
+                            </select>
+                          </div>
+                          {bulkSyncStatus?.status === "running" && (
+                            <div className="mb-3">
+                              <div className="flex justify-between text-xs text-violet-600 mb-1">
+                                <span>{bulkSyncStatus.completed} / {bulkSyncStatus.total} patients</span>
+                                <span>{Math.round((bulkSyncStatus.completed / Math.max(bulkSyncStatus.total, 1)) * 100)}%</span>
+                              </div>
+                              <div className="w-full bg-violet-100 rounded-full h-1.5">
+                                <div className="bg-violet-600 h-1.5 rounded-full transition-all duration-500" style={{ width: `${bulkSyncStatus.total > 0 ? Math.round((bulkSyncStatus.completed / bulkSyncStatus.total) * 100) : 0}%` }} />
+                              </div>
+                            </div>
+                          )}
+                          {bulkSyncStatus?.status === "completed" && (
+                            <div className="flex items-center gap-1.5 text-xs text-green-700 mb-3">
+                              <CheckCircle2 className="w-3.5 h-3.5" />Completed — {bulkSyncStatus.completed} synced, {bulkSyncStatus.failed} failed.
+                            </div>
+                          )}
+                          {bulkSyncStatus?.status === "error" && (
+                            <p className="text-xs text-red-600 mb-3">{bulkSyncStatus.errors?.[0] || "An error occurred"}</p>
+                          )}
+                          <Button size="sm" onClick={() => { handleBulkSync(); pollBulkStatus(); }} disabled={bulkSyncStatus?.status === "running"} className="gap-1.5 text-xs w-full justify-center bg-violet-600 hover:bg-violet-700 text-white rounded-full">
+                            {bulkSyncStatus?.status === "running" ? <><Loader2 className="w-3.5 h-3.5 animate-spin" />Syncing patients...</> : <><RefreshCw className="w-3.5 h-3.5" />Start Bulk Sync</>}
+                          </Button>
+                        </CardContent>
+                      </Card>
+                      <Card className="ghost-border ambient-shadow">
+                        <CardContent className="p-5">
+                          <div className="flex items-start justify-between mb-4">
+                            <div>
+                              <p className="font-headline font-semibold text-slate-800">Re-sync Affected Patients</p>
+                              <p className="text-xs text-slate-500 mt-0.5">Fixes patients synced before the full-pagination fix. Detects patients synced in the last 6 hours and re-fetches them correctly.</p>
+                            </div>
+                            <RefreshCw className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
+                          </div>
+                          {resyncAffectedStatus?.status === "running" && (
+                            <div className="mb-3">
+                              <div className="flex justify-between text-xs text-amber-600 mb-1">
+                                <span>{resyncAffectedStatus.completed} / {resyncAffectedStatus.total} patients</span>
+                                <span>{Math.round((resyncAffectedStatus.completed / Math.max(resyncAffectedStatus.total, 1)) * 100)}%</span>
+                              </div>
+                              <div className="w-full bg-amber-100 rounded-full h-1.5">
+                                <div className="bg-amber-500 h-1.5 rounded-full transition-all duration-500" style={{ width: `${resyncAffectedStatus.total > 0 ? Math.round((resyncAffectedStatus.completed / resyncAffectedStatus.total) * 100) : 0}%` }} />
+                              </div>
+                            </div>
+                          )}
+                          {resyncAffectedStatus?.status === "completed" && (
+                            <div className="flex items-center gap-1.5 text-xs text-green-700 mb-3">
+                              <CheckCircle2 className="w-3.5 h-3.5" />Completed — {resyncAffectedStatus.completed} re-synced, {resyncAffectedStatus.failed} failed.
+                            </div>
+                          )}
+                          {resyncAffectedStatus?.status === "error" && (
+                            <p className="text-xs text-red-600 mb-3">{resyncAffectedStatus.errors?.[0] || "An error occurred"}</p>
+                          )}
+                          <Button size="sm" onClick={() => { handleResyncAffected(); pollResyncAffectedStatus(); }} disabled={resyncAffectedStatus?.status === "running"} className="gap-1.5 text-xs w-full justify-center bg-amber-600 hover:bg-amber-700 text-white rounded-full">
+                            {resyncAffectedStatus?.status === "running" ? <><Loader2 className="w-3.5 h-3.5 animate-spin" />Re-syncing...</> : <><RefreshCw className="w-3.5 h-3.5" />Start Re-sync</>}
+                          </Button>
+                        </CardContent>
+                      </Card>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {activeTab === "calendar" && <AdminCalendar practices={practices} />}
 
