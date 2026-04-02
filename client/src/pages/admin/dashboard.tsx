@@ -6950,10 +6950,10 @@ export default function AdminDashboard() {
         <div className="fixed inset-0 bg-black/50 z-40 lg:hidden" onClick={() => setMobileSidebarOpen(false)} />
       )}
 
-      <aside className={`fixed lg:sticky top-0 left-0 h-screen bg-white border-r border-slate-200 z-50 transition-all duration-300 flex flex-col
+      <aside className={`fixed lg:sticky top-0 left-0 h-screen bg-slate-50/50 backdrop-blur-2xl z-50 transition-all duration-300 flex flex-col
         ${mobileSidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}
         ${sidebarOpen ? "w-64" : "w-16"}`}>
-        <div className="h-16 px-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="h-16 px-4 flex items-center justify-between">
           {sidebarOpen && <img src={lynkHealthLogo} alt="Lynk Health" className="h-11 w-auto" />}
           <Button variant="ghost" size="sm" className="text-slate-600 hover:bg-slate-100 hidden lg:flex"
                   onClick={() => setSidebarOpen(!sidebarOpen)}>
@@ -6965,7 +6965,7 @@ export default function AdminDashboard() {
           </Button>
         </div>
         {isSuperAdmin && sidebarOpen && (
-          <div className="px-3 py-2.5 border-b border-slate-100">
+          <div className="px-3 py-2.5">
             <p className="text-[10px] text-slate-400 uppercase tracking-wide font-semibold mb-1.5 flex items-center gap-1">
               <Eye className="w-3 h-3" /> View As
             </p>
@@ -6993,37 +6993,41 @@ export default function AdminDashboard() {
             <button
               key={item.id}
               onClick={() => { setActiveTab(item.id); setMobileSidebarOpen(false); }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors ${
-                activeTab === item.id ? "bg-primary text-white" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+              className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-all duration-200 ${
+                activeTab === item.id
+                  ? "bg-white shadow-sm text-blue-600 font-medium"
+                  : "text-slate-500 hover:text-blue-600 hover:translate-x-1"
               }`}
             >
-              <item.icon className="w-5 h-5 flex-shrink-0" />
+              <span className={`flex items-center justify-center w-5 h-5 flex-shrink-0 ${activeTab === item.id ? "text-blue-600" : ""}`}>
+                <item.icon className="w-5 h-5" style={activeTab === item.id ? { strokeWidth: 2.5 } : {}} />
+              </span>
               {sidebarOpen && <span>{item.label}</span>}
             </button>
           ))}
-          <div className="border-t border-slate-200 mt-3 pt-3 space-y-1">
+          <div className="mt-3 pt-3 space-y-1">
             <Link href="/admin/reports">
-              <div className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors text-amber-600 hover:bg-amber-50 hover:text-amber-700 cursor-pointer">
+              <div className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-all duration-200 text-amber-600 hover:text-amber-700 hover:translate-x-1 cursor-pointer">
                 <BarChart3 className="w-5 h-5 flex-shrink-0" />
                 {sidebarOpen && <span>Client Reports</span>}
               </div>
             </Link>
             <Link href="/clinical/dashboard">
-              <div className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition-colors text-cyan-600 hover:bg-cyan-50 hover:text-cyan-700 cursor-pointer">
+              <div className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-all duration-200 text-cyan-600 hover:text-cyan-700 hover:translate-x-1 cursor-pointer">
                 <HeartPulse className="w-5 h-5 flex-shrink-0" />
                 {sidebarOpen && <span>Clinical Platform</span>}
               </div>
             </Link>
           </div>
         </nav>
-        <div className="p-4 border-t border-slate-200">
+        <div className="p-4">
           {sidebarOpen && (
             <div className="mb-3">
               <p className="text-sm font-medium text-slate-900 truncate">{user.name}</p>
               <p className="text-xs text-slate-500 truncate">{user.email}</p>
             </div>
           )}
-          <Button variant="ghost" size="sm" className="w-full text-slate-500 hover:text-slate-900 hover:bg-slate-100 justify-start gap-2"
+          <Button size="sm" className="w-full rounded-full bg-gradient-to-r from-blue-600 to-blue-500 text-white hover:from-blue-700 hover:to-blue-600 justify-start gap-2"
                   onClick={handleLogout}>
             <LogOut className="w-4 h-4" />
             {sidebarOpen && "Sign Out"}
@@ -7032,7 +7036,7 @@ export default function AdminDashboard() {
       </aside>
 
       <main className="flex-1 min-w-0">
-        <header className="bg-white border-b border-slate-200 px-4 lg:px-6 h-16 flex items-center justify-between sticky top-0 z-30">
+        <header className="bg-white/80 backdrop-blur-xl px-4 lg:px-6 h-16 flex items-center justify-between sticky top-0 z-30 shadow-sm relative after:absolute after:bottom-0 after:left-0 after:right-0 after:h-px after:bg-slate-100/50">
           <div className="flex items-center gap-3">
             <Button variant="ghost" size="sm" className="lg:hidden" onClick={() => setMobileSidebarOpen(true)}>
               <Menu className="w-5 h-5" />

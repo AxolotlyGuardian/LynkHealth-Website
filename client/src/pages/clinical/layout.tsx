@@ -170,7 +170,7 @@ export default function ClinicalLayout({ children }: { children: ReactNode }) {
   return (
     <VoiceProvider>
     <div className="min-h-screen flex flex-col bg-slate-50">
-      <header className="h-14 bg-white border-b border-slate-200 fixed top-0 left-0 right-0 z-20 flex items-center px-4 gap-4">
+      <header className="h-14 bg-white/80 backdrop-blur-xl fixed top-0 left-0 right-0 z-20 flex items-center px-4 gap-4 shadow-sm relative after:absolute after:bottom-0 after:left-0 after:right-0 after:h-px after:bg-slate-100/50">
         <Link href="/clinical/dashboard" className="flex items-center gap-2 w-52 shrink-0">
           <img src={lynkHealthLogo} alt="Lynk Health" className="h-11 w-auto" />
         </Link>
@@ -203,10 +203,10 @@ export default function ClinicalLayout({ children }: { children: ReactNode }) {
       </header>
 
       <div className="flex flex-1 mt-14">
-        <aside className="w-56 bg-white border-r border-slate-200 flex flex-col fixed top-14 bottom-0 z-10">
+        <aside className="w-56 bg-slate-50/50 backdrop-blur-2xl flex flex-col fixed top-14 bottom-0 z-10">
 
           {isSuperAdmin && (
-            <div className="px-3 pt-3 pb-2 border-b border-slate-100">
+            <div className="px-3 pt-3 pb-2">
               <p className="text-[10px] text-slate-400 uppercase tracking-wide font-semibold mb-1.5 flex items-center gap-1">
                 <Eye className="w-3 h-3" /> View As
               </p>
@@ -239,8 +239,8 @@ export default function ClinicalLayout({ children }: { children: ReactNode }) {
               const Icon = item.icon;
               return (
                 <Link key={item.path} href={item.path}>
-                  <div className={`flex items-center gap-3 px-4 py-2.5 mx-2 rounded-lg text-sm font-medium cursor-pointer transition-colors ${isActive ? "bg-blue-50 text-blue-700" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`}>
-                    <Icon className="w-4 h-4" />
+                  <div className={`flex items-center gap-3 px-4 py-2.5 mx-2 rounded-xl text-sm font-medium cursor-pointer transition-all duration-200 ${isActive ? "bg-white shadow-sm text-blue-600" : "text-slate-500 hover:text-blue-600 hover:translate-x-1"}`}>
+                    <Icon className="w-4 h-4" style={isActive ? { strokeWidth: 2.5 } : {}} />
                     {item.label}
                   </div>
                 </Link>
@@ -248,10 +248,10 @@ export default function ClinicalLayout({ children }: { children: ReactNode }) {
             })}
           </nav>
 
-          <div className="border-t border-slate-100 py-2 shrink-0">
+          <div className="py-2 px-2 shrink-0">
             {showAdminLink && (
               <Link href={adminNavItem.path}>
-                <div className={`flex items-center gap-3 px-4 py-2.5 mx-2 rounded-lg text-sm font-medium cursor-pointer transition-colors ${location.startsWith("/admin") ? "bg-blue-50 text-blue-700" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`}>
+                <div className={`flex items-center gap-3 px-4 py-2.5 mx-0 rounded-xl text-sm font-medium cursor-pointer transition-all duration-200 ${location.startsWith("/admin") ? "bg-white shadow-sm text-blue-600" : "text-slate-500 hover:text-blue-600 hover:translate-x-1"}`}>
                   <LayoutDashboard className="w-4 h-4" />
                   Admin Platform
                 </div>
@@ -259,10 +259,9 @@ export default function ClinicalLayout({ children }: { children: ReactNode }) {
             )}
             <button
               onClick={handleLogout}
-              className="w-full flex items-center gap-3 px-4 py-2.5 mx-0 text-sm font-medium text-slate-500 hover:text-red-600 hover:bg-red-50 transition-colors rounded-lg"
-              style={{ paddingLeft: "1rem", paddingRight: "1rem" }}
+              className="w-full flex items-center gap-3 px-4 py-2 mt-1 text-sm font-medium text-white bg-gradient-to-r from-blue-600 to-blue-500 rounded-full transition-colors hover:from-blue-700 hover:to-blue-600"
             >
-              <LogOut className="w-4 h-4 ml-2" />
+              <LogOut className="w-4 h-4" />
               Log Out
             </button>
           </div>
