@@ -1,0 +1,974 @@
+# Lynk Health Portal — Complete UI Redesign Specification
+## Comprehensive Prompt for Replit Implementation
+
+> **IMPORTANT:** This document contains EVERYTHING needed to redesign the Lynk Health portal frontend. It includes the complete design system (two theme variants), all screen specifications, reference HTML code, component architecture, and rebranding requirements. Do NOT modify any backend routes, database schema, API logic, Twilio integration, or authentication. This is a frontend-only redesign.
+
+---
+
+# TABLE OF CONTENTS
+
+1. [Design System — Light Theme (Default)](#1-design-system--light-theme-default)
+2. [Design System — Dark Theme (Toggle)](#2-design-system--dark-theme-toggle)
+3. [Tailwind Configuration](#3-tailwind-configuration)
+4. [Global Styles & Utilities](#4-global-styles--utilities)
+5. [Shared Components](#5-shared-components)
+6. [Screen: Dashboard](#6-screen-dashboard)
+7. [Screen: Patient Directory](#7-screen-patient-directory)
+8. [Screen: CCM (Chronic Care Management)](#8-screen-ccm)
+9. [Screen: RPM (Remote Patient Monitoring)](#9-screen-rpm)
+10. [Screen: Behavioral Health Integration](#10-screen-behavioral-health-integration)
+11. [Screen: Meds & RX](#11-screen-meds--rx)
+12. [Reference HTML Code](#12-reference-html-code)
+13. [Rebranding Checklist](#13-rebranding-checklist)
+14. [File Organization](#14-file-organization)
+15. [What NOT to Change](#15-what-not-to-change)
+
+---
+
+# 1. Design System — Light Theme (Default)
+
+**Creative North Star: "The Empathetic Precision"**
+
+Premium editorial feel. Apple-esque. Cognitive breathing room through generous whitespace and tonal surface layering. The UI acts as a calm, authoritative co-pilot for clinical staff.
+
+## Fonts
+- **Headlines (h1, h2, h3, card titles):** Manrope — weights 600, 700, 800
+- **Body text, labels, table content:** Inter — weights 400, 500, 600
+```html
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"/>
+```
+
+## Icons
+- **Google Material Symbols Outlined** (NOT Material Icons)
+```html
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+```
+- Usage: `<span class="material-symbols-outlined">icon_name</span>`
+- Filled variant: `style="font-variation-settings: 'FILL' 1;"`
+
+## Color Palette
+
+### Primary Colors
+| Token | Hex | Usage |
+|-------|-----|-------|
+| `primary` | #005ab7 | Primary actions, active nav, links |
+| `primary-container` | #0372e4 | Gradient endpoint for primary buttons |
+| `on-primary` | #ffffff | Text on primary backgrounds |
+| `on-primary-container` | #fefcff | Text on primary containers |
+| `primary-fixed` | #d7e2ff | Light primary tint backgrounds |
+| `primary-fixed-dim` | #abc7ff | Dimmed primary fixed |
+| `on-primary-fixed` | #001b3f | Text on primary fixed |
+| `on-primary-fixed-variant` | #00458f | Variant text on primary fixed |
+| `inverse-primary` | #abc7ff | Inverted primary |
+
+### Secondary Colors
+| Token | Hex | Usage |
+|-------|-----|-------|
+| `secondary` | #006a6a | Stable/positive indicators, teal accents |
+| `secondary-container` | #6ef3f3 | Status badge backgrounds (Stable) |
+| `on-secondary` | #ffffff | Text on secondary |
+| `on-secondary-container` | #006e6e | Text on secondary containers |
+| `secondary-fixed` | #72f6f6 | Light secondary tint |
+| `secondary-fixed-dim` | #50dad9 | Dimmed secondary fixed |
+
+### Tertiary / Error Colors
+| Token | Hex | Usage |
+|-------|-----|-------|
+| `tertiary` | #bc000a | Critical alerts, life-threatening data ONLY |
+| `tertiary-container` | #e2241f | Alert badge backgrounds |
+| `on-tertiary` | #ffffff | Text on tertiary |
+| `on-tertiary-container` | #fffbff | Text on tertiary containers |
+| `error` | #ba1a1a | Form errors |
+| `error-container` | #ffdad6 | Error backgrounds |
+
+### Surface Colors (Light Theme)
+| Token | Hex | Usage |
+|-------|-----|-------|
+| `surface` | #f9f9fb | Base canvas |
+| `surface-bright` | #f9f9fb | Bright surface |
+| `surface-dim` | #d9dadc | Dimmed surface |
+| `surface-variant` | #e2e2e4 | Variant surface |
+| `surface-container` | #eeeef0 | Default container |
+| `surface-container-low` | #f3f3f5 | Section regions |
+| `surface-container-high` | #e8e8ea | Secondary containers |
+| `surface-container-highest` | #e2e2e4 | Highest containers |
+| `surface-container-lowest` | #ffffff | Primary content (draws eye) |
+| `background` | #f9f9fb | Page background |
+
+### Text & Border Colors
+| Token | Hex | Usage |
+|-------|-----|-------|
+| `on-surface` | #1a1c1d | Primary text (NEVER use #000000) |
+| `on-surface-variant` | #414755 | Secondary text, descriptions |
+| `on-background` | #1a1c1d | Text on backgrounds |
+| `outline` | #717786 | Subtle borders when needed |
+| `outline-variant` | #c1c6d7 | Ghost borders at 15% opacity |
+| `inverse-surface` | #2f3132 | Dark surface for inverted sections |
+| `inverse-on-surface` | #f0f0f2 | Text on inverted surfaces |
+| `surface-tint` | #005cbb | Tint overlay |
+
+## Design Rules
+
+### The "No-Line" Rule
+**1px solid borders are strictly prohibited for sectioning.** Boundaries are defined through background color shifts ONLY. Example: a `surface-container-low` card on a `surface` background creates a natural edge.
+
+### Ghost Border Fallback
+When a boundary is needed for accessibility: `outline-variant` (#c1c6d7) at **15% opacity**. Never 100% opaque borders.
+```css
+.ghost-border { border: 1px solid rgba(193, 198, 215, 0.15); }
+```
+
+### Glassmorphism
+For floating overlays (modals, dropdowns, action menus): 70-80% opacity white with `backdrop-filter: blur(20px)`.
+
+### Ambient Shadows
+```css
+.ambient-shadow { box-shadow: 0px 20px 40px rgba(26, 28, 29, 0.06); }
+```
+Shadow color is always a tinted version of `on-surface`. Never neutral gray. Never standard drop shadows.
+
+### Signature Gradient
+For primary action buttons:
+```css
+background: linear-gradient(135deg, #005ab7, #0372e4);
+```
+
+### Typography Rules
+- Display text (Manrope): `-0.02em` letter spacing for premium feel
+- Labels: ALL-CAPS with `0.05em` letter spacing
+- Secondary descriptions: `on-surface-variant` (#414755)
+- Critical data: `tertiary` (#bc000a) — use sparingly, life-critical only
+- No pure black (#000000) anywhere — always `on-surface` (#1a1c1d)
+
+### Spacing & Radius
+- Generous outer margins: `spacing-12` (4rem) to `spacing-16` (5.5rem)
+- Large containers: `rounded-lg` (2rem) and `rounded-xl` (3rem)
+- Buttons: `rounded-full` (pill-shaped) for primary, `rounded-lg` for secondary
+- Search bars: `rounded-xl` (3rem)
+- Status chips: `rounded-md` (1.5rem)
+- Default border radius: 1rem
+
+### Cards & Lists
+- **NO divider lines.** Separate items with 1-1.4rem vertical whitespace.
+- For patient lists, use alternating `surface` and `surface-container-low` backgrounds.
+
+### Chart Styling
+- Strokes: `secondary` (#006a6a) and `tertiary` at 3px width
+- Fill: gradient from stroke color at 30% opacity → 0% opacity
+- Subtle glow: outer shadow of chart color at 20% opacity
+
+---
+
+# 2. Design System — Dark Theme (Toggle)
+
+**Creative North Star: "The Radiant Clinician"**
+
+Deep digital space. Luminous data suspended in pressurized glass layers. Vibrant mesh gradients behind frosted containers.
+
+## Color Palette Overrides (Dark Theme)
+
+### Surfaces
+| Token | Hex |
+|-------|-----|
+| `surface` | #060e20 |
+| `surface-container-low` | #091328 |
+| `surface-container-high` | #141f38 |
+| `surface-container-highest` | #192540 |
+
+### Accents
+| Token | Hex |
+|-------|-----|
+| `primary` | #ba9eff |
+| `primary-dim` | #8455ef |
+| `primary-container` | #ae8dff (40-60% opacity for interactive states) |
+| `secondary` | #89f5e7 |
+| `tertiary` | #699cff |
+| `on-surface` | #e8e8ea |
+| `on-surface-variant` | #a3aac4 |
+| `outline-variant` | (15% opacity for inner glow on glass) |
+
+## Dark Theme-Specific Rules
+
+### Glass Surfaces
+Standard cards: `surface-variant` at 60% opacity with `backdrop-filter: blur(32px)`.
+```css
+.dark-glass {
+  background: rgba(var(--surface-variant-rgb), 0.6);
+  backdrop-filter: blur(32px);
+  -webkit-backdrop-filter: blur(32px);
+}
+```
+
+### Light Orbs
+Behind glass surfaces, inject mesh gradients of `primary` (#ba9eff), `secondary` (#89f5e7), `tertiary` (#699cff) as background elements to simulate radiance.
+
+### Inner Glow
+Every glass container gets a 1px inner-shadow using `outline-variant` at 15% opacity.
+
+### Ambient Shadows (Dark)
+Multi-layered:
+```css
+.dark-ambient-shadow {
+  box-shadow: 0px 4px 12px rgba(0, 0, 0, 0.4), 0px 24px 64px rgba(6, 14, 32, 0.8);
+}
+```
+
+### Component Overrides
+- Primary buttons: gradient `#ba9eff` → `#8455ef`, pill-shaped
+- Secondary buttons: glass-fill at 40% opacity with primary ghost border at 20%
+- Tertiary buttons: text in `secondary` (#89f5e7) with 0.2s glow on hover
+- Widget titles: `secondary` (#89f5e7) for visual anchoring
+- Input fields: bottom-line only or `surface-container-highest` bg, focus = increased blur + primary glow
+- Charts: `secondary` (#89f5e7) and `tertiary` (#699cff) strokes
+
+### Implementation
+```css
+/* Use CSS custom properties for theme switching */
+:root {
+  --surface: #f9f9fb;
+  --surface-container-low: #f3f3f5;
+  /* ... all light theme values ... */
+}
+html.dark {
+  --surface: #060e20;
+  --surface-container-low: #091328;
+  /* ... all dark theme values ... */
+}
+```
+- Check `prefers-color-scheme` on initial load
+- Manual toggle available in Settings
+- Store preference in user settings
+
+---
+
+# 3. Tailwind Configuration
+
+```javascript
+// tailwind.config.js
+module.exports = {
+  darkMode: "class",
+  theme: {
+    extend: {
+      colors: {
+        "primary": "#005ab7",
+        "primary-container": "#0372e4",
+        "on-primary": "#ffffff",
+        "on-primary-container": "#fefcff",
+        "primary-fixed": "#d7e2ff",
+        "primary-fixed-dim": "#abc7ff",
+        "on-primary-fixed": "#001b3f",
+        "on-primary-fixed-variant": "#00458f",
+        "inverse-primary": "#abc7ff",
+        "secondary": "#006a6a",
+        "secondary-container": "#6ef3f3",
+        "on-secondary": "#ffffff",
+        "on-secondary-container": "#006e6e",
+        "secondary-fixed": "#72f6f6",
+        "secondary-fixed-dim": "#50dad9",
+        "on-secondary-fixed": "#002020",
+        "on-secondary-fixed-variant": "#004f4f",
+        "tertiary": "#bc000a",
+        "tertiary-container": "#e2241f",
+        "on-tertiary": "#ffffff",
+        "on-tertiary-container": "#fffbff",
+        "on-tertiary-fixed": "#410001",
+        "on-tertiary-fixed-variant": "#930005",
+        "tertiary-fixed": "#ffdad5",
+        "tertiary-fixed-dim": "#ffb4aa",
+        "error": "#ba1a1a",
+        "error-container": "#ffdad6",
+        "on-error": "#ffffff",
+        "on-error-container": "#93000a",
+        "surface": "#f9f9fb",
+        "surface-bright": "#f9f9fb",
+        "surface-dim": "#d9dadc",
+        "surface-variant": "#e2e2e4",
+        "surface-container": "#eeeef0",
+        "surface-container-low": "#f3f3f5",
+        "surface-container-high": "#e8e8ea",
+        "surface-container-highest": "#e2e2e4",
+        "surface-container-lowest": "#ffffff",
+        "surface-tint": "#005cbb",
+        "background": "#f9f9fb",
+        "on-surface": "#1a1c1d",
+        "on-surface-variant": "#414755",
+        "on-background": "#1a1c1d",
+        "outline": "#717786",
+        "outline-variant": "#c1c6d7",
+        "inverse-surface": "#2f3132",
+        "inverse-on-surface": "#f0f0f2"
+      },
+      fontFamily: {
+        "headline": ["Manrope", "sans-serif"],
+        "body": ["Inter", "sans-serif"],
+        "label": ["Inter", "sans-serif"]
+      },
+      borderRadius: {
+        DEFAULT: "1rem",
+        lg: "2rem",
+        xl: "3rem",
+        full: "9999px"
+      }
+    }
+  }
+};
+```
+
+---
+
+# 4. Global Styles & Utilities
+
+```css
+/* globals.css */
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap');
+
+body {
+  font-family: 'Inter', sans-serif;
+  background-color: #f9f9fb;
+  color: #1a1c1d;
+}
+
+h1, h2, h3, .font-headline {
+  font-family: 'Manrope', sans-serif;
+}
+
+.material-symbols-outlined {
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+  display: inline-block;
+  line-height: 1;
+  text-transform: none;
+  letter-spacing: normal;
+  word-wrap: normal;
+  white-space: nowrap;
+  direction: ltr;
+}
+
+.glass-effect {
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.ambient-shadow {
+  box-shadow: 0px 20px 40px rgba(26, 28, 29, 0.06);
+}
+
+.ghost-border {
+  border: 1px solid rgba(193, 198, 215, 0.15);
+}
+```
+
+---
+
+# 5. Shared Components
+
+## 5.1 Top Navigation Bar (`TopNav.jsx`)
+- **Fixed position**, full width, z-50
+- Background: `bg-white/80` with `backdrop-blur-xl`
+- Shadow: `shadow-sm shadow-blue-900/5`
+- Left: "Lynk Health" logo text (bold, blue-700, Manrope, tracking-tighter) + nav links
+- Nav links: Dashboard, Patient List, Reporting
+  - Active: `text-blue-700 font-bold px-3 py-1 rounded-full`
+  - Inactive: `text-slate-500 hover:bg-slate-50 transition-colors px-3 py-1 rounded-full`
+- Right: notification bell, emergency icon, divider, user avatar + name + role
+- Bottom: thin `bg-slate-100/50` divider line
+
+## 5.2 Side Navigation Bar (`SideNav.jsx`)
+- **Fixed left**, h-screen, w-64, hidden on mobile (`hidden lg:flex`)
+- Background: `bg-slate-50/50 backdrop-blur-2xl`
+- No right border (per No-Line rule)
+- Top: Clinic name (Manrope extrabold blue-700) + clinic type (xs slate-500)
+- Nav items with Material Symbols icons:
+  - Dashboard (`dashboard`)
+  - Patient Roster (`group`)
+  - Vitals Monitoring (`vitals`)
+  - Meds & RX (`medication`)
+  - CCM (`monitor_heart`)
+  - RPM (`vitals`)
+  - Behavioral Health (`psychology`)
+- Inactive state: `text-slate-500 px-4 py-3 hover:text-blue-500 hover:translate-x-1 transition-transform duration-300`
+- Active state: `bg-white rounded-xl px-4 py-3 shadow-sm shadow-blue-900/5 text-blue-600` with filled icon
+- Bottom: Settings link, Log Out link
+- "End Session" button: full-width, primary color, rounded-full
+
+## 5.3 Bottom Navigation (`BottomNav.jsx`) — Mobile Only
+- `md:hidden`, fixed bottom, full width, z-50
+- White bg with top border `border-slate-100`
+- Items: Home, Patients, Add, Settings
+- Active: `text-blue-600` with filled icon
+- Inactive: `text-slate-400`
+
+## 5.4 InitialsAvatar (`InitialsAvatar.jsx`)
+- Colored circle with patient's first + last initials
+- Size prop: sm (32px), md (48px), lg (64px)
+- Color generated deterministically from patient name (hash to color palette)
+- Status dot overlay (bottom-right): green=active/stable, red=at-risk, teal=secondary
+
+## 5.5 StatusBadge (`StatusBadge.jsx`)
+- Pill-shaped badge component
+- Status types and colors:
+  - STABLE: `bg-secondary-container text-on-secondary-container`
+  - AT RISK: `bg-tertiary-container text-on-tertiary` (or red pill)
+  - ACTIVE: `bg-surface-container text-on-surface-variant`
+  - WELL CONTROLLED: `bg-secondary-container text-on-secondary-container` (green tint)
+  - POORLY CONTROLLED: `bg-tertiary-fixed text-on-tertiary-fixed` (yellow/orange)
+  - NEEDS REFERRAL: `bg-error-container text-on-error-container` (red)
+- Styling: `inline-flex items-center px-4 py-1.5 rounded-full text-xs font-bold`
+
+## 5.6 StatCard (`StatCard.jsx`)
+- White background, ghost-border, rounded, p-6 to p-8
+- Props: label (uppercase xs tracking-wider), value (text-4xl Manrope extrabold), badge (optional), colorTint (optional bg tint), icon (optional)
+
+## 5.7 GhostCard (`GhostCard.jsx`)
+- Glass-effect card wrapper
+- Props: children, className, elevated (boolean for ambient-shadow), tinted (optional color tint)
+
+## 5.8 PageHeader (`PageHeader.jsx`)
+- Title (Manrope extrabold text-4xl) + subtitle (text-on-surface-variant)
+- Optional right-side action buttons
+
+---
+
+# 6. Screen: Dashboard
+
+## Layout
+- Main content: `ml-64 pt-20` (offset for nav)
+- Two-column layout: main content (left ~65%) + sidebar (right ~35%)
+
+## 6.1 Greeting Section
+- Date context line: "MORNING BRIEFING • WEDNESDAY, 14 DEC" — uppercase, xs, tracking-widest, Manrope
+- Dynamic greeting: "Hello, [First Name]." — Manrope extrabold, text-5xl
+- Subtitle: "You have **8 patient visits** and **3 critical alerts** pending."
+  - Patient visit count in `primary` blue
+  - Critical alert count in `tertiary` red
+- Right action buttons: "Schedule" (outlined) + "+ New Entry" (filled primary pill)
+
+## 6.2 Stat Cards Row (3 cards)
+- **PATIENT LOAD:** count + "+12% v. yesterday" green badge
+- **ACTIVE CASES:** count + "STABLE" teal pill badge
+- **URGENT ALERTS:** count + red bg tint + alert triangle icon, subtle pulse animation
+
+## 6.3 Critical Monitoring Section
+- Card: white bg, rounded-xl, ambient-shadow
+- Header: red vertical bar accent + "Critical Monitoring" (Manrope bold) | "Live Feed →" link (primary)
+- Alert rows:
+  - Patient avatar with icon badge overlay (lightning=tachycardia, shield=oxygen)
+  - Patient name (bold), condition context ("Clinic Name • Condition Detected")
+  - Vital reading: large bold colored number + unit + label (uppercase xs)
+  - Arrow navigation button
+- Row hover state with subtle highlight
+
+## 6.4 Daily Workflow Section (was "Shift Operations")
+- Card: white bg, rounded-xl
+- Header: "Daily Workflow" + Active | Pending | Done tab filters (pill-shaped toggles)
+- Task items:
+  - Radio circle (not checkbox) + title (bold) + subtitle (uppercase xs, clinic + context)
+  - Time badge (rounded-full, outlined) right-aligned
+- Tasks pull from CM's scheduled follow-ups
+
+## 6.5 Schedule Sidebar
+- "Schedule" header with nav arrows
+- Weekly calendar strip: MON-FRI with dates, current day = blue circle highlight
+- Appointment cards:
+  - Time + category: "01:30 PM — CCM CHECK-IN" (time in green, category uppercase xs gray)
+  - Title: patient name (bold)
+  - Subtitle: clinic name with map pin or folder icon
+  - Left border color accent
+
+## 6.6 Recent Charts Sidebar
+- "Recent Charts" header + "View All" link
+- Patient rows: avatar, name (bold), "ACTIVE CHART • 12M AGO" (uppercase xs slate-400), arrow
+- Floating "+" action button (dark circle, bottom-right)
+
+## 6.7 Productivity Widget
+- Dark teal/primary gradient bg card, rounded-xl
+- "PRODUCTIVITY" label (uppercase xs) + chart icon
+- Large percentage + delta badge (+5%)
+- Mini bar chart (5-6 bars)
+- "Patient documentation is **X% faster** today than team average."
+
+---
+
+# 7. Screen: Patient Directory
+
+## Layout
+- Same shell (top nav, side nav, offset content)
+
+## 7.1 Header
+- "Patient Directory" — Manrope extrabold text-4xl
+- "Manage and monitor X active clinical profiles" — text-on-surface-variant
+- Right buttons: "Export CSV" (outlined, download icon) + "New Patient" (filled primary, person_add icon)
+
+## 7.2 Filters
+- Search: rounded-xl, full width, search icon, placeholder "Search by name, ID, or condition..."
+- Program tabs: All | CCM | RPM | BH — active = blue text/underline
+- Sort buttons (right): "Risk Level" (filter icon), "Next Task" (calendar icon)
+
+## 7.3 Patient Table
+- No cell borders (No-Line rule). Row separation via hover state.
+- Headers: uppercase, xs, tracking-wider, text-on-surface-variant, font-bold
+- Columns: PATIENT DETAILS | STATUS | PROGRAM | LAST CONTACT | NEXT ACTION
+
+### Patient Row Structure
+- **Patient Details:** InitialsAvatar (48px) with status dot + Name (Manrope bold text-lg) + ID (text-sm text-on-surface-variant)
+- **Status:** StatusBadge component (STABLE/AT RISK/ACTIVE)
+- **Program:** Code in bold primary (CCM, RPM, BH, CCM + RPM) + condition name (xs)
+- **Last Contact:** Relative time + contact type (xs outline)
+- **Next Action:** Icon + action text in primary bold (Med Review, Follow-up Call, PHQ-9 Survey, Care Plan Update)
+- **Row end:** Chevron right, visible on hover
+- **Row hover:** `hover:bg-surface-container-low transition-colors`
+
+## 7.4 Pagination
+- "Showing X to Y of Z patients" (left)
+- Page buttons (right): prev arrow, numbered pages (active=`bg-primary text-white rounded-lg`), next arrow
+
+## 7.5 Bottom Stats Cards (3-column bento grid)
+- **RPM Activity:** monitoring icon, "92%", primary/5 bg tint
+- **Care Encounters:** verified icon, "114", secondary/5 bg tint
+- **Alert Frequency:** warning icon, "-12%", tertiary/5 bg tint
+
+---
+
+# 8. Screen: CCM
+
+**Purpose:** Calendar-first care management workflow. CMs work through their day from the calendar, not a worklist.
+
+## Layout
+- Three-column: Calendar (left) | Patient Card (center) | Call Panel (right)
+
+## 8.1 CCM Calendar
+- Weekly view with time slots
+- Each slot: patient name, call type (check-in/follow-up/initial), status dot (green=confirmed, yellow=pending, red=overdue)
+- Click slot → loads patient card and call panel
+- Communication risk: red banner on patients not reached in 60+ days
+
+## 8.2 Patient Card
+- Name, clinic, enrolled programs, last contact, next scheduled
+- Phone numbers clickable (Twilio click-to-call)
+- Care gap list for this patient
+- Recent call history
+
+## 8.3 Call Panel
+- Click-to-call button (large, primary)
+- Call notes textarea
+- Post-call modal (triggers on call end):
+  - "Was this call successful?" — Yes / No
+  - If Yes: auto-log duration, schedule follow-up (quick-select: 7 days, 10 business days, 21 business days, custom)
+  - If No: log attempt, suggest next number if 3 fails to same number, emergency contact option
+  - **CM cannot proceed without scheduling a follow-up**
+
+---
+
+# 9. Screen: RPM
+
+**Purpose:** RPM Coordinator (Leslie) view for device monitoring, compliance, and control status.
+
+## Layout
+- Top: summary stat cards
+- Main: RPM patient table
+- Right sidebar: quick actions
+
+## 9.1 Stat Cards
+- Total RPM Patients | Reading Compliance % | Devices Pending Setup | Patients Needing Review
+
+## 9.2 RPM Patient Table
+- Columns: Patient + Clinic | Device Type | Last Reading | Control Status | Trend | Compliance
+- Control status: Well Controlled (green), Poorly Controlled (yellow), Needs Provider Referral (red)
+- Trend arrows: ↑ improving, → stable, ↓ worsening
+- Compliance: mini progress bar (last 7 days)
+- Patients with no reading in 48+ hours: warning highlight
+- Export to CSV button
+
+## 9.3 Quick Actions Sidebar
+- "Flag for CM" | "Flag for Provider" | "Order Device"
+
+---
+
+# 10. Screen: Behavioral Health Integration
+
+**Purpose:** BHI patient management with mental health assessments.
+
+## Layout
+- Patient list filtered to BHI enrollees
+- Assessment cards per patient
+- Screening launcher
+
+## Key Elements
+- PHQ-9 score display with color coding: 0-4 (green), 5-9 (yellow), 10-14 (orange), 15+ (red/tertiary)
+- GAD-7 score if applicable
+- Last screening date + next screening due
+- Assessment history timeline
+- Screening tool launcher (start PHQ-9 or GAD-7, log results)
+- Auto-flag for provider referral if PHQ-9 ≥ 15
+- Historical score trend chart (line chart)
+
+---
+
+# 11. Screen: Meds & RX
+
+**Purpose:** Medication management, refill tracking, polypharmacy monitoring.
+
+## Layout
+- Patient search/select (top)
+- Medication list (main)
+- Refill tracker + alerts (sidebar)
+
+## Key Elements
+- Full medication list: name, dosage, frequency, prescribing provider, start date, scheduled vs. PRN
+- PRN medications visually distinct (different bg tint or icon)
+- Polypharmacy alert banner if 9+ active medications
+- Refill request tracker: pending / completed / failed
+- "Request Refill" quick action button
+- Medication count trend chart (over enrollment period)
+- Medication reconciliation notes field
+- Link to COA analysis if med changes triggered outcome review
+
+---
+
+# 12. Reference HTML Code
+
+Below is the complete HTML for the Patient Directory page. Use this as the reference implementation for styling, spacing, class names, and component structure. Adapt the same patterns for all other screens.
+
+```html
+<!DOCTYPE html>
+<html class="light" lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Lynk Health - Patient Directory</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<style>
+  .material-symbols-outlined {
+    font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    display: inline-block; line-height: 1; text-transform: none;
+    letter-spacing: normal; word-wrap: normal; white-space: nowrap; direction: ltr;
+  }
+  .glass-effect { backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); }
+  .ambient-shadow { box-shadow: 0px 20px 40px rgba(26, 28, 29, 0.06); }
+  .ghost-border { border: 1px solid rgba(193, 198, 215, 0.15); }
+  body { font-family: 'Inter', sans-serif; background-color: #f9f9fb; color: #1a1c1d; }
+  h1, h2, h3, .font-headline { font-family: 'Manrope', sans-serif; }
+</style>
+</head>
+<body class="bg-surface text-on-surface antialiased">
+
+<!-- TopNavBar -->
+<header class="fixed top-0 w-full z-50 bg-white/80 dark:bg-slate-900/80 backdrop-blur-xl shadow-sm shadow-blue-900/5">
+  <div class="flex justify-between items-center px-6 py-3 w-full">
+    <div class="flex items-center gap-8">
+      <span class="text-xl font-bold tracking-tighter text-blue-700 font-headline">Lynk Health</span>
+      <nav class="hidden md:flex gap-6 text-sm font-['Manrope'] font-semibold tracking-tight">
+        <a class="text-slate-500 hover:bg-slate-50 transition-colors px-3 py-1 rounded-full" href="#">Dashboard</a>
+        <a class="text-blue-700 font-bold px-3 py-1 rounded-full" href="#">Patient List</a>
+        <a class="text-slate-500 hover:bg-slate-50 transition-colors px-3 py-1 rounded-full" href="#">Reporting</a>
+      </nav>
+    </div>
+    <div class="flex items-center gap-4">
+      <button class="p-2 text-slate-500 hover:bg-slate-50 rounded-full">
+        <span class="material-symbols-outlined">notifications</span>
+      </button>
+      <button class="p-2 text-slate-500 hover:bg-slate-50 rounded-full">
+        <span class="material-symbols-outlined">emergency_home</span>
+      </button>
+      <div class="h-8 w-px bg-slate-100/50"></div>
+      <!-- Replace with InitialsAvatar component -->
+      <div class="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-white text-xs font-bold">AB</div>
+    </div>
+  </div>
+  <div class="bg-slate-100/50 h-px w-full"></div>
+</header>
+
+<!-- SideNavBar -->
+<aside class="h-screen w-64 fixed left-0 top-0 hidden lg:flex flex-col bg-slate-50/50 backdrop-blur-2xl p-4 gap-2 pt-20">
+  <div class="px-4 mb-6">
+    <h2 class="font-['Manrope'] font-extrabold text-blue-700 text-lg">Geriatric Connections</h2>
+    <p class="text-xs text-slate-500 font-medium">Care Management</p>
+  </div>
+  <nav class="flex flex-col gap-1 flex-grow">
+    <a class="flex items-center gap-3 text-slate-500 px-4 py-3 hover:text-blue-500 hover:translate-x-1 transition-transform duration-300 text-sm font-medium" href="#">
+      <span class="material-symbols-outlined">dashboard</span><span>Dashboard</span>
+    </a>
+    <a class="flex items-center gap-3 bg-white text-blue-600 rounded-xl px-4 py-3 shadow-sm shadow-blue-900/5 text-sm font-medium" href="#">
+      <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">group</span><span>Patient Roster</span>
+    </a>
+    <a class="flex items-center gap-3 text-slate-500 px-4 py-3 hover:text-blue-500 hover:translate-x-1 transition-transform duration-300 text-sm font-medium" href="#">
+      <span class="material-symbols-outlined">monitor_heart</span><span>CCM</span>
+    </a>
+    <a class="flex items-center gap-3 text-slate-500 px-4 py-3 hover:text-blue-500 hover:translate-x-1 transition-transform duration-300 text-sm font-medium" href="#">
+      <span class="material-symbols-outlined">vitals</span><span>RPM</span>
+    </a>
+    <a class="flex items-center gap-3 text-slate-500 px-4 py-3 hover:text-blue-500 hover:translate-x-1 transition-transform duration-300 text-sm font-medium" href="#">
+      <span class="material-symbols-outlined">psychology</span><span>Behavioral Health</span>
+    </a>
+    <a class="flex items-center gap-3 text-slate-500 px-4 py-3 hover:text-blue-500 hover:translate-x-1 transition-transform duration-300 text-sm font-medium" href="#">
+      <span class="material-symbols-outlined">medication</span><span>Meds &amp; RX</span>
+    </a>
+  </nav>
+  <div class="mt-auto flex flex-col gap-1">
+    <a class="flex items-center gap-3 text-slate-500 px-4 py-3 text-sm font-medium" href="#">
+      <span class="material-symbols-outlined">settings</span><span>Settings</span>
+    </a>
+    <button class="w-full bg-primary text-white font-bold py-3 rounded-full mt-2 text-sm hover:opacity-90 transition-opacity">End Session</button>
+  </div>
+</aside>
+
+<!-- Main Content -->
+<main class="ml-64 pt-20 max-w-6xl mx-auto px-8 pb-20">
+  <!-- Page Header -->
+  <div class="flex justify-between items-start mt-12 mb-10">
+    <div>
+      <h1 class="font-headline font-extrabold text-4xl text-on-surface tracking-tight">Patient Directory</h1>
+      <p class="text-on-surface-variant text-lg mt-2 font-medium">Manage and monitor 24 active clinical profiles</p>
+    </div>
+    <div class="flex gap-3">
+      <button class="flex items-center gap-2 px-5 py-3 rounded-full bg-white ghost-border text-on-surface font-semibold text-sm hover:bg-surface-container-low transition-colors">
+        <span class="material-symbols-outlined text-lg">download</span>Export CSV
+      </button>
+      <button class="flex items-center gap-2 px-5 py-3 rounded-full bg-primary text-white font-semibold text-sm hover:opacity-90 transition-opacity">
+        <span class="material-symbols-outlined text-lg">person_add</span>New Patient
+      </button>
+    </div>
+  </div>
+
+  <!-- Filter Bar -->
+  <div class="flex items-center justify-between mb-8">
+    <div class="flex items-center gap-6">
+      <div class="relative flex-grow max-w-md">
+        <span class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-outline">search</span>
+        <input class="w-full pl-12 pr-4 py-3 bg-surface-container-low rounded-xl text-sm text-on-surface placeholder:text-outline font-medium focus:outline-none focus:bg-white focus:ring-1 focus:ring-primary/20" placeholder="Search by name, ID, or condition..." type="text"/>
+      </div>
+      <div class="flex gap-1 bg-surface-container-low rounded-xl p-1">
+        <button class="px-4 py-2 rounded-lg bg-white text-primary font-bold text-sm shadow-sm">All</button>
+        <button class="px-4 py-2 rounded-lg text-on-surface-variant font-semibold text-sm hover:bg-surface-container-high">CCM</button>
+        <button class="px-4 py-2 rounded-lg text-on-surface-variant font-semibold text-sm hover:bg-surface-container-high">RPM</button>
+        <button class="px-4 py-2 rounded-lg text-on-surface-variant font-semibold text-sm hover:bg-surface-container-high">BH</button>
+      </div>
+    </div>
+    <div class="flex gap-3">
+      <button class="flex items-center gap-2 px-4 py-2 rounded-lg ghost-border text-on-surface-variant font-semibold text-sm hover:bg-surface-container-low">
+        <span class="material-symbols-outlined text-lg">tune</span>Risk Level
+      </button>
+      <button class="flex items-center gap-2 px-4 py-2 rounded-lg ghost-border text-on-surface-variant font-semibold text-sm hover:bg-surface-container-low">
+        <span class="material-symbols-outlined text-lg">calendar_today</span>Next Task
+      </button>
+    </div>
+  </div>
+
+  <!-- Patient Table -->
+  <div class="bg-surface-container-lowest rounded-xl ambient-shadow overflow-hidden">
+    <table class="w-full">
+      <thead>
+        <tr class="bg-surface-container-low/50">
+          <th class="text-left px-8 py-5 text-xs font-bold text-on-surface-variant uppercase tracking-wider">Patient Details</th>
+          <th class="text-left px-6 py-5 text-xs font-bold text-on-surface-variant uppercase tracking-wider">Status</th>
+          <th class="text-left px-6 py-5 text-xs font-bold text-on-surface-variant uppercase tracking-wider">Program</th>
+          <th class="text-left px-6 py-5 text-xs font-bold text-on-surface-variant uppercase tracking-wider">Last Contact</th>
+          <th class="text-left px-6 py-5 text-xs font-bold text-on-surface-variant uppercase tracking-wider">Next Action</th>
+          <th class="px-8 py-5"></th>
+        </tr>
+      </thead>
+      <tbody>
+        <!-- Example Patient Row — replicate this pattern with real data -->
+        <tr class="hover:bg-surface-container-low transition-colors group">
+          <td class="px-8 py-6">
+            <div class="flex items-center gap-4">
+              <div class="relative">
+                <!-- Replace with InitialsAvatar -->
+                <div class="w-12 h-12 rounded-full bg-blue-100 flex items-center justify-center text-blue-700 font-bold">ER</div>
+                <div class="absolute -bottom-1 -right-1 w-4 h-4 bg-secondary rounded-full border-2 border-white"></div>
+              </div>
+              <div>
+                <p class="font-headline font-bold text-on-surface text-lg leading-tight">Elena Richardson</p>
+                <p class="text-sm text-on-surface-variant font-medium">ID: #CD-4429</p>
+              </div>
+            </div>
+          </td>
+          <td class="px-6 py-6">
+            <span class="inline-flex items-center px-4 py-1.5 rounded-full text-xs font-bold bg-secondary-container text-on-secondary-container">STABLE</span>
+          </td>
+          <td class="px-6 py-6">
+            <div class="flex flex-col">
+              <span class="text-sm font-bold text-primary">CCM + RPM</span>
+              <span class="text-xs text-on-surface-variant">Chronic Mgmt</span>
+            </div>
+          </td>
+          <td class="px-6 py-6">
+            <div class="flex flex-col">
+              <span class="text-sm font-medium">Yesterday</span>
+              <span class="text-xs text-outline">10:45 AM</span>
+            </div>
+          </td>
+          <td class="px-6 py-6">
+            <div class="flex items-center gap-2 text-primary font-bold text-sm">
+              <span class="material-symbols-outlined text-lg">clinical_notes</span>Med Review
+            </div>
+          </td>
+          <td class="px-8 py-6 text-right">
+            <button class="p-2 rounded-full hover:bg-white group-hover:text-primary transition-all">
+              <span class="material-symbols-outlined">chevron_right</span>
+            </button>
+          </td>
+        </tr>
+        <!-- Additional rows follow the same pattern -->
+      </tbody>
+    </table>
+
+    <!-- Pagination -->
+    <div class="px-8 py-6 bg-surface-container-low/30 flex items-center justify-between border-t border-surface-container-low">
+      <p class="text-sm text-on-surface-variant font-medium">Showing 1 to 4 of 24 patients</p>
+      <div class="flex gap-2">
+        <button class="p-2 rounded-lg border border-outline-variant hover:bg-surface-container-high"><span class="material-symbols-outlined text-lg">arrow_back</span></button>
+        <button class="w-10 h-10 rounded-lg bg-primary text-white font-bold text-sm">1</button>
+        <button class="w-10 h-10 rounded-lg text-on-surface-variant font-semibold text-sm hover:bg-surface-container-high">2</button>
+        <button class="w-10 h-10 rounded-lg text-on-surface-variant font-semibold text-sm hover:bg-surface-container-high">3</button>
+        <button class="p-2 rounded-lg border border-outline-variant hover:bg-surface-container-high"><span class="material-symbols-outlined text-lg">arrow_forward</span></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Stats -->
+  <section class="mt-12 grid grid-cols-1 md:grid-cols-3 gap-6">
+    <div class="bg-primary/5 p-8 rounded-xl ghost-border">
+      <div class="flex items-center gap-3 mb-4">
+        <span class="material-symbols-outlined text-primary">monitoring</span>
+        <h3 class="font-headline font-bold text-lg">RPM Activity</h3>
+      </div>
+      <p class="text-3xl font-extrabold text-primary mb-1">92%</p>
+      <p class="text-sm text-on-surface-variant font-medium">Daily compliance rate across all vitals monitoring devices.</p>
+    </div>
+    <div class="bg-secondary/5 p-8 rounded-xl ghost-border">
+      <div class="flex items-center gap-3 mb-4">
+        <span class="material-symbols-outlined text-secondary">verified</span>
+        <h3 class="font-headline font-bold text-lg">Care Encounters</h3>
+      </div>
+      <p class="text-3xl font-extrabold text-secondary mb-1">114</p>
+      <p class="text-sm text-on-surface-variant font-medium">Total clinical interactions completed this week.</p>
+    </div>
+    <div class="bg-tertiary/5 p-8 rounded-xl ghost-border">
+      <div class="flex items-center gap-3 mb-4">
+        <span class="material-symbols-outlined text-tertiary">warning</span>
+        <h3 class="font-headline font-bold text-lg">Alert Frequency</h3>
+      </div>
+      <p class="text-3xl font-extrabold text-tertiary mb-1">-12%</p>
+      <p class="text-sm text-on-surface-variant font-medium">Reduction in acute risk alerts since previous assessment.</p>
+    </div>
+  </section>
+</main>
+
+<!-- Mobile Bottom Nav -->
+<nav class="md:hidden fixed bottom-0 left-0 w-full bg-white border-t border-slate-100 flex justify-around items-center py-3 px-2 z-50">
+  <a class="flex flex-col items-center gap-1 text-slate-400" href="#"><span class="material-symbols-outlined">dashboard</span><span class="text-[10px] font-bold">Home</span></a>
+  <a class="flex flex-col items-center gap-1 text-blue-600" href="#"><span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1;">group</span><span class="text-[10px] font-bold">Patients</span></a>
+  <a class="flex flex-col items-center gap-1 text-slate-400" href="#"><span class="material-symbols-outlined">add_circle</span><span class="text-[10px] font-bold">Add</span></a>
+  <a class="flex flex-col items-center gap-1 text-slate-400" href="#"><span class="material-symbols-outlined">settings</span><span class="text-[10px] font-bold">Settings</span></a>
+</nav>
+
+</body>
+</html>
+```
+
+---
+
+# 13. Rebranding Checklist
+
+| Original (Mockup) | Replace With (Lynk) |
+|---|---|
+| CareDirect | Lynk Health |
+| St. Jude Medical / Oncology Wing B | Dynamic clinic name from user profile |
+| Nurse Sarah / Sarah Jenkins | Logged-in user's name |
+| Senior RN | User's actual role from profile |
+| Stock photo avatars | InitialsAvatar component |
+| Sample patient data | Real API data from existing endpoints |
+| Room 304, Room 112, etc. | Clinic names (remote care, not inpatient) |
+| Shift Operations | Daily Workflow |
+| End Shift | End Session / Log Out |
+| Shift Efficiency | Productivity |
+| Wound Care Redress | CCM Check-in, RPM Follow-up, BHI Screening, Lab Review, etc. |
+| Patient List (nav) | Patient Roster |
+| Oncology Wing | Care Management |
+| IV Meds Admin | Med Refill Coordination |
+| Physiotherapy Coordination | Care Gap Review |
+| FAMILY SYNC | Family/Caregiver Update |
+
+---
+
+# 14. File Organization
+
+```
+src/
+  components/
+    shared/
+      TopNav.jsx
+      SideNav.jsx
+      BottomNav.jsx
+      InitialsAvatar.jsx
+      StatusBadge.jsx
+      StatCard.jsx
+      PageHeader.jsx
+      GhostCard.jsx
+      ThemeToggle.jsx
+    dashboard/
+      DashboardGreeting.jsx
+      CriticalMonitoring.jsx
+      DailyWorkflow.jsx
+      ScheduleSidebar.jsx
+      RecentCharts.jsx
+      ProductivityWidget.jsx
+    patients/
+      PatientDirectory.jsx
+      PatientRow.jsx
+      PatientFilters.jsx
+      PatientPagination.jsx
+    ccm/
+      CCMCalendar.jsx
+      CCMPatientCard.jsx
+      CCMCallPanel.jsx
+      PostCallModal.jsx
+    rpm/
+      RPMDashboard.jsx
+      RPMPatientTable.jsx
+      RPMPatientRow.jsx
+      RPMQuickActions.jsx
+    bhi/
+      BHIDashboard.jsx
+      BHIPatientCard.jsx
+      ScreeningLauncher.jsx
+      AssessmentTimeline.jsx
+    meds/
+      MedsRXView.jsx
+      MedicationList.jsx
+      RefillTracker.jsx
+      PolypharmacyAlert.jsx
+  styles/
+    theme-light.css
+    theme-dark.css
+    globals.css
+  pages/
+    Dashboard.jsx
+    PatientList.jsx
+    CCM.jsx
+    RPM.jsx
+    BehavioralHealth.jsx
+    MedsRX.jsx
+    Settings.jsx
+```
+
+---
+
+# 15. What NOT to Change
+
+**CRITICAL — Do not modify any of the following:**
+
+- API routes or backend Express handlers
+- Database schema or Prisma models
+- Twilio integration code (voice, SMS, webhooks)
+- Authentication/authorization middleware
+- ThoroughCare API sync logic
+- Environment variable configuration
+- Existing API endpoint paths
+- Router structure (just update components rendered at each route)
+- Railway deployment configuration
+
+**This is a frontend-only redesign.** All data displayed in the new UI should come from the existing API endpoints. If an endpoint doesn't exist for a particular data need (e.g., productivity metrics), create a placeholder with mock data and add a `// TODO: Connect to API endpoint` comment.
