@@ -194,51 +194,51 @@ export default function Worklists() {
   const show = (key: keyof WorklistColumnConfig) => !!cols[key];
 
   const getMinuteBadge = (minutes?: number) => {
-    if (minutes === undefined || minutes === null) return <Badge variant="outline" className="text-xs">0 min</Badge>;
+    if (minutes === undefined || minutes === null) return <span className="rounded-full px-4 py-1.5 text-xs font-bold bg-slate-100 text-slate-500">0 min</span>;
     if (minutes >= MONTHLY_THRESHOLD) {
       return (
-        <Badge className="bg-green-100 text-green-800 text-xs gap-1">
+        <span className="rounded-full px-4 py-1.5 text-xs font-bold bg-green-100 text-green-700 flex items-center gap-1 w-fit">
           <CheckCircle2 className="w-3 h-3" /> {minutes} min
-        </Badge>
+        </span>
       );
     }
-    if (minutes >= 10) return <Badge className="bg-yellow-100 text-yellow-800 text-xs">{minutes} min</Badge>;
-    return <Badge className="bg-red-100 text-red-800 text-xs">{minutes} min</Badge>;
+    if (minutes >= 10) return <span className="rounded-full px-4 py-1.5 text-xs font-bold bg-amber-100 text-amber-700">{minutes} min</span>;
+    return <span className="rounded-full px-4 py-1.5 text-xs font-bold bg-red-100 text-red-700">{minutes} min</span>;
   };
 
   const getCompletionBadge = (minutes?: number) => {
     const m = minutes || 0;
     if (m >= MONTHLY_THRESHOLD) {
-      return <Badge className="bg-green-600 text-white text-[10px]">Monthly Complete</Badge>;
+      return <span className="rounded-full px-4 py-1.5 text-xs font-bold bg-green-600 text-white">Monthly Complete</span>;
     }
     const remaining = MONTHLY_THRESHOLD - m;
-    return <Badge variant="outline" className="text-[10px] text-amber-700 border-amber-300">{remaining} min remaining</Badge>;
+    return <span className="rounded-full px-4 py-1.5 text-xs font-bold bg-amber-50 text-amber-700 border border-amber-200">{remaining} min remaining</span>;
   };
 
   const getRiskBadge = (level: string) => {
     const colors: Record<string, string> = {
-      low: "bg-green-100 text-green-800",
-      medium: "bg-yellow-100 text-yellow-800",
-      high: "bg-red-100 text-red-800",
+      low: "bg-green-100 text-green-700",
+      medium: "bg-amber-100 text-amber-700",
+      high: "bg-red-100 text-red-700",
     };
-    return <Badge className={colors[level] || "bg-slate-100 text-slate-600"}>{level || "—"}</Badge>;
+    return <span className={`rounded-full px-4 py-1.5 text-xs font-bold ${colors[level] || "bg-slate-100 text-slate-600"}`}>{level || "—"}</span>;
   };
 
   const getStatusBadge = (status: string) => {
     const map: Record<string, string> = {
-      active: "bg-green-100 text-green-800",
-      paused: "bg-amber-100 text-amber-800",
-      completed: "bg-blue-100 text-blue-800",
-      discharged: "bg-slate-100 text-slate-600",
+      active: "bg-teal-100 text-teal-700",
+      paused: "bg-amber-100 text-amber-700",
+      completed: "bg-blue-100 text-blue-700",
+      discharged: "bg-slate-100 text-slate-500",
     };
-    return <Badge className={map[status] || "bg-slate-100 text-slate-600"}>{status}</Badge>;
+    return <span className={`rounded-full px-4 py-1.5 text-xs font-bold ${map[status] || "bg-slate-100 text-slate-600"}`}>{status}</span>;
   };
 
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Program Worklists</h1>
+          <h1 className="text-2xl font-headline font-bold text-slate-900">Program Worklists</h1>
           <p className="text-slate-500 text-sm mt-1">Manage enrolled patients by program</p>
         </div>
         <div className="flex items-center gap-4 text-sm">
@@ -262,7 +262,7 @@ export default function Worklists() {
           <div className="flex gap-3 flex-wrap">
             <div className="relative flex-1 min-w-[200px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
-              <Input placeholder="Search patients..." className="pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
+              <Input placeholder="Search patients..." className="pl-9 rounded-xl bg-surface-container-low border-0 focus-visible:ring-2 focus-visible:ring-primary/20" value={search} onChange={(e) => setSearch(e.target.value)} />
             </div>
             <Select value={programFilter} onValueChange={setProgramFilter}>
               <SelectTrigger className="w-[220px]">
@@ -301,11 +301,21 @@ export default function Worklists() {
         </CardContent>
       </Card>
 
-      <div className="flex gap-2 mb-4 flex-wrap">
+      <div className="flex gap-1 mb-4 flex-wrap bg-surface-container-low rounded-xl p-1 w-fit">
+        <button
+          onClick={() => setProgramFilter("all")}
+          className={`px-3 py-1.5 text-sm font-medium rounded-lg transition-colors ${programFilter === "all" ? "bg-white text-primary shadow-sm" : "text-on-surface-variant hover:text-slate-700"}`}
+        >
+          All
+        </button>
         {PROGRAMS.filter(p => p.value !== "all").map((p) => (
-          <Button key={p.value} variant={programFilter === p.value ? "default" : "outline"} size="sm" onClick={() => setProgramFilter(programFilter === p.value ? "all" : p.value)}>
+          <button
+            key={p.value}
+            onClick={() => setProgramFilter(programFilter === p.value ? "all" : p.value)}
+            className={`px-3 py-1.5 text-sm font-medium rounded-lg transition-colors ${programFilter === p.value ? "bg-white text-primary shadow-sm" : "text-on-surface-variant hover:text-slate-700"}`}
+          >
             {p.value}
-          </Button>
+          </button>
         ))}
       </div>
 
@@ -319,25 +329,25 @@ export default function Worklists() {
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
-                  <TableRow>
-                    <TableHead>Patient</TableHead>
-                    <TableHead>MRN</TableHead>
-                    <TableHead>Program</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Risk Level</TableHead>
-                    {show("riskScore") && <TableHead>Risk Score</TableHead>}
-                    <TableHead>Engagement</TableHead>
-                    <TableHead>Minutes (Month)</TableHead>
-                    <TableHead>Completion</TableHead>
-                    <TableHead>Last Contact</TableHead>
-                    {show("callStatus") && <TableHead>Call Status</TableHead>}
-                    {show("daysSinceLastSuccessful") && <TableHead className="whitespace-nowrap">Last Success</TableHead>}
-                    {show("daysSinceLastAttempt") && <TableHead className="whitespace-nowrap">Last Attempt</TableHead>}
-                    {show("totalCallAttemptsMonth") && <TableHead className="whitespace-nowrap">Calls (Mo)</TableHead>}
-                    {show("unsuccessfulStreak") && <TableHead className="whitespace-nowrap">Streak</TableHead>}
-                    {show("followUpDate") && <TableHead className="whitespace-nowrap">Follow-up</TableHead>}
-                    <TableHead>Enrolled</TableHead>
-                    {programFilter === "TCM" && <TableHead>TCM Timeline</TableHead>}
+                  <TableRow className="bg-surface-container-low/50 border-0">
+                    <TableHead className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">Patient</TableHead>
+                    <TableHead className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">MRN</TableHead>
+                    <TableHead className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">Program</TableHead>
+                    <TableHead className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">Status</TableHead>
+                    <TableHead className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">Risk Level</TableHead>
+                    {show("riskScore") && <TableHead className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">Risk Score</TableHead>}
+                    <TableHead className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">Engagement</TableHead>
+                    <TableHead className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">Minutes (Month)</TableHead>
+                    <TableHead className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">Completion</TableHead>
+                    <TableHead className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">Last Contact</TableHead>
+                    {show("callStatus") && <TableHead className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">Call Status</TableHead>}
+                    {show("daysSinceLastSuccessful") && <TableHead className="text-xs font-bold uppercase tracking-wider text-on-surface-variant whitespace-nowrap">Last Success</TableHead>}
+                    {show("daysSinceLastAttempt") && <TableHead className="text-xs font-bold uppercase tracking-wider text-on-surface-variant whitespace-nowrap">Last Attempt</TableHead>}
+                    {show("totalCallAttemptsMonth") && <TableHead className="text-xs font-bold uppercase tracking-wider text-on-surface-variant whitespace-nowrap">Calls (Mo)</TableHead>}
+                    {show("unsuccessfulStreak") && <TableHead className="text-xs font-bold uppercase tracking-wider text-on-surface-variant whitespace-nowrap">Streak</TableHead>}
+                    {show("followUpDate") && <TableHead className="text-xs font-bold uppercase tracking-wider text-on-surface-variant whitespace-nowrap">Follow-up</TableHead>}
+                    <TableHead className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">Enrolled</TableHead>
+                    {programFilter === "TCM" && <TableHead className="text-xs font-bold uppercase tracking-wider text-on-surface-variant">TCM Timeline</TableHead>}
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -346,7 +356,7 @@ export default function Worklists() {
                     return (
                       <TableRow
                         key={item.enrollment.id}
-                        className={`hover:bg-slate-50 ${
+                        className={`hover:bg-surface-container-low transition-colors border-0 ${
                           (item.enrollment.minutesThisMonth || 0) >= MONTHLY_THRESHOLD
                             ? "bg-green-50/30"
                             : ""
@@ -354,7 +364,7 @@ export default function Worklists() {
                       >
                         <TableCell>
                           <Link href={`/clinical/patients/${item.patient.id}`}>
-                            <span className="text-blue-600 hover:underline cursor-pointer font-medium">
+                            <span className="text-blue-600 hover:underline cursor-pointer font-bold font-headline">
                               {item.patient.lastName}, {item.patient.firstName}
                             </span>
                           </Link>
@@ -364,7 +374,7 @@ export default function Worklists() {
                           )}
                         </TableCell>
                         <TableCell className="text-slate-600 font-mono text-sm">{item.patient.mrn || "—"}</TableCell>
-                        <TableCell><Badge variant="outline">{item.enrollment.programType}</Badge></TableCell>
+                        <TableCell><span className="rounded-full px-4 py-1.5 text-xs font-bold bg-indigo-100 text-indigo-700">{item.enrollment.programType}</span></TableCell>
                         <TableCell>{getStatusBadge(item.enrollment.status)}</TableCell>
                         <TableCell>
                           <div className="flex items-center gap-1.5">

@@ -174,7 +174,7 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
     <Card>
       <CardHeader className="pb-3">
         <div className="flex items-center justify-between">
-          <CardTitle className="text-base flex items-center gap-2">
+          <CardTitle className="text-base font-headline font-bold flex items-center gap-2">
             <Users className="w-4 h-4 text-blue-600" /> Patient Roster
           </CardTitle>
           {selectedIds.size > 0 && (
@@ -202,7 +202,7 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
             </div>
           </div>
         )}
-        <div className="flex items-center gap-1 mt-2 border-b">
+        <div className="flex items-center gap-1 mt-2 bg-surface-container-low rounded-xl p-1">
           {[
             { value: "all", label: "All Patients" },
             { value: "active", label: "Active" },
@@ -218,7 +218,7 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
               <button
                 key={tab.value}
                 onClick={() => handleTabChange(tab.value)}
-                className={`px-3 py-1.5 text-sm font-medium border-b-2 transition-colors ${statusTab === tab.value ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500 hover:text-slate-700"}`}
+                className={`px-3 py-1.5 text-sm font-medium rounded-lg transition-colors ${statusTab === tab.value ? "bg-white text-primary shadow-sm" : "text-on-surface-variant hover:text-slate-700"}`}
               >
                 {tab.label} <span className="ml-1 text-xs text-slate-400">({count})</span>
               </button>
@@ -279,7 +279,7 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
             placeholder="Search by name or MRN..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="pl-9 h-9 text-sm"
+            className="pl-9 h-9 text-sm rounded-xl bg-surface-container-low border-0 focus-visible:ring-2 focus-visible:ring-primary/20"
           />
         </div>
       </CardHeader>
@@ -299,27 +299,27 @@ function PracticePatientList({ practiceId, onOpenChart }: { practiceId?: number;
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b bg-slate-50/50">
+                  <tr className="bg-surface-container-low/50">
                     <th className="py-2 px-2 w-8">
                       <input type="checkbox" checked={selectedIds.size === patientsList.length && patientsList.length > 0} onChange={toggleAll} className="rounded border-slate-300" />
                     </th>
-                    <th className="text-left py-2 px-3 font-medium">Name</th>
-                    <th className="text-left py-2 px-3 font-medium">DOB</th>
-                    <th className="text-left py-2 px-3 font-medium">Gender</th>
-                    <th className="text-left py-2 px-3 font-medium">MRN</th>
-                    <th className="text-left py-2 px-3 font-medium">Care Manager</th>
-                    <th className="text-left py-2 px-3 font-medium">Source</th>
+                    <th className="text-left py-2 px-3 text-xs font-bold uppercase tracking-wider text-on-surface-variant">Name</th>
+                    <th className="text-left py-2 px-3 text-xs font-bold uppercase tracking-wider text-on-surface-variant">DOB</th>
+                    <th className="text-left py-2 px-3 text-xs font-bold uppercase tracking-wider text-on-surface-variant">Gender</th>
+                    <th className="text-left py-2 px-3 text-xs font-bold uppercase tracking-wider text-on-surface-variant">MRN</th>
+                    <th className="text-left py-2 px-3 text-xs font-bold uppercase tracking-wider text-on-surface-variant">Care Manager</th>
+                    <th className="text-left py-2 px-3 text-xs font-bold uppercase tracking-wider text-on-surface-variant">Source</th>
                   </tr>
                 </thead>
                 <tbody>
                   {patientsList.map((p: any) => (
-                    <tr key={p.id} className={`border-b hover:bg-slate-50/50 transition-colors ${selectedIds.has(p.id) ? "bg-blue-50/50" : ""}`}>
+                    <tr key={p.id} className={`hover:bg-surface-container-low transition-colors ${selectedIds.has(p.id) ? "bg-blue-50/50" : ""}`}>
                       <td className="py-2 px-2">
                         <input type="checkbox" checked={selectedIds.has(p.id)} onChange={() => toggleSelect(p.id)} className="rounded border-slate-300" />
                       </td>
                       <td className="py-2 px-3">
                         <button
-                          className="font-medium text-blue-700 hover:underline text-left"
+                          className="font-bold font-headline text-blue-700 hover:underline text-left"
                           onClick={() => onOpenChart?.(p.id)}
                         >
                           {p.lastName}, {p.firstName}
@@ -433,7 +433,7 @@ function DrilldownModal({ target, onClose, onOpenAdminChart }: { target: Drilldo
     return <span className="ml-1 text-blue-500">{sortDir === "asc" ? "↑" : "↓"}</span>;
   };
 
-  const thClass = "py-2 px-3 font-medium text-slate-600 cursor-pointer select-none hover:text-slate-900 whitespace-nowrap";
+  const thClass = "py-2 px-3 text-xs font-bold uppercase tracking-wider text-on-surface-variant cursor-pointer select-none hover:text-slate-900 whitespace-nowrap";
 
   const isZeroMins = target.metric === "mins0";
   const prnPatients = isZeroMins ? allPatients.filter(p => p.isPrn) : [];
@@ -507,7 +507,7 @@ function DrilldownModal({ target, onClose, onOpenAdminChart }: { target: Drilldo
           <div className="relative flex-1">
             <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-slate-400" />
             <Input
-              className="pl-8 h-9"
+              className="pl-8 h-9 rounded-xl bg-surface-container-low border-0 focus-visible:ring-2 focus-visible:ring-primary/20"
               placeholder="Search by name, MRN, or practice…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -531,7 +531,7 @@ function DrilldownModal({ target, onClose, onOpenAdminChart }: { target: Drilldo
             <div className="text-center py-12 text-slate-400">No patients found.</div>
           ) : (
             <table className="w-full text-sm">
-              <thead className="sticky top-0 bg-white border-b">
+              <thead className="sticky top-0 bg-surface-container-low/80">
                 <tr>
                   <th className={`text-left ${thClass}`} onClick={() => toggleSort("name")}>
                     Patient <SortIcon col="name" />
@@ -574,11 +574,11 @@ function DrilldownModal({ target, onClose, onOpenAdminChart }: { target: Drilldo
               </thead>
               <tbody>
                 {sorted.map((p: any) => (
-                  <tr key={p.id} className="border-b hover:bg-slate-50">
+                  <tr key={p.id} className="hover:bg-surface-container-low transition-colors">
                     <td className="py-2 px-3 font-medium">
                       <button
                         onClick={() => { onOpenAdminChart(p.id, p.practiceId); onClose(); }}
-                        className="text-blue-600 hover:underline text-left"
+                        className="font-bold font-headline text-blue-600 hover:underline text-left"
                       >
                         {p.firstName} {p.lastName}
                       </button>
@@ -825,20 +825,20 @@ function ProgramCard({ title, icon: Icon, programType, snapshots, color, dynamic
   }
 
   return (
-    <Card className="mb-4">
+    <Card className="mb-4 ambient-shadow ghost-border">
       <CardHeader className="py-3 px-4">
         <div className="flex items-center gap-2">
           <Icon className={`w-5 h-5 ${color}`} />
-          <CardTitle className="text-base font-semibold">{title}</CardTitle>
+          <CardTitle className="text-base font-headline font-bold">{title}</CardTitle>
         </div>
       </CardHeader>
       <CardContent className="px-4 pb-4">
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead>
-              <tr className="border-b border-slate-200">
+              <tr className="bg-surface-container-low/50">
                 {columns.map((col) => (
-                  <th key={col.label} className="px-3 py-2 text-xs font-medium text-slate-500 text-center whitespace-nowrap">
+                  <th key={col.label} className="px-3 py-2 text-xs font-bold uppercase tracking-wider text-on-surface-variant text-center whitespace-nowrap">
                     {col.label}
                   </th>
                 ))}
@@ -3147,84 +3147,84 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
       ) : (
         <>
           <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-9 gap-3">
-            <Card className="bg-green-50 border-green-200">
+            <Card className="bg-green-50 border-green-200 ambient-shadow ghost-border">
               <CardContent className="pt-4 pb-3">
-                <p className="text-xs text-green-600 uppercase tracking-wide">Total Revenue</p>
-                <p className="text-2xl font-bold mt-1 text-green-700">${(totalRevenue / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</p>
+                <p className="text-xs text-green-600 uppercase tracking-widest font-bold">Total Revenue</p>
+                <p className="text-4xl font-extrabold font-headline mt-1 text-green-700">${(totalRevenue / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</p>
               </CardContent>
             </Card>
-            <Card className="bg-indigo-50 border-indigo-200">
+            <Card className="bg-indigo-50 border-indigo-200 ambient-shadow ghost-border">
               <CardContent className="pt-4 pb-3">
-                <p className="text-xs text-indigo-600 uppercase tracking-wide">Total Claims</p>
-                <p className="text-2xl font-bold mt-1 text-indigo-700">{totalClaims.toLocaleString()}</p>
+                <p className="text-xs text-indigo-600 uppercase tracking-widest font-bold">Total Claims</p>
+                <p className="text-4xl font-extrabold font-headline mt-1 text-indigo-700">{totalClaims.toLocaleString()}</p>
               </CardContent>
             </Card>
-            <Card>
+            <Card className="ambient-shadow ghost-border">
               <CardContent className="pt-4 pb-3">
-                <p className="text-xs text-slate-500 uppercase tracking-wide">Active Staff</p>
-                <p className="text-2xl font-bold mt-1">{staffList.length}</p>
+                <p className="text-xs text-on-surface-variant uppercase tracking-widest font-bold">Active Staff</p>
+                <p className="text-4xl font-extrabold font-headline mt-1">{staffList.length}</p>
               </CardContent>
             </Card>
-            <Card>
+            <Card className="ambient-shadow ghost-border">
               <CardContent className="pt-4 pb-3">
-                <p className="text-xs text-slate-500 uppercase tracking-wide">Total Hours</p>
-                <p className="text-2xl font-bold mt-1">{totalHours.toLocaleString()}</p>
+                <p className="text-xs text-on-surface-variant uppercase tracking-widest font-bold">Total Hours</p>
+                <p className="text-4xl font-extrabold font-headline mt-1">{totalHours.toLocaleString()}</p>
               </CardContent>
             </Card>
-            <Card className="bg-emerald-50 border-emerald-200">
+            <Card className="bg-emerald-50 border-emerald-200 ambient-shadow ghost-border">
               <CardContent className="pt-4 pb-3">
-                <p className="text-xs text-emerald-600 uppercase tracking-wide">Billable Hours</p>
-                <p className="text-2xl font-bold mt-1 text-emerald-700">{totalBillableHours.toLocaleString()}</p>
+                <p className="text-xs text-emerald-600 uppercase tracking-widest font-bold">Billable Hours</p>
+                <p className="text-4xl font-extrabold font-headline mt-1 text-emerald-700">{totalBillableHours.toLocaleString()}</p>
               </CardContent>
             </Card>
-            <Card className="bg-amber-50 border-amber-200">
+            <Card className="bg-amber-50 border-amber-200 ambient-shadow ghost-border">
               <CardContent className="pt-4 pb-3">
-                <p className="text-xs text-amber-600 uppercase tracking-wide">Unbilled</p>
-                <p className="text-2xl font-bold mt-1 text-amber-700">{totalUnbilledHours.toLocaleString()}</p>
+                <p className="text-xs text-amber-600 uppercase tracking-widest font-bold">Unbilled</p>
+                <p className="text-4xl font-extrabold font-headline mt-1 text-amber-700">{totalUnbilledHours.toLocaleString()}</p>
               </CardContent>
             </Card>
-            <Card>
+            <Card className="ambient-shadow ghost-border">
               <CardContent className="pt-4 pb-3">
-                <p className="text-xs text-slate-500 uppercase tracking-wide">FTEs</p>
-                <p className="text-2xl font-bold mt-1">{totalFTE}</p>
+                <p className="text-xs text-on-surface-variant uppercase tracking-widest font-bold">FTEs</p>
+                <p className="text-4xl font-extrabold font-headline mt-1">{totalFTE}</p>
                 <p className="text-xs text-slate-400">{FTE_HOURS}h/month</p>
               </CardContent>
             </Card>
-            <Card>
+            <Card className="ambient-shadow ghost-border">
               <CardContent className="pt-4 pb-3">
-                <p className="text-xs text-slate-500 uppercase tracking-wide">Avg Hours/Staff</p>
-                <p className="text-2xl font-bold mt-1">{avgHoursPerStaff}</p>
+                <p className="text-xs text-on-surface-variant uppercase tracking-widest font-bold">Avg Hours/Staff</p>
+                <p className="text-4xl font-extrabold font-headline mt-1">{avgHoursPerStaff}</p>
               </CardContent>
             </Card>
-            <Card>
+            <Card className="ambient-shadow ghost-border">
               <CardContent className="pt-4 pb-3">
-                <p className="text-xs text-slate-500 uppercase tracking-wide">Total Encounters</p>
-                <p className="text-2xl font-bold mt-1">{totalLogs.toLocaleString()}</p>
+                <p className="text-xs text-on-surface-variant uppercase tracking-widest font-bold">Total Encounters</p>
+                <p className="text-4xl font-extrabold font-headline mt-1">{totalLogs.toLocaleString()}</p>
               </CardContent>
             </Card>
           </div>
 
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-base">Staff Detail — {MONTH_DISPLAY[selectedMonth]} {selectedYear}</CardTitle>
+              <CardTitle className="text-base font-headline font-bold">Staff Detail — {MONTH_DISPLAY[selectedMonth]} {selectedYear}</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="border-b bg-slate-50">
-                      <th className="text-left py-2 px-3 font-medium">Staff Member</th>
-                      <th className="text-right py-2 px-3 font-medium">Revenue</th>
-                      <th className="text-right py-2 px-3 font-medium">Claims</th>
-                      <th className="text-right py-2 px-3 font-medium">Hours</th>
-                      <th className="text-right py-2 px-3 font-medium text-emerald-700">Billable</th>
-                      <th className="text-right py-2 px-3 font-medium text-amber-700">Unbilled</th>
-                      <th className="text-center py-2 px-3 font-medium">Billable %</th>
-                      <th className="text-center py-2 px-3 font-medium">FTE</th>
-                      <th className="text-right py-2 px-3 font-medium">Encounters</th>
-                      <th className="text-right py-2 px-3 font-medium">New Enrollments</th>
-                      <th className="text-left py-2 px-3 font-medium">Practices</th>
-                      <th className="text-left py-2 px-3 font-medium">Programs</th>
+                    <tr className="bg-surface-container-low/50">
+                      <th className="text-left py-2 px-3 text-xs font-bold uppercase tracking-wider text-on-surface-variant">Staff Member</th>
+                      <th className="text-right py-2 px-3 text-xs font-bold uppercase tracking-wider text-on-surface-variant">Revenue</th>
+                      <th className="text-right py-2 px-3 text-xs font-bold uppercase tracking-wider text-on-surface-variant">Claims</th>
+                      <th className="text-right py-2 px-3 text-xs font-bold uppercase tracking-wider text-on-surface-variant">Hours</th>
+                      <th className="text-right py-2 px-3 text-xs font-bold uppercase tracking-wider text-emerald-700">Billable</th>
+                      <th className="text-right py-2 px-3 text-xs font-bold uppercase tracking-wider text-amber-700">Unbilled</th>
+                      <th className="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-on-surface-variant">Billable %</th>
+                      <th className="text-center py-2 px-3 text-xs font-bold uppercase tracking-wider text-on-surface-variant">FTE</th>
+                      <th className="text-right py-2 px-3 text-xs font-bold uppercase tracking-wider text-on-surface-variant">Encounters</th>
+                      <th className="text-right py-2 px-3 text-xs font-bold uppercase tracking-wider text-on-surface-variant">New Enrollments</th>
+                      <th className="text-left py-2 px-3 text-xs font-bold uppercase tracking-wider text-on-surface-variant">Practices</th>
+                      <th className="text-left py-2 px-3 text-xs font-bold uppercase tracking-wider text-on-surface-variant">Programs</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -3245,7 +3245,7 @@ function StaffingTab({ practices, currentMonth, currentYear, lynkPracticeId, dep
                       const hasMultiple = breakdowns.length > 1;
                       return (
                         <Fragment key={s.id}>
-                        <tr className={`border-b hover:bg-slate-50 ${hasMultiple ? "cursor-pointer" : ""} ${isExpanded ? "bg-blue-50/50" : ""}`} onClick={() => hasMultiple && toggleExpand(s.id)}>
+                        <tr className={`hover:bg-surface-container-low transition-colors ${hasMultiple ? "cursor-pointer" : ""} ${isExpanded ? "bg-blue-50/50" : ""}`} onClick={() => hasMultiple && toggleExpand(s.id)}>
                           <td className="py-2 px-3">
                             <div className="flex items-center gap-1.5">
                               {hasMultiple ? (
@@ -4347,15 +4347,15 @@ function GeographyReport({ selectedPractice }: { selectedPractice: string }) {
           { label: "Primary Market", value: primaryState ? `${primaryState.state} — ${primaryPct}%` : "—", sub: STATE_NAMES[primaryState?.state ?? ""] ?? "", icon: MapPin, color: "text-emerald-600 bg-emerald-50" },
           { label: "Cities Covered", value: citiesCount, sub: "Top 25 cities overall", icon: Globe, color: "text-amber-600 bg-amber-50" },
         ].map(kpi => (
-          <Card key={kpi.label}>
+          <Card key={kpi.label} className="ambient-shadow ghost-border">
             <CardContent className="p-4 flex items-start gap-3">
               <div className={`p-2 rounded-lg ${kpi.color.split(" ")[1]}`}>
                 <kpi.icon className={`w-5 h-5 ${kpi.color.split(" ")[0]}`} />
               </div>
               <div>
-                <div className="text-lg font-bold text-slate-800">{kpi.value}</div>
-                <div className="text-xs font-medium text-slate-500">{kpi.label}</div>
-                <div className="text-xs text-slate-400 mt-0.5">{kpi.sub}</div>
+                <p className="text-xs text-on-surface-variant uppercase tracking-widest font-bold">{kpi.label}</p>
+                <p className="text-4xl font-extrabold font-headline text-slate-800 mt-0.5">{kpi.value}</p>
+                <p className="text-xs text-slate-400 mt-0.5">{kpi.sub}</p>
               </div>
             </CardContent>
           </Card>
@@ -7041,7 +7041,7 @@ export default function AdminDashboard() {
             <Button variant="ghost" size="sm" className="lg:hidden" onClick={() => setMobileSidebarOpen(true)}>
               <Menu className="w-5 h-5" />
             </Button>
-            <h1 className="text-lg font-semibold text-slate-800">
+            <h1 className="text-lg font-headline font-bold text-slate-800">
               {activeTab === "dashboard" && "Clinic Dashboard"}
               {activeTab === "calendar" && "Calendar"}
               {activeTab === "calls" && "Ambient AI"}

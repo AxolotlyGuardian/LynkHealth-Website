@@ -18,7 +18,16 @@ export default {
         body: ["Inter", "sans-serif"],
         sans: ["Inter", "sans-serif"],
       },
+      fontFamily: {
+        headline: ["Manrope", "Inter", "sans-serif"],
+        sans: ["Inter", "ui-sans-serif", "system-ui", "sans-serif"],
+      },
+      boxShadow: {
+        "ambient": "0 2px 12px -2px rgba(25, 28, 30, 0.08), 0 1px 4px -1px rgba(25, 28, 30, 0.04)",
+      },
       colors: {
+        "surface-container-low": "hsl(var(--surface-container-low))",
+        "on-surface-variant": "hsl(var(--on-surface-variant))",
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
         card: {

@@ -83,14 +83,14 @@ function StatCard({ icon: Icon, label, value, sub, color, iconColor }: {
   iconColor?: string;
 }) {
   return (
-    <Card>
+    <Card className="ambient-shadow ghost-border">
       <CardContent className="p-5 flex gap-4 items-start">
         <div className={`mt-0.5 p-2.5 rounded-lg ${color || "bg-blue-50"}`}>
           <Icon className={`w-5 h-5 ${iconColor || "text-blue-600"}`} />
         </div>
         <div>
-          <p className="text-xs text-slate-500 uppercase tracking-wide font-medium">{label}</p>
-          <p className="text-2xl font-bold text-slate-900 mt-0.5">{value}</p>
+          <p className="text-xs text-on-surface-variant uppercase tracking-widest font-bold">{label}</p>
+          <p className="text-4xl font-extrabold font-headline text-slate-900 mt-0.5">{value}</p>
           {sub && <p className="text-xs text-slate-400 mt-0.5">{sub}</p>}
         </div>
       </CardContent>
@@ -99,9 +99,9 @@ function StatCard({ icon: Icon, label, value, sub, color, iconColor }: {
 }
 
 function riskBadge(level: string) {
-  if (level === "high") return <Badge className="bg-red-100 text-red-700 border-red-200">High</Badge>;
-  if (level === "medium") return <Badge className="bg-amber-100 text-amber-700 border-amber-200">Medium</Badge>;
-  return <Badge className="bg-green-100 text-green-700 border-green-200">Low</Badge>;
+  if (level === "high") return <span className="rounded-full px-4 py-1.5 text-xs font-bold bg-red-100 text-red-700">High</span>;
+  if (level === "medium") return <span className="rounded-full px-4 py-1.5 text-xs font-bold bg-amber-100 text-amber-700">Medium</span>;
+  return <span className="rounded-full px-4 py-1.5 text-xs font-bold bg-green-100 text-green-700">Low</span>;
 }
 
 function pct(n: number) {
@@ -230,7 +230,7 @@ export default function PopulationHealth({
         <div className="flex items-center gap-2">
           <Globe className="w-6 h-6 text-blue-600" />
           <div>
-            <h1 className="text-xl font-bold text-slate-900">Population Health Panel</h1>
+            <h1 className="text-xl font-headline font-bold text-slate-900">Population Health Panel</h1>
             <p className="text-sm text-slate-500">Overview of risk, engagement, and clinical outcomes across all active patients</p>
           </div>
         </div>
@@ -331,7 +331,7 @@ export default function PopulationHealth({
 
       {/* Enrollment/Risk Summary Stats */}
       <div>
-        <p className="text-xs font-semibold text-slate-400 uppercase tracking-widest mb-3">Enrollment & Risk</p>
+        <p className="text-xs font-bold font-headline text-on-surface-variant uppercase tracking-widest mb-3">Enrollment & Risk</p>
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
           <StatCard icon={Users} label="Active Patients" value={data.totalActivePatients} color="bg-blue-50" iconColor="text-blue-600" />
           <StatCard icon={AlertTriangle} label="High Risk" value={data.highRiskCount}
@@ -349,7 +349,7 @@ export default function PopulationHealth({
 
       {/* Clinical Outcome Cards */}
       <div>
-        <p className="text-xs font-semibold text-slate-400 uppercase tracking-widest mb-3">
+        <p className="text-xs font-bold font-headline text-on-surface-variant uppercase tracking-widest mb-3">
           Clinical Outcomes {hasFilters && <span className="text-blue-400 normal-case font-normal">(filtered)</span>}
         </p>
         {clinicalLoading ? (
@@ -377,21 +377,21 @@ export default function PopulationHealth({
               sub="active meds per patient"
               color="bg-violet-50" iconColor="text-violet-600"
             />
-            <Card className="border-amber-200 bg-amber-50">
+            <Card className="border-amber-200 bg-amber-50 ambient-shadow ghost-border">
               <CardContent className="p-5 flex gap-4 items-start">
                 <div className="mt-0.5 p-2.5 rounded-lg bg-amber-100">
                   <AlertTriangle className="w-5 h-5 text-amber-600" />
                 </div>
                 <div>
-                  <p className="text-xs text-amber-700 uppercase tracking-wide font-medium">Polypharmacy Flag</p>
-                  <p className="text-2xl font-bold text-amber-900 mt-0.5">{clinicalData.polypharmacyCount}</p>
+                  <p className="text-xs text-amber-700 uppercase tracking-widest font-bold">Polypharmacy Flag</p>
+                  <p className="text-4xl font-extrabold font-headline text-amber-900 mt-0.5">{clinicalData.polypharmacyCount}</p>
                   <p className="text-xs text-amber-600 mt-0.5">patients on 9+ medications</p>
                 </div>
               </CardContent>
             </Card>
-            <Card>
+            <Card className="ambient-shadow ghost-border">
               <CardContent className="p-5">
-                <p className="text-xs text-slate-500 uppercase tracking-wide font-medium mb-2">Patient Trends</p>
+                <p className="text-xs text-on-surface-variant uppercase tracking-widest font-bold mb-2">Patient Trends</p>
                 <div className="flex flex-col gap-1.5">
                   <div className="flex items-center gap-2">
                     <ChevronUp className="w-4 h-4 text-green-500" />
@@ -420,7 +420,7 @@ export default function PopulationHealth({
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-sm">Patient Trend Distribution (30-day BP)</CardTitle>
+              <CardTitle className="text-sm font-headline font-bold">Patient Trend Distribution (30-day BP)</CardTitle>
             </CardHeader>
             <CardContent className="pb-4 flex items-center gap-6">
               <ResponsiveContainer width="50%" height={180}>
@@ -461,7 +461,7 @@ export default function PopulationHealth({
 
           {/* Risk Distribution */}
           <Card>
-            <CardHeader className="pb-3"><CardTitle className="text-sm">Risk Distribution</CardTitle></CardHeader>
+            <CardHeader className="pb-3"><CardTitle className="text-sm font-headline font-bold">Risk Distribution</CardTitle></CardHeader>
             <CardContent className="pb-5">
               <div className="flex gap-4 mb-3 text-xs text-slate-500">
                 <span><span className="inline-block w-2 h-2 rounded-full bg-red-400 mr-1" />High: {data.highRiskCount} ({pct(highPct)})</span>
@@ -499,7 +499,7 @@ export default function PopulationHealth({
         </div>
       ) : (
         <Card>
-          <CardHeader className="pb-3"><CardTitle className="text-sm">Risk Distribution</CardTitle></CardHeader>
+          <CardHeader className="pb-3"><CardTitle className="text-sm font-headline font-bold">Risk Distribution</CardTitle></CardHeader>
           <CardContent className="pb-5">
             <div className="flex gap-4 mb-3 text-xs text-slate-500">
               <span><span className="inline-block w-2 h-2 rounded-full bg-red-400 mr-1" />High: {data.highRiskCount} ({pct(highPct)})</span>
@@ -521,7 +521,7 @@ export default function PopulationHealth({
           {data.enrollmentTrend && data.enrollmentTrend.length > 0 && (
             <Card>
               <CardHeader className="pb-2">
-                <CardTitle className="text-sm">New Enrollments — Last 6 Months</CardTitle>
+                <CardTitle className="text-sm font-headline font-bold">New Enrollments — Last 6 Months</CardTitle>
               </CardHeader>
               <CardContent className="pb-4">
                 <ResponsiveContainer width="100%" height={200}>
@@ -543,7 +543,7 @@ export default function PopulationHealth({
           {data.careTrend && data.careTrend.length > 0 && (
             <Card>
               <CardHeader className="pb-2">
-                <CardTitle className="text-sm">Care Minutes Logged — Last 6 Months</CardTitle>
+                <CardTitle className="text-sm font-headline font-bold">Care Minutes Logged — Last 6 Months</CardTitle>
               </CardHeader>
               <CardContent className="pb-4">
                 <ResponsiveContainer width="100%" height={200}>
@@ -573,7 +573,7 @@ export default function PopulationHealth({
       <Card>
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between">
-            <CardTitle className="text-sm">Top 10 Highest-Risk Patients</CardTitle>
+            <CardTitle className="text-sm font-headline font-bold">Top 10 Highest-Risk Patients</CardTitle>
             <div className="flex gap-1">
               {filterProgram !== "all" && <Badge variant="outline" className="text-xs">{filterProgram}</Badge>}
             </div>
@@ -583,28 +583,28 @@ export default function PopulationHealth({
           {filteredRiskPatients.length === 0 ? (
             <p className="text-sm text-slate-400 italic py-4 text-center">No high-risk patients match the current filters.</p>
           ) : (
-            <div className="divide-y divide-slate-100">
-              <div className="grid grid-cols-7 text-xs font-medium text-slate-500 uppercase tracking-wide pb-2 px-1">
-                <span className="col-span-2">Patient</span>
-                <span>MRN</span>
-                <span>Risk</span>
-                <span>Engagement</span>
-                <span>Care Manager</span>
-                <span>Programs</span>
+            <div>
+              <div className="grid grid-cols-7 text-xs font-bold text-on-surface-variant uppercase tracking-wider pb-2 px-1 bg-surface-container-low/50 rounded-lg">
+                <span className="col-span-2 py-2 px-1">Patient</span>
+                <span className="py-2 px-1">MRN</span>
+                <span className="py-2 px-1">Risk</span>
+                <span className="py-2 px-1">Engagement</span>
+                <span className="py-2 px-1">Care Manager</span>
+                <span className="py-2 px-1">Programs</span>
               </div>
               {filteredRiskPatients.map(p => (
-                <div key={p.id} className="grid grid-cols-7 items-center py-2.5 px-1 hover:bg-slate-50 rounded-md">
+                <div key={p.id} className="grid grid-cols-7 items-center py-2.5 px-1 hover:bg-surface-container-low transition-colors rounded-md">
                   <div className="col-span-2">
                     {onOpenPatient ? (
                       <button
                         onClick={() => onOpenPatient(p.id)}
-                        className="text-sm font-medium text-blue-600 hover:underline cursor-pointer text-left"
+                        className="text-sm font-bold font-headline text-blue-600 hover:underline cursor-pointer text-left"
                       >
                         {p.lastName}, {p.firstName}
                       </button>
                     ) : (
                       <Link href={`${patientLinkBase}/patients/${p.id}`}>
-                        <span className="text-sm font-medium text-blue-600 hover:underline cursor-pointer">
+                        <span className="text-sm font-bold font-headline text-blue-600 hover:underline cursor-pointer">
                           {p.lastName}, {p.firstName}
                         </span>
                       </Link>
@@ -638,7 +638,7 @@ export default function PopulationHealth({
                   </div>
                   <div className="flex flex-wrap gap-1">
                     {(p.programTypes || []).map(pt => (
-                      <Badge key={pt} variant="outline" className="text-[10px] px-1 py-0">{pt}</Badge>
+                      <span key={pt} className="rounded-full px-3 py-1 text-xs font-bold bg-blue-50 text-blue-700">{pt}</span>
                     ))}
                   </div>
                 </div>
