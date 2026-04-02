@@ -7021,12 +7021,6 @@ export default function AdminDashboard() {
           </div>
         </nav>
         <div className="p-4">
-          {sidebarOpen && (
-            <div className="mb-3">
-              <p className="text-sm font-medium text-slate-900 truncate">{user.name}</p>
-              <p className="text-xs text-slate-500 truncate">{user.email}</p>
-            </div>
-          )}
           <Button size="sm" className="w-full rounded-full bg-gradient-to-r from-blue-600 to-blue-500 text-white hover:from-blue-700 hover:to-blue-600 justify-start gap-2"
                   onClick={handleLogout}>
             <LogOut className="w-4 h-4" />
@@ -7036,7 +7030,7 @@ export default function AdminDashboard() {
       </aside>
 
       <main className="flex-1 min-w-0">
-        <header className="bg-white/80 backdrop-blur-xl px-4 lg:px-6 h-16 flex items-center justify-between sticky top-0 z-30 shadow-sm relative after:absolute after:bottom-0 after:left-0 after:right-0 after:h-px after:bg-slate-100/50">
+        <header className="bg-white/80 backdrop-blur-xl px-4 lg:px-6 h-16 flex items-center sticky top-0 z-30 shadow-sm relative after:absolute after:bottom-0 after:left-0 after:right-0 after:h-px after:bg-slate-100/50">
           <div className="flex items-center gap-3">
             <Button variant="ghost" size="sm" className="lg:hidden" onClick={() => setMobileSidebarOpen(true)}>
               <Menu className="w-5 h-5" />
@@ -7060,8 +7054,8 @@ export default function AdminDashboard() {
               {activeTab === "directory" && "Team Directory"}
             </h1>
           </div>
-          {activeTab === "dashboard" && (
-            <div className="flex items-center gap-2 flex-wrap">
+          <div className="ml-auto flex items-center gap-2 flex-wrap">
+            {activeTab === "dashboard" && (<>
               <Button
                 variant="outline"
                 size="sm"
@@ -7177,8 +7171,23 @@ export default function AdminDashboard() {
               <Button variant="ghost" size="sm" onClick={() => navigateMonth(1)}>
                 <ChevronRight className="w-4 h-4" />
               </Button>
+            </>)}
+            <div className="flex items-center gap-2.5 border-l border-slate-100 pl-3 ml-1">
+              <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white text-[11px] font-bold flex-shrink-0 ${
+                (() => {
+                  const palette = ["bg-blue-600","bg-violet-600","bg-emerald-600","bg-amber-500","bg-rose-600","bg-cyan-600","bg-indigo-500","bg-teal-600"];
+                  const n = user?.name || "";
+                  return palette[Array.from(n).reduce((h,c)=>(h*31+c.charCodeAt(0))&0xffff,0)%palette.length];
+                })()
+              }`}>
+                {user?.name ? user.name.trim().split(/\s+/).filter(Boolean).map(w=>w[0]).filter((_,i,a)=>i===0||i===a.length-1).join('').toUpperCase() : '?'}
+              </div>
+              <div className="hidden sm:block">
+                <p className="text-sm font-semibold text-slate-800 leading-none">{user?.name}</p>
+                <p className="text-[11px] text-slate-500 mt-0.5">{ADMIN_ROLE_LABELS[user?.role as string] || user?.role}</p>
+              </div>
             </div>
-          )}
+          </div>
         </header>
 
         {isViewingAs && (
