@@ -100,7 +100,7 @@ export default function StaffingScorecard() {
           <div className="bg-green-50 rounded-lg p-3 text-center">
             <Clock className="w-4 h-4 text-green-600 mx-auto mb-1" />
             <p className="text-lg font-bold text-green-700">{formatHoursMinutes(totalBillable)}</p>
-            <p className="text-xs text-green-600">Billable Time</p>
+            <p className="text-xs text-green-600">Care Time</p>
           </div>
           <div className="bg-amber-50 rounded-lg p-3 text-center">
             <Clock className="w-4 h-4 text-amber-600 mx-auto mb-1" />

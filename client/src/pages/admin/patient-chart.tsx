@@ -1469,7 +1469,7 @@ function CareManagementTab({ carePlans, statusBadge, setSelectedCarePlan, condit
                         <div key={monthKey}>
                           <div className="flex items-center justify-between mb-2">
                             <h4 className="text-xs font-semibold text-slate-600 uppercase">{monthKey}</h4>
-                            <span className="text-xs font-semibold text-blue-700">{formatMinutes(monthTotal)} billable</span>
+                            <span className="text-xs font-semibold text-blue-700">{formatMinutes(monthTotal)} care time</span>
                           </div>
                           <div className="overflow-x-auto">
                             <table className="w-full text-sm">
@@ -2696,7 +2696,7 @@ function TimeLogsTab({ timeLogs }: any) {
                   <div key={monthKey}>
                     <div className="flex items-center justify-between mb-2">
                       <h4 className="text-xs font-semibold text-slate-600 uppercase">{monthKey}</h4>
-                      <span className="text-xs font-semibold text-blue-700">{formatMinutes(monthTotal)} billable</span>
+                      <span className="text-xs font-semibold text-blue-700">{formatMinutes(monthTotal)} care time</span>
                     </div>
                     <div className="overflow-x-auto">
                       <table className="w-full text-sm">

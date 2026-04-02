@@ -773,7 +773,7 @@ function EncounterReviewPanel({
       return res.json();
     },
     onSuccess: () => {
-      toast({ title: "Time log created", description: "Billable time has been recorded." });
+      toast({ title: "Time log created", description: "Care time has been recorded." });
       setShowTimeLogDialog(false);
     },
     onError: (err: Error) => {
@@ -820,10 +820,10 @@ function EncounterReviewPanel({
         <Dialog open={showTimeLogDialog} onOpenChange={setShowTimeLogDialog}>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Log Billable Time?</DialogTitle>
+              <DialogTitle>Log Care Time?</DialogTitle>
             </DialogHeader>
             <p className="text-sm text-slate-600">
-              The AI detected <span className="font-semibold">{summary?.timeLog?.billableMinutes} billable minutes</span> for this {session.programType || "CCM"} encounter. Would you like to create a time log entry now?
+              The AI detected <span className="font-semibold">{summary?.timeLog?.billableMinutes} care time minutes</span> for this {session.programType || "CCM"} encounter. Would you like to create a time log entry now?
             </p>
             <div className="flex gap-3 mt-4 justify-end">
               <Button variant="outline" onClick={() => setShowTimeLogDialog(false)}>Skip</Button>
