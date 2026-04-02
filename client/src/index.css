@@ -1,5 +1,3 @@
-/* Critical CSS loaded inline for better performance */
-@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -9,59 +7,91 @@
   box-sizing: border-box;
 }
 
-/* Optimize font loading */
-@font-face {
-  font-family: 'Inter';
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url('https://fonts.gstatic.com/s/inter/v12/UcCO3FwrK3iLTeHuS_fvQtMwCp50KnMw2boKoduKmMEVuLyfAZ9hiA.woff2') format('woff2');
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-
 :root {
-  --background: 0 0% 100%;
-  --foreground: 214 13% 16%; /* Deep navy text */
-  --muted: 210 17% 95%; /* Light gray background */
-  --muted-foreground: 214 13% 40%; /* Muted navy text */
+  /* ── Core shadcn variables (coexisting) ───────────────────────── */
+  --background: 240 20% 98%;          /* #f9f9fb warm off-white */
+  --foreground: 200 8% 11%;           /* #1a1c1d */
+  --muted: 220 14% 96%;
+  --muted-foreground: 218 11% 39%;
   --popover: 0 0% 100%;
-  --popover-foreground: 214 13% 16%;
+  --popover-foreground: 200 8% 11%;
   --card: 0 0% 100%;
-  --card-foreground: 214 13% 16%;
-  --border: 210 17% 90%;
-  --input: 210 17% 90%;
-  --primary: 214 84% 56%; /* Professional blue */
+  --card-foreground: 200 8% 11%;
+  --border: 220 14% 88%;
+  --input: 220 14% 88%;
+  --primary: 213 100% 36%;            /* #005ab7 deep blue */
   --primary-foreground: 0 0% 100%;
-  --secondary: 190 95% 39%; /* Teal accent */
+  --secondary: 180 100% 21%;          /* #006a6a teal */
   --secondary-foreground: 0 0% 100%;
-  --accent: 35 84% 56%; /* Golden amber accent */
+  --accent: 35 84% 56%;
   --accent-foreground: 0 0% 100%;
-  --destructive: 0 84.2% 60.2%;
-  --destructive-foreground: 60 9.1% 97.8%;
-  --ring: 214 84% 56%;
-  --radius: 0.75rem;
+  --destructive: 358 100% 37%;        /* #bc000a red */
+  --destructive-foreground: 0 0% 100%;
+  --ring: 213 100% 36%;
+  --radius: 1rem;
+
+  /* ── MD3 Surface tokens (light) ───────────────────────────────── */
+  --md-surface: #f9f9fb;
+  --md-surface-container-lowest: #ffffff;
+  --md-surface-container-low: #f3f3f5;
+  --md-surface-container: #eeeef0;
+  --md-surface-container-high: #e8e8ea;
+  --md-surface-container-highest: #e2e2e4;
+  --md-on-surface: #1a1c1d;
+  --md-on-surface-variant: #414755;
+  --md-outline: #717786;
+  --md-outline-variant: #c1c6d7;
+
+  /* ── MD3 Extended color tokens (light) ───────────────────────── */
+  --md-primary-fixed: #d7e2ff;
+  --md-secondary-container: #6ef3f3;
+  --md-on-secondary-container: #006e6e;
+  --md-tertiary: #bc000a;
+  --md-tertiary-container: #e2241f;
+  --md-error-container: #ffdad6;
 }
 
 .dark {
-  --background: 240 10% 3.9%;
-  --foreground: 0 0% 98%;
-  --muted: 240 3.7% 15.9%;
-  --muted-foreground: 240 5% 64.9%;
-  --popover: 240 10% 3.9%;
-  --popover-foreground: 0 0% 98%;
-  --card: 240 10% 3.9%;
-  --card-foreground: 0 0% 98%;
-  --border: 240 3.7% 15.9%;
-  --input: 240 3.7% 15.9%;
-  --primary: 220 91% 60%;
-  --primary-foreground: 210 40% 98%;
-  --secondary: 142 76% 36%;
-  --secondary-foreground: 355.7 100% 97.3%;
-  --accent: 35 84% 65%; /* Golden amber accent - dark mode */
+  /* ── Core shadcn dark overrides ───────────────────────────────── */
+  --background: 222 64% 8%;           /* #060e20 */
+  --foreground: 220 5% 89%;           /* ~#e2e2e4 */
+  --muted: 222 30% 15%;
+  --muted-foreground: 220 9% 64%;
+  --popover: 222 50% 10%;
+  --popover-foreground: 220 5% 89%;
+  --card: 222 50% 11%;
+  --card-foreground: 220 5% 89%;
+  --border: 220 14% 20%;
+  --input: 220 14% 20%;
+  --primary: 260 100% 81%;            /* #ba9eff */
+  --primary-foreground: 260 100% 15%;
+  --secondary: 174 87% 75%;           /* #89f5e7 */
+  --secondary-foreground: 180 100% 10%;
+  --accent: 35 84% 65%;
   --accent-foreground: 0 0% 98%;
-  --destructive: 0 62.8% 30.6%;
+  --destructive: 358 84% 60%;
   --destructive-foreground: 0 0% 98%;
-  --ring: 240 4.9% 83.9%;
+  --ring: 260 100% 75%;
+
+  /* ── MD3 Surface tokens (dark) ────────────────────────────────── */
+  --md-surface: #060e20;
+  --md-surface-container-lowest: #040b1a;
+  --md-surface-container-low: #091328;
+  --md-surface-container: #141f38;
+  --md-surface-container-high: #192540;
+  --md-surface-container-highest: #222d4a;
+  --md-on-surface: #e2e2e4;
+  --md-on-surface-variant: #c4c6d0;
+  --md-outline: #8e9099;
+  --md-outline-variant: #44474e;
+
+  /* ── MD3 Extended color tokens (dark) ────────────────────────── */
+  --md-primary-fixed: #2a3f6f;
+  --md-secondary-container: #004f4f;
+  --md-on-secondary-container: #6ef3f3;
+  --md-tertiary: #699cff;
+  --md-tertiary-container: #93000a;
+  --md-error-container: #93000a;
 }
 
 @layer base {
@@ -70,9 +100,14 @@
   }
 
   body {
-    @apply font-sans antialiased bg-background text-foreground;
+    @apply antialiased bg-background text-foreground;
+    font-family: 'Inter', sans-serif;
   }
-  
+
+  h1, h2, h3, .font-headline {
+    font-family: 'Manrope', sans-serif;
+  }
+
   html {
     scroll-behavior: smooth;
   }
@@ -82,44 +117,59 @@
   .animate-fade-in {
     animation: fadeIn 0.6s ease-out;
   }
-  
+
   .animate-slide-up {
     animation: slideUp 0.8s ease-out;
   }
-  
+
   .animate-counter {
     animation: counter 2s ease-out;
+  }
+
+  /* ── MD3 Global utility classes ───────────────────────────────── */
+  .ambient-shadow {
+    box-shadow: 0 2px 8px 0 rgba(25, 28, 30, 0.06), 0 8px 24px -4px rgba(25, 28, 30, 0.08);
+  }
+
+  .ghost-border {
+    border: 1px solid rgba(196, 198, 208, 0.15);
+  }
+
+  .glass-effect {
+    background: rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
   }
 }
 
 @keyframes fadeIn {
-  from { 
-    opacity: 0; 
+  from {
+    opacity: 0;
   }
-  to { 
-    opacity: 1; 
+  to {
+    opacity: 1;
   }
 }
 
 @keyframes slideUp {
-  from { 
-    opacity: 0; 
-    transform: translateY(30px); 
+  from {
+    opacity: 0;
+    transform: translateY(30px);
   }
-  to { 
-    opacity: 1; 
-    transform: translateY(0); 
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
 @keyframes counter {
-  from { 
-    transform: scale(0.8); 
-    opacity: 0; 
+  from {
+    transform: scale(0.8);
+    opacity: 0;
   }
-  to { 
-    transform: scale(1); 
-    opacity: 1; 
+  to {
+    transform: scale(1);
+    opacity: 1;
   }
 }
 

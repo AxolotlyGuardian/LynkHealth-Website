@@ -6,9 +6,17 @@ export default {
   theme: {
     extend: {
       borderRadius: {
-        lg: "var(--radius)",
+        DEFAULT: "1rem",
+        lg: "2rem",
+        xl: "3rem",
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
+        full: "9999px",
+      },
+      fontFamily: {
+        headline: ["Manrope", "sans-serif"],
+        body: ["Inter", "sans-serif"],
+        sans: ["Inter", "sans-serif"],
       },
       colors: {
         background: "hsl(var(--background))",
@@ -61,6 +69,24 @@ export default {
           border: "hsl(var(--sidebar-border))",
           ring: "hsl(var(--sidebar-ring))",
         },
+        /* ── MD3 Surface tokens (flat hex) ──────────────────────── */
+        surface: "#f9f9fb",
+        "surface-container": "#eeeef0",
+        "surface-container-low": "#f3f3f5",
+        "surface-container-high": "#e8e8ea",
+        "surface-container-highest": "#e2e2e4",
+        "surface-container-lowest": "#ffffff",
+        "on-surface": "#1a1c1d",
+        "on-surface-variant": "#414755",
+        outline: "#717786",
+        "outline-variant": "#c1c6d7",
+        /* ── MD3 Extended tokens (flat hex) ─────────────────────── */
+        "primary-fixed": "#d7e2ff",
+        "secondary-container": "#6ef3f3",
+        "on-secondary-container": "#006e6e",
+        tertiary: "#bc000a",
+        "tertiary-container": "#e2241f",
+        "error-container": "#ffdad6",
       },
       keyframes: {
         "accordion-down": {
