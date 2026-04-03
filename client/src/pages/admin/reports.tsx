@@ -11,9 +11,16 @@ import { Progress } from "@/components/ui/progress";
 import {
   DollarSign, TrendingUp, TrendingDown, Users, Activity, AlertTriangle,
   CheckCircle2, Clock, FileText, Target, BarChart3, Zap, ArrowUpRight,
-  ArrowDownRight, Minus, RefreshCw, Download
+  ArrowDownRight, Minus, RefreshCw, Download, Building2, ChevronDown
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+
+function reportUrl(path: string, practiceId?: number) {
+  return practiceId ? `${path}?practiceId=${practiceId}` : path;
+}
 
 // ── Color constants matching spec ──────────────────────────────────────────────
 const COLORS = {
@@ -70,8 +77,11 @@ function LoadingCard() {
 }
 
 // ── Report 1: Revenue Summary ─────────────────────────────────────────────────
-function RevenueSummary() {
-  const { data, isLoading } = useQuery<any>({ queryKey: ["/api/reports/revenue-summary"] });
+function RevenueSummary({ practiceId }: { practiceId?: number }) {
+  const { data, isLoading } = useQuery<any>({
+    queryKey: ["/api/reports/revenue-summary", practiceId],
+    queryFn: () => fetch(reportUrl("/api/reports/revenue-summary", practiceId), { credentials: "include" }).then(r => r.json()),
+  });
   if (isLoading) return <LoadingCard />;
   if (!data) return null;
 
@@ -191,8 +201,11 @@ function RevenueSummary() {
 }
 
 // ── Report 2: Enrollment Pipeline ────────────────────────────────────────────
-function EnrollmentPipeline() {
-  const { data, isLoading } = useQuery<any>({ queryKey: ["/api/reports/enrollment-pipeline"] });
+function EnrollmentPipeline({ practiceId }: { practiceId?: number }) {
+  const { data, isLoading } = useQuery<any>({
+    queryKey: ["/api/reports/enrollment-pipeline", practiceId],
+    queryFn: () => fetch(reportUrl("/api/reports/enrollment-pipeline", practiceId), { credentials: "include" }).then(r => r.json()),
+  });
   if (isLoading) return <LoadingCard />;
   if (!data) return null;
 
@@ -281,8 +294,11 @@ function EnrollmentPipeline() {
 }
 
 // ── Report 3: RPM Device Compliance ──────────────────────────────────────────
-function RpmCompliance() {
-  const { data, isLoading } = useQuery<any>({ queryKey: ["/api/reports/rpm-compliance"] });
+function RpmCompliance({ practiceId }: { practiceId?: number }) {
+  const { data, isLoading } = useQuery<any>({
+    queryKey: ["/api/reports/rpm-compliance", practiceId],
+    queryFn: () => fetch(reportUrl("/api/reports/rpm-compliance", practiceId), { credentials: "include" }).then(r => r.json()),
+  });
   if (isLoading) return <LoadingCard />;
   if (!data) return null;
 
@@ -353,8 +369,11 @@ function RpmCompliance() {
 }
 
 // ── Report 4: Clinical Outcomes ───────────────────────────────────────────────
-function ClinicalOutcomes() {
-  const { data, isLoading } = useQuery<any>({ queryKey: ["/api/reports/clinical-outcomes"] });
+function ClinicalOutcomes({ practiceId }: { practiceId?: number }) {
+  const { data, isLoading } = useQuery<any>({
+    queryKey: ["/api/reports/clinical-outcomes", practiceId],
+    queryFn: () => fetch(reportUrl("/api/reports/clinical-outcomes", practiceId), { credentials: "include" }).then(r => r.json()),
+  });
   if (isLoading) return <LoadingCard />;
   if (!data) return null;
 
@@ -437,8 +456,11 @@ function ClinicalOutcomes() {
 }
 
 // ── Report 5: Care Plan & Compliance ─────────────────────────────────────────
-function CarePlanCompliance() {
-  const { data, isLoading } = useQuery<any>({ queryKey: ["/api/reports/care-plan-compliance"] });
+function CarePlanCompliance({ practiceId }: { practiceId?: number }) {
+  const { data, isLoading } = useQuery<any>({
+    queryKey: ["/api/reports/care-plan-compliance", practiceId],
+    queryFn: () => fetch(reportUrl("/api/reports/care-plan-compliance", practiceId), { credentials: "include" }).then(r => r.json()),
+  });
   if (isLoading) return <LoadingCard />;
   if (!data) return null;
 
@@ -544,8 +566,11 @@ function CarePlanCompliance() {
 }
 
 // ── Report 6: Cumulative Value ────────────────────────────────────────────────
-function CumulativeValue() {
-  const { data, isLoading } = useQuery<any>({ queryKey: ["/api/reports/cumulative-value"] });
+function CumulativeValue({ practiceId }: { practiceId?: number }) {
+  const { data, isLoading } = useQuery<any>({
+    queryKey: ["/api/reports/cumulative-value", practiceId],
+    queryFn: () => fetch(reportUrl("/api/reports/cumulative-value", practiceId), { credentials: "include" }).then(r => r.json()),
+  });
   if (isLoading) return <LoadingCard />;
   if (!data) return null;
 
@@ -652,8 +677,11 @@ function CumulativeValue() {
 }
 
 // ── Report 7: ACCESS Performance ─────────────────────────────────────────────
-function AccessPerformance() {
-  const { data, isLoading } = useQuery<any>({ queryKey: ["/api/reports/access-performance"] });
+function AccessPerformance({ practiceId }: { practiceId?: number }) {
+  const { data, isLoading } = useQuery<any>({
+    queryKey: ["/api/reports/access-performance", practiceId],
+    queryFn: () => fetch(reportUrl("/api/reports/access-performance", practiceId), { credentials: "include" }).then(r => r.json()),
+  });
   if (isLoading) return <LoadingCard />;
   if (!data) return null;
 
@@ -726,11 +754,18 @@ function AccessPerformance() {
 // ── Main Reports Page ─────────────────────────────────────────────────────────
 export default function ReportsPage() {
   const [activeTab, setActiveTab] = useState("revenue");
+  const [selectedPracticeId, setSelectedPracticeId] = useState<number | undefined>(undefined);
+
+  const { data: practicesData } = useQuery<{ success: boolean; practices: { id: number; name: string; status: string }[] }>({
+    queryKey: ["/api/admin/practices"],
+  });
+  const practices = (practicesData?.practices ?? []).filter(p => p.status === "active");
+  const selectedPractice = practices.find(p => p.id === selectedPracticeId);
 
   return (
     <div className="min-h-screen bg-background">
       <div className="border-b bg-card px-6 py-4">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-4 flex-wrap">
           <div>
             <h1 className="text-xl font-bold flex items-center gap-2">
               <BarChart3 className="h-5 w-5 text-primary" />
@@ -738,9 +773,35 @@ export default function ReportsPage() {
             </h1>
             <p className="text-xs text-muted-foreground mt-0.5">Practice performance reports — revenue, compliance, outcomes, and growth</p>
           </div>
-          <Button variant="outline" size="sm" className="gap-2">
-            <Download className="h-4 w-4" /> Export PDF
-          </Button>
+          <div className="flex items-center gap-2">
+            {/* Practice filter */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="gap-2 min-w-[180px] justify-between">
+                  <span className="flex items-center gap-2 truncate">
+                    <Building2 className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    <span className="truncate">{selectedPractice?.name ?? "All Practices"}</span>
+                  </span>
+                  <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-[240px] max-h-64 overflow-y-auto">
+                <DropdownMenuItem onSelect={() => setSelectedPracticeId(undefined)}
+                  className={!selectedPracticeId ? "font-semibold" : ""}>
+                  All Practices
+                </DropdownMenuItem>
+                {practices.map(p => (
+                  <DropdownMenuItem key={p.id} onSelect={() => setSelectedPracticeId(p.id)}
+                    className={selectedPracticeId === p.id ? "font-semibold" : ""}>
+                    {p.name}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button variant="outline" size="sm" className="gap-2">
+              <Download className="h-4 w-4" /> Export PDF
+            </Button>
+          </div>
         </div>
       </div>
 
@@ -756,13 +817,13 @@ export default function ReportsPage() {
             <TabsTrigger value="access" className="text-xs">🔬 ACCESS Model</TabsTrigger>
           </TabsList>
 
-          <TabsContent value="revenue"><RevenueSummary /></TabsContent>
-          <TabsContent value="enrollment"><EnrollmentPipeline /></TabsContent>
-          <TabsContent value="rpm"><RpmCompliance /></TabsContent>
-          <TabsContent value="outcomes"><ClinicalOutcomes /></TabsContent>
-          <TabsContent value="careplan"><CarePlanCompliance /></TabsContent>
-          <TabsContent value="value"><CumulativeValue /></TabsContent>
-          <TabsContent value="access"><AccessPerformance /></TabsContent>
+          <TabsContent value="revenue"><RevenueSummary practiceId={selectedPracticeId} /></TabsContent>
+          <TabsContent value="enrollment"><EnrollmentPipeline practiceId={selectedPracticeId} /></TabsContent>
+          <TabsContent value="rpm"><RpmCompliance practiceId={selectedPracticeId} /></TabsContent>
+          <TabsContent value="outcomes"><ClinicalOutcomes practiceId={selectedPracticeId} /></TabsContent>
+          <TabsContent value="careplan"><CarePlanCompliance practiceId={selectedPracticeId} /></TabsContent>
+          <TabsContent value="value"><CumulativeValue practiceId={selectedPracticeId} /></TabsContent>
+          <TabsContent value="access"><AccessPerformance practiceId={selectedPracticeId} /></TabsContent>
         </Tabs>
       </div>
     </div>
