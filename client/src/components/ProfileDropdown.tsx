@@ -5,6 +5,7 @@ import {
   Sun, Moon, LogOut, Shield, Clock, ChevronRight,
   Bell, BadgeCheck, Activity, AlertTriangle, Monitor
 } from "lucide-react";
+import { useTheme } from "@/hooks/use-theme";
 
 const PALETTE = [
   "bg-blue-600", "bg-violet-600", "bg-emerald-600", "bg-amber-500",
@@ -18,26 +19,6 @@ function avatarColor(name: string): string {
 function initials(name: string): string {
   const p = name.trim().split(/\s+/).filter(Boolean);
   return (p.length >= 2 ? p[0][0] + p[p.length - 1][0] : name.slice(0, 2)).toUpperCase();
-}
-
-export function useTheme() {
-  const [dark, setDark] = useState<boolean>(() => {
-    try {
-      const s = localStorage.getItem("lynk-theme");
-      if (s) return s === "dark";
-      return window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
-    } catch {
-      return false;
-    }
-  });
-
-  useEffect(() => {
-    const el = document.documentElement;
-    dark ? el.classList.add("dark") : el.classList.remove("dark");
-    try { localStorage.setItem("lynk-theme", dark ? "dark" : "light"); } catch { /* noop */ }
-  }, [dark]);
-
-  return { dark, toggle: () => setDark((d) => !d) };
 }
 
 export interface ProfileDropdownUser {
