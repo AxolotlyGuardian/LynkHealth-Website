@@ -172,18 +172,18 @@ export function ProfileDropdown({ user, roleLabel, onSignOut }: Props) {
         sideOffset={10}
         className="w-80 p-0 shadow-2xl rounded-2xl overflow-hidden border-0 dark:bg-slate-900"
       >
-        {/* Header gradient */}
-        <div className="bg-gradient-to-br from-blue-600 to-blue-800 px-5 py-5 text-white">
+        {/* Header */}
+        <div className="bg-gradient-to-br from-blue-600 to-blue-800 dark:from-[#0d1b35] dark:to-[#060e20] px-5 py-5 text-white dark:border-b dark:border-white/[0.08]">
           <div className="flex items-center gap-3.5">
-            <div className={`w-14 h-14 rounded-full flex items-center justify-center text-white text-xl font-bold border-2 border-white/25 ${color}`}>
+            <div className={`w-14 h-14 rounded-full flex items-center justify-center text-white text-xl font-bold border-2 border-white/25 dark:border-white/10 ${color}`}>
               {inits}
             </div>
             <div className="min-w-0">
-              <p className="font-headline font-bold text-base leading-tight">{name}</p>
-              <span className="inline-flex items-center gap-1 text-[11px] bg-white/20 text-blue-50 px-2 py-0.5 rounded-full mt-1 font-medium">
+              <p className="font-headline font-bold text-base leading-tight text-white dark:text-slate-100">{name}</p>
+              <span className="inline-flex items-center gap-1 text-[11px] bg-white/20 dark:bg-blue-500/20 text-blue-50 dark:text-blue-300 px-2 py-0.5 rounded-full mt-1 font-medium">
                 {roleLabel}
               </span>
-              {email && <p className="text-blue-200 text-[11px] mt-1.5 truncate">{email}</p>}
+              {email && <p className="text-blue-200 dark:text-slate-400 text-[11px] mt-1.5 truncate">{email}</p>}
             </div>
           </div>
         </div>
