@@ -143,16 +143,19 @@
 
 /* Backgrounds — card surfaces sit one level above page bg */
 .dark .bg-white,
-.dark .bg-white\/80,
 .dark .bg-white\/90 {
   background-color: #0d1b35 !important;
+}
+/* Header bars use bg-white/80 — give them the mid-navy header tone */
+.dark .bg-white\/80 {
+  background-color: #0a1428 !important;
 }
 .dark .bg-white\/5 { background-color: rgba(255,255,255,0.05) !important; }
 .dark .bg-white\/10 { background-color: rgba(255,255,255,0.10) !important; }
 .dark .bg-white\/20 { background-color: rgba(255,255,255,0.20) !important; }
 .dark .bg-slate-50 { background-color: #060e20 !important; }
-/* Sidebar uses bg-slate-50/50 — give it a distinct slightly-lighter tone */
-.dark .bg-slate-50\/50 { background-color: rgba(8,16,34,0.92) !important; }
+/* Sidebar uses bg-slate-50/50 — darkest tone, deeper than the header */
+.dark .bg-slate-50\/50 { background-color: #030b18 !important; }
 .dark .bg-slate-100 { background-color: #0d1a30 !important; }
 .dark .bg-slate-100\/50 { background-color: rgba(13,26,48,0.5) !important; }
 .dark .bg-slate-200 { background-color: #162035 !important; }
