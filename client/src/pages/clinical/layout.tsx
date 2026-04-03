@@ -171,7 +171,7 @@ export default function ClinicalLayout({ children }: { children: ReactNode }) {
   return (
     <VoiceProvider>
     <div className="min-h-screen flex flex-col bg-slate-50">
-      <header className="h-14 bg-white/80 dark:bg-[#030b18]/95 backdrop-blur-xl fixed top-0 left-0 right-0 z-20 flex items-center px-4 gap-4 shadow-sm dark:shadow-none relative after:absolute after:bottom-0 after:left-0 after:right-0 after:h-px after:bg-slate-100/50 dark:after:bg-white/[0.06]">
+      <header className="h-14 bg-white/80 dark:bg-[#0a1428]/95 backdrop-blur-xl fixed top-0 left-0 right-0 z-20 flex items-center px-4 gap-4 shadow-sm dark:shadow-none relative after:absolute after:bottom-0 after:left-0 after:right-0 after:h-px after:bg-slate-100/50 dark:after:bg-white/[0.06]">
         <Link href="/clinical/dashboard" className="flex items-center gap-2 w-52 shrink-0">
           <img src={lynkHealthLogo} alt="Lynk Health" className="h-11 w-auto dark:brightness-0 dark:invert" />
         </Link>
@@ -205,7 +205,7 @@ export default function ClinicalLayout({ children }: { children: ReactNode }) {
       </header>
 
       <div className="flex flex-1 mt-14">
-        <aside className="w-56 bg-slate-50/50 dark:bg-[#0a1428] backdrop-blur-2xl flex flex-col fixed top-14 bottom-0 z-10">
+        <aside className="w-56 bg-slate-50/50 dark:bg-[#030b18] backdrop-blur-2xl flex flex-col fixed top-14 bottom-0 z-10">
 
           {isSuperAdmin && (
             <div className="px-3 pt-3 pb-2">
