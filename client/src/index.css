@@ -65,15 +65,15 @@
   --card-foreground: 220 5% 89%;
   --border: 220 14% 20%;
   --input: 220 14% 20%;
-  --primary: 260 100% 81%;            /* #ba9eff */
-  --primary-foreground: 260 100% 15%;
-  --secondary: 174 87% 75%;           /* #89f5e7 */
+  --primary: 213 100% 62%;
+  --primary-foreground: 213 100% 10%;
+  --secondary: 174 87% 75%;
   --secondary-foreground: 180 100% 10%;
   --accent: 35 84% 65%;
   --accent-foreground: 0 0% 98%;
   --destructive: 358 84% 60%;
   --destructive-foreground: 0 0% 98%;
-  --ring: 260 100% 75%;
+  --ring: 213 100% 62%;
 
   /* ── MD3 Surface tokens (dark) ────────────────────────────────── */
   --md-surface: #060e20;
@@ -95,6 +95,128 @@
   --md-tertiary-container: #93000a;
   --md-error-container: #93000a;
 }
+
+/* ── Portal-wide dark mode structural overrides ─────────────────────────────
+   These cascade onto hardcoded Tailwind utilities that can't be changed
+   individually in the large component files.
+────────────────────────────────────────────────────────────────────────── */
+.dark body {
+  background-color: #060e20;
+  color: #e2e2e4;
+}
+
+/* Backgrounds */
+.dark .bg-white,
+.dark .bg-white\/80,
+.dark .bg-white\/90 {
+  background-color: hsl(222 50% 11%) !important;
+}
+.dark .bg-white\/5 { background-color: rgba(255,255,255,0.05) !important; }
+.dark .bg-white\/10 { background-color: rgba(255,255,255,0.10) !important; }
+.dark .bg-white\/20 { background-color: rgba(255,255,255,0.20) !important; }
+.dark .bg-slate-50 { background-color: hsl(222 50% 9%) !important; }
+.dark .bg-slate-50\/50 { background-color: hsla(222,50%,9%,0.5) !important; }
+.dark .bg-slate-100 { background-color: hsl(222 40% 14%) !important; }
+.dark .bg-slate-100\/50 { background-color: hsla(222,40%,14%,0.5) !important; }
+.dark .bg-slate-200 { background-color: hsl(222 30% 20%) !important; }
+
+/* Text */
+.dark .text-slate-900 { color: #f0f2f5 !important; }
+.dark .text-slate-800 { color: #dde1ea !important; }
+.dark .text-slate-700 { color: #c8cdd9 !important; }
+.dark .text-slate-600 { color: #a0a8ba !important; }
+.dark .text-slate-500 { color: #7f889e !important; }
+.dark .text-slate-400 { color: #636c80 !important; }
+
+/* Borders */
+.dark .border-slate-100 { border-color: rgba(255,255,255,0.07) !important; }
+.dark .border-slate-200 { border-color: rgba(255,255,255,0.10) !important; }
+.dark .border-slate-300 { border-color: rgba(255,255,255,0.15) !important; }
+.dark .divide-slate-100 > * + * { border-color: rgba(255,255,255,0.07) !important; }
+.dark .divide-slate-200 > * + * { border-color: rgba(255,255,255,0.10) !important; }
+
+/* After/before pseudo-elements used for header dividers */
+.dark .after\:bg-slate-100\/50::after { background-color: rgba(255,255,255,0.07) !important; }
+
+/* Shadow/hover states */
+.dark .hover\:bg-slate-50:hover { background-color: hsl(222 40% 14%) !important; }
+.dark .hover\:bg-slate-100:hover { background-color: hsl(222 35% 18%) !important; }
+.dark .shadow-sm { box-shadow: 0 1px 3px rgba(0,0,0,0.4), 0 1px 2px rgba(0,0,0,0.3) !important; }
+
+/* Form controls */
+.dark select,
+.dark input[type="text"],
+.dark input[type="search"],
+.dark input[type="email"],
+.dark input[type="number"],
+.dark textarea {
+  background-color: hsl(222 40% 14%) !important;
+  color: #dde1ea !important;
+  border-color: rgba(255,255,255,0.10) !important;
+}
+.dark select option {
+  background-color: hsl(222 50% 11%);
+  color: #dde1ea;
+}
+
+/* Tables */
+.dark thead,
+.dark th { color: #a0a8ba !important; }
+.dark tr:hover { background-color: rgba(255,255,255,0.03) !important; }
+
+/* Glass and utility */
+.dark .glass-effect {
+  background: rgba(9, 19, 40, 0.80) !important;
+}
+.dark .ghost-border {
+  border-color: rgba(255,255,255,0.08) !important;
+}
+.dark .ambient-shadow {
+  box-shadow: 0 2px 8px 0 rgba(0,0,0,0.35), 0 8px 24px -4px rgba(0,0,0,0.45) !important;
+}
+
+/* Colored tint backgrounds (badges, pills, stat cards) */
+.dark .bg-blue-50   { background-color: rgba(59,130,246,0.12) !important; }
+.dark .bg-green-50  { background-color: rgba(34,197,94,0.12) !important; }
+.dark .bg-emerald-50 { background-color: rgba(16,185,129,0.12) !important; }
+.dark .bg-amber-50  { background-color: rgba(245,158,11,0.12) !important; }
+.dark .bg-red-50    { background-color: rgba(239,68,68,0.12) !important; }
+.dark .bg-rose-50   { background-color: rgba(244,63,94,0.12) !important; }
+.dark .bg-violet-50 { background-color: rgba(139,92,246,0.12) !important; }
+.dark .bg-purple-50 { background-color: rgba(168,85,247,0.12) !important; }
+.dark .bg-cyan-50   { background-color: rgba(6,182,212,0.12) !important; }
+.dark .bg-orange-50 { background-color: rgba(249,115,22,0.12) !important; }
+.dark .bg-indigo-50 { background-color: rgba(99,102,241,0.12) !important; }
+.dark .bg-teal-50   { background-color: rgba(20,184,166,0.12) !important; }
+.dark .bg-yellow-50 { background-color: rgba(234,179,8,0.12) !important; }
+.dark .bg-pink-50   { background-color: rgba(236,72,153,0.12) !important; }
+.dark .bg-blue-100  { background-color: rgba(59,130,246,0.18) !important; }
+.dark .bg-green-100 { background-color: rgba(34,197,94,0.18) !important; }
+.dark .bg-emerald-100 { background-color: rgba(16,185,129,0.18) !important; }
+.dark .bg-amber-100 { background-color: rgba(245,158,11,0.18) !important; }
+.dark .bg-red-100   { background-color: rgba(239,68,68,0.18) !important; }
+.dark .bg-rose-100  { background-color: rgba(244,63,94,0.18) !important; }
+.dark .bg-violet-100 { background-color: rgba(139,92,246,0.18) !important; }
+.dark .bg-cyan-100  { background-color: rgba(6,182,212,0.18) !important; }
+.dark .bg-orange-100 { background-color: rgba(249,115,22,0.18) !important; }
+.dark .bg-indigo-100 { background-color: rgba(99,102,241,0.18) !important; }
+
+/* Rings, dividers */
+.dark .ring-slate-200 { --tw-ring-color: rgba(255,255,255,0.10) !important; }
+.dark .ring-slate-100 { --tw-ring-color: rgba(255,255,255,0.07) !important; }
+
+/* Patient chart page in dark mode */
+.dark .patient-chart-page { background: #060e20; }
+.dark .patient-chart-page .glass-card,
+.dark .patient-chart-page .glass-card-sm,
+.dark .patient-chart-page .vital-card,
+.dark .patient-chart-page .notes-panel,
+.dark .patient-chart-page .clinical-insight-card {
+  background: rgba(9, 19, 40, 0.80) !important;
+  border-color: rgba(255,255,255,0.08) !important;
+}
+.dark .patient-chart-page .section-heading { color: #dde1ea; }
+.dark .patient-chart-page .section-label { color: #7f889e; }
 
 @layer base {
   * {
