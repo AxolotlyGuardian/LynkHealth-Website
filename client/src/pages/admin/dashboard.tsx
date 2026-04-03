@@ -7298,7 +7298,7 @@ export default function AdminDashboard() {
                     return (
                       <>
                         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-                          <Card>
+                          <Card className="ghost-border ambient-shadow">
                             <CardContent className="p-4 text-center">
                               <p className="text-2xl font-bold text-blue-600">
                                 {selectedPracticeId === "all"
@@ -7311,7 +7311,7 @@ export default function AdminDashboard() {
                               </p>
                             </CardContent>
                           </Card>
-                          <Card className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => openDrilldown("CCM", "Chronic Care Management", "enrolled", "Patients Enrolled")}>
+                          <Card className="ghost-border ambient-shadow cursor-pointer hover:shadow-md transition-shadow" onClick={() => openDrilldown("CCM", "Chronic Care Management", "enrolled", "Patients Enrolled")}>
                             <CardContent className="p-4 text-center">
                               <p className="text-2xl font-bold text-green-600 hover:underline">
                                 {dynCount("CCM").toLocaleString()}
@@ -7319,7 +7319,7 @@ export default function AdminDashboard() {
                               <p className="text-xs text-slate-500 mt-1">CCM Enrolled</p>
                             </CardContent>
                           </Card>
-                          <Card className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => openDrilldown("BHI", "Behavioral Health Integration", "enrolled", "Patients Enrolled")}>
+                          <Card className="ghost-border ambient-shadow cursor-pointer hover:shadow-md transition-shadow" onClick={() => openDrilldown("BHI", "Behavioral Health Integration", "enrolled", "Patients Enrolled")}>
                             <CardContent className="p-4 text-center">
                               <p className="text-2xl font-bold text-purple-600 hover:underline">
                                 {dynCount("BHI").toLocaleString()}
@@ -7327,7 +7327,7 @@ export default function AdminDashboard() {
                               <p className="text-xs text-slate-500 mt-1">BHI Enrolled</p>
                             </CardContent>
                           </Card>
-                          <Card className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => openDrilldown("RPM", "Remote Patient Monitoring", "enrolled", "Patients Enrolled")}>
+                          <Card className="ghost-border ambient-shadow cursor-pointer hover:shadow-md transition-shadow" onClick={() => openDrilldown("RPM", "Remote Patient Monitoring", "enrolled", "Patients Enrolled")}>
                             <CardContent className="p-4 text-center">
                               <p className="text-2xl font-bold text-teal-600 hover:underline">
                                 {dynCount("RPM").toLocaleString()}
