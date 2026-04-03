@@ -96,6 +96,42 @@
   --md-error-container: #93000a;
 }
 
+/* ── Nav active glow — light and dark ─────────────────────────────────────── */
+.nav-active {
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.10), 0 1px 2px rgba(0,0,0,0.06);
+  color: #2563eb;
+  font-weight: 500;
+}
+
+.dark .nav-active {
+  background: linear-gradient(90deg, rgba(59,130,246,0.22) 0%, rgba(59,130,246,0.06) 100%) !important;
+  box-shadow: inset 3px 0 0 0 rgba(96,165,250,0.85),
+              0 0 28px rgba(59,130,246,0.14) !important;
+  color: #93c5fd !important;
+  font-weight: 500;
+}
+
+.dark .nav-active svg {
+  stroke: #93c5fd;
+}
+
+/* ── Scrollbar — dark mode ─────────────────────────────────────────────────── */
+.dark ::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.dark ::-webkit-scrollbar-track {
+  background: transparent;
+}
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(255,255,255,0.10);
+  border-radius: 10px;
+}
+.dark ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255,255,255,0.20);
+}
+
 /* ── Portal-wide dark mode structural overrides ─────────────────────────────
    These cascade onto hardcoded Tailwind utilities that can't be changed
    individually in the large component files.
@@ -105,20 +141,21 @@
   color: #e2e2e4;
 }
 
-/* Backgrounds */
+/* Backgrounds — card surfaces sit one level above page bg */
 .dark .bg-white,
 .dark .bg-white\/80,
 .dark .bg-white\/90 {
-  background-color: hsl(222 50% 11%) !important;
+  background-color: #0d1b35 !important;
 }
 .dark .bg-white\/5 { background-color: rgba(255,255,255,0.05) !important; }
 .dark .bg-white\/10 { background-color: rgba(255,255,255,0.10) !important; }
 .dark .bg-white\/20 { background-color: rgba(255,255,255,0.20) !important; }
-.dark .bg-slate-50 { background-color: hsl(222 50% 9%) !important; }
-.dark .bg-slate-50\/50 { background-color: hsla(222,50%,9%,0.5) !important; }
-.dark .bg-slate-100 { background-color: hsl(222 40% 14%) !important; }
-.dark .bg-slate-100\/50 { background-color: hsla(222,40%,14%,0.5) !important; }
-.dark .bg-slate-200 { background-color: hsl(222 30% 20%) !important; }
+.dark .bg-slate-50 { background-color: #060e20 !important; }
+/* Sidebar uses bg-slate-50/50 — give it a distinct slightly-lighter tone */
+.dark .bg-slate-50\/50 { background-color: rgba(8,16,34,0.92) !important; }
+.dark .bg-slate-100 { background-color: #0d1a30 !important; }
+.dark .bg-slate-100\/50 { background-color: rgba(13,26,48,0.5) !important; }
+.dark .bg-slate-200 { background-color: #162035 !important; }
 
 /* Text */
 .dark .text-slate-900 { color: #f0f2f5 !important; }
@@ -166,13 +203,20 @@
 
 /* Glass and utility */
 .dark .glass-effect {
-  background: rgba(9, 19, 40, 0.80) !important;
+  background: rgba(13, 27, 53, 0.82) !important;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
 }
 .dark .ghost-border {
-  border-color: rgba(255,255,255,0.08) !important;
+  /* subtle top highlight + soft border = layered depth */
+  border: 1px solid rgba(255,255,255,0.07) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.04);
 }
 .dark .ambient-shadow {
-  box-shadow: 0 2px 8px 0 rgba(0,0,0,0.35), 0 8px 24px -4px rgba(0,0,0,0.45) !important;
+  /* inner top light + outer dark halo */
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.05),
+              0 4px 16px rgba(0,0,0,0.50),
+              0 1px 4px rgba(0,0,0,0.35) !important;
 }
 
 /* Colored tint backgrounds (badges, pills, stat cards) */

@@ -6997,11 +6997,11 @@ export default function AdminDashboard() {
               onClick={() => { setActiveTab(item.id); setMobileSidebarOpen(false); }}
               className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm transition-all duration-200 ${
                 activeTab === item.id
-                  ? "bg-white shadow-sm text-blue-600 font-medium"
-                  : "text-slate-500 hover:text-blue-600 hover:translate-x-1"
+                  ? "nav-active"
+                  : "text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-300 hover:translate-x-1"
               }`}
             >
-              <span className={`flex items-center justify-center w-5 h-5 flex-shrink-0 ${activeTab === item.id ? "text-blue-600" : ""}`}>
+              <span className="flex items-center justify-center w-5 h-5 flex-shrink-0">
                 <item.icon className="w-5 h-5" style={activeTab === item.id ? { strokeWidth: 2.5 } : {}} />
               </span>
               {sidebarOpen && <span>{item.label}</span>}

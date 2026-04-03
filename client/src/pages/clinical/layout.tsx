@@ -241,7 +241,7 @@ export default function ClinicalLayout({ children }: { children: ReactNode }) {
               const Icon = item.icon;
               return (
                 <Link key={item.path} href={item.path}>
-                  <div className={`flex items-center gap-3 px-4 py-2.5 mx-2 rounded-xl text-sm font-medium cursor-pointer transition-all duration-200 ${isActive ? "bg-white shadow-sm text-blue-600" : "text-slate-500 hover:text-blue-600 hover:translate-x-1"}`}>
+                  <div className={`flex items-center gap-3 px-4 py-2.5 mx-2 rounded-xl text-sm font-medium cursor-pointer transition-all duration-200 ${isActive ? "nav-active" : "text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-300 hover:translate-x-1"}`}>
                     <Icon className="w-4 h-4" style={isActive ? { strokeWidth: 2.5 } : {}} />
                     {item.label}
                   </div>
