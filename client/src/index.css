@@ -274,6 +274,204 @@
 .dark .patient-chart-page .section-heading { color: #dde1ea; }
 .dark .patient-chart-page .section-label { color: #7f889e; }
 
+/* ── Comprehensive dark mode cascade — all backend pages ─────────────────────
+   Covers every background, text, border, and form class found across
+   clinical/*, admin/*, and shared components that wasn't already handled.
+──────────────────────────────────────────────────────────────────────────── */
+
+/* Gray scale aliases (some pages use gray-* instead of slate-*) */
+.dark .bg-gray-50  { background-color: #060e20 !important; }
+.dark .bg-gray-100 { background-color: #0d1a30 !important; }
+.dark .bg-gray-200 { background-color: #162035 !important; }
+.dark .bg-gray-300 { background-color: #1e2d42 !important; }
+.dark .text-gray-400 { color: #636c80 !important; }
+.dark .text-gray-500 { color: #7f889e !important; }
+.dark .text-gray-600 { color: #a0a8ba !important; }
+.dark .text-gray-700 { color: #c8cdd9 !important; }
+.dark .text-gray-800 { color: #dde1ea !important; }
+.dark .text-gray-900 { color: #f0f2f5 !important; }
+.dark .border-gray-100 { border-color: rgba(255,255,255,0.06) !important; }
+.dark .border-gray-200 { border-color: rgba(255,255,255,0.09) !important; }
+.dark .border-gray-300 { border-color: rgba(255,255,255,0.13) !important; }
+.dark .divide-gray-100 > * + * { border-color: rgba(255,255,255,0.06) !important; }
+.dark .divide-gray-200 > * + * { border-color: rgba(255,255,255,0.09) !important; }
+.dark .hover\:bg-gray-50:hover { background-color: hsl(222 40% 14%) !important; }
+.dark .hover\:bg-gray-100:hover { background-color: hsl(222 35% 18%) !important; }
+
+/* Missing bg-slate-* levels */
+.dark .bg-slate-300 { background-color: #253148 !important; }
+.dark .border-slate-50 { border-color: rgba(255,255,255,0.05) !important; }
+.dark .border-slate-400 { border-color: rgba(255,255,255,0.22) !important; }
+.dark .hover\:bg-slate-200:hover { background-color: hsl(222 30% 22%) !important; }
+.dark .hover\:bg-white:hover { background-color: hsl(222 40% 14%) !important; }
+
+/* Missing background-100/200 tint levels for colored pills/alerts */
+.dark .bg-teal-100    { background-color: rgba(20,184,166,0.18) !important; }
+.dark .bg-yellow-100  { background-color: rgba(234,179,8,0.18) !important; }
+.dark .bg-purple-100  { background-color: rgba(168,85,247,0.18) !important; }
+.dark .bg-orange-100  { background-color: rgba(249,115,22,0.18) !important; }
+.dark .bg-pink-100    { background-color: rgba(236,72,153,0.18) !important; }
+.dark .bg-blue-200    { background-color: rgba(59,130,246,0.24) !important; }
+.dark .bg-red-200     { background-color: rgba(239,68,68,0.24) !important; }
+.dark .bg-green-200   { background-color: rgba(34,197,94,0.24) !important; }
+.dark .bg-amber-200   { background-color: rgba(245,158,11,0.24) !important; }
+.dark .bg-orange-200  { background-color: rgba(249,115,22,0.24) !important; }
+.dark .bg-teal-200    { background-color: rgba(20,184,166,0.24) !important; }
+.dark .bg-violet-200  { background-color: rgba(139,92,246,0.24) !important; }
+.dark .bg-purple-200  { background-color: rgba(168,85,247,0.24) !important; }
+.dark .bg-yellow-200  { background-color: rgba(234,179,8,0.24) !important; }
+.dark .bg-pink-200    { background-color: rgba(236,72,153,0.24) !important; }
+.dark .bg-slate-50\/80 { background-color: rgba(6,14,32,0.80) !important; }
+
+/* Colored borders — soften for dark mode */
+.dark .border-blue-100   { border-color: rgba(59,130,246,0.20) !important; }
+.dark .border-blue-200   { border-color: rgba(59,130,246,0.28) !important; }
+.dark .border-blue-300   { border-color: rgba(59,130,246,0.40) !important; }
+.dark .border-green-100  { border-color: rgba(34,197,94,0.20) !important; }
+.dark .border-green-200  { border-color: rgba(34,197,94,0.28) !important; }
+.dark .border-green-300  { border-color: rgba(34,197,94,0.40) !important; }
+.dark .border-red-100    { border-color: rgba(239,68,68,0.20) !important; }
+.dark .border-red-200    { border-color: rgba(239,68,68,0.28) !important; }
+.dark .border-red-300    { border-color: rgba(239,68,68,0.40) !important; }
+.dark .border-amber-100  { border-color: rgba(245,158,11,0.20) !important; }
+.dark .border-amber-200  { border-color: rgba(245,158,11,0.28) !important; }
+.dark .border-amber-300  { border-color: rgba(245,158,11,0.40) !important; }
+.dark .border-orange-200 { border-color: rgba(249,115,22,0.28) !important; }
+.dark .border-orange-300 { border-color: rgba(249,115,22,0.40) !important; }
+.dark .border-purple-200 { border-color: rgba(168,85,247,0.28) !important; }
+.dark .border-violet-200 { border-color: rgba(139,92,246,0.28) !important; }
+.dark .border-teal-200   { border-color: rgba(20,184,166,0.28) !important; }
+.dark .border-teal-300   { border-color: rgba(20,184,166,0.40) !important; }
+.dark .border-rose-200   { border-color: rgba(244,63,94,0.28) !important; }
+.dark .border-yellow-200 { border-color: rgba(234,179,8,0.28) !important; }
+.dark .border-emerald-200 { border-color: rgba(16,185,129,0.28) !important; }
+.dark .border-pink-200   { border-color: rgba(236,72,153,0.28) !important; }
+
+/* Text — missing middle range */
+.dark .text-slate-200 { color: #c8d0e0 !important; }
+.dark .text-slate-300 { color: #9ba5bb !important; }
+
+/* Additional form input types not yet covered */
+.dark input[type="password"],
+.dark input[type="date"],
+.dark input[type="time"],
+.dark input[type="datetime-local"],
+.dark input[type="tel"],
+.dark input[type="url"],
+.dark input[type="month"],
+.dark input[type="week"] {
+  background-color: hsl(222 40% 14%) !important;
+  color: #dde1ea !important;
+  border-color: rgba(255,255,255,0.10) !important;
+}
+.dark input[type="date"]::-webkit-calendar-picker-indicator,
+.dark input[type="time"]::-webkit-calendar-picker-indicator {
+  filter: invert(0.7);
+}
+.dark input::placeholder,
+.dark textarea::placeholder {
+  color: rgba(160,168,186,0.55) !important;
+}
+
+/* Shadcn/Radix UI overlay + dialog backdrops */
+.dark [data-radix-popper-content-wrapper] [class*="bg-white"],
+.dark [role="dialog"] [class*="bg-white"],
+.dark [role="alertdialog"] [class*="bg-white"] {
+  background-color: #0d1b35 !important;
+}
+.dark [data-radix-select-viewport],
+.dark [cmdk-list],
+.dark [role="listbox"] {
+  background-color: hsl(222 50% 10%) !important;
+  color: #dde1ea !important;
+}
+.dark [role="option"]:hover,
+.dark [role="option"][data-highlighted],
+.dark [cmdk-item][aria-selected="true"] {
+  background-color: rgba(59,130,246,0.15) !important;
+  color: #dde1ea !important;
+}
+/* Tab content and trigger strips */
+.dark [role="tablist"] {
+  background-color: #0d1a30 !important;
+}
+.dark [role="tab"][data-state="active"] {
+  background-color: #0d1b35 !important;
+  color: #dde1ea !important;
+}
+.dark [role="tab"][data-state="inactive"] {
+  color: #7f889e !important;
+}
+/* Accordion / Collapsible content */
+.dark [data-state="open"] > [class*="bg-slate-50"],
+.dark [data-state="open"] > [class*="bg-gray-50"] {
+  background-color: #0d1a30 !important;
+}
+
+/* Tooltip */
+.dark [role="tooltip"] {
+  background-color: #1a2845 !important;
+  color: #e2e8f0 !important;
+  border-color: rgba(255,255,255,0.10) !important;
+}
+
+/* Progress bars */
+.dark .bg-slate-100 [class*="bg-"] { /* inner bar stays colored */ }
+.dark progress { background-color: #0d1a30 !important; }
+
+/* Badges — text colors on tinted backgrounds */
+.dark .text-blue-700   { color: #93c5fd !important; }
+.dark .text-blue-800   { color: #bfdbfe !important; }
+.dark .text-blue-900   { color: #dbeafe !important; }
+.dark .text-green-700  { color: #86efac !important; }
+.dark .text-green-800  { color: #bbf7d0 !important; }
+.dark .text-red-700    { color: #fca5a5 !important; }
+.dark .text-red-800    { color: #fecaca !important; }
+.dark .text-amber-700  { color: #fcd34d !important; }
+.dark .text-amber-800  { color: #fde68a !important; }
+.dark .text-orange-700 { color: #fdba74 !important; }
+.dark .text-purple-700 { color: #d8b4fe !important; }
+.dark .text-violet-700 { color: #c4b5fd !important; }
+.dark .text-teal-700   { color: #5eead4 !important; }
+.dark .text-teal-600   { color: #2dd4bf !important; }
+.dark .text-emerald-700 { color: #6ee7b7 !important; }
+.dark .text-yellow-600 { color: #facc15 !important; }
+.dark .text-pink-600   { color: #f472b6 !important; }
+.dark .text-rose-700   { color: #fda4af !important; }
+
+/* Inline code / pre blocks */
+.dark code:not([class]) {
+  background-color: rgba(255,255,255,0.07) !important;
+  color: #93c5fd !important;
+  border-color: rgba(255,255,255,0.10) !important;
+}
+.dark pre {
+  background-color: #040c1e !important;
+  color: #e2e8f0 !important;
+}
+
+/* Separator component */
+.dark [role="separator"],
+.dark .shrink-0.bg-border {
+  background-color: rgba(255,255,255,0.08) !important;
+}
+
+/* Switch / toggle */
+.dark [role="switch"][data-state="unchecked"] {
+  background-color: rgba(255,255,255,0.15) !important;
+}
+
+/* Hover states for list-item rows commonly used in tables/worklists */
+.dark .hover\:bg-blue-50:hover  { background-color: rgba(59,130,246,0.10) !important; }
+.dark .hover\:bg-red-50:hover   { background-color: rgba(239,68,68,0.10) !important; }
+.dark .hover\:bg-green-50:hover { background-color: rgba(34,197,94,0.10) !important; }
+.dark .hover\:bg-amber-50:hover { background-color: rgba(245,158,11,0.10) !important; }
+
+/* Focus ring */
+.dark *:focus-visible {
+  outline-color: rgba(96,165,250,0.6) !important;
+}
+
 @layer base {
   * {
     @apply border-border;
