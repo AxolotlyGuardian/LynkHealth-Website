@@ -26,8 +26,6 @@ export default {
         "ambient": "0 2px 12px -2px rgba(25, 28, 30, 0.08), 0 1px 4px -1px rgba(25, 28, 30, 0.04)",
       },
       colors: {
-        "surface-container-low": "hsl(var(--surface-container-low))",
-        "on-surface-variant": "hsl(var(--on-surface-variant))",
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
         card: {
@@ -78,24 +76,24 @@ export default {
           border: "hsl(var(--sidebar-border))",
           ring: "hsl(var(--sidebar-ring))",
         },
-        /* ── MD3 Surface tokens (flat hex) ──────────────────────── */
-        surface: "#f9f9fb",
-        "surface-container": "#eeeef0",
-        "surface-container-low": "#f3f3f5",
-        "surface-container-high": "#e8e8ea",
-        "surface-container-highest": "#e2e2e4",
-        "surface-container-lowest": "#ffffff",
-        "on-surface": "#1a1c1d",
-        "on-surface-variant": "#414755",
-        outline: "#717786",
-        "outline-variant": "#c1c6d7",
-        /* ── MD3 Extended tokens (flat hex) ─────────────────────── */
-        "primary-fixed": "#d7e2ff",
-        "secondary-container": "#6ef3f3",
-        "on-secondary-container": "#006e6e",
-        tertiary: "#bc000a",
-        "tertiary-container": "#e2241f",
-        "error-container": "#ffdad6",
+        /* ── MD3 Surface tokens — CSS-variable backed for dark mode ── */
+        surface: "var(--md-surface)",
+        "surface-container": "var(--md-surface-container)",
+        "surface-container-low": "var(--md-surface-container-low)",
+        "surface-container-high": "var(--md-surface-container-high)",
+        "surface-container-highest": "var(--md-surface-container-highest)",
+        "surface-container-lowest": "var(--md-surface-container-lowest)",
+        "on-surface": "var(--md-on-surface)",
+        "on-surface-variant": "var(--md-on-surface-variant)",
+        outline: "var(--md-outline)",
+        "outline-variant": "var(--md-outline-variant)",
+        /* ── MD3 Extended tokens ─────────────────────────────────── */
+        "primary-fixed": "var(--md-primary-fixed)",
+        "secondary-container": "var(--md-secondary-container)",
+        "on-secondary-container": "var(--md-on-secondary-container)",
+        tertiary: "var(--md-tertiary)",
+        "tertiary-container": "var(--md-tertiary-container)",
+        "error-container": "var(--md-error-container)",
       },
       keyframes: {
         "accordion-down": {
