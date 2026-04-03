@@ -1,4 +1,5 @@
 import { Link, useLocation } from "wouter";
+import { ProfileDropdown } from "@/components/ProfileDropdown";
 import { Users, ClipboardList, LayoutDashboard, LogOut, Home, CheckSquare, Calendar, FileText, FormInput, Building2, FileSpreadsheet, Mic, Globe, Target, Bell, BarChart3, Eye, Phone, MessageSquare, Headphones, Activity } from "lucide-react";
 import lynkHealthLogo from "@assets/LOGO-Lynk_Health_1749182161866.png";
 import { getAdminUser, hasPermission, clearAdminAuth, adminFetch, updateAdminUser } from "@/lib/admin-auth";
@@ -194,21 +195,11 @@ export default function ClinicalLayout({ children }: { children: ReactNode }) {
             </div>
           )}
           {user && (
-            <div className="flex items-center gap-2.5 border-l border-slate-100 pl-3">
-              <div className={`w-8 h-8 rounded-full flex items-center justify-center text-white text-[11px] font-bold flex-shrink-0 ${
-                (() => {
-                  const palette = ["bg-blue-600","bg-violet-600","bg-emerald-600","bg-amber-500","bg-rose-600","bg-cyan-600","bg-indigo-500","bg-teal-600"];
-                  const n = user.name || "";
-                  return palette[Array.from(n).reduce((h,c)=>(h*31+c.charCodeAt(0))&0xffff,0)%palette.length];
-                })()
-              }`}>
-                {user.name ? user.name.trim().split(/\s+/).filter(Boolean).map(w=>w[0]).filter((_,i,a)=>i===0||i===a.length-1).join('').toUpperCase() : '?'}
-              </div>
-              <div className="hidden sm:block">
-                <p className="text-sm font-semibold text-slate-800 leading-none">{user.name}</p>
-                <p className="text-[11px] text-slate-500 mt-0.5">{ROLE_LABELS[actualRole] || actualRole}</p>
-              </div>
-            </div>
+            <ProfileDropdown
+              user={user}
+              roleLabel={ROLE_LABELS[actualRole] || actualRole}
+              onSignOut={handleLogout}
+            />
           )}
         </div>
       </header>
