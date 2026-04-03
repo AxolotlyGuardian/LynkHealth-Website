@@ -6952,11 +6952,11 @@ export default function AdminDashboard() {
         <div className="fixed inset-0 bg-black/50 z-40 lg:hidden" onClick={() => setMobileSidebarOpen(false)} />
       )}
 
-      <aside className={`fixed lg:sticky top-0 left-0 h-screen bg-slate-50/50 backdrop-blur-2xl z-50 transition-all duration-300 flex flex-col
+      <aside className={`fixed lg:sticky top-0 left-0 h-screen bg-slate-50/50 dark:bg-[#0a1428] backdrop-blur-2xl z-50 transition-all duration-300 flex flex-col
         ${mobileSidebarOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}
         ${sidebarOpen ? "w-64" : "w-16"}`}>
         <div className="h-16 px-4 flex items-center justify-between">
-          {sidebarOpen && <img src={lynkHealthLogo} alt="Lynk Health" className="h-11 w-auto" />}
+          {sidebarOpen && <img src={lynkHealthLogo} alt="Lynk Health" className="h-11 w-auto dark:brightness-0 dark:invert" />}
           <Button variant="ghost" size="sm" className="text-slate-600 hover:bg-slate-100 hidden lg:flex"
                   onClick={() => setSidebarOpen(!sidebarOpen)}>
             <Menu className="w-5 h-5" />
@@ -7032,7 +7032,7 @@ export default function AdminDashboard() {
       </aside>
 
       <main className="flex-1 min-w-0">
-        <header className="bg-white/80 backdrop-blur-xl px-4 lg:px-6 h-16 flex items-center sticky top-0 z-30 shadow-sm relative after:absolute after:bottom-0 after:left-0 after:right-0 after:h-px after:bg-slate-100/50">
+        <header className="bg-white/80 dark:bg-[#030b18]/95 backdrop-blur-xl px-4 lg:px-6 h-16 flex items-center sticky top-0 z-30 shadow-sm dark:shadow-none relative after:absolute after:bottom-0 after:left-0 after:right-0 after:h-px after:bg-slate-100/50 dark:after:bg-white/[0.06]">
           <div className="flex items-center gap-3">
             <Button variant="ghost" size="sm" className="lg:hidden" onClick={() => setMobileSidebarOpen(true)}>
               <Menu className="w-5 h-5" />
