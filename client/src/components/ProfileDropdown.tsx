@@ -149,18 +149,29 @@ const NOTIF_KEYS = [
   { key: "notif_billing",  label: "Billing events",      desc: "Claims and ERA updates" },
   { key: "notif_system",   label: "System updates",      desc: "Scheduled maintenance windows" },
 ];
+const DEFAULT_NOTIF = NOTIF_KEYS.reduce((a, { key }) => ({ ...a, [key]: true }), {} as Record<string, boolean>);
+
 function NotificationsView({ onBack }: { onBack: () => void }) {
-  const [prefs, setPrefs] = useState<Record<string, boolean>>(() => {
-    try {
-      const s = localStorage.getItem("lynk-notif-prefs");
-      return s ? JSON.parse(s) : NOTIF_KEYS.reduce((a, { key }) => ({ ...a, [key]: true }), {});
-    } catch { return NOTIF_KEYS.reduce((a, { key }) => ({ ...a, [key]: true }), {}); }
+  const queryClient = useQueryClient();
+  const { data: meData } = useQuery<{ success: boolean; user: any }>({ queryKey: ["/api/admin/me"] });
+  const serverPrefs: Record<string, boolean> = (meData?.user?.notificationPrefs as any) ?? DEFAULT_NOTIF;
+  const [prefs, setPrefs] = useState<Record<string, boolean>>(serverPrefs);
+
+  // sync when server data loads
+  useEffect(() => { setPrefs(serverPrefs); }, [meData]);
+
+  const mutation = useMutation({
+    mutationFn: (notificationPrefs: Record<string, boolean>) =>
+      apiRequest("PATCH", "/api/admin/me/preferences", { notificationPrefs }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/admin/me"] }),
   });
+
   function toggle(key: string) {
     const next = { ...prefs, [key]: !prefs[key] };
     setPrefs(next);
-    try { localStorage.setItem("lynk-notif-prefs", JSON.stringify(next)); } catch {}
+    mutation.mutate(next);
   }
+
   return (
     <SubPanel title="Notification Preferences" onBack={onBack}>
       <div className="space-y-1.5">
@@ -170,22 +181,22 @@ function NotificationsView({ onBack }: { onBack: () => void }) {
               <p className="text-sm font-medium text-slate-700 dark:text-slate-200 leading-tight">{label}</p>
               <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">{desc}</p>
             </div>
-            <button onClick={() => toggle(key)} className={`w-9 h-[20px] rounded-full relative transition-colors shrink-0 mt-0.5 ${prefs[key] ? "bg-blue-600" : "bg-slate-200 dark:bg-slate-700"}`}>
+            <button onClick={() => toggle(key)} disabled={mutation.isPending}
+              className={`w-9 h-[20px] rounded-full relative transition-colors shrink-0 mt-0.5 ${prefs[key] ? "bg-blue-600" : "bg-slate-200 dark:bg-slate-700"}`}>
               <div className={`absolute top-[3px] w-3.5 h-3.5 rounded-full bg-white shadow transition-all duration-200 ${prefs[key] ? "left-[18px]" : "left-[3px]"}`} />
             </button>
           </div>
         ))}
+        {mutation.isPending && <p className="text-[11px] text-blue-400 text-center">Saving…</p>}
       </div>
     </SubPanel>
   );
 }
 
 /* ─── Activity view ─── */
-function ActivityView({ onBack, userId }: { onBack: () => void; userId?: number }) {
+function ActivityView({ onBack }: { onBack: () => void }) {
   const { data, isLoading } = useQuery<{ success: boolean; logs: any[] }>({
-    queryKey: ["/api/admin/audit-logs", userId],
-    queryFn: () => fetch(`/api/admin/audit-logs?userId=${userId}&limit=15`, { credentials: "include" }).then(r => r.json()),
-    enabled: !!userId,
+    queryKey: ["/api/admin/me/activity"],
   });
   const logs = data?.logs ?? [];
   function timeAgo(d: string) {
@@ -274,32 +285,53 @@ function PwField({ label, value, onChange, show, onToggle }: { label: string; va
 /* ─── Accessibility view ─── */
 const FONT_SIZES = ["Default", "Medium", "Large"] as const;
 type FontSize = typeof FONT_SIZES[number];
-const FONT_CLASSES: Record<FontSize, string> = { Default: "", Medium: "text-scale-md", Large: "text-scale-lg" };
+
+function applyAccessibilityToDOM(prefs: Record<string, any>) {
+  const size = prefs.fontSize as FontSize | undefined;
+  document.documentElement.style.fontSize = size === "Large" ? "17px" : size === "Medium" ? "15px" : "";
+  prefs.highContrast
+    ? document.documentElement.classList.add("high-contrast")
+    : document.documentElement.classList.remove("high-contrast");
+  prefs.reduceMotion
+    ? document.documentElement.classList.add("reduce-motion")
+    : document.documentElement.classList.remove("reduce-motion");
+}
+
 function AccessibilityView({ onBack }: { onBack: () => void }) {
-  const [fontSize, setFontSize] = useState<FontSize>(() => {
-    try { return (localStorage.getItem("lynk-font-size") as FontSize) || "Default"; } catch { return "Default"; }
+  const queryClient = useQueryClient();
+  const { data: meData } = useQuery<{ success: boolean; user: any }>({ queryKey: ["/api/admin/me"] });
+  const serverPrefs = (meData?.user?.accessibilityPrefs as Record<string, any>) ?? {};
+
+  const [fontSize, setFontSize] = useState<FontSize>((serverPrefs.fontSize as FontSize) || "Default");
+  const [highContrast, setHighContrast] = useState<boolean>(!!serverPrefs.highContrast);
+  const [reduceMotion, setReduceMotion] = useState<boolean>(!!serverPrefs.reduceMotion);
+
+  // sync when server data loads
+  useEffect(() => {
+    if (meData?.user?.accessibilityPrefs) {
+      const p = meData.user.accessibilityPrefs as Record<string, any>;
+      setFontSize((p.fontSize as FontSize) || "Default");
+      setHighContrast(!!p.highContrast);
+      setReduceMotion(!!p.reduceMotion);
+      applyAccessibilityToDOM(p);
+    }
+  }, [meData]);
+
+  const mutation = useMutation({
+    mutationFn: (accessibilityPrefs: Record<string, any>) =>
+      apiRequest("PATCH", "/api/admin/me/preferences", { accessibilityPrefs }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/admin/me"] }),
   });
-  const [highContrast, setHighContrast] = useState(() => {
-    try { return localStorage.getItem("lynk-high-contrast") === "1"; } catch { return false; }
-  });
-  const [reduceMotion, setReduceMotion] = useState(() => {
-    try { return localStorage.getItem("lynk-reduce-motion") === "1"; } catch { return false; }
-  });
-  function applyFont(size: FontSize) {
-    setFontSize(size);
-    try { localStorage.setItem("lynk-font-size", size); } catch {}
-    document.documentElement.style.fontSize = size === "Large" ? "17px" : size === "Medium" ? "15px" : "";
+
+  function save(patch: Partial<{ fontSize: FontSize; highContrast: boolean; reduceMotion: boolean }>) {
+    const next = { fontSize, highContrast, reduceMotion, ...patch };
+    if (patch.fontSize !== undefined) setFontSize(patch.fontSize);
+    if (patch.highContrast !== undefined) setHighContrast(patch.highContrast);
+    if (patch.reduceMotion !== undefined) setReduceMotion(patch.reduceMotion);
+    applyAccessibilityToDOM(next);
+    mutation.mutate(next);
   }
-  function applyHighContrast(val: boolean) {
-    setHighContrast(val);
-    try { localStorage.setItem("lynk-high-contrast", val ? "1" : "0"); } catch {}
-    val ? document.documentElement.classList.add("high-contrast") : document.documentElement.classList.remove("high-contrast");
-  }
-  function applyReduceMotion(val: boolean) {
-    setReduceMotion(val);
-    try { localStorage.setItem("lynk-reduce-motion", val ? "1" : "0"); } catch {}
-    val ? document.documentElement.classList.add("reduce-motion") : document.documentElement.classList.remove("reduce-motion");
-  }
+
   return (
     <SubPanel title="Accessibility Settings" onBack={onBack}>
       <div className="space-y-4">
@@ -310,7 +342,7 @@ function AccessibilityView({ onBack }: { onBack: () => void }) {
           </div>
           <div className="flex gap-2">
             {FONT_SIZES.map(s => (
-              <button key={s} onClick={() => applyFont(s)}
+              <button key={s} onClick={() => save({ fontSize: s })}
                 className={`flex-1 rounded-xl py-2 text-xs font-semibold border transition-colors ${fontSize === s ? "bg-blue-600 text-white border-blue-600" : "border-slate-200 dark:border-white/[0.1] text-slate-600 dark:text-slate-400 hover:border-blue-400"}`}>
                 {s}
               </button>
@@ -319,21 +351,23 @@ function AccessibilityView({ onBack }: { onBack: () => void }) {
         </div>
         <div className="space-y-1.5">
           {[
-            { label: "High contrast", desc: "Increases text and border contrast", icon: Contrast, val: highContrast, set: applyHighContrast },
-            { label: "Reduce motion", desc: "Disables transitions and animations", icon: Zap,      val: reduceMotion, set: applyReduceMotion },
-          ].map(({ label, desc, icon: Icon, val, set }) => (
+            { label: "High contrast", desc: "Increases text and border contrast", icon: Contrast, val: highContrast, key: "highContrast" as const },
+            { label: "Reduce motion", desc: "Disables transitions and animations", icon: Zap,      val: reduceMotion, key: "reduceMotion" as const },
+          ].map(({ label, desc, icon: Icon, val, key }) => (
             <div key={label} className="flex items-start gap-3 rounded-xl px-3 py-2.5 hover:bg-slate-50 dark:hover:bg-white/[0.04] transition-colors">
               <Icon className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" />
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium text-slate-700 dark:text-slate-200 leading-tight">{label}</p>
                 <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">{desc}</p>
               </div>
-              <button onClick={() => set(!val)} className={`w-9 h-[20px] rounded-full relative transition-colors shrink-0 mt-0.5 ${val ? "bg-blue-600" : "bg-slate-200 dark:bg-slate-700"}`}>
+              <button onClick={() => save({ [key]: !val })} disabled={mutation.isPending}
+                className={`w-9 h-[20px] rounded-full relative transition-colors shrink-0 mt-0.5 ${val ? "bg-blue-600" : "bg-slate-200 dark:bg-slate-700"}`}>
                 <div className={`absolute top-[3px] w-3.5 h-3.5 rounded-full bg-white shadow transition-all duration-200 ${val ? "left-[18px]" : "left-[3px]"}`} />
               </button>
             </div>
           ))}
         </div>
+        {mutation.isPending && <p className="text-[11px] text-blue-400 text-center">Saving…</p>}
       </div>
     </SubPanel>
   );
@@ -364,6 +398,13 @@ export function ProfileDropdown({ user, roleLabel, onSignOut }: Props) {
 
   const { data: meData } = useQuery<{ success: boolean; user: any }>({ queryKey: ["/api/admin/me"] });
   const credentials = meData?.user ?? {};
+
+  // Apply saved accessibility settings automatically on login
+  useEffect(() => {
+    if (meData?.user?.accessibilityPrefs) {
+      applyAccessibilityToDOM(meData.user.accessibilityPrefs as Record<string, any>);
+    }
+  }, [meData]);
 
   const credMutation = useMutation({
     mutationFn: (updates: Record<string, string>) => apiRequest("PATCH", "/api/admin/me/credentials", updates),
@@ -399,7 +440,7 @@ export function ProfileDropdown({ user, roleLabel, onSignOut }: Props) {
         {/* ── Credentials sub-panel ── */}
         {view === "credentials" && <CredentialsView onBack={() => setView("main")} />}
         {view === "notifications" && <NotificationsView onBack={() => setView("main")} />}
-        {view === "activity" && <ActivityView onBack={() => setView("main")} userId={user?.id} />}
+        {view === "activity" && <ActivityView onBack={() => setView("main")} />}
         {view === "security" && <SecurityView onBack={() => setView("main")} />}
         {view === "accessibility" && <AccessibilityView onBack={() => setView("main")} />}
 

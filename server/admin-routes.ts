@@ -629,6 +629,37 @@ export async function registerAdminRoutes(app: Express) {
     }
   });
 
+  app.patch("/api/admin/me/preferences", adminAuth, async (req, res) => {
+    try {
+      const { notificationPrefs, accessibilityPrefs } = req.body as {
+        notificationPrefs?: Record<string, boolean>;
+        accessibilityPrefs?: Record<string, string | boolean>;
+      };
+      const updates: Record<string, any> = {};
+      if (notificationPrefs !== undefined) updates.notificationPrefs = notificationPrefs;
+      if (accessibilityPrefs !== undefined) updates.accessibilityPrefs = accessibilityPrefs;
+      await storage.updateAdminUser(req.adminUser!.id, updates);
+      const updated = await storage.getAdminUserById(req.adminUser!.id);
+      res.json({ success: true, user: updated });
+    } catch (err) {
+      res.status(500).json({ success: false, message: "Failed to update preferences" });
+    }
+  });
+
+  // My activity — any authenticated admin can see their own audit logs, no special permission required
+  app.get("/api/admin/me/activity", adminAuth, async (req, res) => {
+    try {
+      const logs = await getAuditLogs({
+        userId: req.adminUser!.id,
+        limit: 25,
+        offset: 0,
+      });
+      res.json({ success: true, logs });
+    } catch (err) {
+      res.status(500).json({ success: false, message: "Failed to fetch activity" });
+    }
+  });
+
   app.post("/api/admin/change-password", adminAuth, async (req, res) => {
     try {
       const { currentPassword, newPassword } = changePasswordSchema.parse(req.body);

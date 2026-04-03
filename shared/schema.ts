@@ -182,6 +182,8 @@ export const adminUsers = pgTable("admin_users", {
   deaNumber: text("dea_number"),
   ccmCertified: text("ccm_certified"),
   licenseState: text("license_state"),
+  notificationPrefs: jsonb("notification_prefs"),
+  accessibilityPrefs: jsonb("accessibility_prefs"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
