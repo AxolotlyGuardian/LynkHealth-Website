@@ -1,11 +1,13 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
 import {
   Sun, Moon, LogOut, Shield, Clock, ChevronRight,
-  Bell, BadgeCheck, Activity, AlertTriangle, Monitor
+  Bell, BadgeCheck, Activity, AlertTriangle, Monitor, Pencil, Check, X
 } from "lucide-react";
 import { useTheme } from "@/hooks/use-theme";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
 
 const PALETTE = [
   "bg-blue-600", "bg-violet-600", "bg-emerald-600", "bg-amber-500",
@@ -47,10 +49,74 @@ function RowButton({ icon: Icon, label, onClick }: { icon: React.ElementType; la
   );
 }
 
+interface CredentialFieldProps {
+  label: string;
+  value: string;
+  onSave: (val: string) => void;
+  saving: boolean;
+}
+
+function CredentialField({ label, value, onSave, saving }: CredentialFieldProps) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(value);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => { setDraft(value); }, [value]);
+  useEffect(() => { if (editing) inputRef.current?.focus(); }, [editing]);
+
+  function commit() {
+    const trimmed = draft.trim();
+    if (trimmed !== value) onSave(trimmed);
+    setEditing(false);
+  }
+
+  function cancel() {
+    setDraft(value);
+    setEditing(false);
+  }
+
+  return (
+    <div className="bg-white dark:bg-slate-900 px-3 py-2 group relative">
+      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-0.5">{label}</p>
+      {editing ? (
+        <div className="flex items-center gap-1">
+          <input
+            ref={inputRef}
+            value={draft}
+            onChange={e => setDraft(e.target.value)}
+            onKeyDown={e => { if (e.key === "Enter") commit(); if (e.key === "Escape") cancel(); }}
+            className="flex-1 text-sm font-semibold bg-transparent border-b border-blue-400 outline-none text-slate-700 dark:text-slate-200 min-w-0"
+            placeholder={`Enter ${label}`}
+          />
+          <button onClick={commit} disabled={saving} className="text-green-500 hover:text-green-600 p-0.5 shrink-0">
+            <Check className="w-3.5 h-3.5" />
+          </button>
+          <button onClick={cancel} className="text-slate-400 hover:text-slate-600 p-0.5 shrink-0">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      ) : (
+        <div className="flex items-center gap-1.5">
+          <p className={`text-sm font-semibold flex-1 truncate ${value ? "text-slate-700 dark:text-slate-200" : "text-slate-400 dark:text-slate-600"}`}>
+            {value || "—"}
+          </p>
+          <button
+            onClick={() => setEditing(true)}
+            className="opacity-0 group-hover:opacity-100 transition-opacity text-slate-400 hover:text-blue-500 p-0.5 shrink-0"
+          >
+            <Pencil className="w-3 h-3" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function ProfileDropdown({ user, roleLabel, onSignOut }: Props) {
   const { dark, toggle } = useTheme();
   const [sessionStart] = useState(() => new Date());
   const [now, setNow] = useState(() => new Date());
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 30000);
@@ -62,6 +128,25 @@ export function ProfileDropdown({ user, roleLabel, onSignOut }: Props) {
     sessionMins < 1 ? "Just started" :
     sessionMins < 60 ? `${sessionMins}m` :
     `${Math.floor(sessionMins / 60)}h ${sessionMins % 60}m`;
+
+  const { data: meData } = useQuery<{ success: boolean; user: any }>({
+    queryKey: ["/api/admin/me"],
+  });
+
+  const credentials = meData?.user ?? {};
+
+  const mutation = useMutation({
+    mutationFn: (updates: Record<string, string>) =>
+      apiRequest("PATCH", "/api/admin/me/credentials", updates),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/admin/me"] }),
+  });
+
+  const fields: { label: string; key: "npi" | "deaNumber" | "ccmCertified" | "licenseState" }[] = [
+    { label: "NPI Number",    key: "npi" },
+    { label: "CCM Certified", key: "ccmCertified" },
+    { label: "DEA Number",    key: "deaNumber" },
+    { label: "License State", key: "licenseState" },
+  ];
 
   const name = user?.name || "Unknown User";
   const email = user?.email || "";
@@ -105,16 +190,14 @@ export function ProfileDropdown({ user, roleLabel, onSignOut }: Props) {
 
         {/* Credential grid */}
         <div className="grid grid-cols-2 gap-px bg-slate-100 dark:bg-white/5">
-          {[
-            { label: "NPI Number", value: "—" },
-            { label: "CCM Certified", value: "—" },
-            { label: "DEA Number", value: "—" },
-            { label: "License State", value: "—" },
-          ].map(({ label, value }) => (
-            <div key={label} className="bg-white dark:bg-slate-900 px-3.5 py-2.5">
-              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">{label}</p>
-              <p className="text-sm font-semibold text-slate-500 dark:text-slate-400 mt-0.5">{value}</p>
-            </div>
+          {fields.map(({ label, key }) => (
+            <CredentialField
+              key={key}
+              label={label}
+              value={credentials[key] ?? ""}
+              saving={mutation.isPending}
+              onSave={val => mutation.mutate({ [key]: val })}
+            />
           ))}
         </div>
 
@@ -132,8 +215,7 @@ export function ProfileDropdown({ user, roleLabel, onSignOut }: Props) {
             <span className="text-sm font-medium text-slate-600 dark:text-slate-300 flex-1 text-left">
               {dark ? "Dark Mode" : "Light Mode"}
             </span>
-            {/* Toggle pill */}
-            <div className={`w-10 h-5.5 h-[22px] rounded-full relative transition-colors ${dark ? "bg-blue-600" : "bg-slate-200"}`}>
+            <div className={`w-10 h-[22px] rounded-full relative transition-colors ${dark ? "bg-blue-600" : "bg-slate-200"}`}>
               <div className={`absolute top-[3px] w-4 h-4 rounded-full bg-white shadow transition-all duration-200 ${dark ? "left-[22px]" : "left-[3px]"}`} />
             </div>
           </button>

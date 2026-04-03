@@ -178,6 +178,10 @@ export const adminUsers = pgTable("admin_users", {
   proxyUserId: integer("proxy_user_id"),
   proxyStartDate: text("proxy_start_date"),
   proxyEndDate: text("proxy_end_date"),
+  npi: text("npi"),
+  deaNumber: text("dea_number"),
+  ccmCertified: text("ccm_certified"),
+  licenseState: text("license_state"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

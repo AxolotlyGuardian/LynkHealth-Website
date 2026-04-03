@@ -616,6 +616,19 @@ export async function registerAdminRoutes(app: Express) {
     res.json({ success: true, user: req.adminUser });
   });
 
+  app.patch("/api/admin/me/credentials", adminAuth, async (req, res) => {
+    try {
+      const { npi, deaNumber, ccmCertified, licenseState } = req.body as {
+        npi?: string; deaNumber?: string; ccmCertified?: string; licenseState?: string;
+      };
+      await storage.updateAdminUser(req.adminUser!.id, { npi, deaNumber, ccmCertified, licenseState });
+      const updated = await storage.getAdminUserById(req.adminUser!.id);
+      res.json({ success: true, user: updated });
+    } catch (err) {
+      res.status(500).json({ success: false, message: "Failed to update credentials" });
+    }
+  });
+
   app.post("/api/admin/change-password", adminAuth, async (req, res) => {
     try {
       const { currentPassword, newPassword } = changePasswordSchema.parse(req.body);
