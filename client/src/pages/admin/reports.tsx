@@ -18,8 +18,28 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-function reportUrl(path: string, practiceId?: number) {
-  return practiceId ? `${path}?practiceId=${practiceId}` : path;
+function reportUrl(path: string, practiceId?: number, month?: number, year?: number) {
+  const params = new URLSearchParams();
+  if (practiceId) params.set("practiceId", String(practiceId));
+  if (month) params.set("month", String(month));
+  if (year) params.set("year", String(year));
+  const qs = params.toString();
+  return qs ? `${path}?${qs}` : path;
+}
+
+// Generate last N months as {label, month, year} options
+function buildMonthOptions(count = 24) {
+  const now = new Date();
+  const opts: { label: string; month: number; year: number }[] = [];
+  for (let i = 0; i < count; i++) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    opts.push({
+      label: d.toLocaleDateString("en-US", { month: "long", year: "numeric" }),
+      month: d.getMonth() + 1,
+      year: d.getFullYear(),
+    });
+  }
+  return opts;
 }
 
 // ── Color constants matching spec ──────────────────────────────────────────────
@@ -77,10 +97,10 @@ function LoadingCard() {
 }
 
 // ── Report 1: Revenue Summary ─────────────────────────────────────────────────
-function RevenueSummary({ practiceId }: { practiceId?: number }) {
+function RevenueSummary({ practiceId, month, year }: { practiceId?: number; month?: number; year?: number }) {
   const { data, isLoading } = useQuery<any>({
-    queryKey: ["/api/reports/revenue-summary", practiceId],
-    queryFn: () => fetch(reportUrl("/api/reports/revenue-summary", practiceId), { credentials: "include" }).then(r => r.json()),
+    queryKey: ["/api/reports/revenue-summary", practiceId, month, year],
+    queryFn: () => fetch(reportUrl("/api/reports/revenue-summary", practiceId, month, year), { credentials: "include" }).then(r => r.json()),
   });
   if (isLoading) return <LoadingCard />;
   if (!data) return null;
@@ -201,10 +221,10 @@ function RevenueSummary({ practiceId }: { practiceId?: number }) {
 }
 
 // ── Report 2: Enrollment Pipeline ────────────────────────────────────────────
-function EnrollmentPipeline({ practiceId }: { practiceId?: number }) {
+function EnrollmentPipeline({ practiceId, month, year }: { practiceId?: number; month?: number; year?: number }) {
   const { data, isLoading } = useQuery<any>({
-    queryKey: ["/api/reports/enrollment-pipeline", practiceId],
-    queryFn: () => fetch(reportUrl("/api/reports/enrollment-pipeline", practiceId), { credentials: "include" }).then(r => r.json()),
+    queryKey: ["/api/reports/enrollment-pipeline", practiceId, month, year],
+    queryFn: () => fetch(reportUrl("/api/reports/enrollment-pipeline", practiceId, month, year), { credentials: "include" }).then(r => r.json()),
   });
   if (isLoading) return <LoadingCard />;
   if (!data) return null;
@@ -294,10 +314,10 @@ function EnrollmentPipeline({ practiceId }: { practiceId?: number }) {
 }
 
 // ── Report 3: RPM Device Compliance ──────────────────────────────────────────
-function RpmCompliance({ practiceId }: { practiceId?: number }) {
+function RpmCompliance({ practiceId, month, year }: { practiceId?: number; month?: number; year?: number }) {
   const { data, isLoading } = useQuery<any>({
-    queryKey: ["/api/reports/rpm-compliance", practiceId],
-    queryFn: () => fetch(reportUrl("/api/reports/rpm-compliance", practiceId), { credentials: "include" }).then(r => r.json()),
+    queryKey: ["/api/reports/rpm-compliance", practiceId, month, year],
+    queryFn: () => fetch(reportUrl("/api/reports/rpm-compliance", practiceId, month, year), { credentials: "include" }).then(r => r.json()),
   });
   if (isLoading) return <LoadingCard />;
   if (!data) return null;
@@ -369,10 +389,10 @@ function RpmCompliance({ practiceId }: { practiceId?: number }) {
 }
 
 // ── Report 4: Clinical Outcomes ───────────────────────────────────────────────
-function ClinicalOutcomes({ practiceId }: { practiceId?: number }) {
+function ClinicalOutcomes({ practiceId, month, year }: { practiceId?: number; month?: number; year?: number }) {
   const { data, isLoading } = useQuery<any>({
-    queryKey: ["/api/reports/clinical-outcomes", practiceId],
-    queryFn: () => fetch(reportUrl("/api/reports/clinical-outcomes", practiceId), { credentials: "include" }).then(r => r.json()),
+    queryKey: ["/api/reports/clinical-outcomes", practiceId, month, year],
+    queryFn: () => fetch(reportUrl("/api/reports/clinical-outcomes", practiceId, month, year), { credentials: "include" }).then(r => r.json()),
   });
   if (isLoading) return <LoadingCard />;
   if (!data) return null;
@@ -456,10 +476,10 @@ function ClinicalOutcomes({ practiceId }: { practiceId?: number }) {
 }
 
 // ── Report 5: Care Plan & Compliance ─────────────────────────────────────────
-function CarePlanCompliance({ practiceId }: { practiceId?: number }) {
+function CarePlanCompliance({ practiceId, month, year }: { practiceId?: number; month?: number; year?: number }) {
   const { data, isLoading } = useQuery<any>({
-    queryKey: ["/api/reports/care-plan-compliance", practiceId],
-    queryFn: () => fetch(reportUrl("/api/reports/care-plan-compliance", practiceId), { credentials: "include" }).then(r => r.json()),
+    queryKey: ["/api/reports/care-plan-compliance", practiceId, month, year],
+    queryFn: () => fetch(reportUrl("/api/reports/care-plan-compliance", practiceId, month, year), { credentials: "include" }).then(r => r.json()),
   });
   if (isLoading) return <LoadingCard />;
   if (!data) return null;
@@ -566,10 +586,10 @@ function CarePlanCompliance({ practiceId }: { practiceId?: number }) {
 }
 
 // ── Report 6: Cumulative Value ────────────────────────────────────────────────
-function CumulativeValue({ practiceId }: { practiceId?: number }) {
+function CumulativeValue({ practiceId, month, year }: { practiceId?: number; month?: number; year?: number }) {
   const { data, isLoading } = useQuery<any>({
-    queryKey: ["/api/reports/cumulative-value", practiceId],
-    queryFn: () => fetch(reportUrl("/api/reports/cumulative-value", practiceId), { credentials: "include" }).then(r => r.json()),
+    queryKey: ["/api/reports/cumulative-value", practiceId, month, year],
+    queryFn: () => fetch(reportUrl("/api/reports/cumulative-value", practiceId, month, year), { credentials: "include" }).then(r => r.json()),
   });
   if (isLoading) return <LoadingCard />;
   if (!data) return null;
@@ -677,10 +697,10 @@ function CumulativeValue({ practiceId }: { practiceId?: number }) {
 }
 
 // ── Report 7: ACCESS Performance ─────────────────────────────────────────────
-function AccessPerformance({ practiceId }: { practiceId?: number }) {
+function AccessPerformance({ practiceId, month, year }: { practiceId?: number; month?: number; year?: number }) {
   const { data, isLoading } = useQuery<any>({
-    queryKey: ["/api/reports/access-performance", practiceId],
-    queryFn: () => fetch(reportUrl("/api/reports/access-performance", practiceId), { credentials: "include" }).then(r => r.json()),
+    queryKey: ["/api/reports/access-performance", practiceId, month, year],
+    queryFn: () => fetch(reportUrl("/api/reports/access-performance", practiceId, month, year), { credentials: "include" }).then(r => r.json()),
   });
   if (isLoading) return <LoadingCard />;
   if (!data) return null;
@@ -751,16 +771,22 @@ function AccessPerformance({ practiceId }: { practiceId?: number }) {
   );
 }
 
+const MONTH_OPTIONS = buildMonthOptions(24);
+
 // ── Main Reports Page ─────────────────────────────────────────────────────────
 export default function ReportsPage() {
   const [activeTab, setActiveTab] = useState("revenue");
   const [selectedPracticeId, setSelectedPracticeId] = useState<number | undefined>(undefined);
+  const [selectedMonth, setSelectedMonth] = useState<{ month: number; year: number } | undefined>(undefined);
 
   const { data: practicesData } = useQuery<{ success: boolean; practices: { id: number; name: string; status: string }[] }>({
     queryKey: ["/api/admin/practices"],
   });
   const practices = (practicesData?.practices ?? []).filter(p => p.status === "active");
   const selectedPractice = practices.find(p => p.id === selectedPracticeId);
+  const selectedMonthLabel = selectedMonth
+    ? MONTH_OPTIONS.find(o => o.month === selectedMonth.month && o.year === selectedMonth.year)?.label
+    : undefined;
 
   return (
     <div className="min-h-screen bg-background">
@@ -773,7 +799,33 @@ export default function ReportsPage() {
             </h1>
             <p className="text-xs text-muted-foreground mt-0.5">Practice performance reports — revenue, compliance, outcomes, and growth</p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            {/* Month filter */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="gap-2 min-w-[160px] justify-between">
+                  <span className="flex items-center gap-2 truncate">
+                    <Clock className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    <span className="truncate">{selectedMonthLabel ?? "Current Month"}</span>
+                  </span>
+                  <ChevronDown className="h-3 w-3 shrink-0 text-muted-foreground" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-[200px] max-h-64 overflow-y-auto">
+                <DropdownMenuItem onSelect={() => setSelectedMonth(undefined)}
+                  className={!selectedMonth ? "font-semibold" : ""}>
+                  Current Month
+                </DropdownMenuItem>
+                {MONTH_OPTIONS.map(o => (
+                  <DropdownMenuItem key={`${o.year}-${o.month}`}
+                    onSelect={() => setSelectedMonth({ month: o.month, year: o.year })}
+                    className={selectedMonth?.month === o.month && selectedMonth?.year === o.year ? "font-semibold" : ""}>
+                    {o.label}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+
             {/* Practice filter */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -798,6 +850,7 @@ export default function ReportsPage() {
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
+
             <Button variant="outline" size="sm" className="gap-2">
               <Download className="h-4 w-4" /> Export PDF
             </Button>
@@ -817,13 +870,13 @@ export default function ReportsPage() {
             <TabsTrigger value="access" className="text-xs">🔬 ACCESS Model</TabsTrigger>
           </TabsList>
 
-          <TabsContent value="revenue"><RevenueSummary practiceId={selectedPracticeId} /></TabsContent>
-          <TabsContent value="enrollment"><EnrollmentPipeline practiceId={selectedPracticeId} /></TabsContent>
-          <TabsContent value="rpm"><RpmCompliance practiceId={selectedPracticeId} /></TabsContent>
-          <TabsContent value="outcomes"><ClinicalOutcomes practiceId={selectedPracticeId} /></TabsContent>
-          <TabsContent value="careplan"><CarePlanCompliance practiceId={selectedPracticeId} /></TabsContent>
-          <TabsContent value="value"><CumulativeValue practiceId={selectedPracticeId} /></TabsContent>
-          <TabsContent value="access"><AccessPerformance practiceId={selectedPracticeId} /></TabsContent>
+          <TabsContent value="revenue"><RevenueSummary practiceId={selectedPracticeId} month={selectedMonth?.month} year={selectedMonth?.year} /></TabsContent>
+          <TabsContent value="enrollment"><EnrollmentPipeline practiceId={selectedPracticeId} month={selectedMonth?.month} year={selectedMonth?.year} /></TabsContent>
+          <TabsContent value="rpm"><RpmCompliance practiceId={selectedPracticeId} month={selectedMonth?.month} year={selectedMonth?.year} /></TabsContent>
+          <TabsContent value="outcomes"><ClinicalOutcomes practiceId={selectedPracticeId} month={selectedMonth?.month} year={selectedMonth?.year} /></TabsContent>
+          <TabsContent value="careplan"><CarePlanCompliance practiceId={selectedPracticeId} month={selectedMonth?.month} year={selectedMonth?.year} /></TabsContent>
+          <TabsContent value="value"><CumulativeValue practiceId={selectedPracticeId} month={selectedMonth?.month} year={selectedMonth?.year} /></TabsContent>
+          <TabsContent value="access"><AccessPerformance practiceId={selectedPracticeId} month={selectedMonth?.month} year={selectedMonth?.year} /></TabsContent>
         </Tabs>
       </div>
     </div>

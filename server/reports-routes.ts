@@ -38,6 +38,20 @@ function getMonthRange(offset = 0) {
   return { start, end, year: start.getFullYear(), month: start.getMonth() + 1 };
 }
 
+function getSelectedMonth(req: any) {
+  const now = new Date();
+  const y = req.query.year ? parseInt(req.query.year as string) : now.getFullYear();
+  const m = req.query.month ? parseInt(req.query.month as string) : now.getMonth() + 1;
+  const clampedM = Math.max(1, Math.min(12, m));
+  const monthStart = new Date(y, clampedM - 1, 1);
+  const monthEnd = new Date(y, clampedM, 0, 23, 59, 59);
+  const isCurrentMonth = y === now.getFullYear() && clampedM === now.getMonth() + 1;
+  const daysInMonth = monthEnd.getDate();
+  const daysElapsed = isCurrentMonth ? now.getDate() : daysInMonth;
+  const daysRemaining = isCurrentMonth ? daysInMonth - now.getDate() : 0;
+  return { year: y, monthNum: clampedM, abbrev: monthAbbrev(clampedM), monthStart, monthEnd, daysInMonth, daysElapsed, daysRemaining, isCurrentMonth };
+}
+
 // month stored as 3-letter uppercase abbreviation: JAN, FEB, MAR, ...
 const MONTH_ABBREV = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
 function monthNum(abbrev: string): number { return MONTH_ABBREV.indexOf(abbrev.toUpperCase()) + 1; }
@@ -50,15 +64,15 @@ export function registerReportsRoutes(app: Express) {
   app.get("/api/reports/revenue-summary", adminAuth, async (req, res) => {
     try {
       const practiceId = getPracticeId(req);
-      const now = new Date();
-      const currentMonthNum = now.getMonth() + 1; // 1-12
-      const currentMonthAbbrev = monthAbbrev(currentMonthNum);
-      const currentYear = now.getFullYear();
+      const sel = getSelectedMonth(req);
+      const currentMonthNum = sel.monthNum;
+      const currentMonthAbbrev = sel.abbrev;
+      const currentYear = sel.year;
 
-      // Last 6 months: build list of {year, monthAbbrev} pairs
+      // Last 6 months ending at selected month
       const last6: Array<{ year: number; abbrev: string; label: string }> = [];
       for (let i = 5; i >= 0; i--) {
-        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        const d = new Date(sel.year, sel.monthNum - 1 - i, 1);
         const mn = d.getMonth() + 1;
         const yr = d.getFullYear();
         last6.push({ year: yr, abbrev: monthAbbrev(mn), label: `${monthAbbrev(mn)} ${yr}` });
@@ -107,8 +121,13 @@ export function registerReportsRoutes(app: Express) {
       const momChange = curMonthTotal - priorMonthTotal;
       const momPct = priorMonthTotal > 0 ? Math.round((momChange / priorMonthTotal) * 100) : 0;
 
-      // CPT code breakdown from claims
-      const claimConds: any[] = [gte(claims.serviceDate, `${currentYear}-${String(currentMonthNum).padStart(2, "0")}-01`)];
+      // CPT code breakdown from claims (selected month)
+      const claimDateStart = `${currentYear}-${String(currentMonthNum).padStart(2, "0")}-01`;
+      const claimDateEnd = `${currentYear}-${String(currentMonthNum).padStart(2, "0")}-${String(sel.daysInMonth).padStart(2, "0")}`;
+      const claimConds: any[] = [
+        gte(claims.serviceDate, claimDateStart),
+        lte(claims.serviceDate, claimDateEnd),
+      ];
       if (practiceId) claimConds.push(eq(claims.practiceId, practiceId));
       const claimsData = await db.select().from(claims).where(and(...claimConds));
 
@@ -136,7 +155,10 @@ export function registerReportsRoutes(app: Express) {
       // If no claims, estimate from time_logs
       let estimatedRevenue = 0;
       if (claimsData.length === 0) {
-        const timeConds: any[] = [gte(timeLogs.logDate, `${currentYear}-${String(currentMonthNum).padStart(2, "0")}-01`)];
+        const timeConds: any[] = [
+          gte(timeLogs.logDate, claimDateStart),
+          lte(timeLogs.logDate, claimDateEnd),
+        ];
         const timePats = practiceId ? await storage.listPatients(practiceId, undefined, 1, 1000) : { patients: [] };
         const patIds = timePats.patients.map(p => p.id);
         const allTimeLogs = await db.select().from(timeLogs).where(and(...timeConds));
@@ -199,10 +221,10 @@ export function registerReportsRoutes(app: Express) {
   app.get("/api/reports/enrollment-pipeline", adminAuth, async (req, res) => {
     try {
       const practiceId = getPracticeId(req);
-      const now = new Date();
-      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-      const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString();
-      const lastMonthEnd = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59).toISOString();
+      const sel = getSelectedMonth(req);
+      const monthStart = sel.monthStart.toISOString();
+      const lastMonthStart = new Date(sel.year, sel.monthNum - 2, 1).toISOString();
+      const lastMonthEnd = new Date(sel.year, sel.monthNum - 1, 0, 23, 59, 59).toISOString();
 
       const enrollConds: any[] = [];
       if (practiceId) enrollConds.push(eq(programEnrollments.practiceId, practiceId));
@@ -277,12 +299,10 @@ export function registerReportsRoutes(app: Express) {
   app.get("/api/reports/rpm-compliance", adminAuth, async (req, res) => {
     try {
       const practiceId = getPracticeId(req);
-      const now = new Date();
-      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-      const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-      const daysInMonth = monthEnd.getDate();
-      const daysRemaining = daysInMonth - now.getDate();
-      const daysElapsed = now.getDate();
+      const sel = getSelectedMonth(req);
+      const monthStart = sel.monthStart;
+      const monthEnd = sel.monthEnd;
+      const { daysInMonth, daysRemaining, daysElapsed } = sel;
 
       // Get RPM enrolled patients
       const rpmConds: any[] = [
@@ -445,11 +465,10 @@ export function registerReportsRoutes(app: Express) {
   app.get("/api/reports/care-plan-compliance", adminAuth, async (req, res) => {
     try {
       const practiceId = getPracticeId(req);
+      const sel = getSelectedMonth(req);
       const now = new Date();
-      const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-      const next30 = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 30);
-      const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-      const daysRemaining = daysInMonth - now.getDate();
+      const monthStart = sel.monthStart;
+      const { daysInMonth, daysRemaining } = sel;
 
       // Get active patients
       const patConds = [eq(patients.status, "active")];
@@ -464,9 +483,9 @@ export function registerReportsRoutes(app: Express) {
       const activePlans = relevantPlans.filter(p => p.status === "active");
 
       // Plans due for renewal (created >11 months ago, active)
-      const elevenMonthsAgo = new Date(now.getFullYear(), now.getMonth() - 11, 1);
+      const elevenMonthsAgo = new Date(sel.year, sel.monthNum - 1 - 11, 1);
       const dueSoon = activePlans.filter(p => new Date(p.createdAt) <= elevenMonthsAgo);
-      const overdue = activePlans.filter(p => new Date(p.createdAt) <= new Date(now.getFullYear(), now.getMonth() - 12, 1));
+      const overdue = activePlans.filter(p => new Date(p.createdAt) <= new Date(sel.year, sel.monthNum - 1 - 12, 1));
       const needsSignature = relevantPlans.filter(p => !p.signedOffAt && p.status === "active");
 
       // Monthly time per patient
