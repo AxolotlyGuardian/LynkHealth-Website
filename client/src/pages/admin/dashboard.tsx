@@ -39,7 +39,7 @@ import {
 } from "lucide-react";
 import type { ProgramSnapshot, Practice, ContactInquiry, RevenueSnapshot, RevenueByCode, CptBillingCode } from "@shared/schema";
 import { ComposableMap, Geographies, Geography, ZoomableGroup, Marker } from "react-simple-maps";
-import { DollarSign, TrendingUp, Receipt, Pencil, Check, Trash2, Plus, ChevronDown, ChevronUp, Download, BarChart3, FileCheck, Eye, Clock, CircleCheck, CircleX, Users, Upload, FileSpreadsheet, ArrowUpDown, AlertTriangle, UserCog, Info, Settings, Flag, CalendarDays, Phone, PlusCircle, Star, Hospital, ShieldAlert, Timer, UserCheck, TrendingDown, Globe, MapPin, Map as MapIcon, BookUser } from "lucide-react";
+import { DollarSign, TrendingUp, Receipt, Pencil, Check, Trash2, Plus, ChevronDown, ChevronUp, Download, BarChart3, FileCheck, Eye, Clock, CircleCheck, CircleX, Users, Upload, FileSpreadsheet, ArrowUpDown, AlertTriangle, UserCog, Info, Settings, Flag, CalendarDays, Phone, PlusCircle, Star, Hospital, ShieldAlert, Timer, UserCheck, TrendingDown, Globe, MapPin, Map as MapIcon, BookUser, Code2, ArrowUpRight, ArrowDownRight, Minus } from "lucide-react";
 import UserManagement from "@/pages/clinical/users";
 import { ClinicProfileDetail } from "@/pages/clinical/clinic-profile";
 import ClinicalAdminReports from "@/pages/clinical/admin-reports";
@@ -4754,8 +4754,266 @@ function GeographyReport({ selectedPractice }: { selectedPractice: string }) {
   );
 }
 
+const CPT_LINE_COLORS_ADMIN: Record<string, string> = {
+  "99490": "#3b82f6",
+  "99439": "#93c5fd",
+  "99487": "#1e3a8a",
+  "99457": "#22c55e",
+  "99458": "#86efac",
+  "99454": "#0d9488",
+  "99484": "#8b5cf6",
+};
+
+const PROGRAM_BADGE_COLORS_ADMIN: Record<string, string> = {
+  CCM: "bg-blue-100 text-blue-700",
+  RPM: "bg-green-100 text-green-700",
+  BHI: "bg-purple-100 text-purple-700",
+  TCM: "bg-amber-100 text-amber-700",
+  APCM: "bg-cyan-100 text-cyan-700",
+  PCM: "bg-pink-100 text-pink-700",
+};
+
+function fmtCptMonthLabel(ym: string) {
+  if (!ym) return "";
+  const [y, m] = ym.split("-");
+  const d = new Date(parseInt(y), parseInt(m) - 1, 1);
+  return d.toLocaleDateString("en-US", { month: "short" }) + " '" + y.slice(2);
+}
+
+function fmtCptDollars(cents: number) {
+  return `$${(cents / 100).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+}
+
+function CptTrendsReport({ selectedPractice }: { selectedPractice: string }) {
+  const [cptMonths, setCptMonths] = useState(12);
+  const practiceParam = selectedPractice !== "all" ? `&practiceId=${selectedPractice}` : "";
+
+  const { data: cptData, isLoading } = useQuery<{
+    months: string[];
+    series: Array<{ cptCode: string; description: string; program: string; rate: number; data: Array<{ month: string; patientCount: number; revenue: number }> }>;
+    totalsByCode: Record<string, { curr: { patientCount: number; revenue: number }; prev: { patientCount: number; revenue: number }; totalPatients: number; totalRevenue: number }>;
+  }>({
+    queryKey: ["/api/admin/analytics/cpt-trends", cptMonths, selectedPractice],
+    queryFn: () => adminFetch(`/api/admin/analytics/cpt-trends?months=${cptMonths}${practiceParam}`).then(r => r.json()),
+  });
+
+  if (isLoading) {
+    return (
+      <div className="space-y-4">
+        <div className="h-72 bg-slate-100 rounded-lg animate-pulse" />
+        <div className="h-64 bg-slate-100 rounded-lg animate-pulse" />
+        <div className="h-48 bg-slate-100 rounded-lg animate-pulse" />
+      </div>
+    );
+  }
+
+  if (!cptData || cptData.series.length === 0) {
+    return (
+      <Card>
+        <CardContent className="py-16 text-center text-slate-400">
+          <Code2 className="w-10 h-10 mx-auto mb-3 opacity-30" />
+          <p className="font-medium">No CPT qualification data found</p>
+          <p className="text-xs mt-1">This appears when no patients have logged time via ThoroughCare in the selected period.</p>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const totalRevThisMonth = cptData.series.reduce((s, ser) => s + (cptData.totalsByCode[ser.cptCode]?.curr.revenue ?? 0), 0);
+  const topCode = cptData.series[0];
+  const topCodeTotals = cptData.totalsByCode[topCode?.cptCode];
+  const growingCount = cptData.series.filter(s => {
+    const t = cptData.totalsByCode[s.cptCode];
+    return t && t.curr.patientCount > t.prev.patientCount;
+  }).length;
+
+  const patientChartData = cptData.months.map(m => {
+    const row: Record<string, number | string> = { month: fmtCptMonthLabel(m) };
+    for (const s of cptData.series) {
+      const d = s.data.find(d => d.month === m);
+      row[s.cptCode] = d?.patientCount ?? 0;
+    }
+    return row;
+  });
+
+  const revenueChartData = cptData.months.map(m => {
+    const row: Record<string, number | string> = { month: fmtCptMonthLabel(m) };
+    for (const s of cptData.series) {
+      const d = s.data.find(d => d.month === m);
+      row[s.cptCode] = d ? Math.round(d.revenue / 100) : 0;
+    }
+    return row;
+  });
+
+  return (
+    <div className="space-y-5">
+      {/* Header */}
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div>
+          <h2 className="text-base font-semibold text-slate-800 flex items-center gap-2">
+            <Code2 className="w-4 h-4 text-blue-600" />
+            CPT Code Growth Trends
+          </h2>
+          <p className="text-xs text-slate-500 mt-0.5">Monthly qualified patient counts and projected revenue per billing code</p>
+        </div>
+        <div className="flex gap-2">
+          {[6, 12].map(n => (
+            <Button key={n} size="sm" variant={cptMonths === n ? "default" : "outline"} onClick={() => setCptMonths(n)} className="text-xs h-7 px-3">
+              {n}mo
+            </Button>
+          ))}
+        </div>
+      </div>
+
+      {/* KPI cards */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <Card><CardContent className="pt-4 pb-3">
+          <p className="text-xs text-slate-500 font-medium">Active Codes</p>
+          <p className="text-2xl font-bold text-blue-600">{cptData.series.length}</p>
+          <p className="text-xs text-slate-400">billing codes tracked</p>
+        </CardContent></Card>
+        <Card><CardContent className="pt-4 pb-3">
+          <p className="text-xs text-slate-500 font-medium">Highest Volume</p>
+          <p className="text-2xl font-bold font-mono" style={{ color: CPT_LINE_COLORS_ADMIN[topCode?.cptCode] ?? "#22c55e" }}>{topCode?.cptCode ?? "—"}</p>
+          <p className="text-xs text-slate-400">{topCodeTotals?.totalPatients.toLocaleString() ?? 0} patient-months</p>
+        </CardContent></Card>
+        <Card><CardContent className="pt-4 pb-3">
+          <p className="text-xs text-slate-500 font-medium">Growing Codes</p>
+          <p className="text-2xl font-bold text-emerald-600">{growingCount}</p>
+          <p className="text-xs text-slate-400">vs prior month</p>
+        </CardContent></Card>
+        <Card><CardContent className="pt-4 pb-3">
+          <p className="text-xs text-slate-500 font-medium">This Month Revenue</p>
+          <p className="text-2xl font-bold text-slate-800">{fmtCptDollars(totalRevThisMonth)}</p>
+          <p className="text-xs text-slate-400">projected, all codes</p>
+        </CardContent></Card>
+      </div>
+
+      {/* Patient count trend — multi-line */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+            <Users className="w-4 h-4 text-blue-500" />
+            Patients Qualifying per CPT Code — Last {cptMonths} Months
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ResponsiveContainer width="100%" height={260}>
+            <LineChart data={patientChartData} margin={{ top: 4, right: 16, bottom: 4, left: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+              <XAxis dataKey="month" tick={{ fontSize: 11, fill: "#94a3b8" }} />
+              <YAxis tick={{ fontSize: 11, fill: "#94a3b8" }} allowDecimals={false} />
+              <Tooltip formatter={(v: number, name: string) => [`${v} patients`, name]} />
+              <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11 }} />
+              {cptData.series.map(s => (
+                <Line key={s.cptCode} type="monotone" dataKey={s.cptCode} stroke={CPT_LINE_COLORS_ADMIN[s.cptCode] ?? "#94a3b8"} strokeWidth={2} dot={false} activeDot={{ r: 4 }} />
+              ))}
+            </LineChart>
+          </ResponsiveContainer>
+        </CardContent>
+      </Card>
+
+      {/* Revenue trend — stacked bar */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+            <DollarSign className="w-4 h-4 text-green-500" />
+            Projected Revenue per CPT Code — Last {cptMonths} Months
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <ResponsiveContainer width="100%" height={240}>
+            <BarChart data={revenueChartData} margin={{ top: 4, right: 16, bottom: 4, left: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+              <XAxis dataKey="month" tick={{ fontSize: 11, fill: "#94a3b8" }} />
+              <YAxis tick={{ fontSize: 11, fill: "#94a3b8" }} tickFormatter={(v) => `$${v >= 1000 ? `${(v / 1000).toFixed(0)}K` : v}`} />
+              <Tooltip formatter={(v: number, name: string) => [`$${v.toLocaleString()}`, name]} />
+              <Legend iconType="square" iconSize={8} wrapperStyle={{ fontSize: 11 }} />
+              {cptData.series.map(s => (
+                <Bar key={s.cptCode} dataKey={s.cptCode} stackId="rev" fill={CPT_LINE_COLORS_ADMIN[s.cptCode] ?? "#94a3b8"} />
+              ))}
+            </BarChart>
+          </ResponsiveContainer>
+        </CardContent>
+      </Card>
+
+      {/* Summary table */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+            <BarChart3 className="w-4 h-4 text-slate-400" />
+            Code Summary
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="p-0">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="border-b border-slate-100 bg-slate-50">
+                <tr>
+                  <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500">CPT Code</th>
+                  <th className="text-left px-4 py-2.5 text-xs font-semibold text-slate-500">Description</th>
+                  <th className="text-center px-4 py-2.5 text-xs font-semibold text-slate-500">Program</th>
+                  <th className="text-right px-4 py-2.5 text-xs font-semibold text-slate-500">Rate</th>
+                  <th className="text-right px-4 py-2.5 text-xs font-semibold text-slate-500">Prior Mo.</th>
+                  <th className="text-right px-4 py-2.5 text-xs font-semibold text-slate-500">This Mo.</th>
+                  <th className="text-right px-4 py-2.5 text-xs font-semibold text-slate-500">Change</th>
+                  <th className="text-right px-4 py-2.5 text-xs font-semibold text-slate-500">This Mo. Rev.</th>
+                  <th className="text-right px-4 py-2.5 text-xs font-semibold text-slate-500">Period Total</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-50">
+                {cptData.series.map(s => {
+                  const t = cptData.totalsByCode[s.cptCode];
+                  const change = t ? t.curr.patientCount - t.prev.patientCount : 0;
+                  const lineColor = CPT_LINE_COLORS_ADMIN[s.cptCode] ?? "#94a3b8";
+                  return (
+                    <tr key={s.cptCode} className="hover:bg-slate-50">
+                      <td className="px-4 py-2.5 font-mono font-bold text-sm" style={{ color: lineColor }}>{s.cptCode}</td>
+                      <td className="px-4 py-2.5 text-slate-600 text-xs">{s.description}</td>
+                      <td className="px-4 py-2.5 text-center">
+                        <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${PROGRAM_BADGE_COLORS_ADMIN[s.program] ?? "bg-slate-100 text-slate-600"}`}>{s.program}</span>
+                      </td>
+                      <td className="px-4 py-2.5 text-right text-slate-500 text-xs">{fmtCptDollars(s.rate)}</td>
+                      <td className="px-4 py-2.5 text-right text-slate-600">{t?.prev.patientCount ?? 0}</td>
+                      <td className="px-4 py-2.5 text-right font-semibold text-slate-800">{t?.curr.patientCount ?? 0}</td>
+                      <td className="px-4 py-2.5 text-right">
+                        {change === 0
+                          ? <span className="text-xs text-slate-400 flex items-center justify-end gap-0.5"><Minus className="w-3 h-3" />—</span>
+                          : change > 0
+                            ? <span className="text-xs text-green-600 font-medium flex items-center justify-end gap-0.5"><ArrowUpRight className="w-3 h-3" />+{change}</span>
+                            : <span className="text-xs text-red-500 font-medium flex items-center justify-end gap-0.5"><ArrowDownRight className="w-3 h-3" />{change}</span>
+                        }
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-semibold text-green-700">{fmtCptDollars(t?.curr.revenue ?? 0)}</td>
+                      <td className="px-4 py-2.5 text-right text-slate-600">{fmtCptDollars(t?.totalRevenue ?? 0)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+              <tfoot className="border-t-2 border-slate-200 bg-slate-50">
+                <tr>
+                  <td colSpan={7} className="px-4 py-2.5 text-xs font-semibold text-slate-500">Totals</td>
+                  <td className="px-4 py-2.5 text-right font-bold text-green-700">{fmtCptDollars(cptData.series.reduce((s, ser) => s + (cptData.totalsByCode[ser.cptCode]?.curr.revenue ?? 0), 0))}</td>
+                  <td className="px-4 py-2.5 text-right font-bold text-slate-700">{fmtCptDollars(cptData.series.reduce((s, ser) => s + (cptData.totalsByCode[ser.cptCode]?.totalRevenue ?? 0), 0))}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </CardContent>
+      </Card>
+
+      <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-700">
+        <TrendingUp className="w-4 h-4 mt-0.5 shrink-0" />
+        <p>
+          <strong>Note:</strong> Figures are <em>projected</em> — patients qualify for codes based on TC time logged and program enrollment thresholds. Actual billed amounts depend on claim submission and payer adjudication.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function AnalyticsTab({ selectedMonth, currentYear, selectedPractice, selectedDepartment = "all" }: { selectedMonth: string; currentYear: number; selectedPractice: string; selectedDepartment?: string | "all" }) {
-  const [reportTab, setReportTab] = useState<"revenue" | "staff" | "patients" | "programs" | "practices" | "time" | "geography">("revenue");
+  const [reportTab, setReportTab] = useState<"revenue" | "staff" | "patients" | "programs" | "practices" | "time" | "geography" | "cpt">("revenue");
 
   const reportTabs = [
     { id: "revenue" as const, label: "Revenue", icon: DollarSign },
@@ -4765,11 +5023,12 @@ function AnalyticsTab({ selectedMonth, currentYear, selectedPractice, selectedDe
     { id: "practices" as const, label: "Practices", icon: Building2 },
     { id: "time" as const, label: "Time Analysis", icon: Clock },
     { id: "geography" as const, label: "Geography", icon: MapIcon },
+    { id: "cpt" as const, label: "CPT Trends", icon: Code2 },
   ];
 
   return (
     <div className="space-y-4">
-      <div className="flex bg-slate-100 rounded-lg p-1 gap-1">
+      <div className="flex bg-slate-100 rounded-lg p-1 gap-1 flex-wrap">
         {reportTabs.map(tab => {
           const Icon = tab.icon;
           return (
@@ -4794,6 +5053,7 @@ function AnalyticsTab({ selectedMonth, currentYear, selectedPractice, selectedDe
       {reportTab === "practices" && <PracticeDeepDiveReport selectedMonth={selectedMonth} currentYear={currentYear} />}
       {reportTab === "time" && <TimeDistributionReport selectedMonth={selectedMonth} currentYear={currentYear} selectedPractice={selectedPractice} selectedDepartment={selectedDepartment} />}
       {reportTab === "geography" && <GeographyReport selectedPractice={selectedPractice} />}
+      {reportTab === "cpt" && <CptTrendsReport selectedPractice={selectedPractice} />}
     </div>
   );
 }

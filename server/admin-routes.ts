@@ -10,7 +10,7 @@ import { z } from "zod";
 import { runFullSync, runHistoricalSync, runRevenueSync, runHistoricalRevenueSync, getSyncStatus, syncSinglePatient, runBulkPatientSync, getBulkSyncProgress, runResyncAffectedPatients, getResyncAffectedProgress } from "./thoroughcare-sync";
 import { testConnection } from "./thoroughcare-client";
 import { db } from "./db";
-import { eq, and, desc, sql } from "drizzle-orm";
+import { eq, and, desc, sql, or, inArray, isNotNull, sum, count } from "drizzle-orm";
 import multer from "multer";
 import { secureUpload, validateFileContent, handleUploadError } from "./file-security";
 import { parse835, mapCptToProgram } from "./era-parser";
@@ -5129,6 +5129,151 @@ export async function registerAdminRoutes(app: Express) {
     if (isNaN(id)) return res.status(400).json({ message: "Invalid id" });
     await db.delete(clinicContacts).where(eq(clinicContacts.id, id));
     res.json({ ok: true });
+  });
+
+  // ─── CPT Code Growth Trends ───────────────────────────────────────────────────
+  app.get("/api/admin/analytics/cpt-trends", adminAuth, async (req: Request, res: Response) => {
+    try {
+      const monthsBack = Math.min(Math.max(parseInt((req.query.months as string) || "12"), 3), 24);
+      const practiceId = req.query.practiceId && req.query.practiceId !== "all" ? parseInt(req.query.practiceId as string) : null;
+
+      const TC_MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+      const now = new Date();
+
+      const monthPairs: { year: number; month: string; label: string }[] = [];
+      for (let i = monthsBack - 1; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        monthPairs.push({
+          year: d.getFullYear(),
+          month: TC_MONTHS[d.getMonth()],
+          label: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`,
+        });
+      }
+
+      const CPT_INFO: Record<string, { description: string; program: string; rate: number }> = {
+        "99490": { description: "CCM 20+ min", program: "CCM", rate: 6200 },
+        "99439": { description: "CCM Additional 20 min", program: "CCM", rate: 4700 },
+        "99487": { description: "Complex CCM 60+ min", program: "CCM", rate: 13000 },
+        "99457": { description: "RPM 20+ min", program: "RPM", rate: 5100 },
+        "99458": { description: "RPM Additional 20 min", program: "RPM", rate: 4200 },
+        "99454": { description: "RPM Device (16+ days)", program: "RPM", rate: 5500 },
+        "99484": { description: "BHI 20+ min", program: "BHI", rate: 4900 },
+      };
+
+      function calcCptCodes(programs: string[], minutes: number): string[] {
+        const codes: string[] = [];
+        for (const prog of programs) {
+          if (["CCM", "PCM", "APCM"].includes(prog)) {
+            if (minutes >= 20) codes.push("99490");
+            if (minutes >= 40) codes.push("99439");
+            if (minutes >= 60) codes.push("99487");
+          }
+          if (prog === "BHI" && minutes >= 20) codes.push("99484");
+          if (["RPM", "RTM"].includes(prog)) {
+            if (minutes >= 20) codes.push("99457");
+            if (minutes >= 40) codes.push("99458");
+            codes.push("99454");
+          }
+        }
+        return [...new Set(codes)];
+      }
+
+      const monthOrConditions = monthPairs.map(mp =>
+        and(eq(tcStaffTimeLogs.year, mp.year), eq(tcStaffTimeLogs.month, mp.month))
+      );
+
+      const tcRows = await db
+        .select({
+          year: tcStaffTimeLogs.year,
+          month: tcStaffTimeLogs.month,
+          patientTcId: tcStaffTimeLogs.patientTcId,
+          totalMinutes: sum(tcStaffTimeLogs.minutes),
+        })
+        .from(tcStaffTimeLogs)
+        .where(and(
+          or(...monthOrConditions),
+          practiceId ? eq(tcStaffTimeLogs.practiceId, practiceId) : sql`1=1`,
+          isNotNull(tcStaffTimeLogs.patientTcId),
+        ))
+        .groupBy(tcStaffTimeLogs.year, tcStaffTimeLogs.month, tcStaffTimeLogs.patientTcId);
+
+      if (tcRows.length === 0) {
+        return res.json({ months: monthPairs.map(m => m.label), series: [], totalsByCode: {} });
+      }
+
+      const allTcIds = [...new Set(tcRows.map(r => r.patientTcId).filter(Boolean))] as string[];
+      const enrollmentRows = await db
+        .select({
+          thoroughcareId: patients.thoroughcareId,
+          programType: programEnrollments.programType,
+        })
+        .from(patients)
+        .innerJoin(programEnrollments, and(
+          eq(programEnrollments.patientId, patients.id),
+          eq(programEnrollments.status, "enrolled"),
+        ))
+        .where(inArray(patients.thoroughcareId, allTcIds));
+
+      const programsByTcId = new Map<string, string[]>();
+      for (const e of enrollmentRows) {
+        if (!e.thoroughcareId) continue;
+        if (!programsByTcId.has(e.thoroughcareId)) programsByTcId.set(e.thoroughcareId, []);
+        programsByTcId.get(e.thoroughcareId)!.push(e.programType);
+      }
+
+      const cptByMonthCode = new Map<string, Map<string, { count: number; revenue: number }>>();
+      for (const mp of monthPairs) cptByMonthCode.set(mp.label, new Map());
+
+      for (const row of tcRows) {
+        const pair = monthPairs.find(mp => mp.year === row.year && mp.month === row.month);
+        if (!pair) continue;
+        const programs = programsByTcId.get(row.patientTcId ?? "") ?? [];
+        if (programs.length === 0) continue;
+        const codes = calcCptCodes(programs, Number(row.totalMinutes ?? 0));
+        const monthMap = cptByMonthCode.get(pair.label)!;
+        for (const code of codes) {
+          const existing = monthMap.get(code) ?? { count: 0, revenue: 0 };
+          existing.count++;
+          existing.revenue += CPT_INFO[code]?.rate ?? 0;
+          monthMap.set(code, existing);
+        }
+      }
+
+      const codeTotals = new Map<string, number>();
+      for (const monthMap of cptByMonthCode.values()) {
+        for (const [code, d] of monthMap) {
+          codeTotals.set(code, (codeTotals.get(code) ?? 0) + d.revenue);
+        }
+      }
+      const allCptCodes = [...codeTotals.entries()].sort((a, b) => b[1] - a[1]).map(e => e[0]);
+
+      const series = allCptCodes.map(code => ({
+        cptCode: code,
+        description: CPT_INFO[code]?.description ?? code,
+        program: CPT_INFO[code]?.program ?? "",
+        rate: CPT_INFO[code]?.rate ?? 0,
+        data: monthPairs.map(mp => {
+          const d = cptByMonthCode.get(mp.label)?.get(code) ?? { count: 0, revenue: 0 };
+          return { month: mp.label, patientCount: d.count, revenue: d.revenue };
+        }),
+      }));
+
+      const currentLabel = monthPairs[monthPairs.length - 1].label;
+      const prevLabel = monthPairs[monthPairs.length - 2]?.label;
+      const totalsByCode = Object.fromEntries(allCptCodes.map(code => {
+        const s = series.find(s => s.cptCode === code)!;
+        const curr = s.data.find(d => d.month === currentLabel) ?? { patientCount: 0, revenue: 0 };
+        const prev = prevLabel ? (s.data.find(d => d.month === prevLabel) ?? { patientCount: 0, revenue: 0 }) : { patientCount: 0, revenue: 0 };
+        const totalPatients = s.data.reduce((sum, d) => sum + d.patientCount, 0);
+        const totalRevenue = s.data.reduce((sum, d) => sum + d.revenue, 0);
+        return [code, { curr, prev, totalPatients, totalRevenue }];
+      }));
+
+      res.json({ months: monthPairs.map(m => m.label), series, totalsByCode });
+    } catch (err) {
+      console.error("Admin CPT trends error:", err);
+      res.status(500).json({ error: "Failed to fetch CPT trends" });
+    }
   });
 
 }
