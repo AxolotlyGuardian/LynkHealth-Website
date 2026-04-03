@@ -85,7 +85,7 @@ import {
 import type { VitalType } from "@shared/schema";
 import { z } from "zod";
 import { db } from "./db";
-import { eq, and, sql, gte, lt, lte, desc, isNull, ne, or, count, avg, sum, inArray } from "drizzle-orm";
+import { eq, and, sql, gte, lt, lte, desc, isNull, isNotNull, ne, or, count, avg, sum, inArray } from "drizzle-orm";
 import { fetchAppointmentsForPatient } from "./thoroughcare-client";
 
 function getRequestPracticeId(req: any): number | undefined {
@@ -2973,9 +2973,56 @@ export function registerClinicalRoutes(app: Express) {
       const practiceId = getRequestPracticeId(req);
       const { patients: activePatients } = await storage.listPatients(practiceId, undefined, 1, 1000, "active");
 
-      const now = new Date();
-      const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+      if (activePatients.length === 0) {
+        return res.json({ totalActivePatients: 0, totalBillablePatients: 0, totalProjectedRevenue: 0, byProgram: {}, byCode: {}, patients: [] });
+      }
 
+      const TC_MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+      const now = new Date();
+      const currentMonthAbbrev = TC_MONTHS[now.getMonth()];
+      const currentYear = now.getFullYear();
+      const startOfMonthStr = `${currentYear}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+      const patientIds = activePatients.map(p => p.id);
+
+      // Batch fetch: enrollments, TC time logs, internal time logs
+      const [allEnrollments, tcLogs, internalLogs] = await Promise.all([
+        db.select({ patientId: programEnrollments.patientId, programType: programEnrollments.programType })
+          .from(programEnrollments)
+          .where(and(inArray(programEnrollments.patientId, patientIds), eq(programEnrollments.status, "enrolled"))),
+        db.select({ patientTcId: tcStaffTimeLogs.patientTcId, totalMinutes: sum(tcStaffTimeLogs.minutes) })
+          .from(tcStaffTimeLogs)
+          .where(and(
+            eq(tcStaffTimeLogs.month, currentMonthAbbrev),
+            eq(tcStaffTimeLogs.year, currentYear),
+            practiceId ? eq(tcStaffTimeLogs.practiceId, practiceId) : sql`1=1`,
+            isNotNull(tcStaffTimeLogs.patientTcId),
+          ))
+          .groupBy(tcStaffTimeLogs.patientTcId),
+        db.select({ patientId: timeLogs.patientId, totalSeconds: sum(timeLogs.durationSeconds) })
+          .from(timeLogs)
+          .where(and(inArray(timeLogs.patientId, patientIds), gte(timeLogs.logDate, startOfMonthStr)))
+          .groupBy(timeLogs.patientId),
+      ]);
+
+      // Build lookup maps
+      const enrollmentsByPatient = new Map<number, string[]>();
+      for (const e of allEnrollments) {
+        if (!enrollmentsByPatient.has(e.patientId)) enrollmentsByPatient.set(e.patientId, []);
+        enrollmentsByPatient.get(e.patientId)!.push(e.programType);
+      }
+      const tcMinutesByTcId = new Map<string, number>();
+      for (const l of tcLogs) {
+        if (l.patientTcId) tcMinutesByTcId.set(l.patientTcId, Number(l.totalMinutes ?? 0));
+      }
+      const internalMinutesByPatient = new Map<number, number>();
+      for (const l of internalLogs) {
+        internalMinutesByPatient.set(l.patientId, Math.floor(Number(l.totalSeconds ?? 0) / 60));
+      }
+
+      let totalProjected = 0;
+      let totalBillable = 0;
+      const byProgram: Record<string, number> = {};
+      const byCode: Record<string, { count: number; revenue: number }> = {};
       const patientProjections: Array<{
         patientId: number; patientName: string; mrn: string | null;
         programs: string[]; minutesThisMonth: number;
@@ -2983,50 +3030,34 @@ export function registerClinicalRoutes(app: Express) {
         projectedRevenue: number;
       }> = [];
 
-      let totalProjected = 0;
-      let totalBillable = 0;
-      const byProgram: Record<string, number> = {};
-      const byCode: Record<string, { count: number; revenue: number }> = {};
-
       for (const p of activePatients) {
-        const [timeLogs, enrollments] = await Promise.all([
-          storage.getTimeLogs(p.id),
-          storage.getEnrollments(p.id),
-        ]);
-
-        const activeEnrollments = enrollments.filter((e: any) => e.status === "enrolled");
-        const programs = activeEnrollments.map((e: any) => e.programType);
-        const monthLogs = timeLogs.filter((t: any) => new Date(t.logDate || t.createdAt) >= startOfMonth);
-        const minutes = Math.floor(monthLogs.reduce((s: number, t: any) => s + (t.durationSeconds || 0), 0) / 60);
+        const programs = enrollmentsByPatient.get(p.id) ?? [];
+        const tcMinutes = p.thoroughcareId ? (tcMinutesByTcId.get(p.thoroughcareId) ?? 0) : 0;
+        const internalMinutes = internalMinutesByPatient.get(p.id) ?? 0;
+        const minutes = tcMinutes + internalMinutes;
 
         const codes: Array<{ code: string; label: string; rate: number }> = [];
-
         for (const prog of programs) {
           if (["CCM", "PCM", "BHI", "APCM"].includes(prog)) {
-            if (minutes >= 20) { codes.push(CPT_RATES.ccm_20); }
-            if (minutes >= 40) { codes.push(CPT_RATES.ccm_40); }
-            if (minutes >= 60 && (p as any).conditionCount >= 2) { codes.push(CPT_RATES.complex_60); }
+            if (minutes >= 20) codes.push(CPT_RATES.ccm_20);
+            if (minutes >= 40) codes.push(CPT_RATES.ccm_40);
           }
           if (["RPM", "RTM"].includes(prog)) {
-            if (minutes >= 20) { codes.push(CPT_RATES.rpm_20); }
-            if (minutes >= 40) { codes.push(CPT_RATES.rpm_40); }
-            codes.push(CPT_RATES.rpm_device); // assume device active
+            if (minutes >= 20) codes.push(CPT_RATES.rpm_20);
+            if (minutes >= 40) codes.push(CPT_RATES.rpm_40);
+            codes.push(CPT_RATES.rpm_device);
           }
         }
 
         const patientRevenue = codes.reduce((s, c) => s + c.rate, 0);
         if (codes.length > 0) totalBillable++;
         totalProjected += patientRevenue;
-
-        for (const prog of programs) {
-          byProgram[prog] = (byProgram[prog] || 0) + patientRevenue;
-        }
+        for (const prog of programs) byProgram[prog] = (byProgram[prog] || 0) + patientRevenue;
         for (const c of codes) {
           if (!byCode[c.code]) byCode[c.code] = { count: 0, revenue: 0 };
           byCode[c.code].count++;
           byCode[c.code].revenue += c.rate;
         }
-
         patientProjections.push({
           patientId: p.id,
           patientName: `${p.lastName}, ${p.firstName}`,
@@ -4184,7 +4215,7 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
         .innerJoin(patients, eq(programEnrollments.patientId, patients.id))
         .where(and(
           practiceId ? eq(patients.practiceId, practiceId) : sql`1=1`,
-          or(eq(programEnrollments.status, "active"), eq(programEnrollments.status, "enrolled"))
+          eq(programEnrollments.status, "enrolled")
         ))
         .groupBy(programEnrollments.programType);
 
@@ -4297,48 +4328,85 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
   app.get("/api/clinical/analytics/staff", ...clinicalAuth, async (req: any, res) => {
     try {
       const practiceId = getRequestPracticeId(req);
+      const TC_MONTHS_ABBR = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
       const now = new Date();
-      const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10);
+      const currentMonthAbbr = TC_MONTHS_ABBR[now.getMonth()];
+      const currentYear = now.getFullYear();
+      const startOfMonthStr = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-01";
 
-      const timeRows = await db
+      // Primary source: TC staff time logs (have direct practiceId)
+      const tcRows = await db
         .select({
-          userId: timeLogs.userId,
-          totalSeconds: sum(timeLogs.durationSeconds),
+          staffName: tcStaffTimeLogs.staffName,
+          totalMinutes: sum(tcStaffTimeLogs.minutes),
           logCount: count(),
         })
+        .from(tcStaffTimeLogs)
+        .where(and(
+          eq(tcStaffTimeLogs.month, currentMonthAbbr),
+          eq(tcStaffTimeLogs.year, currentYear),
+          practiceId ? eq(tcStaffTimeLogs.practiceId, practiceId) : sql`1=1`,
+          isNotNull(tcStaffTimeLogs.staffName),
+        ))
+        .groupBy(tcStaffTimeLogs.staffName)
+        .orderBy(desc(sum(tcStaffTimeLogs.minutes)))
+        .limit(15);
+
+      // Secondary source: internal time logs (filter by patient's practiceId)
+      let internalRows: { userId: number | null; totalSeconds: string | number | null; logCount: string | number }[] = [];
+      const practicePatIds = practiceId
+        ? (await db.select({ id: patients.id }).from(patients).where(eq(patients.practiceId, practiceId))).map(p => p.id)
+        : [];
+
+      const internalWhere = practiceId && practicePatIds.length > 0
+        ? and(gte(timeLogs.logDate, startOfMonthStr), inArray(timeLogs.patientId, practicePatIds))
+        : practiceId
+          ? sql`1=0`
+          : gte(timeLogs.logDate, startOfMonthStr);
+
+      internalRows = await db
+        .select({ userId: timeLogs.userId, totalSeconds: sum(timeLogs.durationSeconds), logCount: count() })
         .from(timeLogs)
-        .where(gte(timeLogs.logDate, startOfMonth))
+        .where(internalWhere)
         .groupBy(timeLogs.userId)
         .orderBy(desc(sum(timeLogs.durationSeconds)))
         .limit(10);
 
       const taskRows = await db
-        .select({
-          assignedTo: clinicalTasks.assignedTo,
-          completed: count(),
-        })
+        .select({ assignedTo: clinicalTasks.assignedTo, completed: count() })
         .from(clinicalTasks)
         .where(eq(clinicalTasks.status, "completed"))
         .groupBy(clinicalTasks.assignedTo);
-
       const taskMap = Object.fromEntries(taskRows.map(r => [r.assignedTo, Number(r.completed)]));
 
-      const staffData = await Promise.all(
-        timeRows.map(async (row) => {
-          let name = `User ${row.userId}`;
-          try {
-            const user = await storage.getAdminUser(row.userId!);
-            if (user) name = `${user.firstName} ${user.lastName}`;
-          } catch {}
-          return {
-            userId: row.userId,
-            name,
-            minutesThisMonth: Math.round(Number(row.totalSeconds ?? 0) / 60),
-            sessionCount: Number(row.logCount),
-            tasksCompleted: taskMap[String(row.userId)] ?? 0,
-          };
-        })
-      );
+      // Merge into a name-keyed map
+      const staffMap = new Map<string, { name: string; minutesThisMonth: number; sessionCount: number; tasksCompleted: number; userId: number | null }>();
+
+      for (const row of tcRows) {
+        if (!row.staffName) continue;
+        const existing = staffMap.get(row.staffName);
+        const mins = Number(row.totalMinutes ?? 0);
+        const sessions = Number(row.logCount ?? 0);
+        if (existing) { existing.minutesThisMonth += mins; existing.sessionCount += sessions; }
+        else staffMap.set(row.staffName, { name: row.staffName, minutesThisMonth: mins, sessionCount: sessions, tasksCompleted: 0, userId: null });
+      }
+
+      await Promise.all(internalRows.map(async (row) => {
+        let name = `User ${row.userId}`;
+        try {
+          const user = await storage.getAdminUser(row.userId!);
+          if (user) name = `${user.firstName} ${user.lastName}`;
+        } catch {}
+        const mins = Math.round(Number(row.totalSeconds ?? 0) / 60);
+        const sessions = Number(row.logCount ?? 0);
+        const existing = staffMap.get(name);
+        if (existing) { existing.minutesThisMonth += mins; existing.sessionCount += sessions; if (row.userId) existing.userId = row.userId; }
+        else staffMap.set(name, { name, minutesThisMonth: mins, sessionCount: sessions, tasksCompleted: taskMap[String(row.userId)] ?? 0, userId: row.userId });
+      }));
+
+      const staffData = Array.from(staffMap.values())
+        .sort((a, b) => b.minutesThisMonth - a.minutesThisMonth)
+        .slice(0, 10);
 
       res.json(staffData);
     } catch (error) {
@@ -4350,11 +4418,50 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
   app.get("/api/clinical/analytics/time-trend", ...clinicalAuth, async (req: any, res) => {
     try {
       const practiceId = getRequestPracticeId(req);
-      const sixMonthsAgo = new Date();
-      sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
-      const startDate = sixMonthsAgo.toISOString().slice(0, 10);
+      const TC_MONTHS_TREND = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+      const now = new Date();
 
-      const rows = await db
+      // Build the last 6 months as (year, monthAbbrev, label) tuples
+      const monthPairs: { year: number; month: string; label: string }[] = [];
+      for (let i = 5; i >= 0; i--) {
+        const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+        monthPairs.push({
+          year: d.getFullYear(),
+          month: TC_MONTHS_TREND[d.getMonth()],
+          label: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`,
+        });
+      }
+
+      // Filter for TC logs using exact (year, month) pairs
+      const monthOrConditions = monthPairs.map(mp =>
+        and(eq(tcStaffTimeLogs.year, mp.year), eq(tcStaffTimeLogs.month, mp.month))
+      );
+
+      const tcRows = await db
+        .select({
+          year: tcStaffTimeLogs.year,
+          month: tcStaffTimeLogs.month,
+          totalMinutes: sum(tcStaffTimeLogs.minutes),
+          sessionCount: count(),
+          uniquePatients: sql<number>`count(distinct ${tcStaffTimeLogs.patientTcId})`,
+        })
+        .from(tcStaffTimeLogs)
+        .where(and(
+          or(...monthOrConditions),
+          practiceId ? eq(tcStaffTimeLogs.practiceId, practiceId) : sql`1=1`,
+        ))
+        .groupBy(tcStaffTimeLogs.year, tcStaffTimeLogs.month);
+
+      // Map TC rows → YYYY-MM keyed
+      const tcByLabel = new Map<string, { totalMinutes: number; sessionCount: number; uniquePatients: number }>();
+      for (const r of tcRows) {
+        const pair = monthPairs.find(mp => mp.year === r.year && mp.month === r.month);
+        if (pair) tcByLabel.set(pair.label, { totalMinutes: Number(r.totalMinutes ?? 0), sessionCount: Number(r.sessionCount ?? 0), uniquePatients: Number(r.uniquePatients ?? 0) });
+      }
+
+      // Secondary: internal time logs for same range (no practiceId filter needed here since TC covers that)
+      const startDateStr = monthPairs[0].label + "-01";
+      const intRaw = await db
         .select({
           month: sql<string>`to_char(${timeLogs.logDate}::date, 'YYYY-MM')`,
           totalMinutes: sql<number>`round(sum(${timeLogs.durationSeconds}) / 60.0)`,
@@ -4362,11 +4469,21 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
           uniquePatients: sql<number>`count(distinct ${timeLogs.patientId})`,
         })
         .from(timeLogs)
-        .where(gte(timeLogs.logDate, startDate))
-        .groupBy(sql`to_char(${timeLogs.logDate}::date, 'YYYY-MM')`)
-        .orderBy(sql`to_char(${timeLogs.logDate}::date, 'YYYY-MM')`);
+        .where(gte(timeLogs.logDate, startDateStr))
+        .groupBy(sql`to_char(${timeLogs.logDate}::date, 'YYYY-MM')`);
 
-      res.json(rows);
+      for (const r of intRaw) {
+        const existing = tcByLabel.get(r.month);
+        if (existing) { existing.totalMinutes += Number(r.totalMinutes ?? 0); existing.sessionCount += Number(r.sessionCount ?? 0); existing.uniquePatients += Number(r.uniquePatients ?? 0); }
+        else tcByLabel.set(r.month, { totalMinutes: Number(r.totalMinutes ?? 0), sessionCount: Number(r.sessionCount ?? 0), uniquePatients: Number(r.uniquePatients ?? 0) });
+      }
+
+      // Return sorted by label (YYYY-MM), ensuring all 6 months appear
+      const result = monthPairs.map(mp => {
+        const data = tcByLabel.get(mp.label) ?? { totalMinutes: 0, sessionCount: 0, uniquePatients: 0 };
+        return { month: mp.label, ...data };
+      });
+      res.json(result);
     } catch (error) {
       console.error("Analytics time-trend error:", error);
       res.status(500).json({ error: "Failed to load time trend" });
@@ -4430,66 +4547,96 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
       let totalRevenuePrev = 0;
       let billablePatientsCurrent = 0;
 
-      for (const p of activePatients) {
-        const [timeLogs, enrollments] = await Promise.all([
-          storage.getTimeLogs(p.id),
-          storage.getEnrollments(p.id),
+      if (activePatients.length > 0) {
+        const TC_MONTHS_BILL = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+        const patientIds = activePatients.map(p => p.id);
+        const currMonthAbbrev = TC_MONTHS_BILL[monthNum - 1];
+        const prevMonthAbbrev = TC_MONTHS_BILL[prevMonthNum - 1];
+        const currStartStr = startOfMonth.toISOString().slice(0, 10);
+        const currEndStr = endOfMonth.toISOString().slice(0, 10);
+        const prevStartStr = startOfPrevMonth.toISOString().slice(0, 10);
+        const prevEndStr = endOfPrevMonth.toISOString().slice(0, 10);
+
+        // Batch fetch all data in parallel
+        const [allEnrollments, tcCurrLogs, tcPrevLogs, intCurrLogs, intPrevLogs] = await Promise.all([
+          db.select({ patientId: programEnrollments.patientId, programType: programEnrollments.programType })
+            .from(programEnrollments)
+            .where(and(inArray(programEnrollments.patientId, patientIds), eq(programEnrollments.status, "enrolled"))),
+          db.select({ patientTcId: tcStaffTimeLogs.patientTcId, totalMinutes: sum(tcStaffTimeLogs.minutes) })
+            .from(tcStaffTimeLogs)
+            .where(and(eq(tcStaffTimeLogs.month, currMonthAbbrev), eq(tcStaffTimeLogs.year, year), practiceId ? eq(tcStaffTimeLogs.practiceId, practiceId) : sql`1=1`, isNotNull(tcStaffTimeLogs.patientTcId)))
+            .groupBy(tcStaffTimeLogs.patientTcId),
+          db.select({ patientTcId: tcStaffTimeLogs.patientTcId, totalMinutes: sum(tcStaffTimeLogs.minutes) })
+            .from(tcStaffTimeLogs)
+            .where(and(eq(tcStaffTimeLogs.month, prevMonthAbbrev), eq(tcStaffTimeLogs.year, prevYear), practiceId ? eq(tcStaffTimeLogs.practiceId, practiceId) : sql`1=1`, isNotNull(tcStaffTimeLogs.patientTcId)))
+            .groupBy(tcStaffTimeLogs.patientTcId),
+          db.select({ patientId: timeLogs.patientId, totalSeconds: sum(timeLogs.durationSeconds) })
+            .from(timeLogs)
+            .where(and(inArray(timeLogs.patientId, patientIds), gte(timeLogs.logDate, currStartStr), lte(timeLogs.logDate, currEndStr)))
+            .groupBy(timeLogs.patientId),
+          db.select({ patientId: timeLogs.patientId, totalSeconds: sum(timeLogs.durationSeconds) })
+            .from(timeLogs)
+            .where(and(inArray(timeLogs.patientId, patientIds), gte(timeLogs.logDate, prevStartStr), lte(timeLogs.logDate, prevEndStr)))
+            .groupBy(timeLogs.patientId),
         ]);
 
-        const programs = enrollments
-          .filter((e: any) => e.status === "enrolled")
-          .map((e: any) => e.programType);
-
-        const conditionCount = (p as any).conditionCount ?? 0;
-
-        const currLogs = timeLogs.filter((t: any) => {
-          const d = new Date(t.logDate || t.createdAt);
-          return d >= startOfMonth && d <= endOfMonth;
-        });
-        const currMinutes = Math.floor(currLogs.reduce((s: number, t: any) => s + (t.durationSeconds || 0), 0) / 60);
-
-        const prevLogs = timeLogs.filter((t: any) => {
-          const d = new Date(t.logDate || t.createdAt);
-          return d >= startOfPrevMonth && d <= endOfPrevMonth;
-        });
-        const prevMinutes = Math.floor(prevLogs.reduce((s: number, t: any) => s + (t.durationSeconds || 0), 0) / 60);
-
-        const currCodes = calcCodes(programs, currMinutes, conditionCount);
-        const prevCodes = calcCodes(programs, prevMinutes, conditionCount);
-
-        for (const code of currCodes) {
-          const info = CPT_INFO[code];
-          if (!info) continue;
-          if (!cptCurrent[code]) cptCurrent[code] = { patientCount: 0, revenue: 0 };
-          cptCurrent[code].patientCount++;
-          cptCurrent[code].revenue += info.rate;
-          totalRevenueCurrent += info.rate;
+        // Build lookup maps
+        const enrollsByPatient = new Map<number, string[]>();
+        for (const e of allEnrollments) {
+          if (!enrollsByPatient.has(e.patientId)) enrollsByPatient.set(e.patientId, []);
+          enrollsByPatient.get(e.patientId)!.push(e.programType);
         }
-        if (currCodes.length > 0) billablePatientsCurrent++;
+        const tcCurrMin = new Map<string, number>();
+        for (const l of tcCurrLogs) if (l.patientTcId) tcCurrMin.set(l.patientTcId, Number(l.totalMinutes ?? 0));
+        const tcPrevMin = new Map<string, number>();
+        for (const l of tcPrevLogs) if (l.patientTcId) tcPrevMin.set(l.patientTcId, Number(l.totalMinutes ?? 0));
+        const intCurrMin = new Map<number, number>();
+        for (const l of intCurrLogs) intCurrMin.set(l.patientId, Math.floor(Number(l.totalSeconds ?? 0) / 60));
+        const intPrevMin = new Map<number, number>();
+        for (const l of intPrevLogs) intPrevMin.set(l.patientId, Math.floor(Number(l.totalSeconds ?? 0) / 60));
 
-        for (const code of prevCodes) {
-          const info = CPT_INFO[code];
-          if (!info) continue;
-          if (!cptPrev[code]) cptPrev[code] = { patientCount: 0, revenue: 0 };
-          cptPrev[code].patientCount++;
-          cptPrev[code].revenue += info.rate;
-          totalRevenuePrev += info.rate;
-        }
+        for (const p of activePatients) {
+          const programs = enrollsByPatient.get(p.id) ?? [];
+          const currMinutes = (p.thoroughcareId ? (tcCurrMin.get(p.thoroughcareId) ?? 0) : 0) + (intCurrMin.get(p.id) ?? 0);
+          const prevMinutes = (p.thoroughcareId ? (tcPrevMin.get(p.thoroughcareId) ?? 0) : 0) + (intPrevMin.get(p.id) ?? 0);
 
-        for (const code of currCodes) {
-          const info = CPT_INFO[code];
-          if (!info) continue;
-          patientRows.push({
-            patientId: p.id,
-            patientName: `${p.lastName}, ${p.firstName}`,
-            mrn: p.mrn ?? null,
-            programs,
-            minutesLogged: currMinutes,
-            cptCode: code,
-            description: info.description,
-            program: info.program,
-            projectedRevenue: info.rate,
-          });
+          const currCodes = calcCodes(programs, currMinutes, 0);
+          const prevCodes = calcCodes(programs, prevMinutes, 0);
+
+          for (const code of currCodes) {
+            const info = CPT_INFO[code];
+            if (!info) continue;
+            if (!cptCurrent[code]) cptCurrent[code] = { patientCount: 0, revenue: 0 };
+            cptCurrent[code].patientCount++;
+            cptCurrent[code].revenue += info.rate;
+            totalRevenueCurrent += info.rate;
+          }
+          if (currCodes.length > 0) billablePatientsCurrent++;
+
+          for (const code of prevCodes) {
+            const info = CPT_INFO[code];
+            if (!info) continue;
+            if (!cptPrev[code]) cptPrev[code] = { patientCount: 0, revenue: 0 };
+            cptPrev[code].patientCount++;
+            cptPrev[code].revenue += info.rate;
+            totalRevenuePrev += info.rate;
+          }
+
+          for (const code of currCodes) {
+            const info = CPT_INFO[code];
+            if (!info) continue;
+            patientRows.push({
+              patientId: p.id,
+              patientName: `${p.lastName}, ${p.firstName}`,
+              mrn: p.mrn ?? null,
+              programs,
+              minutesLogged: currMinutes,
+              cptCode: code,
+              description: info.description,
+              program: info.program,
+              projectedRevenue: info.rate,
+            });
+          }
         }
       }
 
