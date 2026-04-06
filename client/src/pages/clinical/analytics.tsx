@@ -21,6 +21,7 @@ interface RevenueProjection {
   totalActivePatients: number;
   totalBillablePatients: number;
   totalProjectedRevenue: number;
+  npMultiplier?: number;
   byProgram: Record<string, number>;
   byCode: Record<string, { count: number; revenue: number }>;
   patients: Array<{
@@ -79,6 +80,7 @@ interface TimeTrend {
 interface BillingReport {
   month: string;
   prevMonth: string;
+  npMultiplier?: number;
   summary: {
     totalPatients: number;
     totalBillablePatients: number;
@@ -123,6 +125,7 @@ interface CptTrendSeries {
 interface CptTrendData {
   months: string[];
   series: CptTrendSeries[];
+  npMultiplier?: number;
   totalsByCode: Record<string, {
     curr: { patientCount: number; revenue: number };
     prev: { patientCount: number; revenue: number };
@@ -558,6 +561,11 @@ export default function ClinicalAnalytics() {
               <CardTitle className="text-base flex items-center gap-2">
                 <DollarSign className="w-4 h-4 text-green-600" />
                 Monthly Revenue Projections
+                {revenue?.npMultiplier === 0.85 && (
+                  <span className="ml-auto text-xs font-normal bg-amber-100 text-amber-700 border border-amber-200 rounded-full px-2 py-0.5">
+                    NP Practice — 85% Medicare Allowable
+                  </span>
+                )}
               </CardTitle>
               <p className="text-xs text-slate-400">Estimated billable revenue based on time logged this month and CPT qualification thresholds</p>
             </CardHeader>
@@ -993,12 +1001,17 @@ export default function ClinicalAnalytics() {
           {/* Header row */}
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div>
-              <h2 className="text-lg font-semibold text-slate-800 flex items-center gap-2">
+              <h2 className="text-lg font-semibold text-slate-800 flex items-center gap-2 flex-wrap">
                 <FileSpreadsheet className="w-5 h-5 text-green-600" />
                 Billing Report
                 {billingReport && (
                   <span className="text-sm font-normal text-slate-400 ml-1">
                     — {fmtMonthLabel(billingReport.month)}
+                  </span>
+                )}
+                {billingReport?.npMultiplier === 0.85 && (
+                  <span className="text-xs font-normal bg-amber-100 text-amber-700 border border-amber-200 rounded-full px-2 py-0.5">
+                    NP Practice — 85% Medicare Allowable
                   </span>
                 )}
               </h2>

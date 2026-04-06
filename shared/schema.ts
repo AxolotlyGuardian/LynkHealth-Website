@@ -2508,6 +2508,8 @@ export const clinicProfiles = pgTable("clinic_profiles", {
   billingContact: text("billing_contact"),
   primaryContact: text("primary_contact"),
   notes: text("notes"),
+  // Billing provider type: "MD" = 100% Medicare allowable, "NP" = 85%
+  billingProviderType: text("billing_provider_type").default("MD"),
   // Worklist & program configuration
   worklistColumnConfig: jsonb("worklist_column_config").$type<WorklistColumnConfig>(),
   patientMandatoryFields: jsonb("patient_mandatory_fields").$type<string[]>(),

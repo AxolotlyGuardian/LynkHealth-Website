@@ -55,6 +55,7 @@ interface ClinicProfile {
   billingContact?: string | null;
   primaryContact?: string | null;
   notes?: string | null;
+  billingProviderType?: string | null;
   worklistColumnConfig?: WorklistColumnConfig | null;
   patientMandatoryFields?: string[] | null;
   ccmMaxCodes99439?: number | null;
@@ -330,6 +331,7 @@ function CoreInfoTab({ practiceId }: { practiceId: number }) {
       notes: p?.notes ?? "",
       practiceType: pr?.practiceType ?? "",
       defaultPlaceOfService: pr?.defaultPlaceOfService ?? "",
+      billingProviderType: p?.billingProviderType ?? "MD",
     });
     setEditing(true);
   };
@@ -418,6 +420,20 @@ function CoreInfoTab({ practiceId }: { practiceId: number }) {
                 ))}
               </SelectContent>
             </Select>
+          </div>
+          <div>
+            <Label>Billing Provider Type</Label>
+            <Select
+              value={form.billingProviderType || "MD"}
+              onValueChange={(v) => setForm({ ...form, billingProviderType: v })}
+            >
+              <SelectTrigger><SelectValue placeholder="Select provider type" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="MD">MD — Medical Doctor (100% Medicare allowable)</SelectItem>
+                <SelectItem value="NP">NP — Nurse Practitioner (85% Medicare allowable)</SelectItem>
+              </SelectContent>
+            </Select>
+            <p className="text-[10px] text-slate-400 mt-1">Affects all revenue projections and billing calculations for this practice.</p>
           </div>
           <div>
             <Label>EHR System</Label>
@@ -575,6 +591,14 @@ function CoreInfoTab({ practiceId }: { practiceId: number }) {
         <InfoRow label="NPI" value={pr?.npi} />
         <InfoRow label="Practice Type" value={pr?.practiceType} />
         <InfoRow label="Default Place of Service" value={pr?.defaultPlaceOfService} />
+        <div>
+          <p className="text-xs font-medium text-slate-500 uppercase tracking-wide mb-0.5">Billing Provider Type</p>
+          <p className="text-sm text-slate-900">
+            {p?.billingProviderType === "NP"
+              ? "NP — Nurse Practitioner (85% Medicare allowable)"
+              : "MD — Medical Doctor (100% Medicare allowable)"}
+          </p>
+        </div>
         <InfoRow label="Phone" value={p?.phone} />
         <InfoRow label="Primary Contact" value={p?.primaryContact} />
         <InfoRow label="Address" value={[p?.address, p?.city, p?.state, p?.zipCode].filter(Boolean).join(", ")} />

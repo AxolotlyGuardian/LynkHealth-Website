@@ -2971,6 +2971,15 @@ export function registerClinicalRoutes(app: Express) {
   app.get("/api/clinical/revenue-projections", ...clinicalAuth, async (req, res) => {
     try {
       const practiceId = getRequestPracticeId(req);
+
+      // Fetch billing provider type for NP reimbursement modifier (85% vs 100%)
+      let npMultiplier = 1.0;
+      if (practiceId) {
+        const [cp] = await db.select({ billingProviderType: clinicProfiles.billingProviderType })
+          .from(clinicProfiles).where(eq(clinicProfiles.practiceId, practiceId));
+        if (cp?.billingProviderType === "NP") npMultiplier = 0.85;
+      }
+
       const { patients: activePatients } = await storage.listPatients(practiceId, undefined, 1, 1000, "active");
 
       if (activePatients.length === 0) {
@@ -3049,14 +3058,14 @@ export function registerClinicalRoutes(app: Express) {
           }
         }
 
-        const patientRevenue = codes.reduce((s, c) => s + c.rate, 0);
+        const patientRevenue = codes.reduce((s, c) => s + Math.round(c.rate * npMultiplier), 0);
         if (codes.length > 0) totalBillable++;
         totalProjected += patientRevenue;
         for (const prog of programs) byProgram[prog] = (byProgram[prog] || 0) + patientRevenue;
         for (const c of codes) {
           if (!byCode[c.code]) byCode[c.code] = { count: 0, revenue: 0 };
           byCode[c.code].count++;
-          byCode[c.code].revenue += c.rate;
+          byCode[c.code].revenue += Math.round(c.rate * npMultiplier);
         }
         patientProjections.push({
           patientId: p.id,
@@ -3064,7 +3073,7 @@ export function registerClinicalRoutes(app: Express) {
           mrn: p.mrn ?? null,
           programs,
           minutesThisMonth: minutes,
-          qualifiedCodes: codes,
+          qualifiedCodes: codes.map(c => ({ ...c, rate: Math.round(c.rate * npMultiplier) })),
           projectedRevenue: patientRevenue,
         });
       }
@@ -3075,6 +3084,7 @@ export function registerClinicalRoutes(app: Express) {
         totalActivePatients: activePatients.length,
         totalBillablePatients: totalBillable,
         totalProjectedRevenue: totalProjected,
+        npMultiplier,
         byProgram,
         byCode,
         patients: patientProjections.slice(0, 50),
@@ -4495,6 +4505,15 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
   app.get("/api/clinical/analytics/cpt-trends", ...clinicalAuth, async (req: any, res) => {
     try {
       const practiceId = getRequestPracticeId(req);
+
+      // NP reimbursement modifier
+      let npMultiplier = 1.0;
+      if (practiceId) {
+        const [cp] = await db.select({ billingProviderType: clinicProfiles.billingProviderType })
+          .from(clinicProfiles).where(eq(clinicProfiles.practiceId, practiceId));
+        if (cp?.billingProviderType === "NP") npMultiplier = 0.85;
+      }
+
       const monthsBack = Math.min(Math.max(parseInt((req.query.months as string) || "12"), 3), 24);
       const TC_MONTHS_CPT = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
       const now = new Date();
@@ -4600,7 +4619,7 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
         for (const code of codes) {
           const existing = monthMap.get(code) ?? { count: 0, revenue: 0 };
           existing.count++;
-          existing.revenue += CPT_INFO_TREND[code]?.rate ?? 0;
+          existing.revenue += Math.round((CPT_INFO_TREND[code]?.rate ?? 0) * npMultiplier);
           monthMap.set(code, existing);
         }
       }
@@ -4619,7 +4638,7 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
         cptCode: code,
         description: CPT_INFO_TREND[code]?.description ?? code,
         program: CPT_INFO_TREND[code]?.program ?? "",
-        rate: CPT_INFO_TREND[code]?.rate ?? 0,
+        rate: Math.round((CPT_INFO_TREND[code]?.rate ?? 0) * npMultiplier),
         data: monthPairs.map(mp => {
           const d = cptByMonthCode.get(mp.label)?.get(code) ?? { count: 0, revenue: 0 };
           return { month: mp.label, patientCount: d.count, revenue: d.revenue };
@@ -4638,7 +4657,7 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
         return [code, { curr, prev, totalPatients, totalRevenue }];
       }));
 
-      res.json({ months: monthPairs.map(m => m.label), series, totalsByCode });
+      res.json({ months: monthPairs.map(m => m.label), series, totalsByCode, npMultiplier });
     } catch (err) {
       console.error("CPT trends error:", err);
       res.status(500).json({ error: "Failed to fetch CPT trends" });
@@ -4650,6 +4669,15 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
   app.get("/api/clinical/analytics/billing-report", ...clinicalAuth, async (req: any, res) => {
     try {
       const practiceId = getRequestPracticeId(req);
+
+      // NP reimbursement modifier (85% vs 100%)
+      let npMultiplier = 1.0;
+      if (practiceId) {
+        const [cp] = await db.select({ billingProviderType: clinicProfiles.billingProviderType })
+          .from(clinicProfiles).where(eq(clinicProfiles.practiceId, practiceId));
+        if (cp?.billingProviderType === "NP") npMultiplier = 0.85;
+      }
+
       const month = (req.query.month as string) || new Date().toISOString().slice(0, 7);
 
       const [yearStr, monthStr] = month.split("-");
@@ -4761,20 +4789,22 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
           for (const code of currCodes) {
             const info = CPT_INFO[code];
             if (!info) continue;
+            const adjRate = Math.round(info.rate * npMultiplier);
             if (!cptCurrent[code]) cptCurrent[code] = { patientCount: 0, revenue: 0 };
             cptCurrent[code].patientCount++;
-            cptCurrent[code].revenue += info.rate;
-            totalRevenueCurrent += info.rate;
+            cptCurrent[code].revenue += adjRate;
+            totalRevenueCurrent += adjRate;
           }
           if (currCodes.length > 0) billablePatientsCurrent++;
 
           for (const code of prevCodes) {
             const info = CPT_INFO[code];
             if (!info) continue;
+            const adjRate = Math.round(info.rate * npMultiplier);
             if (!cptPrev[code]) cptPrev[code] = { patientCount: 0, revenue: 0 };
             cptPrev[code].patientCount++;
-            cptPrev[code].revenue += info.rate;
-            totalRevenuePrev += info.rate;
+            cptPrev[code].revenue += adjRate;
+            totalRevenuePrev += adjRate;
           }
 
           for (const code of currCodes) {
@@ -4789,7 +4819,7 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
               cptCode: code,
               description: info.description,
               program: info.program,
-              projectedRevenue: info.rate,
+              projectedRevenue: Math.round(info.rate * npMultiplier),
             });
           }
         }
@@ -4824,6 +4854,7 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
       res.json({
         month,
         prevMonth: `${prevYear}-${String(prevMonthNum).padStart(2, "0")}`,
+        npMultiplier,
         summary: {
           totalPatients: activePatients.length,
           totalBillablePatients: billablePatientsCurrent,

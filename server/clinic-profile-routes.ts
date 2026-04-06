@@ -140,6 +140,8 @@ export function registerClinicProfileRoutes(app: Express) {
       // Practice-level classification
       practiceType: z.string().optional().nullable(),
       defaultPlaceOfService: z.string().optional().nullable(),
+      // Billing provider type for Medicare reimbursement rate
+      billingProviderType: z.enum(["MD", "NP"]).optional().nullable(),
       // Worklist & program configuration (clinic_profiles fields)
       worklistColumnConfig: z.record(z.boolean()).optional().nullable(),
       patientMandatoryFields: z.array(z.string()).optional().nullable(),

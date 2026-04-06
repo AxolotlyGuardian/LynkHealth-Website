@@ -5137,6 +5137,15 @@ export async function registerAdminRoutes(app: Express) {
       const monthsBack = Math.min(Math.max(parseInt((req.query.months as string) || "12"), 3), 24);
       const practiceId = req.query.practiceId && req.query.practiceId !== "all" ? parseInt(req.query.practiceId as string) : null;
 
+      // NP reimbursement modifier (85% for NP practices, 100% for MD)
+      let npMultiplier = 1.0;
+      if (practiceId) {
+        const { clinicProfiles } = await import("@shared/schema");
+        const [cp] = await db.select({ billingProviderType: clinicProfiles.billingProviderType })
+          .from(clinicProfiles).where(eq(clinicProfiles.practiceId, practiceId));
+        if (cp?.billingProviderType === "NP") npMultiplier = 0.85;
+      }
+
       const TC_MONTHS = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
       const now = new Date();
 
@@ -5234,7 +5243,7 @@ export async function registerAdminRoutes(app: Express) {
         for (const code of codes) {
           const existing = monthMap.get(code) ?? { count: 0, revenue: 0 };
           existing.count++;
-          existing.revenue += CPT_INFO[code]?.rate ?? 0;
+          existing.revenue += Math.round((CPT_INFO[code]?.rate ?? 0) * npMultiplier);
           monthMap.set(code, existing);
         }
       }
@@ -5251,7 +5260,7 @@ export async function registerAdminRoutes(app: Express) {
         cptCode: code,
         description: CPT_INFO[code]?.description ?? code,
         program: CPT_INFO[code]?.program ?? "",
-        rate: CPT_INFO[code]?.rate ?? 0,
+        rate: Math.round((CPT_INFO[code]?.rate ?? 0) * npMultiplier),
         data: monthPairs.map(mp => {
           const d = cptByMonthCode.get(mp.label)?.get(code) ?? { count: 0, revenue: 0 };
           return { month: mp.label, patientCount: d.count, revenue: d.revenue };
@@ -5269,7 +5278,7 @@ export async function registerAdminRoutes(app: Express) {
         return [code, { curr, prev, totalPatients, totalRevenue }];
       }));
 
-      res.json({ months: monthPairs.map(m => m.label), series, totalsByCode });
+      res.json({ months: monthPairs.map(m => m.label), series, totalsByCode, npMultiplier });
     } catch (err) {
       console.error("Admin CPT trends error:", err);
       res.status(500).json({ error: "Failed to fetch CPT trends" });
