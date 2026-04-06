@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import {
   TrendingUp, TrendingDown, Users, ShieldCheck, Target, AlertTriangle,
   Clock, BarChart3, Activity, DollarSign, FileSpreadsheet, Download,
-  ArrowUpRight, ArrowDownRight, Minus, Code2,
+  ArrowUpRight, ArrowDownRight, Minus, Code2, ChevronLeft,
 } from "lucide-react";
 import { Link } from "wouter";
 
@@ -338,6 +338,10 @@ export default function ClinicalAnalytics() {
   return (
     <div className="p-6 space-y-4">
       <div>
+        <Link href="/clinical/dashboard" className="inline-flex items-center gap-1 text-sm text-slate-500 hover:text-blue-600 mb-3 transition-colors">
+          <ChevronLeft className="w-4 h-4" />
+          Back to Dashboard
+        </Link>
         <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2">
           <BarChart3 className="w-6 h-6 text-blue-600" />
           Clinical Analytics
