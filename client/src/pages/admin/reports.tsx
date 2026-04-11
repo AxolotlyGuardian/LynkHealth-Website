@@ -11,12 +11,17 @@ import { Progress } from "@/components/ui/progress";
 import {
   DollarSign, TrendingUp, TrendingDown, Users, Activity, AlertTriangle,
   CheckCircle2, Clock, FileText, Target, BarChart3, Zap, ArrowUpRight,
-  ArrowDownRight, Minus, RefreshCw, Download, Building2, ChevronDown
+  ArrowDownRight, Minus, RefreshCw, Download, Building2, ChevronDown,
+  Mail, Copy, Check, Printer, X, Heart, Cpu
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
 
 function reportUrl(path: string, practiceId?: number, month?: number, year?: number) {
   const params = new URLSearchParams();
@@ -773,11 +778,558 @@ function AccessPerformance({ practiceId, month, year }: { practiceId?: number; m
 
 const MONTH_OPTIONS = buildMonthOptions(24);
 
+// ── PDF Generation ────────────────────────────────────────────────────────────
+
+function generateExecutivePDF(snap: any, practiceName: string, periodLabel: string) {
+  const fmtMin = (m: number) => m >= 60 ? `${Math.floor(m/60)}h ${m%60}m` : `${m}m`;
+  const fmtDollar = (c: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(c / 100);
+
+  const unenrollReasons = Object.entries(snap.enrollment?.unenrollReasons ?? {})
+    .map(([r, n]) => `<span class="tag">${r} (${n})</span>`).join(" ") || "<span class='dim'>None this period</span>";
+
+  const rpmSection = snap.rpm?.isActive ? `
+    <div class="section">
+      <div class="section-header">
+        <div class="section-dot rpm-dot"></div>
+        <h2>Remote Patient Monitoring</h2>
+      </div>
+      <div class="kpi-grid">
+        <div class="kpi"><div class="kpi-val">${snap.rpm.devicesDeployed}</div><div class="kpi-label">Devices Deployed</div></div>
+        <div class="kpi"><div class="kpi-val">${snap.rpm.devicesTransmitting}</div><div class="kpi-label">Patients Transmitting</div></div>
+        <div class="kpi"><div class="kpi-val">${snap.rpm.transmissionRate}%</div><div class="kpi-label">Transmission Rate</div></div>
+        <div class="kpi"><div class="kpi-val">${snap.rpm.alertVolume}</div><div class="kpi-label">Alerts Generated</div></div>
+      </div>
+    </div>` : "";
+
+  const npBadge = snap.npMultiplier === 0.85
+    ? `<span class="np-badge">NP Practice — 85% Medicare Rate Applied</span>` : "";
+  const estimatedBadge = snap.estimatedFromTimeLogs
+    ? `<span class="est-badge">Revenue estimated from care time logs</span>` : "";
+
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Lynk Health — Executive Program Snapshot — ${periodLabel}</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #1a2035; background: #fff; font-size: 13px; line-height: 1.5; }
+  @page { size: letter portrait; margin: 14mm 16mm; }
+  @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+
+  /* Header */
+  .header { display: flex; align-items: center; justify-content: space-between; padding-bottom: 18px; border-bottom: 2.5px solid #1a3560; margin-bottom: 24px; }
+  .header-logo { display: flex; align-items: center; gap: 10px; }
+  .logo-mark { width: 36px; height: 36px; background: #1a3560; border-radius: 8px; display: flex; align-items: center; justify-content: center; }
+  .logo-mark span { color: #f0b429; font-size: 18px; font-weight: 900; }
+  .logo-text { font-size: 18px; font-weight: 800; color: #1a3560; letter-spacing: -0.3px; }
+  .logo-sub { font-size: 10px; color: #6b7280; letter-spacing: 0.5px; text-transform: uppercase; }
+  .header-meta { text-align: right; }
+  .header-practice { font-size: 15px; font-weight: 700; color: #1a3560; }
+  .header-period { font-size: 11px; color: #6b7280; margin-top: 2px; }
+  .header-generated { font-size: 10px; color: #9ca3af; margin-top: 1px; }
+
+  /* Badges */
+  .np-badge { display: inline-block; background: #fef3c7; color: #92400e; border: 1px solid #fde68a; border-radius: 4px; font-size: 10px; padding: 2px 6px; margin-right: 6px; font-weight: 600; }
+  .est-badge { display: inline-block; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; border-radius: 4px; font-size: 10px; padding: 2px 6px; font-weight: 600; }
+  .badge-row { margin-bottom: 16px; }
+
+  /* Section */
+  .section { margin-bottom: 24px; page-break-inside: avoid; }
+  .section-header { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .section-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .enroll-dot { background: #1d4ed8; }
+  .clinical-dot { background: #0891b2; }
+  .revenue-dot { background: #15803d; }
+  .health-dot { background: #7c3aed; }
+  .rpm-dot { background: #d97706; }
+  .section h2 { font-size: 13px; font-weight: 700; color: #1a2035; text-transform: uppercase; letter-spacing: 0.6px; }
+
+  /* KPI grid */
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .kpi { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 14px; }
+  .kpi-val { font-size: 22px; font-weight: 800; color: #1a3560; line-height: 1.1; }
+  .kpi-label { font-size: 10px; color: #64748b; margin-top: 3px; text-transform: uppercase; letter-spacing: 0.4px; }
+  .kpi-sub { font-size: 10px; color: #94a3b8; margin-top: 2px; }
+
+  /* Accent KPIs */
+  .kpi-blue { border-left: 3px solid #1d4ed8; }
+  .kpi-green { border-left: 3px solid #15803d; }
+  .kpi-cyan { border-left: 3px solid #0891b2; }
+  .kpi-purple { border-left: 3px solid #7c3aed; }
+  .kpi-amber { border-left: 3px solid #d97706; }
+  .kpi-red { border-left: 3px solid #dc2626; }
+
+  /* Tags and misc */
+  .tag { display: inline-block; background: #f1f5f9; color: #475569; border-radius: 4px; padding: 1px 6px; font-size: 10px; margin-right: 4px; margin-top: 2px; }
+  .dim { color: #94a3b8; font-size: 10px; }
+  .unenroll-row { margin-top: 8px; }
+  .unenroll-label { font-size: 10px; color: #64748b; font-weight: 600; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 4px; }
+
+  /* Footer */
+  .footer { border-top: 1px solid #e2e8f0; padding-top: 12px; margin-top: 8px; display: flex; justify-content: space-between; align-items: center; }
+  .footer-left { font-size: 10px; color: #9ca3af; }
+  .footer-right { font-size: 10px; color: #9ca3af; text-align: right; }
+  .footer-brand { font-weight: 700; color: #1a3560; }
+  .divider { height: 1px; background: #f1f5f9; margin: 16px 0; }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="header">
+  <div class="header-logo">
+    <div class="logo-mark"><span>L</span></div>
+    <div>
+      <div class="logo-text">Lynk Health</div>
+      <div class="logo-sub">Care Coordination Platform</div>
+    </div>
+  </div>
+  <div class="header-meta">
+    <div class="header-practice">${practiceName}</div>
+    <div class="header-period">Program Snapshot — ${periodLabel}</div>
+    <div class="header-generated">Generated ${new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" })}</div>
+  </div>
+</div>
+
+${npBadge || estimatedBadge ? `<div class="badge-row">${npBadge}${estimatedBadge}</div>` : ""}
+
+<!-- ENROLLMENT -->
+<div class="section">
+  <div class="section-header">
+    <div class="section-dot enroll-dot"></div>
+    <h2>Enrollment</h2>
+  </div>
+  <div class="kpi-grid">
+    <div class="kpi kpi-blue">
+      <div class="kpi-val">${snap.enrollment?.totalEnrolled ?? 0}</div>
+      <div class="kpi-label">Total Enrolled</div>
+    </div>
+    <div class="kpi kpi-blue">
+      <div class="kpi-val">+${snap.enrollment?.newEnrollmentsCount ?? 0}</div>
+      <div class="kpi-label">New This Period</div>
+    </div>
+    <div class="kpi kpi-red">
+      <div class="kpi-val">${snap.enrollment?.unenrollmentsCount ?? 0}</div>
+      <div class="kpi-label">Unenrolled</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-val">${(snap.enrollment?.totalEnrolled ?? 0) - (snap.enrollment?.unenrollmentsCount ?? 0) + (snap.enrollment?.newEnrollmentsCount ?? 0)}</div>
+      <div class="kpi-label">Net Panel Change</div>
+    </div>
+  </div>
+  ${snap.enrollment?.unenrollmentsCount > 0 ? `
+  <div class="unenroll-row">
+    <div class="unenroll-label">Unenrollment Reasons</div>
+    ${unenrollReasons}
+  </div>` : ""}
+</div>
+
+<div class="divider"></div>
+
+<!-- CLINICAL ACTIVITY -->
+<div class="section">
+  <div class="section-header">
+    <div class="section-dot clinical-dot"></div>
+    <h2>Clinical Activity</h2>
+  </div>
+  <div class="kpi-grid">
+    <div class="kpi kpi-cyan">
+      <div class="kpi-val">${fmtMin(snap.clinicalActivity?.totalMinutes ?? 0)}</div>
+      <div class="kpi-label">Total Care Minutes</div>
+    </div>
+    <div class="kpi kpi-cyan">
+      <div class="kpi-val">${fmtMin(snap.clinicalActivity?.avgMinutesPerPatient ?? 0)}</div>
+      <div class="kpi-label">Avg Minutes / Patient</div>
+    </div>
+    <div class="kpi kpi-cyan">
+      <div class="kpi-val">${snap.clinicalActivity?.billablePatients20 ?? 0}</div>
+      <div class="kpi-label">Patients at 20+ Min</div>
+      <div class="kpi-sub">(Billable 99490)</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-val">${snap.clinicalActivity?.billableRate ?? 0}%</div>
+      <div class="kpi-label">Billable Rate</div>
+    </div>
+  </div>
+</div>
+
+<div class="divider"></div>
+
+<!-- REVENUE -->
+<div class="section">
+  <div class="section-header">
+    <div class="section-dot revenue-dot"></div>
+    <h2>Revenue Impact</h2>
+  </div>
+  <div class="kpi-grid">
+    <div class="kpi kpi-green">
+      <div class="kpi-val">${fmtDollar(snap.revenue?.totalRevenueCents ?? 0)}</div>
+      <div class="kpi-label">Est. Collections</div>
+    </div>
+    <div class="kpi kpi-green">
+      <div class="kpi-val">${fmtDollar(snap.revenue?.revenuePerPatient ?? 0)}</div>
+      <div class="kpi-label">Revenue / Enrolled Patient</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-val">${fmtDollar((snap.clinicalActivity?.billablePatients20 ?? 0) * Math.round(6200 * (snap.npMultiplier ?? 1)))}</div>
+      <div class="kpi-label">Projected (Billable Pts)</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-val">${snap.npMultiplier === 0.85 ? "85%" : "100%"}</div>
+      <div class="kpi-label">Medicare Rate (${snap.billingProviderType ?? "MD"})</div>
+    </div>
+  </div>
+</div>
+
+<div class="divider"></div>
+
+<!-- PROGRAM HEALTH -->
+<div class="section">
+  <div class="section-header">
+    <div class="section-dot health-dot"></div>
+    <h2>Program Health</h2>
+  </div>
+  <div class="kpi-grid">
+    <div class="kpi kpi-purple">
+      <div class="kpi-val">${snap.programHealth?.completedCarePlans ?? 0}</div>
+      <div class="kpi-label">Active Care Plans</div>
+    </div>
+    <div class="kpi ${(snap.programHealth?.overdueForContact ?? 0) > 0 ? "kpi-red" : "kpi-purple"}">
+      <div class="kpi-val">${snap.programHealth?.overdueForContact ?? 0}</div>
+      <div class="kpi-label">Overdue for Contact</div>
+    </div>
+    <div class="kpi ${(snap.programHealth?.highRiskCount ?? 0) > 0 ? "kpi-red" : "kpi-purple"}">
+      <div class="kpi-val">${snap.programHealth?.highRiskCount ?? 0}</div>
+      <div class="kpi-label">High-Risk Flags</div>
+    </div>
+    <div class="kpi">
+      <div class="kpi-val">${snap.enrollment?.totalEnrolled > 0 ? Math.round(((snap.programHealth?.completedCarePlans ?? 0) / snap.enrollment.totalEnrolled) * 100) : 0}%</div>
+      <div class="kpi-label">Care Plan Coverage</div>
+    </div>
+  </div>
+</div>
+
+${rpmSection}
+
+<!-- FOOTER -->
+<div class="footer">
+  <div class="footer-left"><span class="footer-brand">Lynk Health</span> · Confidential — For practice use only</div>
+  <div class="footer-right">Questions? Contact your Lynk Care Team · lynkhealth.com</div>
+</div>
+
+</body>
+</html>`;
+
+  const win = window.open("", "_blank", "width=900,height=700");
+  if (!win) { alert("Please allow pop-ups to generate the PDF."); return; }
+  win.document.write(html);
+  win.document.close();
+  setTimeout(() => { win.focus(); win.print(); }, 600);
+}
+
+// ── Email Template ─────────────────────────────────────────────────────────────
+
+function buildEmailTemplate(snap: any, practiceName: string, periodLabel: string) {
+  const fmtDollar = (c: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(c / 100);
+  const enrolled = snap.enrollment?.totalEnrolled ?? 0;
+  const newEnrolled = snap.enrollment?.newEnrollmentsCount ?? 0;
+  const billable = snap.clinicalActivity?.billablePatients20 ?? 0;
+  const revenue = snap.revenue?.totalRevenueCents ?? 0;
+  const overdue = snap.programHealth?.overdueForContact ?? 0;
+
+  return `Subject: ${periodLabel} Program Performance Summary — ${practiceName}
+
+Dear [Provider/Administrator Name],
+
+I hope this message finds you well. Please find attached your Lynk Health program performance snapshot for ${periodLabel}.
+
+Here are the highlights for this period:
+
+ENROLLMENT
+• Total enrolled patients: ${enrolled}
+• New enrollments this period: ${newEnrolled}
+• Patients unenrolled: ${snap.enrollment?.unenrollmentsCount ?? 0}
+
+CLINICAL ACTIVITY
+• Total care management minutes logged: ${snap.clinicalActivity?.totalMinutes ?? 0} min
+• Average minutes per enrolled patient: ${snap.clinicalActivity?.avgMinutesPerPatient ?? 0} min
+• Patients reaching billable threshold (20+ min): ${billable}
+
+REVENUE IMPACT
+• Estimated practice collections this period: ${fmtDollar(revenue)}
+• Revenue per enrolled patient: ${fmtDollar(snap.revenue?.revenuePerPatient ?? 0)}
+
+PROGRAM HEALTH
+• Patients with active care plans: ${snap.programHealth?.completedCarePlans ?? 0}
+• Patients overdue for contact this month: ${overdue}${overdue > 0 ? " ⚠️ — outreach recommended" : ""}
+• High-risk flags: ${snap.programHealth?.highRiskCount ?? 0}
+${snap.rpm?.isActive ? `
+REMOTE PATIENT MONITORING
+• Devices deployed: ${snap.rpm.devicesDeployed}
+• Patients actively transmitting: ${snap.rpm.devicesTransmitting} (${snap.rpm.transmissionRate}% compliance)
+• Alerts generated this period: ${snap.rpm.alertVolume}
+` : ""}
+The full snapshot report is attached as a PDF for your records.
+
+If you have any questions or would like to schedule a review call, please don't hesitate to reach out. We're here to support your practice and your patients.
+
+With appreciation,
+
+[Your Name]
+Care Coordinator | Lynk Health
+[Phone Number] | [Email]
+lynkhealth.com`;
+}
+
+// ── Executive PDF Modal ────────────────────────────────────────────────────────
+
+function ExecutivePDFModal({
+  open, onClose, practiceId, month, year, practiceName,
+}: {
+  open: boolean; onClose: () => void;
+  practiceId?: number; month?: number; year?: number; practiceName?: string;
+}) {
+  const [tab, setTab] = useState<"preview" | "email">("preview");
+  const [copied, setCopied] = useState(false);
+
+  const { data: snap, isLoading } = useQuery<any>({
+    queryKey: ["/api/reports/executive-snapshot", practiceId, month, year],
+    queryFn: () => fetch(reportUrl("/api/reports/executive-snapshot", practiceId, month, year), { credentials: "include" }).then(r => r.json()),
+    enabled: open,
+  });
+
+  const periodLabel = snap?.period?.label ?? (month && year
+    ? new Date(year, (month ?? 1) - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" })
+    : new Date().toLocaleDateString("en-US", { month: "long", year: "numeric" }));
+  const practice = snap?.practiceName ?? practiceName ?? "All Practices";
+  const emailBody = snap ? buildEmailTemplate(snap, practice, periodLabel) : "";
+
+  const handleCopy = () => {
+    navigator.clipboard.writeText(emailBody);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handlePrint = () => {
+    if (snap) generateExecutivePDF(snap, practice, periodLabel);
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="max-w-3xl max-h-[90vh] overflow-hidden flex flex-col">
+        <DialogHeader className="shrink-0">
+          <DialogTitle className="flex items-center gap-2">
+            <FileText className="h-5 w-5 text-primary" />
+            Executive Program Snapshot
+            <span className="ml-auto text-sm font-normal text-muted-foreground">{practice} · {periodLabel}</span>
+          </DialogTitle>
+        </DialogHeader>
+
+        {/* Tab switcher */}
+        <div className="flex gap-1 border-b shrink-0">
+          <button
+            onClick={() => setTab("preview")}
+            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${tab === "preview" ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+          >
+            <Printer className="inline h-3.5 w-3.5 mr-1.5" />PDF Snapshot
+          </button>
+          <button
+            onClick={() => setTab("email")}
+            className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${tab === "email" ? "border-primary text-primary" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+          >
+            <Mail className="inline h-3.5 w-3.5 mr-1.5" />Email Template
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto">
+          {isLoading ? (
+            <div className="flex items-center justify-center py-20 text-muted-foreground">
+              <RefreshCw className="h-5 w-5 animate-spin mr-2" /> Loading snapshot data…
+            </div>
+          ) : !snap ? (
+            <div className="py-12 text-center text-muted-foreground text-sm">Failed to load snapshot data.</div>
+          ) : tab === "preview" ? (
+            <div className="p-4 space-y-4">
+              {/* Snapshot preview cards */}
+              <div className="bg-slate-50 rounded-lg border p-4 space-y-4">
+                {/* Header */}
+                <div className="flex items-center justify-between border-b pb-3">
+                  <div className="flex items-center gap-2">
+                    <div className="w-8 h-8 bg-[#1a3560] rounded-md flex items-center justify-center text-[#f0b429] font-black text-base">L</div>
+                    <div>
+                      <div className="font-bold text-[#1a3560] text-sm">Lynk Health</div>
+                      <div className="text-xs text-muted-foreground">Care Coordination Platform</div>
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="font-semibold text-sm">{practice}</div>
+                    <div className="text-xs text-muted-foreground">Program Snapshot — {periodLabel}</div>
+                  </div>
+                </div>
+
+                {snap.npMultiplier === 0.85 && (
+                  <div className="bg-amber-50 border border-amber-200 rounded px-3 py-1 text-xs text-amber-800 font-medium">
+                    NP Practice — 85% Medicare Rate Applied
+                  </div>
+                )}
+
+                {/* Four sections in a 2-col grid */}
+                <div className="grid grid-cols-2 gap-3">
+                  {/* Enrollment */}
+                  <div className="bg-white rounded border p-3">
+                    <div className="flex items-center gap-1.5 mb-2">
+                      <div className="w-2 h-2 rounded-full bg-blue-600"></div>
+                      <span className="text-xs font-bold uppercase tracking-wide text-slate-700">Enrollment</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {[
+                        { v: snap.enrollment?.totalEnrolled ?? 0, l: "Total Enrolled" },
+                        { v: `+${snap.enrollment?.newEnrollmentsCount ?? 0}`, l: "New This Period" },
+                        { v: snap.enrollment?.unenrollmentsCount ?? 0, l: "Unenrolled" },
+                        { v: `${(snap.enrollment?.totalEnrolled ?? 0) - (snap.enrollment?.unenrollmentsCount ?? 0) + (snap.enrollment?.newEnrollmentsCount ?? 0) >= 0 ? "+" : ""}${(snap.enrollment?.totalEnrolled ?? 0) - (snap.enrollment?.unenrollmentsCount ?? 0) + (snap.enrollment?.newEnrollmentsCount ?? 0)}`, l: "Net Change" },
+                      ].map(k => (
+                        <div key={k.l} className="bg-slate-50 rounded px-2 py-1.5">
+                          <div className="font-bold text-lg text-[#1a3560]">{k.v}</div>
+                          <div className="text-[10px] text-slate-500 uppercase tracking-wide">{k.l}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Clinical Activity */}
+                  <div className="bg-white rounded border p-3">
+                    <div className="flex items-center gap-1.5 mb-2">
+                      <div className="w-2 h-2 rounded-full bg-cyan-600"></div>
+                      <span className="text-xs font-bold uppercase tracking-wide text-slate-700">Clinical Activity</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {[
+                        { v: `${snap.clinicalActivity?.totalMinutes ?? 0}m`, l: "Total Minutes" },
+                        { v: `${snap.clinicalActivity?.avgMinutesPerPatient ?? 0}m`, l: "Avg / Patient" },
+                        { v: snap.clinicalActivity?.billablePatients20 ?? 0, l: "Billable (20+ min)" },
+                        { v: `${snap.clinicalActivity?.billableRate ?? 0}%`, l: "Billable Rate" },
+                      ].map(k => (
+                        <div key={k.l} className="bg-slate-50 rounded px-2 py-1.5">
+                          <div className="font-bold text-lg text-[#1a3560]">{k.v}</div>
+                          <div className="text-[10px] text-slate-500 uppercase tracking-wide">{k.l}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Revenue */}
+                  <div className="bg-white rounded border p-3">
+                    <div className="flex items-center gap-1.5 mb-2">
+                      <div className="w-2 h-2 rounded-full bg-green-700"></div>
+                      <span className="text-xs font-bold uppercase tracking-wide text-slate-700">Revenue Impact</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {[
+                        { v: new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format((snap.revenue?.totalRevenueCents ?? 0) / 100), l: "Est. Collections" },
+                        { v: new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format((snap.revenue?.revenuePerPatient ?? 0) / 100), l: "Per Patient" },
+                        { v: new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(((snap.clinicalActivity?.billablePatients20 ?? 0) * Math.round(6200 * (snap.npMultiplier ?? 1))) / 100), l: "Projected" },
+                        { v: snap.npMultiplier === 0.85 ? "85% NP" : "100% MD", l: "Medicare Rate" },
+                      ].map(k => (
+                        <div key={k.l} className="bg-slate-50 rounded px-2 py-1.5">
+                          <div className="font-bold text-base text-green-700">{k.v}</div>
+                          <div className="text-[10px] text-slate-500 uppercase tracking-wide">{k.l}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Program Health */}
+                  <div className="bg-white rounded border p-3">
+                    <div className="flex items-center gap-1.5 mb-2">
+                      <div className="w-2 h-2 rounded-full bg-purple-600"></div>
+                      <span className="text-xs font-bold uppercase tracking-wide text-slate-700">Program Health</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {[
+                        { v: snap.programHealth?.completedCarePlans ?? 0, l: "Active Care Plans" },
+                        { v: snap.programHealth?.overdueForContact ?? 0, l: "Overdue for Contact", warn: (snap.programHealth?.overdueForContact ?? 0) > 0 },
+                        { v: snap.programHealth?.highRiskCount ?? 0, l: "High-Risk Flags", warn: (snap.programHealth?.highRiskCount ?? 0) > 0 },
+                        { v: `${snap.enrollment?.totalEnrolled > 0 ? Math.round(((snap.programHealth?.completedCarePlans ?? 0) / snap.enrollment.totalEnrolled) * 100) : 0}%`, l: "Care Plan Coverage" },
+                      ].map(k => (
+                        <div key={k.l} className="bg-slate-50 rounded px-2 py-1.5">
+                          <div className={`font-bold text-lg ${(k as any).warn ? "text-red-600" : "text-[#1a3560]"}`}>{k.v}</div>
+                          <div className="text-[10px] text-slate-500 uppercase tracking-wide">{k.l}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* RPM section if active */}
+                {snap.rpm?.isActive && (
+                  <div className="bg-white rounded border p-3">
+                    <div className="flex items-center gap-1.5 mb-2">
+                      <div className="w-2 h-2 rounded-full bg-amber-500"></div>
+                      <span className="text-xs font-bold uppercase tracking-wide text-slate-700">Remote Patient Monitoring</span>
+                    </div>
+                    <div className="grid grid-cols-4 gap-2">
+                      {[
+                        { v: snap.rpm.devicesDeployed, l: "Deployed" },
+                        { v: snap.rpm.devicesTransmitting, l: "Transmitting" },
+                        { v: `${snap.rpm.transmissionRate}%`, l: "Compliance" },
+                        { v: snap.rpm.alertVolume, l: "Alerts" },
+                      ].map(k => (
+                        <div key={k.l} className="bg-slate-50 rounded px-2 py-1.5">
+                          <div className="font-bold text-lg text-amber-700">{k.v}</div>
+                          <div className="text-[10px] text-slate-500 uppercase tracking-wide">{k.l}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="border-t pt-2 flex justify-between text-[10px] text-slate-400">
+                  <span>Lynk Health · Confidential</span>
+                  <span>lynkhealth.com</span>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="p-4">
+              <div className="bg-slate-50 border rounded-lg p-3 mb-3 text-xs text-slate-600">
+                Copy this template and paste it into your email client. Attach the PDF export from the "PDF Snapshot" tab.
+              </div>
+              <Textarea
+                value={emailBody}
+                readOnly
+                className="font-mono text-xs min-h-[400px] resize-none bg-white"
+              />
+            </div>
+          )}
+        </div>
+
+        {/* Action bar */}
+        <div className="shrink-0 border-t pt-3 flex items-center justify-between gap-2">
+          <Button variant="ghost" size="sm" onClick={onClose}><X className="h-4 w-4 mr-1" />Close</Button>
+          <div className="flex gap-2">
+            {tab === "email" ? (
+              <Button size="sm" onClick={handleCopy} className="gap-1.5" disabled={!snap}>
+                {copied ? <><Check className="h-4 w-4" />Copied!</> : <><Copy className="h-4 w-4" />Copy Email</>}
+              </Button>
+            ) : null}
+            <Button size="sm" onClick={handlePrint} className="gap-1.5 bg-[#1a3560] hover:bg-[#1a3560]/90" disabled={!snap}>
+              <Printer className="h-4 w-4" />
+              Download / Print PDF
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ── Main Reports Page ─────────────────────────────────────────────────────────
 export default function ReportsPage() {
   const [activeTab, setActiveTab] = useState("revenue");
   const [selectedPracticeId, setSelectedPracticeId] = useState<number | undefined>(undefined);
   const [selectedMonth, setSelectedMonth] = useState<{ month: number; year: number } | undefined>(undefined);
+  const [pdfModalOpen, setPdfModalOpen] = useState(false);
 
   const { data: practicesData } = useQuery<{ success: boolean; practices: { id: number; name: string; status: string }[] }>({
     queryKey: ["/api/admin/practices"],
@@ -851,12 +1403,28 @@ export default function ReportsPage() {
               </DropdownMenuContent>
             </DropdownMenu>
 
-            <Button variant="outline" size="sm" className="gap-2">
-              <Download className="h-4 w-4" /> Export PDF
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-2 border-[#1a3560] text-[#1a3560] hover:bg-[#1a3560] hover:text-white dark:border-blue-400 dark:text-blue-400 dark:hover:bg-blue-500 dark:hover:text-white"
+              onClick={() => setPdfModalOpen(true)}
+            >
+              <FileText className="h-4 w-4" /> Executive Snapshot
             </Button>
           </div>
         </div>
       </div>
+
+      <ExecutivePDFModal
+        open={pdfModalOpen}
+        onClose={() => setPdfModalOpen(false)}
+        practiceId={selectedPracticeId}
+        month={selectedMonth?.month}
+        year={selectedMonth?.year}
+        practiceName={selectedPracticeId
+          ? practicesData?.practices.find(p => p.id === selectedPracticeId)?.name
+          : "All Practices"}
+      />
 
       <div className="px-6 py-6 max-w-7xl mx-auto">
         <Tabs value={activeTab} onValueChange={setActiveTab}>

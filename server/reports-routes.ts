@@ -1,13 +1,14 @@
 import type { Express } from "express";
 import { db } from "./db";
 import { storage } from "./storage";
-import { sql, and, eq, gte, lte, desc, ne, isNull, isNotNull, or, inArray } from "drizzle-orm";
+import { sql, and, eq, gte, lte, desc, ne, isNull, isNotNull, or, inArray, count, sum } from "drizzle-orm";
 import {
   patients, programEnrollments, timeLogs, carePlans, carePlanItems,
   patientVitals, patientConditions, cptBillingCodes, claims, adminUsers,
   revenueSnapshots, revenueByCode, accessEnrollments, practices,
   patientLabResults, patientMedications, patientNeeds, clinicalOutcomeAnalyses,
-  userPracticeAssignments,
+  userPracticeAssignments, clinicProfiles, rpmThresholdAlerts, patientFlagAssignments,
+  tcStaffTimeLogs,
 } from "@shared/schema";
 import { adminAuth } from "./admin-routes";
 import { requirePermission, Permission } from "./rbac";
@@ -983,6 +984,271 @@ export function registerReportsRoutes(app: Express) {
     } catch (err) {
       console.error("COA activity report error:", err);
       res.status(500).json({ error: "Failed to generate report" });
+    }
+  });
+
+  // ── Executive Snapshot (PDF Export) ─────────────────────────────────────────
+
+  app.get("/api/reports/executive-snapshot", adminAuth, async (req, res) => {
+    try {
+      const practiceId = getPracticeId(req);
+      const sel = getSelectedMonth(req);
+      const { monthStart, monthEnd, monthNum: mNum, year: mYear, abbrev: mAbbrev } = sel;
+
+      // NP billing multiplier
+      let npMultiplier = 1.0;
+      let billingProviderType = "MD";
+      if (practiceId) {
+        const [cp] = await db.select({ billingProviderType: clinicProfiles.billingProviderType })
+          .from(clinicProfiles).where(eq(clinicProfiles.practiceId, practiceId));
+        if (cp?.billingProviderType === "NP") { npMultiplier = 0.85; billingProviderType = "NP"; }
+      }
+
+      // Practice info
+      let practiceName = "All Practices";
+      if (practiceId) {
+        const [pr] = await db.select({ name: practices.name }).from(practices).where(eq(practices.id, practiceId));
+        if (pr) practiceName = pr.name;
+      }
+
+      const mStartISO = monthStart.toISOString();
+      const mEndISO = monthEnd.toISOString();
+      const mStartDate = monthStart.toISOString().slice(0, 10);
+      const mEndDate = monthEnd.toISOString().slice(0, 10);
+
+      // Safe condition builders
+      const patConds: any[] = [eq(patients.status, "active")];
+      if (practiceId) patConds.push(eq(patients.practiceId, practiceId));
+      const enrBaseConds: any[] = [];
+      if (practiceId) enrBaseConds.push(eq(programEnrollments.practiceId, practiceId));
+
+      // ── Enrollment ───────────────────────────────────────────────────────────
+      const activePatients = await db.select({ id: patients.id })
+        .from(patients)
+        .where(and(...patConds));
+      const activeIds = activePatients.map(p => p.id);
+      const totalEnrolled = activeIds.length;
+
+      // New enrollments this period
+      const newEnrConds: any[] = [...enrBaseConds,
+        gte(programEnrollments.enrolledAt, new Date(mStartISO)),
+        lte(programEnrollments.enrolledAt, new Date(mEndISO))];
+      const newEnrollments = await db.select({ id: programEnrollments.id })
+        .from(programEnrollments)
+        .where(and(...newEnrConds));
+
+      // Unenrollments with reasons — use SQL string comparison for nullable unenrolledAt
+      const unenrConds: any[] = [...enrBaseConds, eq(programEnrollments.status, "unenrolled")];
+      const unenrollments = await db.select({
+        id: programEnrollments.id,
+        reason: programEnrollments.inactiveReason,
+        unenrolledAt: programEnrollments.unenrolledAt,
+      })
+        .from(programEnrollments)
+        .where(and(...unenrConds));
+
+      // Filter unenrollments to this period in JS (avoids nullable timestamp comparison in SQL)
+      const periodUnenrollments = unenrollments.filter(u => {
+        if (!u.unenrolledAt) return false;
+        const d = new Date(u.unenrolledAt);
+        return d >= monthStart && d <= monthEnd;
+      });
+
+      const unenrollReasonCounts: Record<string, number> = {};
+      for (const u of periodUnenrollments) {
+        const r = u.reason || "Not specified";
+        unenrollReasonCounts[r] = (unenrollReasonCounts[r] || 0) + 1;
+      }
+
+      // ── Clinical Activity ────────────────────────────────────────────────────
+      const TC_MONTHS = ["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
+      const mAbbrevUC = TC_MONTHS[mNum - 1];
+
+      let totalMinutes = 0;
+      let billablePatients20 = 0;
+
+      if (activeIds.length > 0) {
+        // Internal time logs (batched if large)
+        const BATCH = 500;
+        const patientMinutes = new Map<number, number>();
+
+        for (let i = 0; i < activeIds.length; i += BATCH) {
+          const batch = activeIds.slice(i, i + BATCH);
+          const logRows = await db.select({ patientId: timeLogs.patientId, totalSec: sum(timeLogs.durationSeconds) })
+            .from(timeLogs)
+            .where(and(inArray(timeLogs.patientId, batch),
+              gte(timeLogs.logDate, mStartDate), lte(timeLogs.logDate, mEndDate)))
+            .groupBy(timeLogs.patientId);
+          for (const l of logRows) patientMinutes.set(l.patientId, Math.floor(Number(l.totalSec ?? 0) / 60));
+        }
+
+        // TC time logs
+        const tcConds: any[] = [eq(tcStaffTimeLogs.month, mAbbrevUC), eq(tcStaffTimeLogs.year, mYear)];
+        if (practiceId) tcConds.push(eq(tcStaffTimeLogs.practiceId, practiceId));
+        const tcLogs = await db.select({ patientTcId: tcStaffTimeLogs.patientTcId, totalMin: sum(tcStaffTimeLogs.minutes) })
+          .from(tcStaffTimeLogs).where(and(...tcConds)).groupBy(tcStaffTimeLogs.patientTcId);
+
+        const tcMinByTcId = new Map<string, number>();
+        for (const l of tcLogs) if (l.patientTcId) tcMinByTcId.set(l.patientTcId, Number(l.totalMin ?? 0));
+
+        // Match TC patients to DB patients
+        const ptConds: any[] = [isNotNull(patients.thoroughcareId)];
+        if (practiceId) ptConds.push(eq(patients.practiceId, practiceId));
+        const patWithTc = await db.select({ id: patients.id, thoroughcareId: patients.thoroughcareId })
+          .from(patients).where(and(...ptConds));
+        for (const p of patWithTc) {
+          if (p.thoroughcareId) {
+            const tcMins = tcMinByTcId.get(p.thoroughcareId) ?? 0;
+            patientMinutes.set(p.id, (patientMinutes.get(p.id) ?? 0) + tcMins);
+          }
+        }
+
+        for (const mins of patientMinutes.values()) totalMinutes += mins;
+        for (const mins of patientMinutes.values()) if (mins >= 20) billablePatients20++;
+      }
+
+      const avgMinutesPerPatient = totalEnrolled > 0 ? Math.round(totalMinutes / totalEnrolled) : 0;
+
+      // ── Revenue ──────────────────────────────────────────────────────────────
+      const revConds: any[] = [eq(revenueSnapshots.month, mAbbrevUC), eq(revenueSnapshots.year, mYear),
+        isNull(revenueSnapshots.department), ne(revenueSnapshots.practiceId, 5)];
+      if (practiceId) revConds.push(eq(revenueSnapshots.practiceId, practiceId));
+      const revSnapshots = await db.select({
+        totalRevenue: revenueSnapshots.totalRevenue,
+        programType: revenueSnapshots.programType,
+      }).from(revenueSnapshots).where(and(...revConds));
+
+      let totalRevenueCents = revSnapshots.reduce((s, r) => s + (r.totalRevenue ?? 0), 0);
+
+      // If no snapshot data, estimate from time logs
+      let estimatedFromTimeLogs = false;
+      if (totalRevenueCents === 0 && totalEnrolled > 0) {
+        estimatedFromTimeLogs = true;
+        const estimatedRate = Math.round(6200 * npMultiplier);
+        totalRevenueCents = billablePatients20 * estimatedRate;
+      } else {
+        totalRevenueCents = Math.round(totalRevenueCents * npMultiplier);
+      }
+
+      const revenuePerPatient = totalEnrolled > 0 ? Math.round(totalRevenueCents / totalEnrolled) : 0;
+
+      // ── Program Health ───────────────────────────────────────────────────────
+      let completedCarePlans = 0;
+      let overdueForContact = 0;
+      let highRiskCount = 0;
+
+      if (activeIds.length > 0) {
+        // Care plans - batched
+        const BATCH = 500;
+        let cpActive = 0;
+        for (let i = 0; i < activeIds.length; i += BATCH) {
+          const batch = activeIds.slice(i, i + BATCH);
+          const cpRows = await db.select({ status: carePlans.status })
+            .from(carePlans).where(inArray(carePlans.patientId, batch));
+          cpActive += cpRows.filter(c => c.status === "active").length;
+        }
+        completedCarePlans = cpActive;
+
+        // Overdue for contact: no time logged this month (batched)
+        const loggedIds = new Set<number>();
+        for (let i = 0; i < activeIds.length; i += BATCH) {
+          const batch = activeIds.slice(i, i + BATCH);
+          const loggedRows = await db.select({ patientId: timeLogs.patientId })
+            .from(timeLogs)
+            .where(and(inArray(timeLogs.patientId, batch),
+              gte(timeLogs.logDate, mStartDate), lte(timeLogs.logDate, mEndDate)));
+          for (const r of loggedRows) loggedIds.add(r.patientId);
+        }
+        overdueForContact = activeIds.filter(id => !loggedIds.has(id)).length;
+
+        // High-risk flags (batched)
+        let flagCount = 0;
+        for (let i = 0; i < activeIds.length; i += BATCH) {
+          const batch = activeIds.slice(i, i + BATCH);
+          const flagRows = await db.select({ id: patientFlagAssignments.id })
+            .from(patientFlagAssignments).where(inArray(patientFlagAssignments.patientId, batch));
+          flagCount += flagRows.length;
+        }
+        highRiskCount = flagCount;
+      }
+
+      // ── RPM Devices ──────────────────────────────────────────────────────────
+      const rpmConds: any[] = [eq(programEnrollments.status, "enrolled"),
+        inArray(programEnrollments.programType, ["RPM", "RTM"])];
+      if (practiceId) rpmConds.push(eq(programEnrollments.practiceId, practiceId));
+      const rpmEnrollments = await db.select({ patientId: programEnrollments.patientId })
+        .from(programEnrollments).where(and(...rpmConds));
+      const rpmPatientIds = [...new Set(rpmEnrollments.map(e => e.patientId))];
+      const rpmActive = rpmPatientIds.length;
+
+      let devicesTransmitting = 0;
+      let alertVolume = 0;
+
+      if (rpmPatientIds.length > 0) {
+        // Patients with at least one vital reading this month
+        const BATCH = 500;
+        const transmittingIds = new Set<number>();
+        let alertCount = 0;
+        for (let i = 0; i < rpmPatientIds.length; i += BATCH) {
+          const batch = rpmPatientIds.slice(i, i + BATCH);
+          const vitals = await db.select({ patientId: patientVitals.patientId })
+            .from(patientVitals)
+            .where(and(inArray(patientVitals.patientId, batch),
+              gte(patientVitals.recordedAt, new Date(mStartISO)),
+              lte(patientVitals.recordedAt, new Date(mEndISO))));
+          for (const v of vitals) transmittingIds.add(v.patientId);
+
+          const alerts = await db.select({ id: rpmThresholdAlerts.id })
+            .from(rpmThresholdAlerts)
+            .where(and(inArray(rpmThresholdAlerts.patientId, batch),
+              gte(rpmThresholdAlerts.createdAt, new Date(mStartISO)),
+              lte(rpmThresholdAlerts.createdAt, new Date(mEndISO))));
+          alertCount += alerts.length;
+        }
+        devicesTransmitting = transmittingIds.size;
+        alertVolume = alertCount;
+      }
+
+      res.json({
+        generatedAt: new Date().toISOString(),
+        period: { month: mNum, year: mYear, label: `${mAbbrevUC} ${mYear}` },
+        practiceName,
+        billingProviderType,
+        npMultiplier,
+        estimatedFromTimeLogs,
+        enrollment: {
+          totalEnrolled,
+          newEnrollmentsCount: newEnrollments.length,
+          unenrollmentsCount: periodUnenrollments.length,
+          unenrollReasons: unenrollReasonCounts,
+        },
+        clinicalActivity: {
+          totalMinutes,
+          avgMinutesPerPatient,
+          billablePatients20,
+          billableRate: totalEnrolled > 0 ? Math.round((billablePatients20 / totalEnrolled) * 100) : 0,
+        },
+        revenue: {
+          totalRevenueCents,
+          revenuePerPatient,
+          estimatedFromTimeLogs,
+        },
+        programHealth: {
+          completedCarePlans,
+          overdueForContact,
+          highRiskCount,
+        },
+        rpm: {
+          isActive: rpmActive > 0,
+          devicesDeployed: rpmActive,
+          devicesTransmitting,
+          alertVolume,
+          transmissionRate: rpmActive > 0 ? Math.round((devicesTransmitting / rpmActive) * 100) : 0,
+        },
+      });
+    } catch (err) {
+      console.error("Executive snapshot error:", err);
+      res.status(500).json({ error: "Failed to generate executive snapshot" });
     }
   });
 
