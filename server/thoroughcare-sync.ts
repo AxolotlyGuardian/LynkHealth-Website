@@ -2304,7 +2304,6 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     }
   }
 
-  console.log(`[TC Patient Sync] Complete for patient ${dbPatientId}: ${result.enrollments.synced}/${result.enrollments.total} enrollments, ${result.conditions.synced}/${result.conditions.total} conditions, ${result.carePlanItems.synced} care plan items, ${result.goals.synced}/${result.goals.total} goals, ${result.medications.synced}/${result.medications.total} medications, ${result.allergies.synced}/${result.allergies.total} allergies, ${result.procedures.synced}/${result.procedures.total} procedures, ${result.encounters.synced}/${result.encounters.total} encounters, ${result.vitals.synced}/${result.vitals.total} vitals, ${result.timeLogs.synced}/${result.timeLogs.total} time logs, ${result.insurance.synced}/${result.insurance.total} insurance, ${result.careTeams.synced} care teams, ${result.appointments.synced} appointments, ${result.clinicalImpressions.synced} impressions, ${result.documents.synced} documents, ${result.flags.synced} flags, ${result.riskAssessments.synced} risks, ${result.tcClaims.synced} claims, demographics=${result.demographics.updated}, ${result.errors.length} errors`);
   return result;
 }
 
