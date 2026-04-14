@@ -57,7 +57,7 @@ function validateTwilioSignature(req: Request, res: Response, next: Function) {
 
   const authToken = process.env.TWILIO_AUTH_TOKEN;
   if (!authToken) {
-    console.error("[Voice] TWILIO_AUTH_TOKEN not set — cannot validate webhook");
+    console.error("[Voice] Webhook auth credentials not configured");
     return res.status(500).send("Server misconfigured");
   }
 

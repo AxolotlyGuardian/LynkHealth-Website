@@ -573,10 +573,9 @@ export async function fetchConditionsForPatient(tcPatientId: string): Promise<Ar
       || await tryFetch({ patient: `Patient/${tcPatientId}` });
     if (!data?.entry) return [];
     const results = parseEntries(data.entry);
-    console.log(`[TC API] Conditions for patient ${tcPatientId}: ${results.length} (active: ${results.filter(c => c.status === "active").length}, other: ${results.filter(c => c.status !== "active").length})`);
     return results;
   } catch (err: any) {
-    console.error(`[TC API] Error fetching conditions for patient ${tcPatientId}: ${err.message}`);
+    console.error(`[TC API] Error fetching conditions: ${err.message}`);
     return [];
   }
 }
@@ -626,7 +625,7 @@ export async function fetchMedicationsForPatient(tcPatientId: string): Promise<A
       if (data?.entry?.length > 0) return data;
       return null;
     } catch (err: any) {
-      console.log(`[TC API] Medications attempt ${path} with ${JSON.stringify(params)} failed: ${err.message}`);
+      console.log(`[TC API] Medications attempt ${path} failed: ${err.message}`);
       return null;
     }
   };
@@ -701,7 +700,7 @@ export async function fetchMedicationsForPatient(tcPatientId: string): Promise<A
     }
     return results;
   } catch (err: any) {
-    console.error(`[TC API] Error fetching medications for patient ${tcPatientId}: ${err.message}`);
+    console.error(`[TC API] Error fetching medications: ${err.message}`);
     return [];
   }
 }
@@ -713,7 +712,7 @@ export async function fetchAllergiesForPatient(tcPatientId: string): Promise<Arr
       if (data?.entry?.length > 0) return data;
       return null;
     } catch (err: any) {
-      console.log(`[TC API] Allergies attempt ${path} with ${JSON.stringify(params)} failed: ${err.message}`);
+      console.log(`[TC API] Allergies attempt ${path} failed: ${err.message}`);
       return null;
     }
   };
@@ -769,7 +768,7 @@ export async function fetchAllergiesForPatient(tcPatientId: string): Promise<Arr
     }
     return results;
   } catch (err: any) {
-    console.error(`[TC API] Error fetching allergies for patient ${tcPatientId}: ${err.message}`);
+    console.error(`[TC API] Error fetching allergies: ${err.message}`);
     return [];
   }
 }
