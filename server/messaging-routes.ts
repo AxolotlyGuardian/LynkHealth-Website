@@ -363,5 +363,4 @@ export function registerMessagingRoutes(app: Express) {
     }
   });
 
-  console.log("[SMS] Twilio messaging routes registered" + (isTwilioConfigured() ? " (configured)" : " (not configured — set TWILIO_* env vars)"));
 }
