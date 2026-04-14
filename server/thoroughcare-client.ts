@@ -242,11 +242,11 @@ export async function fetchCarePlansForPatient(patientId: string): Promise<strin
       }
     }
     if (programs.length === 0 && data.entry?.length > 0) {
-      console.log(`[TC CarePlan] Patient ${patientId}: ${data.entry.length} CarePlan entries but no program codes extracted`);
+      console.log(`[TC CarePlan] ${data.entry.length} CarePlan entries but no program codes extracted`);
     }
     return programs;
   } catch (err: any) {
-    console.log(`[TC CarePlan] Error fetching CarePlans for patient ${patientId}: ${err.message}`);
+    console.log(`[TC CarePlan] Error fetching CarePlans: ${err.message}`);
     return [];
   }
 }
@@ -506,7 +506,7 @@ export async function fetchGoalsForPatient(tcPatientId: string): Promise<Array<{
     }
 
     if (allEntries.length === 0) {
-      console.log(`[TC API] Goal endpoint returned no data for patient ${tcPatientId} (TC Goal API may be unavailable)`);
+      console.log(`[TC API] Goal endpoint returned no data (TC Goal API may be unavailable)`);
     }
 
     const results: Array<{ description: string; status: string; targetDate?: string; category?: string; conditionName?: string }> = [];
@@ -530,10 +530,9 @@ export async function fetchGoalsForPatient(tcPatientId: string): Promise<Array<{
       }
       results.push({ description: desc, status, targetDate, category, conditionName });
     }
-    console.log(`[TC API] Total goals parsed for patient ${tcPatientId}: ${results.length}`);
     return results;
   } catch (err: any) {
-    console.error(`[TC API] Error fetching goals for patient ${tcPatientId}: ${err.message}`);
+    console.error(`[TC API] Error fetching goals: ${err.message}`);
     return [];
   }
 }
@@ -613,7 +612,7 @@ export async function fetchEnrollmentsForPatient(tcPatientId: string): Promise<A
     }
     return results;
   } catch (err: any) {
-    console.error(`[TC API] Error fetching enrollments for patient ${tcPatientId}: ${err.message}`);
+    console.error(`[TC API] Error fetching enrollments: ${err.message}`);
     return [];
   }
 }
@@ -819,7 +818,7 @@ export async function fetchProceduresForPatient(tcPatientId: string): Promise<Ar
     }
     return results;
   } catch (err: any) {
-    console.error(`[TC API] Error fetching procedures for patient ${tcPatientId}: ${err.message}`);
+    console.error(`[TC API] Error fetching procedures: ${err.message}`);
     return [];
   }
 }
@@ -859,7 +858,7 @@ export async function fetchEncountersForPatient(tcPatientId: string): Promise<Ar
     }
     return results;
   } catch (err: any) {
-    console.error(`[TC API] Error fetching encounters for patient ${tcPatientId}: ${err.message}`);
+    console.error(`[TC API] Error fetching encounters: ${err.message}`);
     return [];
   }
 }
@@ -953,7 +952,7 @@ export async function fetchObservationsForPatient(tcPatientId: string): Promise<
     }
     return results;
   } catch (err: any) {
-    console.error(`[TC API] Error fetching observations for patient ${tcPatientId}: ${err.message}`);
+    console.error(`[TC API] Error fetching observations: ${err.message}`);
     return [];
   }
 }
@@ -978,7 +977,7 @@ export async function fetchTasksForPatient(tcPatientId: string): Promise<any[]> 
       task.for?.reference === patientRef || task.subject?.reference === patientRef
     );
   } catch (err: any) {
-    console.error(`[TC API] Error fetching tasks for patient ${tcPatientId}: ${err.message}`);
+    console.error(`[TC API] Error fetching tasks: ${err.message}`);
     return [];
   }
 }
@@ -1004,7 +1003,7 @@ export async function fetchCareTeamsForPatient(tcPatientId: string): Promise<any
       };
     }).filter(Boolean);
   } catch (err: any) {
-    console.error(`[TC API] Error fetching care teams for patient ${tcPatientId}: ${err.message}`);
+    console.error(`[TC API] Error fetching care teams: ${err.message}`);
     return [];
   }
 }
@@ -1070,7 +1069,7 @@ export async function fetchAppointmentsForPatient(tcPatientId: string): Promise<
       };
     }).filter(Boolean);
   } catch (err: any) {
-    console.error(`[TC API] Error fetching appointments for patient ${tcPatientId}: ${err.message}`);
+    console.error(`[TC API] Error fetching appointments: ${err.message}`);
     return [];
   }
 }
@@ -1111,7 +1110,7 @@ export async function fetchClinicalImpressionsForPatient(tcPatientId: string): P
       };
     }).filter(Boolean);
   } catch (err: any) {
-    console.error(`[TC API] Error fetching clinical impressions for patient ${tcPatientId}: ${err.message}`);
+    console.error(`[TC API] Error fetching clinical impressions: ${err.message}`);
     return [];
   }
 }
@@ -1148,7 +1147,7 @@ export async function fetchDocumentReferencesForPatient(tcPatientId: string): Pr
       };
     }).filter(Boolean);
   } catch (err: any) {
-    console.error(`[TC API] Error fetching document references for patient ${tcPatientId}: ${err.message}`);
+    console.error(`[TC API] Error fetching document references: ${err.message}`);
     return [];
   }
 }
@@ -1211,7 +1210,7 @@ export async function fetchFlagsForPatient(tcPatientId: string): Promise<any[]> 
       };
     }).filter(Boolean);
   } catch (err: any) {
-    console.error(`[TC API] Error fetching flags for patient ${tcPatientId}: ${err.message}`);
+    console.error(`[TC API] Error fetching flags: ${err.message}`);
     return [];
   }
 }
@@ -1247,7 +1246,7 @@ export async function fetchRiskAssessmentsForPatient(tcPatientId: string): Promi
       };
     }).filter(Boolean);
   } catch (err: any) {
-    console.error(`[TC API] Error fetching risk assessments for patient ${tcPatientId}: ${err.message}`);
+    console.error(`[TC API] Error fetching risk assessments: ${err.message}`);
     return [];
   }
 }
@@ -1298,7 +1297,7 @@ export async function fetchClaimsForPatient(tcPatientId: string): Promise<any[]>
       };
     }).filter(Boolean);
   } catch (err: any) {
-    console.error(`[TC API] Error fetching claims for patient ${tcPatientId}: ${err.message}`);
+    console.error(`[TC API] Error fetching claims: ${err.message}`);
     return [];
   }
 }
@@ -1363,7 +1362,7 @@ export async function fetchCoverageForPatient(tcPatientId: string): Promise<Arra
     }
     return results;
   } catch (err: any) {
-    console.error(`[TC API] Error fetching coverage for patient ${tcPatientId}: ${err.message}`);
+    console.error(`[TC API] Error fetching coverage: ${err.message}`);
     return [];
   }
 }
@@ -1458,9 +1457,9 @@ export async function fetchPatientDemographics(tcPatientId: string): Promise<{
       }
     }
     if (flags.length > 0) {
-      console.log(`[TC API] Patient ${tcPatientId} has ${flags.length} flags from extension: ${flags.join(', ')}`);
+      console.log(`[TC API] Patient has ${flags.length} flags from extension`);
     } else if (flagsExt) {
-      console.log(`[TC API] Patient ${tcPatientId} has flags extension but could not parse: ${JSON.stringify(flagsExt).substring(0, 300)}`);
+      console.log(`[TC API] Patient has flags extension but could not parse`);
     }
 
     return {
@@ -1470,7 +1469,7 @@ export async function fetchPatientDemographics(tcPatientId: string): Promise<{
       riskLevel, insuranceName, insurancePolicyId, flags,
     };
   } catch (err: any) {
-    console.error(`[TC API] Error fetching demographics for patient ${tcPatientId}: ${err.message}`);
+    console.error(`[TC API] Error fetching demographics: ${err.message}`);
     return null;
   }
 }
@@ -1502,10 +1501,10 @@ export async function fetchImmunizationsForPatient(tcPatientId: string): Promise
       const source = resource.reportOrigin?.text || resource.reportOrigin?.coding?.[0]?.display || (resource.primarySource ? "primary" : "reported") || undefined;
       results.push({ name, date, status, site, route, doseQuantity, performer, lotNumber, expirationDate, source });
     }
-    console.log(`[TC API] Fetched ${results.length} immunizations for patient ${tcPatientId}`);
+    console.log(`[TC API] Fetched ${results.length} immunizations`);
     return results;
   } catch (err: any) {
-    console.error(`[TC API] Error fetching immunizations for patient ${tcPatientId}: ${err.message}`);
+    console.error(`[TC API] Error fetching immunizations: ${err.message}`);
     return [];
   }
 }
@@ -1533,10 +1532,10 @@ export async function fetchDiagnosticReportsForPatient(tcPatientId: string): Pro
       const code = resource.code?.coding?.[0]?.code || undefined;
       results.push({ name, status, date, category, conclusion, performer, code });
     }
-    console.log(`[TC API] Fetched ${results.length} diagnostic reports (lab results) for patient ${tcPatientId}`);
+    console.log(`[TC API] Fetched ${results.length} diagnostic reports (lab results)`);
     return results;
   } catch (err: any) {
-    console.error(`[TC API] Error fetching diagnostic reports for patient ${tcPatientId}: ${err.message}`);
+    console.error(`[TC API] Error fetching diagnostic reports: ${err.message}`);
     return [];
   }
 }
@@ -1577,10 +1576,10 @@ export async function fetchScreeningsForPatient(tcPatientId: string): Promise<Ar
       const performer = resource.author?.display || undefined;
       results.push({ name, status, date, score, interpretation, performer });
     }
-    console.log(`[TC API] Fetched ${results.length} screenings for patient ${tcPatientId}`);
+    console.log(`[TC API] Fetched ${results.length} screenings`);
     return results;
   } catch (err: any) {
-    console.error(`[TC API] Error fetching screenings for patient ${tcPatientId}: ${err.message}`);
+    console.error(`[TC API] Error fetching screenings: ${err.message}`);
     return [];
   }
 }

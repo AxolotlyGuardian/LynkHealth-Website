@@ -145,7 +145,7 @@ async function evaluateThresholdAlerts(
           isDismissed: false,
         });
 
-        console.log(`[Tenovi Webhook] Alert created: patient=${patientId} metric=${metric} value=${value1} direction=${direction} severity=${severity}`);
+        console.log(`[Tenovi Webhook] Alert created: metric=${metric} direction=${direction} severity=${severity}`);
       }
     }
   } catch (err) {
@@ -286,7 +286,7 @@ export function registerTenoviWebhook(app: Express) {
           },
         });
 
-        console.log(`[Tenovi Webhook] Processed measurement for patient=${patient.id} type=${vitalType} vitals=[${insertedIds.join(",")}]`);
+        console.log(`[Tenovi Webhook] Processed measurement: type=${vitalType} vitals=[${insertedIds.join(",")}]`);
 
         return res.status(200).json({
           received: true,

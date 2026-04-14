@@ -482,7 +482,7 @@ async function buildPatientOrgMap(tcOrgIds: number[], lynkDeptToDbId: Map<string
                 storedCount++;
               }
             } catch (err: any) {
-              console.error(`[TC Sync] Error storing patient ${patientId}:`, err.message);
+              console.error(`[TC Sync] Error storing patient record:`, err.message);
             }
           }
         }
@@ -975,7 +975,7 @@ async function syncConditionsAndCarePlanDetails(): Promise<void> {
             await db.insert(patientConditions).values(c);
             storedConditions++;
           } catch (innerErr: any) {
-            console.warn(`[TC Sync] Skipped condition for patient ${c.patientId}: ${innerErr.message}`);
+            console.warn(`[TC Sync] Skipped condition record: ${innerErr.message}`);
           }
         }
       }
@@ -1226,10 +1226,10 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     errors: [],
   };
 
-  console.log(`[TC Patient Sync] Starting sync for patient ${dbPatientId} (TC ID: ${tcId})`);
+  console.log(`[TC Patient Sync] Starting patient sync`);
 
   const safeFetch = <T>(name: string, fn: () => Promise<T>, fallback: T): Promise<T> =>
-    fn().catch(err => { console.error(`[TC API] Error fetching ${name} for patient ${tcId}: ${err.message}`); result.errors.push(`${name}: ${err.message}`); return fallback; });
+    fn().catch(err => { console.error(`[TC API] Error fetching ${name}: ${err.message}`); result.errors.push(`${name}: ${err.message}`); return fallback; });
 
   const [tcEnrollments, tcConditions, tcCarePlans] = await Promise.all([
     safeFetch("enrollments", () => fetchEnrollmentsForPatient(tcId), []),
@@ -1383,7 +1383,7 @@ export async function syncSinglePatient(dbPatientId: number): Promise<PatientSyn
     const newStatus = hasActiveEnrollment ? "active" : "eligible";
     if (currentPatient.status !== newStatus) {
       await db.update(patients).set({ status: newStatus, updatedAt: new Date() }).where(eq(patients.id, dbPatientId));
-      console.log(`[TC Patient Sync] Updated patient ${dbPatientId} status: ${currentPatient.status} -> ${newStatus}`);
+      console.log(`[TC Patient Sync] Updated patient status: ${currentPatient.status} -> ${newStatus}`);
     }
   }
 
@@ -3483,11 +3483,11 @@ export async function runResyncAffectedPatients(lookbackHours = 6): Promise<void
     try {
       await syncSinglePatient(id);
       resyncAffectedProgress.completed++;
-      console.log(`[Resync Affected] ${resyncAffectedProgress.completed}/${resyncAffectedProgress.total} — patient ${id} done`);
+      console.log(`[Resync Affected] ${resyncAffectedProgress.completed}/${resyncAffectedProgress.total} done`);
     } catch (err: any) {
       resyncAffectedProgress.failed++;
-      resyncAffectedProgress.errors.push(`Patient ${id}: ${err.message}`);
-      console.error(`[Resync Affected] Failed patient ${id}: ${err.message}`);
+      resyncAffectedProgress.errors.push(err.message);
+      console.error(`[Resync Affected] Sync failed: ${err.message}`);
     }
     await new Promise((r) => setTimeout(r, 300));
   }
@@ -3524,12 +3524,11 @@ export async function runBulkPatientSync(practiceId?: number): Promise<void> {
     try {
       await syncSinglePatient(p.id);
       bulkSyncProgress.completed++;
-      console.log(`[Bulk Sync] ${bulkSyncProgress.completed}/${bulkSyncProgress.total} — patient ${p.id} done`);
+      console.log(`[Bulk Sync] ${bulkSyncProgress.completed}/${bulkSyncProgress.total} done`);
     } catch (err: any) {
       bulkSyncProgress.failed++;
-      const msg = `Patient ${p.id}: ${err.message}`;
-      bulkSyncProgress.errors.push(msg);
-      console.error(`[Bulk Sync] Failed: ${msg}`);
+      bulkSyncProgress.errors.push(err.message);
+      console.error(`[Bulk Sync] Sync failed: ${err.message}`);
     }
     // Small delay between patients to avoid flooding TC API
     await new Promise((r) => setTimeout(r, 300));

@@ -209,7 +209,7 @@ export function registerMessagingRoutes(app: Express) {
         receivedAt: new Date(),
       }).onConflictDoNothing();
 
-      console.log(`[SMS] Inbound from ${fromNumber} to ${toNumber} — patient ${patient?.id || "unknown"} clinic ${clinic?.clinicId || "unknown"}`);
+      console.log(`[SMS] Inbound message received`);
 
       // Return empty TwiML — no auto-reply
       const MessagingResponse = twilio.twiml.MessagingResponse;

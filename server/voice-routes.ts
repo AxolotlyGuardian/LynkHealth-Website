@@ -409,7 +409,7 @@ export function registerVoiceRoutes(app: Express) {
               .set({ callSessionId: callSession.id })
               .where(eq(voiceCallLogs.twilioCallSid, lookupSid));
 
-            console.log(`[Voice] Created call session #${callSession.id} for patient ${callLog.patientId} (${durationSecs}s)`);
+            console.log(`[Voice] Created call session #${callSession.id} (${durationSecs}s)`);
           }
         } catch (e: any) {
           console.error("[Voice] Failed to auto-create call session:", e.message);

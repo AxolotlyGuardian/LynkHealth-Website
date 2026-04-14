@@ -1,17 +1,16 @@
 /**
  * Admin Authentication Client (HIPAA-compliant)
  *
- * Auth tokens are stored in httpOnly cookies (set by server).
- * Only non-sensitive user display info is stored client-side.
- * localStorage token support retained during migration period.
+ * Auth tokens are stored exclusively in server-set httpOnly cookies.
+ * Only non-sensitive display info (name, role) is stored in localStorage.
+ * Email and auth tokens are never persisted client-side.
  */
 
-const TOKEN_KEY = "lynk_admin_token";
 const USER_KEY = "lynk_admin_user";
 
 export interface AdminUserInfo {
   id: number;
-  email: string;
+  email?: string;
   name: string;
   role: string;
   assignedPracticeIds?: number[];
@@ -19,8 +18,9 @@ export interface AdminUserInfo {
   activePracticeId?: number | null;
 }
 
-export function getAdminToken(): string | null {
-  return localStorage.getItem(TOKEN_KEY);
+/** Token is held in the server-set httpOnly cookie; never stored client-side. */
+export function getAdminToken(): null {
+  return null;
 }
 
 export function getAdminUser(): AdminUserInfo | null {
@@ -33,10 +33,11 @@ export function getAdminUser(): AdminUserInfo | null {
   }
 }
 
-export function setAdminAuth(token: string, user: AdminUserInfo) {
-  localStorage.setItem(TOKEN_KEY, token);
-  localStorage.setItem(USER_KEY, JSON.stringify(user));
-  document.cookie = `admin_token=${token}; path=/; max-age=${7 * 24 * 60 * 60}; SameSite=Lax`;
+export function setAdminAuth(_token: string, user: AdminUserInfo) {
+  // Only store non-sensitive display info. Auth token lives in the server-set
+  // httpOnly cookie (admin_session) and must not be stored client-side.
+  const { email: _omit, ...displayInfo } = user;
+  localStorage.setItem(USER_KEY, JSON.stringify(displayInfo));
 }
 
 export function updateAdminUser(updates: Partial<AdminUserInfo>) {
@@ -63,8 +64,10 @@ export function isAdmin(): boolean {
 }
 
 export function clearAdminAuth() {
-  localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
+  // Purge any legacy token keys that may have been set before this refactor
+  localStorage.removeItem("lynk_admin_token");
+  // Expire legacy client-side cookie if present
   document.cookie = "admin_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 UTC";
 }
 

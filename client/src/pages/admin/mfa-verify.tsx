@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Shield, AlertTriangle } from "lucide-react";
+import { setAdminAuth } from "@/lib/admin-auth";
 
 export default function MfaVerifyPage() {
   const [, setLocation] = useLocation();
@@ -55,8 +56,7 @@ export default function MfaVerifyPage() {
       // Success — store session and redirect
       sessionStorage.removeItem("mfa_challenge_token");
       sessionStorage.removeItem("mfa_pending_user");
-      localStorage.setItem("lynk_admin_token", data.token);
-      localStorage.setItem("lynk_admin_user", JSON.stringify(data.user));
+      setAdminAuth(data.token, data.user);
 
       const role = data.user?.role;
       if (role === "practice_admin" || role === "care_coordinator" || role === "enrollment_specialist") {
