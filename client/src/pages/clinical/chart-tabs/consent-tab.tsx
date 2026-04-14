@@ -4,6 +4,7 @@
  * Displays consent history and allows revocation.
  */
 import { useState, useRef, useEffect } from "react";
+import { getAdminToken, getAdminUser } from "@/lib/admin-auth";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -82,7 +83,7 @@ export function ConsentTab({ patientId, patientName }: ConsentTabProps) {
   const { toast } = useToast();
 
   const getAuthHeader = () => {
-    const token = localStorage.getItem("lynk_admin_token");
+    const token = getAdminToken();
     return token ? { Authorization: `Bearer ${token}` } : {};
   };
 

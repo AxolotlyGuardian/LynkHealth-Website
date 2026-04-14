@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
-import { adminFetch, getAdminUser, clearAdminAuth } from "@/lib/admin-auth";
+import { adminFetch, getAdminUser, clearAdminAuth, getAdminToken } from "@/lib/admin-auth";
 import { ProfileDropdown } from "@/components/ProfileDropdown";
 import { VoiceProvider, VoicePanel } from "@/components/voice";
 import {
@@ -2016,10 +2016,11 @@ function EraTab({ practices, currentMonth, currentYear, lynkPracticeId, departme
       formData.append("month", selectedMonth);
       formData.append("year", String(selectedYear));
 
-      const token = localStorage.getItem("lynk_admin_token");
+      const token = getAdminToken();
       const res = await fetch("/api/admin/era/upload", {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
+        credentials: "same-origin",
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: formData,
       });
       const data = await res.json();

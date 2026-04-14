@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { adminFetch } from "@/lib/admin-auth";
+import { adminFetch, getAdminToken } from "@/lib/admin-auth";
 import CallRecorder from "@/components/admin/CallRecorder";
 import {
   Mic, FileText, Clock, CheckCircle2, AlertCircle, Loader2,
@@ -442,7 +442,7 @@ export default function CallsPage({ practices }: CallsPageProps) {
         // Send audio for automatic transcription via FormData
         const formData = new FormData();
         formData.append("audio", audioBlob, "recording.webm");
-        const token = localStorage.getItem("admin_token");
+        const token = getAdminToken();
         const res = await fetch(`/api/admin/calls/${activeCallId}/transcribe`, {
           method: "POST",
           credentials: "same-origin",
@@ -627,7 +627,7 @@ export default function CallsPage({ practices }: CallsPageProps) {
       try {
         const formData = new FormData();
         formData.append("file", file);
-        const token = localStorage.getItem("lynk_admin_token");
+        const token = getAdminToken();
         const res = await fetch("/api/admin/calls/parse-pdf", {
           method: "POST",
           body: formData,

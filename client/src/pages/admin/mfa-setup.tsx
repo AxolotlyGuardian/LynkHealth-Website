@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Shield, CheckCircle, Copy, AlertTriangle } from "lucide-react";
+import { getAdminToken } from "@/lib/admin-auth";
 import { useToast } from "@/hooks/use-toast";
 
 type Step = "intro" | "qr" | "verify" | "backup" | "done";
@@ -25,7 +26,7 @@ export default function MfaSetupPage() {
   const { toast } = useToast();
 
   const getAuthHeader = () => {
-    const token = localStorage.getItem("lynk_admin_token");
+    const token = getAdminToken();
     return token ? { Authorization: `Bearer ${token}` } : {};
   };
 

@@ -5,6 +5,7 @@
  * Step 2: Confirm and commit the import
  */
 import { useState, useRef } from "react";
+import { getAdminToken } from "@/lib/admin-auth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -42,7 +43,7 @@ export default function EligibilityImportPage() {
   const { toast } = useToast();
 
   const getAuthHeader = () => {
-    const token = localStorage.getItem("lynk_admin_token");
+    const token = getAdminToken();
     return token ? { Authorization: `Bearer ${token}` } : {};
   };
 

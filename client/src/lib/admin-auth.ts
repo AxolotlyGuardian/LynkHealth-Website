@@ -1,11 +1,13 @@
 /**
  * Admin Authentication Client (HIPAA-compliant)
  *
- * Auth tokens are stored exclusively in server-set httpOnly cookies.
+ * Auth tokens are stored in sessionStorage (cleared on tab/browser close).
+ * Tokens are never persisted to localStorage or client-side cookies.
  * Only non-sensitive display info (name, role) is stored in localStorage.
- * Email and auth tokens are never persisted client-side.
+ * Email is never persisted client-side.
  */
 
+const TOKEN_SESSION_KEY = "lynk_admin_token";
 const USER_KEY = "lynk_admin_user";
 
 export interface AdminUserInfo {
@@ -18,9 +20,9 @@ export interface AdminUserInfo {
   activePracticeId?: number | null;
 }
 
-/** Token is held in the server-set httpOnly cookie; never stored client-side. */
-export function getAdminToken(): null {
-  return null;
+/** Token lives in sessionStorage — cleared automatically when the tab closes. */
+export function getAdminToken(): string | null {
+  return sessionStorage.getItem(TOKEN_SESSION_KEY);
 }
 
 export function getAdminUser(): AdminUserInfo | null {
@@ -33,9 +35,8 @@ export function getAdminUser(): AdminUserInfo | null {
   }
 }
 
-export function setAdminAuth(_token: string, user: AdminUserInfo) {
-  // Only store non-sensitive display info. Auth token lives in the server-set
-  // httpOnly cookie (admin_session) and must not be stored client-side.
+export function setAdminAuth(token: string, user: AdminUserInfo) {
+  sessionStorage.setItem(TOKEN_SESSION_KEY, token);
   const { email: _omit, ...displayInfo } = user;
   localStorage.setItem(USER_KEY, JSON.stringify(displayInfo));
 }
@@ -64,10 +65,9 @@ export function isAdmin(): boolean {
 }
 
 export function clearAdminAuth() {
+  sessionStorage.removeItem(TOKEN_SESSION_KEY);
   localStorage.removeItem(USER_KEY);
-  // Purge any legacy token keys that may have been set before this refactor
   localStorage.removeItem("lynk_admin_token");
-  // Expire legacy client-side cookie if present
   document.cookie = "admin_token=; path=/; expires=Thu, 01 Jan 1970 00:00:00 UTC";
 }
 

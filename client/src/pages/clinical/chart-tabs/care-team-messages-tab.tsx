@@ -5,6 +5,7 @@
  * This is INTERNAL ONLY — not visible to the patient.
  */
 import { useState, useEffect, useRef } from "react";
+import { getAdminToken, getAdminUser } from "@/lib/admin-auth";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
@@ -53,14 +54,11 @@ export function CareTeamMessagesTab({ patientId }: CareTeamMessagesTabProps) {
   const { toast } = useToast();
 
   const getAuthHeader = () => {
-    const token = localStorage.getItem("lynk_admin_token");
+    const token = getAdminToken();
     return token ? { Authorization: `Bearer ${token}` } : {};
   };
 
-  const currentUserId = (() => {
-    try { return JSON.parse(localStorage.getItem("lynk_admin_user") || "{}").id; }
-    catch { return null; }
-  })();
+  const currentUserId = getAdminUser()?.id ?? null;
 
   const fetchMessages = async () => {
     try {

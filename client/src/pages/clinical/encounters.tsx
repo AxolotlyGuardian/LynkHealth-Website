@@ -338,7 +338,7 @@ function NewEncounterDialog({
       if (user?.activePracticeId) formData.append("practiceId", String(user.activePracticeId));
       formData.append("programType", programType);
 
-      const token = localStorage.getItem("lynk_admin_token");
+      const token = getAdminToken();
       const res = await fetch("/api/admin/calls/upload-audio", {
         method: "POST",
         credentials: "same-origin",

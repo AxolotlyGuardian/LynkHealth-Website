@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { adminFetch } from "@/lib/admin-auth";
+import { adminFetch, getAdminToken } from "@/lib/admin-auth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Upload, FileSpreadsheet, Eye, Trash2, Loader2, ChevronLeft, ArrowUpDown, AlertTriangle, CheckCircle2, X } from "lucide-react";
@@ -119,10 +119,11 @@ export default function ClinicalEraEob() {
       formData.append("month", selectedMonth);
       formData.append("year", String(selectedYear));
 
-      const token = localStorage.getItem("lynk_admin_token");
+      const token = getAdminToken();
       const res = await fetch("/api/admin/era/upload", {
         method: "POST",
-        headers: { Authorization: `Bearer ${token}` },
+        credentials: "same-origin",
+        headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: formData,
       });
       const data = await res.json();
