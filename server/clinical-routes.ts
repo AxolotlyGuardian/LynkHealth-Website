@@ -3,7 +3,8 @@ import express from "express";
 import { readFileSync } from "fs";
 import { join } from "path";
 import multer from "multer";
-import * as XLSX from "xlsx";
+import ExcelJS from "exceljs";
+import { parse as parseCsvSync } from "csv-parse/sync";
 import { storage } from "./storage";
 import { adminAuth, requireRole } from "./admin-routes";
 import { requirePermission, Permission } from "./rbac";
@@ -6693,15 +6694,27 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
 
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
 
+  async function parseSpreadsheet(buffer: Buffer, filename: string): Promise<any[][]> {
+    const ext = (filename.split(".").pop() || "").toLowerCase();
+    if (ext === "csv") {
+      return parseCsvSync(buffer, { skipEmptyLines: true, relax_column_count: true }) as any[][];
+    }
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load(buffer);
+    const worksheet = workbook.worksheets[0];
+    const rows: any[][] = [];
+    worksheet.eachRow({ includeEmpty: false }, (row) => {
+      rows.push((row.values as any[]).slice(1).map((v: any) => (v == null ? "" : v)));
+    });
+    return rows;
+  }
+
   // Preview: parse file and return first 10 rows + detected columns
   app.post("/api/clinical/import/preview", ...clinicalAuth, adminOnly, upload.single("file"), async (req: any, res) => {
     try {
       if (!req.file) return res.status(400).json({ error: "No file uploaded" });
       const buffer = req.file.buffer;
-      const workbook = XLSX.read(buffer, { type: "buffer" });
-      const sheetName = workbook.SheetNames[0];
-      const sheet = workbook.Sheets[sheetName];
-      const rows: any[] = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
+      const rows: any[] = await parseSpreadsheet(buffer, req.file.originalname);
       if (rows.length === 0) return res.status(400).json({ error: "File is empty" });
       const headers = rows[0] as string[];
       const preview = rows.slice(1, 11).map(row => {
@@ -6725,10 +6738,7 @@ ${items.length > 0 ? `<h2>Care Plan Items</h2>
       const importType: string = req.body.importType || "vitals";
 
       const buffer = req.file.buffer;
-      const workbook = XLSX.read(buffer, { type: "buffer" });
-      const sheetName = workbook.SheetNames[0];
-      const sheet = workbook.Sheets[sheetName];
-      const rows: any[] = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
+      const rows: any[] = await parseSpreadsheet(buffer, req.file.originalname);
       if (rows.length < 2) return res.status(400).json({ error: "File has no data rows" });
 
       const headers = rows[0] as string[];
