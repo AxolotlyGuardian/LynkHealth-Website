@@ -1240,5 +1240,4 @@ export function registerVoiceRoutes(app: Express) {
     }
   });
 
-  console.log("[Voice] Twilio voice routes registered" + (isTwilioConfigured() ? " (configured)" : " (not configured — set TWILIO_* env vars)"));
 }
