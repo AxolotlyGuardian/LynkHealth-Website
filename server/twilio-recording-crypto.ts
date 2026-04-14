@@ -61,7 +61,7 @@ export function decryptTwilioRecording(
   const authTag = encryptedBuffer.slice(encryptedBuffer.length - 16);
   const ciphertext = encryptedBuffer.slice(0, encryptedBuffer.length - 16);
 
-  const decipher = createDecipheriv("aes-256-gcm", cek, iv);
+  const decipher = createDecipheriv("aes-256-gcm", cek, iv, { authTagLength: 16 });
   decipher.setAuthTag(authTag);
 
   return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
