@@ -11,13 +11,21 @@ import { registerClinicalRoutes } from "./clinical-routes";
 import { registerPortalRoutes } from "./portal-routes";
 import { registerReportsRoutes } from "./reports-routes";
 import { registerMfaRoutes } from "./mfa";
-import { registerEligibilityImportRoutes } from "./eligibility-import-routes";
-import { registerConsentRoutes } from "./consent-routes";
-import { registerTenoviWebhook } from "./tenovi-webhook";
 import { registerVoiceRoutes } from "./voice-routes";
 import { registerMessagingRoutes } from "./messaging-routes";
 import { writeAuditLog, AuditAction, getClientIp } from "./audit";
 import { registerClinicProfileRoutes } from "./clinic-profile-routes";
+
+// Refactored Modular Routes
+import { registerAdminBillingRoutes } from "./routes/admin-billing";
+import { registerAdminPatientRoutes } from "./routes/admin-patients";
+import { registerAdminAmbientRoutes } from "./routes/admin-ambient";
+import { registerAdminAnalyticsRoutes } from "./routes/admin-analytics";
+import { registerClinicalPatientRoutes } from "./routes/clinical-patients";
+import { registerClinicalCareRoutes } from "./routes/clinical-care";
+import { registerClinicalAnalyticsRoutes } from "./routes/clinical-analytics";
+import { registerClinicalCommunicationRoutes } from "./routes/clinical-communications";
+import { registerClinicalIntegrationRoutes } from "./routes/clinical-integrations";
 
 // Initialize Mailchimp
 mailchimp.setConfig({
@@ -94,7 +102,6 @@ async function addToMailchimp(email: string, firstName: string, lastName: string
         return updateResponse;
       } catch (updateError) {
         console.error("Error updating Mailchimp subscriber:", updateError);
-        // Don't throw here - we still want the contact form to work
       }
     } else {
       console.error("Error adding to Mailchimp:", error.response?.body || error.message);
@@ -103,8 +110,7 @@ async function addToMailchimp(email: string, firstName: string, lastName: string
 }
 
 export async function registerRoutes(app: Express): Promise<Server> {
-  // Health check endpoint — used by Railway, Render, and load balancers
-  // Must respond quickly with no database dependency for startup probes
+  // Health check endpoint
   app.get("/api/health", (_req, res) => {
     res.status(200).json({
       status: "ok",
@@ -118,8 +124,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/contact", async (req, res) => {
     try {
       const validatedData = insertContactInquirySchema.parse(req.body);
-      
-      // Store in database
       const inquiry = await storage.createContactInquiry(validatedData);
 
       writeAuditLog({
@@ -132,7 +136,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         phiAccessed: false,
       }).catch(() => {});
       
-      // Add to Mailchimp (don't let this fail the whole request)
       try {
         await addToMailchimp(
           validatedData.email,
@@ -144,7 +147,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         console.error("Mailchimp integration failed, but contact form succeeded:", mailchimpError);
       }
 
-      // Send email notification via SendGrid
       sendContactNotificationEmail({
         type: "Contact Inquiry",
         subject: `New Contact Inquiry from ${validatedData.firstName} ${validatedData.lastName}`,
@@ -169,17 +171,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error) {
       if (error instanceof z.ZodError) {
-        res.status(400).json({ 
-          success: false, 
-          message: "Please check your form data and try again.",
-          errors: error.errors 
-        });
+        res.status(400).json({ success: false, message: "Please check your form data and try again.", errors: error.errors });
       } else {
         console.error("Contact form error:", error);
-        res.status(500).json({ 
-          success: false, 
-          message: "We're experiencing technical difficulties. Please try again later or call us directly." 
-        });
+        res.status(500).json({ success: false, message: "We're experiencing technical difficulties. Please try again later or call us directly." });
       }
     }
   });
@@ -188,8 +183,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/contact-night-coverage", async (req, res) => {
     try {
       const validatedData = insertNightCoverageInquirySchema.parse(req.body);
-      
-      // Store in database
       const inquiry = await storage.createNightCoverageInquiry(validatedData);
 
       writeAuditLog({
@@ -202,7 +195,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         phiAccessed: false,
       }).catch(() => {});
       
-      // Send email notification via SendGrid
       sendContactNotificationEmail({
         type: "Night Coverage Inquiry",
         subject: `New Overnight On-Call Inquiry from ${validatedData.organizationName}`,
@@ -230,17 +222,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error) {
       if (error instanceof z.ZodError) {
-        res.status(400).json({ 
-          success: false, 
-          message: "Please check your form data and try again.",
-          errors: error.errors 
-        });
+        res.status(400).json({ success: false, message: "Please check your form data and try again.", errors: error.errors });
       } else {
         console.error("Night coverage form error:", error);
-        res.status(500).json({ 
-          success: false, 
-          message: "We're experiencing technical difficulties. Please try again later or contact us directly at hello@lynk.health" 
-        });
+        res.status(500).json({ success: false, message: "We're experiencing technical difficulties. Please try again later or contact us directly at hello@lynk.health" });
       }
     }
   });
@@ -249,8 +234,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/referrals/wound-care", async (req, res) => {
     try {
       const validatedData = insertWoundCareReferralSchema.parse(req.body);
-      
-      // Store in database
       const referral = await storage.createWoundCareReferral(validatedData);
 
       writeAuditLog({
@@ -263,7 +246,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         phiAccessed: true,
       }).catch(() => {});
       
-      // Send email notification via SendGrid (no PHI in email - just alert)
       sendContactNotificationEmail({
         type: "Wound Care Referral",
         subject: `New Wound Care Referral from ${validatedData.providerName}`,
@@ -290,31 +272,38 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error) {
       if (error instanceof z.ZodError) {
-        res.status(400).json({ 
-          success: false, 
-          message: "Please check your form data and try again.",
-          errors: error.errors 
-        });
+        res.status(400).json({ success: false, message: "Please check your form data and try again.", errors: error.errors });
       } else {
         console.error("Wound care referral form error:", error);
-        res.status(500).json({ 
-          success: false, 
-          message: "We're experiencing technical difficulties. Please try again later or contact us directly at hello@lynk.health" 
-        });
+        res.status(500).json({ success: false, message: "We're experiencing technical difficulties. Please try again later or contact us directly at hello@lynk.health" });
       }
     }
   });
 
-  // Contact inquiries accessed via authenticated /api/admin/inquiries endpoint only
-
+  // Register Core Routes (Monoliths - to be phased out)
   await registerAdminRoutes(app);
   registerClinicalRoutes(app);
+
+  // Register Refactored Modular Routes
+  registerAdminBillingRoutes(app);
+  registerAdminPatientRoutes(app);
+  registerAdminAmbientRoutes(app);
+  registerAdminAnalyticsRoutes(app);
+  registerClinicalPatientRoutes(app);
+  registerClinicalCareRoutes(app);
+  registerClinicalAnalyticsRoutes(app);
+  registerClinicalCommunicationRoutes(app);
+  registerClinicalIntegrationRoutes(app);
+
+  // Register Other Feature Routes
   registerClinicProfileRoutes(app);
   registerPortalRoutes(app);
   registerReportsRoutes(app);
   registerMfaRoutes(app);
   registerVoiceRoutes(app);
   registerMessagingRoutes(app);
+
+  // Seed Data
   await seedAdminUsers();
   await seedBillingCodes();
   await seedTeamDirectory();
