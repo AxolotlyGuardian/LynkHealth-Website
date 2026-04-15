@@ -1,0 +1,297 @@
+/**
+ * Accessibility CSS Enhancements
+ *
+ * WCAG 2.1 AA compliance styles for the LynkHealth platform.
+ * Import this file in the main CSS entry point.
+ *
+ * Covers:
+ * - Focus indicators (WCAG 2.4.7)
+ * - High contrast mode (WCAG 1.4.3, 1.4.6)
+ * - Reduced motion (WCAG 2.3.3)
+ * - Screen reader utilities
+ * - Keyboard navigation indicators
+ * - Color contrast improvements
+ * - Touch target sizing (WCAG 2.5.5)
+ */
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   1. FOCUS INDICATORS — WCAG 2.4.7 (Focus Visible)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* Enhanced focus ring for all interactive elements */
+*:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* Remove default outline for mouse users */
+*:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* High-visibility focus for critical healthcare actions */
+button:focus-visible,
+[role="button"]:focus-visible,
+a:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.15);
+}
+
+/* Focus within for compound components */
+.focus-within-ring:focus-within {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   2. HIGH CONTRAST MODE — WCAG 1.4.3 (Contrast Minimum)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* App-level high contrast toggle (activated via user preferences) */
+.high-contrast {
+  --foreground: 0 0% 0%;
+  --background: 0 0% 100%;
+  --muted-foreground: 0 0% 20%;
+  --border: 0 0% 0%;
+}
+
+.high-contrast * {
+  border-color: currentColor !important;
+}
+
+.high-contrast .text-muted-foreground {
+  color: hsl(0 0% 20%) !important;
+}
+
+.high-contrast .bg-muted {
+  background-color: hsl(0 0% 95%) !important;
+}
+
+/* Ensure status badges have sufficient contrast */
+.high-contrast .badge,
+.high-contrast [class*="bg-green-"],
+.high-contrast [class*="bg-red-"],
+.high-contrast [class*="bg-yellow-"],
+.high-contrast [class*="bg-blue-"] {
+  border: 2px solid currentColor !important;
+  font-weight: 700 !important;
+}
+
+/* OS-level forced colors (Windows High Contrast) */
+@media (forced-colors: active) {
+  *:focus-visible {
+    outline: 3px solid Highlight !important;
+    outline-offset: 2px;
+  }
+
+  button,
+  [role="button"],
+  a {
+    border: 1px solid ButtonText;
+  }
+
+  .badge,
+  [class*="bg-green-"],
+  [class*="bg-red-"],
+  [class*="bg-yellow-"] {
+    border: 2px solid currentColor;
+    forced-color-adjust: none;
+  }
+}
+
+/* OS-level high contrast preference */
+@media (prefers-contrast: more) {
+  :root {
+    --muted-foreground: 0 0% 25%;
+    --border: 0 0% 40%;
+  }
+
+  .text-muted-foreground {
+    color: hsl(0 0% 25%) !important;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   3. REDUCED MOTION — WCAG 2.3.3 (Animation from Interactions)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .animate-fade-in,
+  .animate-slide-up,
+  .animate-counter,
+  .animate-pulse,
+  .animate-bounce,
+  .animate-spin {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
+/* App-level reduced motion toggle */
+.reduce-motion *,
+.reduce-motion *::before,
+.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   4. SCREEN READER UTILITIES
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* Visually hidden but accessible to screen readers */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border-width: 0;
+}
+
+/* Become visible when focused (for skip links) */
+.sr-only-focusable:focus,
+.sr-only-focusable:active,
+.focus\:not-sr-only:focus {
+  position: static;
+  width: auto;
+  height: auto;
+  padding: inherit;
+  margin: inherit;
+  overflow: visible;
+  clip: auto;
+  white-space: normal;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   5. TOUCH TARGET SIZING — WCAG 2.5.5 (Target Size)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* Ensure minimum 44x44px touch targets for mobile */
+@media (pointer: coarse) {
+  button,
+  [role="button"],
+  a,
+  input[type="checkbox"],
+  input[type="radio"],
+  select {
+    min-height: 44px;
+    min-width: 44px;
+  }
+
+  /* Compact table action buttons get padding instead */
+  table button,
+  table [role="button"] {
+    min-height: 36px;
+    min-width: 36px;
+    padding: 8px;
+  }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   6. KEYBOARD NAVIGATION INDICATORS
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* Show keyboard-only indicators when navigating with keyboard */
+body.keyboard-navigation *:focus-visible {
+  outline: 3px solid hsl(var(--ring));
+  outline-offset: 3px;
+}
+
+/* Active item in keyboard-navigated lists */
+[aria-activedescendant] [aria-selected="true"],
+[role="listbox"] [aria-selected="true"],
+[role="menu"] [aria-current="true"] {
+  background-color: hsl(var(--accent));
+  color: hsl(var(--accent-foreground));
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   7. FORM ACCESSIBILITY
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* Error state for form fields */
+[aria-invalid="true"],
+.input-error {
+  border-color: hsl(var(--destructive)) !important;
+  box-shadow: 0 0 0 1px hsl(var(--destructive));
+}
+
+/* Required field indicator */
+label[data-required]::after {
+  content: " *";
+  color: hsl(var(--destructive));
+  font-weight: bold;
+}
+
+/* Error message styling */
+[role="alert"],
+.field-error {
+  color: hsl(var(--destructive));
+  font-size: 0.875rem;
+  margin-top: 0.25rem;
+}
+
+/* Disabled state clarity */
+[disabled],
+[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   8. TABLE ACCESSIBILITY
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* Ensure table headers are visually distinct */
+table th,
+[role="columnheader"] {
+  font-weight: 700;
+  text-align: left;
+}
+
+/* Row hover with sufficient contrast */
+table tbody tr:hover,
+[role="row"]:hover {
+  background-color: hsl(var(--accent) / 0.5);
+}
+
+/* Selected row indicator */
+table tbody tr[aria-selected="true"],
+[role="row"][aria-selected="true"] {
+  background-color: hsl(var(--accent));
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: -2px;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   9. LARGE TEXT MODE
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* App-level large text toggle */
+.large-text {
+  font-size: 112.5% !important; /* 18px base */
+}
+
+.large-text h1 { font-size: 2.25rem !important; }
+.large-text h2 { font-size: 1.875rem !important; }
+.large-text h3 { font-size: 1.5rem !important; }
+.large-text p, .large-text li, .large-text td { font-size: 1.125rem !important; }
+.large-text .text-sm { font-size: 1rem !important; }
+.large-text .text-xs { font-size: 0.875rem !important; }
